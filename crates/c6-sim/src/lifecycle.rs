@@ -212,6 +212,7 @@ pub(crate) fn create_city(
         trading_posts: Default::default(),
         foreign_routes_passing_through: 0,
         faiths: Vec::new(),
+        next_religion: Default::default(),
         inherited_religion: Default::default(),
     });
 
@@ -259,6 +260,7 @@ pub(crate) fn create_city(
     // this city for luxury allocation while demand is still zero.
     economy::site_supply_changed(rules, world, plot);
     world.edit_city(city_id, |c| c.population = population);
+    crate::progression::religion::invalidate_nearby(world, plot);
     crate::progression::archaeology::district_completed(rules, world, actor, plot);
     crate::progression::boosts::population(rules, world, city_id);
     world.report_city_population(city_id);

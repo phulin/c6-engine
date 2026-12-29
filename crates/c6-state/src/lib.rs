@@ -30,7 +30,7 @@ pub use orders::{ConstructionRequest, PreviousProduction};
 pub mod quests;
 mod religion;
 pub mod research;
-pub use religion::{CityFaith, InheritedReligion, ReligionProgress};
+pub use religion::{CityFaith, InheritedReligion, NextReligion, ReligionProgress};
 mod sparse;
 mod tribes;
 pub use tribes::{

@@ -221,6 +221,7 @@ impl Simulator {
         let extracted = {
             let mut world = self.state.world_mut(&mut self.deltas);
             progression::religion::settle_pressure(&self.rules, &mut world, actor);
+            progression::religion::update_forecasts(&self.rules, &mut world);
             progression::religion::check_pantheon_notification(&mut world, actor);
             progression::great_people::settle_great_people(
                 &self.rules,

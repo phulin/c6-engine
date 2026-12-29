@@ -838,6 +838,7 @@ pub struct City {
     pub foreign_routes_passing_through: u32,
     /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
     pub faiths: Vec<crate::CityFaith>,
+    pub next_religion: crate::NextReligion,
     pub inherited_religion: crate::InheritedReligion,
 }
 

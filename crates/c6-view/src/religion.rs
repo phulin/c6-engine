@@ -74,6 +74,12 @@ impl<'a> PlayerView<'a> {
         progression::religion::can_launch_inquisition(self.rules, self.state, self.actor, apostle)
     }
 
+    /// The last city religion estimate, including a pending refresh.
+    /// The foreign sources that contributed to the total remain private.
+    pub fn next_religion(&self, city: c6_core::CityId) -> Option<c6_state::NextReligion> {
+        Some(self.own_city(city)?.next_religion)
+    }
+
     pub fn forecast_spread(&self, unit: UnitId) -> Option<progression::religion::SpreadForecast> {
         progression::religion::forecast_spread(self.rules, self.state, self.actor, unit)
     }

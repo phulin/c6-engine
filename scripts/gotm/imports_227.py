@@ -48,15 +48,18 @@ def imports(core, save, pair, centers):
     check(len(grants) == 52 and r.count() == 54, "luxury allocations")
 
 
-def growth(core, save, start, center, pair):
+def growth(core, save, start, center, pair, *, foreign=False):
     """Resolve Growth v23 before each city's live building locations."""
     records = []
     for pos in range(start - 11500, start - 10800):
         v = struct.unpack_from("<11iB22i", core, pos)
         if v[0] == 23 and all(x == -(1 << 31) or 0 < x <= 221 for x in v[20:24]):
-            records.append(v)
+            records.append((pos, v))
     save.require(len(records) == 1, "ambiguous Growth component")
-    v, = records
+    (pos, v), = records
+    faith(core, save, pos, center, pair)
+    if foreign:
+        return
     save.require(not any(v[i] for i in (8, 10, *range(12, 19), 24, *range(26, 33))),
                  "unexpected additional amenity modifiers")
     pair.setdefault("growth", {})[center] = dict(
@@ -82,3 +85,25 @@ def check_sources(core, save):
                                                5987, 7118, 9030, 10025, 10235, 10238, 10326),
         (11941, "SPORTSMEDIA_STADIUMENTERTAINMENT"): (1414, 4776),
     }
+
+
+def faith(core, save, pos, center, pair):
+    """City Religion v5 is immediately after Growth and its keyed entries."""
+    keys = {save.type_id("RELIGION_" + key): key for key in
+            "CATHOLICISM PROTESTANTISM JUDAISM ZOROASTRIANISM BUDDHISM".split()}
+    keys[0xffffffff] = None
+    r = save.Reader(core, pos+129)
+    for _ in range(r.count(2)):
+        r.read("Ii")
+    version, majority, n = r.read("iII")
+    save.require(version == 5 and 1 <= n <= 6, "religion component")
+    rows = []
+    for _ in range(n):
+        v, key, followers, pressure, initiated = r.read("iIiiB")
+        save.require(v == 5 and followers >= 0 and pressure >= 0 and initiated <= 1,
+                     "follower record")
+        rows.append([keys[key], followers, pressure])
+    upcoming, turns = r.read("Ii")
+    save.require((keys[upcoming] is None) == (turns == 0), "next religion")
+    pair.setdefault("religion", {})[center] = dict(
+        majority=keys[majority], rows=rows, upcoming=keys[upcoming], turns=turns)

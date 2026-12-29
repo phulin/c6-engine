@@ -38,6 +38,8 @@ pub fn religious_healing(
         Some((id, amount.min(c6_state::Unit::MAX_HP - target.hp)))
     })
 }
+mod forecast;
+pub(crate) use forecast::{invalidate_nearby, update_forecasts};
 mod pressure;
 pub(crate) use pressure::project_pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};

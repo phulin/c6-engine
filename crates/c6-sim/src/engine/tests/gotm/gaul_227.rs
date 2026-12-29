@@ -10,6 +10,7 @@ mod bronze;
 mod coast;
 mod districts;
 mod excavations;
+mod faith;
 mod fuel;
 mod governors;
 mod grants;

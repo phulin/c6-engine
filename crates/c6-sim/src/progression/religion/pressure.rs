@@ -4,7 +4,12 @@ use super::{benefits::player_bonus, *};
 use c6_rules::Alliance;
 use c6_state::City;
 
-fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityId) -> i32 {
+pub(super) fn local_pressure(
+    rules: &CompiledRules,
+    s: &GameState,
+    city: &City,
+    holy: CityId,
+) -> i32 {
     let base = if city.id == holy {
         4
     } else if has_holy_site(rules, s, city.id) {
@@ -33,7 +38,7 @@ fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityI
         .inverse_q8(base * 256 * (100 + player + local + project) / 100)
 }
 
-fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> bool {
+pub(super) fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> bool {
     if let Some(other) = city.majority_religion().filter(|&other| other != faith)
         && let Some(r) = s.religions().get(other)
         && s.diplomacy().get(founder, r.founder).alliance_kind == Some(Alliance::Religious)
@@ -46,13 +51,13 @@ fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> 
 // Each direction is a presence check. Overlapping routes with identical
 // endpoints count once, and each bonus belongs to that route's origin player.
 #[derive(Default, Clone, Copy)]
-struct TradePressure {
+pub(super) struct TradePressure {
     outgoing: i32,
     returning: i32,
 }
 
 impl TradePressure {
-    fn include(&mut self, outgoing: bool, modifier: i32) {
+    pub(super) fn include(&mut self, outgoing: bool, modifier: i32) {
         let (entry, base) = if outgoing {
             (&mut self.outgoing, 256)
         } else {
@@ -61,12 +66,12 @@ impl TradePressure {
         *entry = base + base * modifier / 100;
     }
 
-    fn total(self) -> i32 {
+    pub(super) fn total(self) -> i32 {
         self.outgoing + self.returning
     }
 }
 
-fn route_pressure(
+pub(super) fn route_pressure(
     rules: &CompiledRules,
     s: &GameState,
     source: CityId,
@@ -88,7 +93,7 @@ fn route_pressure(
     }
 }
 
-fn radius(rules: &CompiledRules, s: &GameState, actor: PlayerId) -> u32 {
+pub(super) fn radius(rules: &CompiledRules, s: &GameState, actor: PlayerId) -> u32 {
     PASSIVE_PRESSURE_RADIUS.saturating_add_signed(player_bonus(
         rules,
         s,
@@ -288,7 +293,12 @@ fn spread(
                     .players()
                     .get(target.owner)
                     .is_some_and(|p| p.kind == PlayerKind::CityState);
-                benefits::change(rules, w, to, |c| c.add_pressure_q8(faith, amount));
+                benefits::change(rules, w, to, |c| {
+                    c.add_pressure_q8(faith, amount);
+                    // Passive pressure invalidates the recipient even when
+                    // rounding leaves every follower count unchanged.
+                    c.next_religion = c6_state::NextReligion::Pending;
+                });
                 // An envoy earned here can grant or remove Jerusalem's
                 // Holy Site multiplier before the very next destination.
                 if minor {

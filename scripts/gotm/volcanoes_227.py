@@ -22,10 +22,27 @@ def placement(core, save, pair, moments, reader):
     # rockets. Check the independent live plot array by Monument location.
     marker = struct.pack("<II", 138, save.type_id("BUILDING_MONUMENT"))
     locations = {}
+    neighbors = {}
     for m in re.finditer(re.escape(marker), core):
         start = m.start() + 4
         rows = dict(struct.iter_unpack("<Ih", core[start:start + 138 * 6]))
         center = rows[save.type_id("BUILDING_MONUMENT")]
+        if center in (2634, 3479):
+            # Foreign Buddhist neighbors with a Monument at the center.
+            save.require(center not in pair.get("religion", {}), "duplicate neighbor")
+            growth(core, save, start, center, pair, foreign=True)
+        if center in (2546, 2791, 3583) or rows.get(save.type_id("BUILDING_GRANARY")) == 2288:
+            source = 2288 if center == -1 else center
+            save.require(source not in neighbors.get("religion", {}) and len(rows) == 138, "pressure source")
+            growth(core, save, start, source, neighbors, foreign=True)
+            site = rows[save.type_id("BUILDING_SHRINE")]
+            if site >= 0:
+                marker_site = struct.pack("<4I", site % 84, site // 84, 65536,
+                                          save.type_id("DISTRICT_HOLY_SITE"))
+                pos, = [hit.start() for hit in re.finditer(re.escape(marker_site), core)]
+                save.require(struct.unpack_from("<i", core, pos-8)[0] == 15
+                             and struct.unpack_from("<i", core, pos+36)[0] == 1, "Holy Site")
+                neighbors["religion"][source]["holy_site"] = site
         if center in {c["plot"] for c in pair["cities"]}:
             save.require(len(rows) == 138 and center not in locations, "building locations")
             locations[center] = rows
@@ -33,6 +50,7 @@ def placement(core, save, pair, moments, reader):
             growth(core, save, start, center, pair)
             # The BuildQueue multiplier vector precedes the location vector.
             pair.setdefault("project_rates", {})[center] = rates(core, save, start - 329)
+    pair["pressure_neighbors"] = neighbors["religion"]
     for city in pair["cities"]:
         rows = locations[city["plot"]]
         city["live_buildings"] = {k: rows[save.type_id(k)] for k in city["building_keys"]

@@ -218,9 +218,6 @@ impl Majority {
         w: &mut WorldMut<'_>,
         city: CityId,
     ) -> Option<ReligionId> {
-        if w.state().religions().is_empty() {
-            return None;
-        }
         let Self(before, old_followers) = self;
         use crate::progression::ages::{Moment, record_with_rules};
         use c6_state::MomentKey;
@@ -254,6 +251,7 @@ impl Majority {
         if before != after {
             crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
         }
+        super::forecast::invalidate_nearby(w, plot);
         let religion = after?;
         let actor = w.state().religions().get(religion)?.founder;
         if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {

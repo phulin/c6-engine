@@ -83,6 +83,11 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {
         let a = PlayerView::from_simulator(sim, A).unwrap();
         let b = PlayerView::from_simulator(sim, B).unwrap();
+        assert_eq!(a.next_religion(china), None);
+        assert_eq!(
+            b.next_religion(china),
+            Some(sim.state().cities().get(china).unwrap().next_religion)
+        );
         assert_eq!(a.city_pressure_q8(china, frontier), Some((qin, reverse)));
         assert_eq!(b.city_pressure_q8(frontier, china), Some((roman, forward)));
         assert_eq!(b.city_pressure_q8(china, frontier), None);
