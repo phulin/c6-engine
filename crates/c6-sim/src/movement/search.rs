@@ -258,7 +258,7 @@ pub(super) enum Target<'a> {
     Restricted(PlotId, &'a [u16], bool),
     // The final flag enables frontier costs only when executing an attack order.
     Attack(PlotId, &'a SimRuntime, bool),
-    ProjectedLeg(PlotId, &'a SimRuntime),
+    ProjectedLeg(PlotId, &'a SimRuntime, Option<&'a [u16]>),
     Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
     Explore(
         PlotId,
@@ -501,7 +501,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::Scout => None,
                 Target::MoveTo(p, _)
                 | Target::Attack(p, ..)
-                | Target::ProjectedLeg(p, _)
+                | Target::ProjectedLeg(p, ..)
                 | Target::Projected(p, ..)
                 | Target::Explore(p, ..) => Some(p),
                 _ => unreachable!(),
@@ -511,7 +511,10 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::MoveTo(..) | Target::Attack(..) => {
                     (false, false, false)
                 }
-                Target::ProjectedLeg(..) => (false, false, true),
+                Target::ProjectedLeg(_, _, risk) => {
+                    avoid = risk.map(|r| (r, false));
+                    (false, false, true)
+                }
                 Target::Projected(_, exposure, ..) => {
                     avoid = exposure;
                     (false, false, true)
@@ -559,7 +562,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 live_stacks: match target {
                     Target::MoveTo(_, Some(rt))
                     | Target::Explore(.., Some(rt))
-                    | Target::ProjectedLeg(_, rt)
+                    | Target::ProjectedLeg(_, rt, _)
                     | Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
                     _ => None,
                 },

@@ -53,7 +53,7 @@ pub struct Simulator {
     #[cfg(feature = "native-replay")]
     automation_cursor: (usize, Option<c6_core::TradeRouteId>),
     #[cfg(feature = "native-replay")]
-    initial_danger: Option<(PlayerId, Vec<u16>)>,
+    initial_danger: Option<(PlayerId, crate::movement::CivilianDanger)>,
 }
 
 impl Simulator {

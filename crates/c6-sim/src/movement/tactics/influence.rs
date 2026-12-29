@@ -31,6 +31,7 @@ impl SpatialQueries<'_> {
         self.project_influence(out, Influence::Military);
     }
 
+    #[cfg(test)]
     /// A civilian risks capture on tiles a hostile unit can enter.
     /// A ranged attack from a different tile cannot capture a settler.
     pub(crate) fn capture_risk(&mut self) -> Vec<u16> {
@@ -41,13 +42,15 @@ impl SpatialQueries<'_> {
 
     // Both 0x100a (Standard 44, 142440) and 0x9009 (Standard 43,
     // 124589) add ranged exposure to the activation's capture map.
-    pub(crate) fn civilian_danger(&mut self) -> Vec<u16> {
-        let mut danger = self.capture_risk();
-        self.project_influence(&mut danger, Influence::RangedExposure);
-        danger
+    pub(crate) fn civilian_danger(&mut self) -> CivilianDanger {
+        let mut levels = Vec::new();
+        let guarded = self.project_influence(&mut levels, Influence::Capture);
+        self.project_influence(&mut levels, Influence::RangedExposure);
+        CivilianDanger { levels, guarded }
     }
 
-    fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) {
+    fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) -> Vec<PlotId> {
+        let mut guarded = Vec::new();
         let capture = mode == Influence::Capture;
         let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
@@ -58,7 +61,7 @@ impl SpatialQueries<'_> {
             out.resize(g.plot_count(), 0);
         }
         let Some(player) = s.players().get(actor) else {
-            return;
+            return guarded;
         };
         self.scratch.attackers.clear();
         self.scratch.attackers.resize(g.plot_count(), 0);
@@ -159,7 +162,7 @@ impl SpatialQueries<'_> {
             // Evaluate the guard at the time danger is assessed. A healthy
             // warrior protects the builder's destination (Standard 45, 93369),
             // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
-            let exposed = |p| {
+            let mut exposed = |p| {
                 let mut occupied = false;
                 for defender in rt.units_at(p).filter_map(|id| s.units().get(id)) {
                     if defender.owner != actor {
@@ -179,6 +182,11 @@ impl SpatialQueries<'_> {
                         if combat::forecast_counter(r, s, rt, plan, actor).defender_damage
                             < i32::from(defender.hp)
                         {
+                            if !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
+                                && !guarded.contains(&p)
+                            {
+                                guarded.push(p);
+                            }
                             return false;
                         }
                     }
@@ -204,15 +212,16 @@ impl SpatialQueries<'_> {
                         // personal MP can still attack from there. Price the
                         // last edge for an empty destination where a civilian
                         // might move (Standard 42, 139770 and 20834).
+                        if !m.can_attack(edge, embarked, parked) {
+                            continue;
+                        }
                         if capture
                             && !exposed(p)
                             && !locked.is_some_and(|mp| m.can_enter_with(edge, embarked, mp))
                         {
                             continue;
                         }
-                        if m.can_attack(edge, embarked, parked) {
-                            add(p)
-                        }
+                        add(p)
                     }
                 }
                 if raid {
@@ -259,6 +268,7 @@ impl SpatialQueries<'_> {
         } else if !exposure {
             self.site_influence(out);
         }
+        guarded
     }
     fn site_influence(&self, out: &mut [u16]) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);

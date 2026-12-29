@@ -1134,7 +1134,8 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(r, &mut w, &mut rt);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
-        let path = q.projected_safe_move_to(unit, goal, &[0; 108]);
+        let risk = q.civilian_danger();
+        let path = q.projected_safe_move_to(unit, goal, &risk);
         if start == 50 {
             assert!(path.is_none());
         } else {
@@ -1259,6 +1260,44 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     w.edit_unit(guard, |u| u.hp = 3);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     assert!(q.capture_risk()[guarded.index()] > 0);
+}
+
+// Standard 46, 163510–163584. The warrior leaves its post and an
+// archer kills the adjacent threat before the builder chooses a route.
+#[test]
+fn a_vacated_guard_position_still_has_the_opening_capture_threat() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let start = PlotId::new(51);
+    let post = PlotId::new(52);
+    let attacker = PlotId::new(53);
+    for i in 0..108 {
+        if !(51..=53).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let builder = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+    let guard = spawn_unit(r, &mut w, actor, ids.warrior, post, None);
+    let enemy = spawn_unit(r, &mut w, PlayerId::new(1), ids.warrior, attacker, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let initial = q.civilian_danger();
+    assert!(q.projected_safe_move_to(builder, post, &initial).is_some());
+    w.move_unit(guard, start);
+    w.remove_unit(enemy);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.projected_safe_move_to(builder, post, &initial).is_none());
+    let refreshed = q.civilian_danger();
+    assert!(
+        q.projected_safe_move_to(builder, post, &refreshed)
+            .is_some()
+    );
 }
 
 // Standard 43, event 65738. The issued attack order can approach a
@@ -1543,6 +1582,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let risk = q.capture_risk();
     assert!(risk[hill.index()] > 0);
+    let risk = q.civilian_danger();
     let detour = q.projected_safe_move_to(builder, hill, &risk).unwrap();
     assert_ne!(detour[0].plot, hill);
     assert_eq!(detour.last().unwrap().plot, hill);
@@ -1722,9 +1762,13 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         // Standard 43, 124589. A 0x9009 settler also rejects the
         // exposed step. Water-only avoidance still allows this land route.
         assert_eq!(
-            q.known_move_to(builder, goal, (&risk, false)).is_some(),
+            q.known_move_to(builder, goal, (&risk.levels, false))
+                .is_some(),
             influence == 0
         );
-        assert!(q.known_move_to(builder, goal, (&risk, true)).is_some());
+        assert!(
+            q.known_move_to(builder, goal, (&risk.levels, true))
+                .is_some()
+        );
     }
 }

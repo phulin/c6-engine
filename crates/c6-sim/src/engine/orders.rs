@@ -327,34 +327,29 @@ impl Simulator {
                 query.attack_leg(cursor.id, goal)
             } else if let RouteOrder::ExploreTo(ignore_future) = order {
                 query.exploration_leg(cursor.id, goal, ignore_future)
-            } else if matches!(
-                order,
-                RouteOrder::KnownProjected(_) | RouteOrder::Projected(true)
-            ) {
-                let avoid_land = order.avoids_capture();
+            } else if order == RouteOrder::KnownProjected(false) {
+                let influence = query.take_observed_influence();
+                query.known_move_to(cursor.id, goal, (&influence, true))
+            } else if order.avoids_capture() {
                 let calculated;
                 #[cfg(feature = "native-replay")]
                 let initial = self
                     .initial_danger
                     .as_ref()
                     .filter(|(p, _)| *p == actor)
-                    .map(|(_, v)| v.as_slice());
+                    .map(|(_, v)| v);
                 #[cfg(not(feature = "native-replay"))]
-                let initial: Option<&[u16]> = None;
-                let influence = if avoid_land && let Some(danger) = initial {
-                    danger
+                let initial: Option<&movement::CivilianDanger> = None;
+                let risk = if let Some(initial) = initial {
+                    initial
                 } else {
-                    calculated = if avoid_land {
-                        query.civilian_danger()
-                    } else {
-                        query.take_observed_influence()
-                    };
-                    calculated.as_slice()
+                    calculated = query.civilian_danger();
+                    &calculated
                 };
-                if matches!(order, RouteOrder::Projected(_)) {
-                    query.projected_safe_move_to(cursor.id, goal, influence)
+                if order == RouteOrder::Projected(true) {
+                    query.projected_safe_move_to(cursor.id, goal, risk)
                 } else {
-                    query.known_move_to(cursor.id, goal, (influence, !avoid_land))
+                    query.known_move_to(cursor.id, goal, (&risk.levels, false))
                 }
             } else if order == RouteOrder::Projected(false) {
                 query.projected_leg(cursor.id, goal)

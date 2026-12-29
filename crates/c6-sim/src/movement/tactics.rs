@@ -30,6 +30,13 @@ pub struct AttackPosition {
     pub occupant: Option<UnitId>,
 }
 
+/// Threats assessed at activation, including positions held by defenders.
+#[derive(Clone)]
+pub(crate) struct CivilianDanger {
+    pub levels: Vec<u16>,
+    guarded: Vec<PlotId>,
+}
+
 /// Reusable query storage. Each new batch checks remembered terrain against
 /// the current observer and rebuilds visibility, occupancy and control.
 #[derive(Default)]

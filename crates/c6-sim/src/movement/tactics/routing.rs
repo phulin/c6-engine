@@ -328,7 +328,7 @@ impl<'a> SpatialQueries<'a> {
 
     // Only the simulator executing the order can price the first unknown step.
     pub(crate) fn projected_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_view(unit, Target::ProjectedLeg(goal, self.runtime), true)
+        self.route_with_view(unit, Target::ProjectedLeg(goal, self.runtime, None), true)
     }
 
     // An issued 0x9001 route may end on the first unrevealed tile.
@@ -350,11 +350,24 @@ impl<'a> SpatialQueries<'a> {
         &mut self,
         unit: UnitId,
         goal: PlotId,
-        risk: &[u16],
+        risk: &CivilianDanger,
     ) -> Option<&[Arrival]> {
+        let mut danger = risk.levels.clone();
+        // Standard 46, 163584. The warrior protecting the builder's route
+        // has left. The threat map still reflects the start of the turn.
+        for &plot in &risk.guarded {
+            if !self.runtime.units_at(plot).any(|id| {
+                self.state
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| u.owner == self.actor && self.rules.unit(u.kind).is_combat())
+            }) {
+                danger[plot.index()] = 1;
+            }
+        }
         self.route_with_view(
             unit,
-            Target::Projected(goal, Some((risk, false)), None),
+            Target::ProjectedLeg(goal, self.runtime, Some(&danger)),
             true,
         )
     }
