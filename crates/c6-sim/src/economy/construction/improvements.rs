@@ -66,6 +66,20 @@ pub(in crate::economy) fn friendly_territory(
             && state.suzerain(owner) == Some(actor))
 }
 
+// Rapa Nui builds Moai itself (Standard 44, 211327). The city-state
+// owns its improvement independently of the bonus granted to a suzerain.
+fn has_city_state_improvement(
+    state: &GameState,
+    actor: PlayerId,
+    minor: c6_rules::CityState,
+) -> bool {
+    state
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.city_state == Some(minor))
+        || state.has_city_state_bonus(actor, minor)
+}
+
 /// XP2 restores an existing improvement by checking the recipient's trait
 /// or special grant only. Fresh placement, technology and unit checks do
 /// not apply. A governor grant in any of the player's cities suffices.
@@ -85,7 +99,7 @@ pub(crate) fn may_retain_improvement(
             .is_some_and(|l| l.civilization == civ)
     }) && d
         .city_state
-        .is_none_or(|minor| state.has_city_state_bonus(actor, minor))
+        .is_none_or(|minor| has_city_state_improvement(state, actor, minor))
         && d.governor.is_none_or(|(promotion, _)| {
             player
                 .cities
@@ -126,7 +140,7 @@ pub fn projected_improvement_site(
     }
     if idef
         .city_state
-        .is_some_and(|minor| !state.has_city_state_bonus(actor, minor))
+        .is_some_and(|minor| !has_city_state_improvement(state, actor, minor))
     {
         return Err("city-state improvement is unavailable");
     }
