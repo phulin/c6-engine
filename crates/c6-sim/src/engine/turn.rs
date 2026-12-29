@@ -491,14 +491,16 @@ impl Simulator {
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);
-        // A rebellion can eliminate a major or leave the Free Cities seat
-        // without orders. The latter stays alive for a later accession.
+        // Research callbacks precede transfers, including loss of the last city.
         if self.state.phase() != Phase::Finished
             && self.state.players().get(next_player).is_some_and(|p| {
                 !p.alive
                     || (p.kind == PlayerKind::FreeCities
                         && p.cities.is_empty()
-                        && p.units.is_empty())
+                        && p.units.is_empty()
+                        && p.research_reports.is_empty()
+                        && p.current_tech.is_some()
+                        && p.current_civic.is_some())
             })
         {
             self.advance_roster(next_player, events);

@@ -108,7 +108,11 @@ impl MinorSeat {
         let Progress::Research(track) = self.activation.progress else {
             return None;
         };
-        if p.cities.is_empty() || track == Track::Complete {
+        // An independent player's queues persist between rebellions. The
+        // research controllers can select both fronts even at zero income.
+        if track == Track::Complete
+            || (p.cities.is_empty() && p.kind != c6_state::PlayerKind::FreeCities)
+        {
             return None;
         }
         let technology = track == Track::Technology;

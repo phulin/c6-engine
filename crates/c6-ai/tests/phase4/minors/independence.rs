@@ -484,3 +484,72 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
     }
     panic!("no patrol");
 }
+
+#[test]
+fn free_city_research_orders_survive_the_last_transfer_and_restore() {
+    let ids = stock_rules().1;
+    for transfer in [false, true] {
+        let (mut sim, home) = scenario(&[CityState, FreeCities, Major, Major], |w| {
+            found(w, A, 21);
+            let pressure = found(w, C, 6);
+            found(w, PlayerId::new(3), 17);
+            if !transfer {
+                return None;
+            }
+            let home = found(w, B, 10);
+            w.edit_city(pressure, |c| c.population = 25);
+            w.set_met(B, C);
+            w.edit_city(home, |c| c.loyalty = 1);
+            let mut p = w.player_mut(B).unwrap();
+            p.set_current_tech(Some(ids.mining));
+            p.set_civic_queue(&[ids.c_code_of_laws, ids.c_code_of_laws]);
+            p.set_science_overflow(2500);
+            p.set_culture_overflow(2000);
+            Some(home)
+        });
+        sim.execute(A, Command::EndTurn).unwrap();
+        let s = sim.state();
+        assert_eq!(s.active_player(), B);
+        let p = s.players().get(B).unwrap();
+        assert!(p.cities.is_empty() && p.units.is_empty());
+        assert_eq!(p.research_reports.len(), if transfer { 2 } else { 0 });
+        assert!(p.current_civic.is_none() && p.current_tech.is_none());
+        if let Some(city) = home {
+            assert_eq!(s.cities().get(city).unwrap().owner, C);
+            assert!(p.has_tech(ids.mining) && p.has_civic(ids.c_code_of_laws));
+        }
+        let banks = (p.science_overflow_precise(), p.culture_overflow_precise());
+        let mut npc = NpcDriver::new();
+        for science in [true, false] {
+            let mut cold = restore(&sim);
+            let mut other = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+            );
+            let decision = npc.decide(&sim);
+            assert_eq!(decision, other.decide(&cold));
+            match decision.command() {
+                Command::Progression(ProgressionOrder::ChooseTech { .. }) if science => (),
+                Command::Progression(ProgressionOrder::ChooseCivic { .. }) if !science => (),
+                cmd => panic!("unexpected research order {cmd:?}"),
+            }
+            cold.execute_decision(B, decision.clone()).unwrap();
+            sim.execute_decision(B, decision).unwrap();
+            assert_eq!(sim.state(), cold.state());
+            assert_eq!(npc.state(), other.state());
+        }
+        let p = sim.state().players().get(B).unwrap();
+        let queues = (p.current_tech.unwrap(), p.current_civic.unwrap());
+        assert_eq!(
+            (p.science_overflow_precise(), p.culture_overflow_precise()),
+            banks
+        );
+        let end = npc.decide(&sim);
+        assert_eq!(end.command(), &Command::EndTurn);
+        sim.execute_decision(B, end).unwrap();
+        assert_eq!(sim.state().active_player(), C);
+        let p = sim.state().players().get(B).unwrap();
+        assert!(p.research_reports.is_empty());
+        assert!(p.tech_queue().eq([queues.0]) && p.civic_queue().eq([queues.1]));
+        assert_eq!(sim.state().pending_capture().map(|c| c.city), home);
+    }
+}

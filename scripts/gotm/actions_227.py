@@ -194,6 +194,20 @@ def actions(core, save, data, pair, moments):
         if plot.get("f"):
             names[save.type_id(plot["f"])] = plot["f"]
     research(core, save, pair, names)
+    # FreeCities Manager v3 retains each period of independence, even
+    # after a location changes hands and rebels again.
+    records = pair["independent_cities"] = []
+    r = save.Reader(core, 32608581)
+    save.require(r.read("3i") == (3, 62, 4), "Free Cities manager")
+    for index in range(r.count()):
+        version, owner, serial, x, y, live, ticks, defenses, _, _ = r.read("5iB4i")
+        save.require((version, owner, serial) == (5, 62, index) and live in (0, 1),
+                     "independence instance")
+        records.append([84*y+x, live, ticks, defenses])
+        for size in (144, 138):
+            save.require(r.count() == size, "inherited production vector")
+            r.read(f"{5*size}x")
+    free_eras = pair["independent_eras"] = []
     counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,
                   RESEARCH_TECH=71, CULTUREVATE_CIVIC=40, CITY_STATE_INFLUENCE=39,
                   FOUND_CITY=13, TRAIN_SETTLER=13, CREATE_PANTHEON=1, POWERED_CITY=15,
@@ -231,6 +245,9 @@ def actions(core, save, data, pair, moments):
         if key == save.type_id("GOSSIP_ALLIED") and 0 in (owner, value):
             save.require(stop-pos == 24, "alliance parties only")
             alliances.append((turn, owner, value))
+        if owner == 62 and key == save.type_id("GOSSIP_ERA_CHANGED"):
+            save.require(stop-pos == 28, "independent era transition")
+            free_eras.append([turn, names[value], names[struct.unpack_from("<I", core, pos+24)[0]]])
         if owner or key not in kinds:
             continue
         kind = kinds[key]

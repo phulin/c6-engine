@@ -170,4 +170,70 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
             assert_eq!((p.trade_capacity, p.governor_titles), (1, 0));
         }
     }
+
+    // Each serial is one period of independence, including three at
+    // the same center. The era messages are dated, the votes are not.
+    assert_eq!(
+        pair["independent_cities"],
+        serde_json::json!([
+            [2308, 0, 4, 0],
+            [2308, 0, 4, 0],
+            [2675, 0, 4, 0],
+            [1958, 0, 4, 0],
+            [2308, 0, 4, 0],
+            [2181, 1, 0, 400]
+        ])
+    );
+    assert_eq!(
+        pair["independent_eras"],
+        serde_json::json!([
+            [108, "ERA_ANCIENT", "ERA_CLASSICAL"],
+            [116, "ERA_CLASSICAL", "ERA_MEDIEVAL"],
+            [177, "ERA_MEDIEVAL", "ERA_RENAISSANCE"],
+            [185, "ERA_RENAISSANCE", "ERA_INDUSTRIAL"]
+        ])
+    );
+    let free = PlayerId::new(20);
+    let row = &accounts[20];
+    let rigging = tech("TECH_SQUARE_RIGGING");
+    let naval = civic("CIVIC_NAVAL_TRADITION");
+    assert_eq!(
+        row["tech_queue"],
+        serde_json::json!(["TECH_SQUARE_RIGGING"])
+    );
+    assert_eq!(
+        row["civic_queue"],
+        serde_json::json!(["CIVIC_NAVAL_TRADITION", "CIVIC_NAVAL_TRADITION"])
+    );
+    // Isolate the saved queues at zero city income, as between tenures.
+    // This is a branch, since the final city is still independent.
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(free).unwrap();
+    p.clear_research_reports();
+    p.set_era(Era::Industrial);
+    p.set_current_tech(Some(rigging));
+    p.set_civic_queue(&[naval, naval]);
+    p.set_science_overflow_precise(i64::from(num(&row["tech_overflow_q8"])) * TICK);
+    p.set_tech_progress_precise(
+        rigging.index(),
+        i64::from(num(&row["tech_progress_q8"]["TECH_SQUARE_RIGGING"])) * TICK,
+    );
+    p.set_civic_progress_precise(
+        naval.index(),
+        i64::from(num(&row["civic_progress_q8"]["CIVIC_NAVAL_TRADITION"])) * TICK,
+    );
+    drop(p);
+    let previous = PlayerId::new(19);
+    w.set_active_player(previous);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.advance_roster(previous, &mut Vec::new());
+    let s = sim.state();
+    assert_eq!(s.active_player(), free);
+    let p = s.players().get(free).unwrap();
+    assert!(p.has_tech(rigging) && p.current_tech.is_none());
+    assert_eq!(p.research_reports.len(), 1);
+    assert_eq!(p.science_overflow_precise(), 215212 * TICK);
+    assert!(p.civic_queue().eq([naval, naval]));
+    assert_eq!(p.civic_progress_precise(naval.index()), 38508 * TICK);
+    sim.runtime().verify_matches_rebuild(s).unwrap();
 }

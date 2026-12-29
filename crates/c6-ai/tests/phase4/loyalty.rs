@@ -103,6 +103,12 @@ fn accession(previous: i64) -> (Simulator, CityId) {
         |w| {
             found(w, A, 21);
             let city = found(w, B, 10);
+            // Neither tree needs a decision after the last city leaves.
+            let ids = stock_rules().1;
+            let mut p = w.player_mut(B).unwrap();
+            p.set_current_tech(Some(ids.mining));
+            p.set_current_civic(Some(ids.c_code_of_laws));
+            drop(p);
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
                 w.edit_city(other, |c| c.population = 10);

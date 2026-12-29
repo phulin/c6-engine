@@ -97,7 +97,7 @@ impl MinorSeat {
         rng: &mut c6_sim::DecisionDraws,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
-        if p.cities.is_empty() {
+        if p.cities.is_empty() && p.kind != c6_state::PlayerKind::FreeCities {
             return None;
         }
         use c6_state::delta::ResearchCompletion;
