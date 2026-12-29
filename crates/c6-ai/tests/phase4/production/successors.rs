@@ -82,7 +82,11 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.active_order().unwrap().item, Train(ids.crossbowman));
     assert_eq!(work(&sim, city), (824, 0));
-    assert!(c.suspended.is_empty());
+    assert_eq!(c.suspended.len(), 1);
+    assert_eq!(
+        (c.suspended[0].item, c.suspended[0].progress),
+        (Train(ids.slinger), -113)
+    );
 }
 
 #[test]
@@ -122,6 +126,21 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
             0
         );
     }
+    // The replacement spent our Iron. Resuming the old type must
+    // consume the outstanding Production before new investment begins.
+    set(&mut sim, city, Train(ids.warrior));
+    assert_eq!(work(&sim, city), (-100, 0));
+    credit(&mut sim, city, 37);
+    assert_eq!(work(&sim, city), (-63, 0));
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
+    set(&mut sim, city, Train(ids.warrior));
+    assert_eq!(work(&sim, city), (-63, 0));
+    credit(&mut sim, city, 100);
+    assert_eq!(work(&sim, city), (37, 0));
 }
 
 #[test]

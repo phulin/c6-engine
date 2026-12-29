@@ -114,6 +114,7 @@ pub(super) fn upgrade(
     r: &CompiledRules,
     w: &mut c6_state::WorldMut<'_>,
     id: c6_core::CityId,
+    source: ProductionOrder,
     target: ProductionOrder,
 ) -> Option<ProductionOrder> {
     use super::queue;
@@ -137,6 +138,22 @@ pub(super) fn upgrade(
         )
     });
     queue::activate_front(r, w, id);
+    // Both writes happen after the intervening front checks, even if
+    // the replacement could not reserve the requested formation.
+    if source.has_balance() {
+        w.edit_city(id, |c| {
+            if let Some(copy) = c
+                .queue
+                .iter_mut()
+                .find(|o| o.item.shares_progress(source.item))
+            {
+                copy.progress = source.progress;
+                copy.fraction = source.fraction;
+            } else {
+                c.suspended.push(source);
+            }
+        });
+    }
     let city = w.state().cities().get(id)?;
     // A surviving copy of another rank uses the same production account.
     if let Some(front) = city

@@ -202,6 +202,12 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             .insert_tech(artillery.prereq_tech.unwrap());
         assert_eq!(economy::credit_production(r, &mut w, &rt, city, 200), None);
         let c = w.state().cities().get(city).unwrap();
+        if oil > 0 {
+            assert_eq!(
+                (c.suspended[0].item, c.suspended[0].progress),
+                (initial, -200)
+            );
+        }
         if waiting {
             let p = w.state().players().get(owner).unwrap();
             assert_eq!(p.strategic_amount(ids.oil), (oil - required).max(0));
@@ -212,9 +218,9 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             assert_eq!(w.state().climate().unit_emissions, required * 980);
             if oil <= required {
                 // The Tank gets a second front check before the Army pays.
-                assert_eq!(c.suspended.len(), 1);
+                assert_eq!(c.suspended.len(), 2);
                 assert_eq!(
-                    (c.suspended[0].item, c.suspended[0].progress),
+                    (c.suspended[1].item, c.suspended[1].progress),
                     (target, 900)
                 );
                 assert_eq!(c.queue.len(), usize::from(oil == 2));
@@ -255,9 +261,9 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         }
         if oil < required {
             assert!(c.active_order().is_none());
-            assert_eq!(c.suspended.len(), 1);
+            assert_eq!(c.suspended.len(), 2);
             assert_eq!(
-                (c.suspended[0].item, c.suspended[0].progress),
+                (c.suspended[1].item, c.suspended[1].progress),
                 (target, 900)
             );
             queue(&mut w, target, false);

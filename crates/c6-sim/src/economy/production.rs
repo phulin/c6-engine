@@ -16,6 +16,11 @@ fn value(cents: i32, fraction: u8) -> i64 {
     i64::from(cents) * CENT + i64::from(fraction)
 }
 
+fn split_balance(value: i64) -> (i32, u8) {
+    let v = value.clamp(i64::from(i32::MIN) * CENT, i64::from(i32::MAX) * CENT);
+    (v.div_euclid(CENT) as i32, v.rem_euclid(CENT) as u8)
+}
+
 fn split(value: i64) -> (i32, u8) {
     let v = value.clamp(0, i64::from(i32::MAX) * CENT);
     ((v / CENT) as i32, (v % CENT) as u8)
@@ -334,7 +339,7 @@ pub fn production_turns_q8(
             city.queue
                 .iter()
                 .chain(&city.suspended)
-                .find(|q| q.item.shares_progress(item) && q.has_progress())
+                .find(|q| q.item.shares_progress(item) && q.has_balance())
                 .map(|q| value(q.progress, q.fraction))
                 .or_else(|| {
                     let site = match item {
@@ -520,15 +525,19 @@ pub(super) fn invest(
     // credit leaves them uninvested and chargeable again. The replacement
     // path instead tests the new unit's carryover after adding this credit.
     let front = if let Some(mut target) = replacement {
-        (target.progress, target.fraction) = split(progress + credit);
-        super::successors::upgrade(rules, w, id, target)
+        // UpdateUnitProgress assigns the entire carryover to the new
+        // type and subtracts that same amount from the old account.
+        let mut source = *city.active_order().unwrap();
+        (source.progress, source.fraction) = split_balance(-credit);
+        (target.progress, target.fraction) = split_balance(progress + credit);
+        super::successors::upgrade(rules, w, id, source, target)
     } else {
         Some(*order)
     };
     let charge = if replacement.is_some() {
         progress + credit > 0
     } else {
-        progress == 0
+        progress <= 0
     };
     if charge {
         super::stockpile::spend(
@@ -605,7 +614,7 @@ pub(super) fn invest(
             (order.progress, order.fraction) = if repair {
                 (0, 0)
             } else {
-                split(progress + credit)
+                split_balance(progress + credit)
             };
         }
     });

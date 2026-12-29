@@ -85,7 +85,14 @@ pub struct ProductionOrder {
 }
 
 impl ProductionOrder {
+    /// XP2 only exempts positive investment from strategic start costs.
     pub fn has_progress(&self) -> bool {
+        self.progress > 0 || (self.progress == 0 && self.fraction != 0)
+    }
+
+    /// An automatic upgrade can leave a negative unit balance. Keep it
+    /// through queue changes even though it grants no investment exemption.
+    pub fn has_balance(&self) -> bool {
         self.progress != 0 || self.fraction != 0
     }
 }

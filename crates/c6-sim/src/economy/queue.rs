@@ -162,7 +162,7 @@ pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionO
         super::zoning::pause(world, id, order);
         return;
     }
-    if !order.has_progress() {
+    if !order.has_balance() {
         return;
     }
     if let Some(id) = site(world, city, order.item) {
@@ -185,7 +185,7 @@ pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionO
 // XP2 has a single progress account for a unit or project type even when
 // the queue contains several copies. The front copy owns the invested work.
 fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
-    if order.has_progress() {
+    if order.has_balance() {
         return;
     }
     let Some(c) = w.state().cities().get(city) else {
@@ -197,7 +197,7 @@ fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
         .position(|o| o.item.shares_progress(order.item));
     let queued =
         c.queue.iter().enumerate().skip(1).find_map(|(i, o)| {
-            (o.item.shares_progress(order.item) && o.has_progress()).then_some(i)
+            (o.item.shares_progress(order.item) && o.has_balance()).then_some(i)
         });
     if saved.is_none() && queued.is_none() {
         return;

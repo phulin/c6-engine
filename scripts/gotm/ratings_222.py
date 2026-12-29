@@ -94,11 +94,48 @@ def construction_counts(core, stats, save, peaks):
     # Moment payloads give a collection index, while both v27 vectors
     # store type hashes in collection order.
     military = {}
-    for name in ("SCOUT", "SPEARMAN", "ZULU_IMPI", "HEAVY_CHARIOT", "KNIGHT"):
+    for name in ("SCOUT", "SPEARMAN", "ZULU_IMPI", "HEAVY_CHARIOT", "KNIGHT", "BOMBARD", "ARTILLERY"):
         key = save.type_id("UNIT_" + name)
         military[name.lower()] = dict(index=list(built).index(key), constructed=built[key])
     return military, {k.lower(): [built[key], costs[key]] for k in ("SETTLER", "BUILDER", "TRADER")
             for key in [save.type_id("UNIT_" + k)]}
+
+
+def strategic_production(core, pair, save):
+    # Player::Resources v16. The accumulated rates are Q8. Reservations,
+    # free extraction and cap modifiers follow the luxury assignments.
+    names = "ALUMINUM COAL HORSES IRON NITER OIL URANIUM".split()
+    stock = {}
+    for i, name in enumerate(names):
+        key = save.type_id("RESOURCE_" + name)
+        k, size, amount, imports, exports = struct.unpack_from("<I4i", core, 2322807 + i * 20)
+        save.require(k == key and size == 3 and imports == exports == 0, "resource stock")
+        def field(start):
+            k, n = struct.unpack_from("<Ii", core, start + i * 8)
+            save.require(k == key, "resource ledger order")
+            return n
+        stock[name.lower()] = dict(amount=amount, extracted_q8=field(2323411),
+                                   reserved=field(2324235), free=field(2326415),
+                                   cap_bonus=field(2327287))
+
+    # Join the v51 city to its v16 queue. Of the unit arrays followed by
+    # district arrays, only progress is immediately followed by projects.
+    city, = [c for c in pair["cities"] if c["plot"] == 1798]
+    y, x = divmod(city["plot"], pair["end"]["width"])
+    header = struct.pack("<5i", 51, city["id"], x, y, 0)
+    save.require(core.count(header) == 1, "Zulu city header")
+    pos = core.index(header)
+    save.require(struct.unpack_from("<i", core, pos + 32)[0] == city["id"], "city AI ID")
+    unit = struct.pack("<II", 144, save.type_id("UNIT_SETTLER"))
+    district = struct.pack("<II", 36, save.type_id("DISTRICT_CITY_CENTER"))
+    project = struct.pack("<II", 38, save.type_id("PROJECT_REPAIR_OUTER_DEFENSES"))
+    start, = [pos + m.start() + 4 for m in re.finditer(re.escape(unit), core[pos:pos + 23000])
+              if core.startswith(district, pos + m.start() + 1156)
+              and core.startswith(project, pos + m.start() + 1448)]
+    progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
+    save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
+                 "unit production accounts")
+    return dict(stock=stock, city=city["plot"], bombard_q8=progress[54][1])
 
 
 def policies(core, save, offset, government):
@@ -444,6 +481,7 @@ if __name__ == "__main__":
     pair = json.loads(args.pair.read_text())
     save.require(all(pair["seat"][k] == v for k, v in seat.items()), "seat mismatch")
     result = ratings(raw, pair["turns"][-1]["stats"], save)
+    result["production"] = strategic_production(raw, pair, save)
     result["global_construction"] = global_construction(raw, save)
     result["military_counts"], result["civilian_costs"] = construction_counts(
         raw, pair["turns"][-1]["stats"], save, result)
