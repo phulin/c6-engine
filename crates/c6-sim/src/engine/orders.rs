@@ -154,52 +154,41 @@ impl Simulator {
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let projection =
             projection.or_else(|| u.avoid_capture.then_some(RouteOrder::KnownProjected(true)));
-        let order = if let Some(projection) = projection {
-            let player = self.state.players().get(actor).unwrap();
-            let in_fog = player.discovered.contains(destination.index())
-                && !player.visible.contains(destination.index());
-            // TestMoveTo checks the destination before generating a path.
-            // A tactical order with 0x9001 also fails when a hostile
-            // builder occupies a known tile in fog (Online 48363).
-            // Standard 37069 rejects a scout returning to its occupied
-            // camp in fog, even without the known-terrain requirement.
-            // 0x1000 relaxes future *intermediate* steps, but does not
-            // authorize attacking an occupied destination (0x10).
-            if matches!(
-                projection,
-                RouteOrder::Projected(_) | RouteOrder::KnownProjected(_)
-            ) && !u.movement.is_zero()
-                && self.runtime.units_at(destination).any(|id| {
-                    self.state.units().get(id).is_some_and(|v| {
-                        // A peaceful foreign warrior blocks a builder's
-                        // destination too (Online 54260).
-                        actor != v.owner
-                            && self.rules.unit(v.kind).on_primary_layer()
-                            && (self.state.is_at_war(actor, v.owner)
-                                || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
-                            && (matches!(projection, RouteOrder::KnownProjected(_))
-                                || in_fog
-                                || crate::visibility::sees_unit(
-                                    &self.rules,
-                                    &self.state,
-                                    player,
-                                    v,
-                                ))
-                    })
+        let player = self.state.players().get(actor).unwrap();
+        let visible = player.visible.contains(destination.index());
+        let in_fog = player.discovered.contains(destination.index()) && !visible;
+        // TestMoveTo rejects occupied goals before generating a path.
+        // This includes discovered tiles in fog for tactical moves
+        // (Online 48363, Standard 37069) and ordinary AI orders
+        // (Standard 43386). The 0x1000 exemption is for intermediate steps.
+        let tactical = matches!(
+            projection,
+            Some(RouteOrder::Projected(_) | RouteOrder::KnownProjected(_))
+        );
+        let ordinary =
+            projection.is_none() && !allow_attack && player.human_difficulty.is_none() && in_fog;
+        if (tactical || ordinary)
+            && !u.movement.is_zero()
+            && self.runtime.units_at(destination).any(|id| {
+                self.state.units().get(id).is_some_and(|v| {
+                    // A peaceful foreign warrior blocks a builder's
+                    // destination too (Online 54260).
+                    actor != v.owner
+                        && self.rules.unit(v.kind).on_primary_layer()
+                        && (self.state.is_at_war(actor, v.owner)
+                            || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
+                        && (matches!(projection, Some(RouteOrder::KnownProjected(_)))
+                            || in_fog
+                            || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
                 })
-            {
-                movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);
-                return;
-            }
+            })
+        {
+            movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);
+            return;
+        }
+        let order = if let Some(projection) = projection {
             projection
         } else if allow_attack {
-            let visible = self
-                .state
-                .players()
-                .get(actor)
-                .unwrap()
-                .visible
-                .contains(destination.index());
             if resumed && visible && self.move_attack_target(&u, destination) {
                 // Processing automatic moves cannot initiate combat.
                 movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);

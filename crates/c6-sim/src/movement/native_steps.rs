@@ -419,6 +419,48 @@ fn projected_move_rejects_a_hostile_warrior_in_fog() {
     projected_enemy_goal(false, false);
 }
 
+// Standard 43386. The route preview cannot see a scout in fog, but
+// executing the builder's non-attacking order fails before the first step.
+#[test]
+fn ordinary_ai_move_checks_an_explored_goal_in_fog_on_execution() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(48), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(11),
+        None,
+    );
+    let start = PlotId::new(50);
+    let destination = PlotId::new(56);
+    let unit = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+    spawn_unit(r, &mut w, PlayerId::new(1), ids.scout, destination, None);
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let p = w.state().players().get(actor).unwrap();
+    assert!(p.discovered.contains(destination.index()) && !p.visible.contains(destination.index()));
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.ordered_route(unit, destination).is_some());
+    let mut sim = Simulator::from_snapshot(state);
+    let before = sim.state().units().get(unit).unwrap().movement;
+    assert!(!before.is_zero());
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveTo { unit, destination }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!((u.plot, u.movement), (start, before));
+    assert!(!u.has_pending_operation());
+}
+
 fn tactical_board() -> GameState {
     let (r, ids) = stock_rules();
     let mut state = GameState::new_at_speed(
