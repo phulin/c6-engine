@@ -566,6 +566,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     | Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
                     _ => None,
                 },
+                issued_move,
                 known_only: matches!(
                     target,
                     Target::Projected(_, _, Some(_)) | Target::CampPatrol

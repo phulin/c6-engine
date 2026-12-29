@@ -681,6 +681,24 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
         q.projected_route(builder, goal, Some(exposure), &[])
             .is_some()
     );
+
+    // Standard 45, 204042. With no escort and no flags, a slinger
+    // still has to go around the city. The scout may plan through it.
+    let scout = w.state().units().get(scout).unwrap();
+    assert!(search::move_to(r, w.state(), &mut rt, scout, goal).is_some());
+    let slinger = spawn_unit(r, &mut w, actor, ids.slinger, PlotId::new(51), None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    assert!(
+        !w.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .visible
+            .contains(city.index())
+    );
+    let slinger = w.state().units().get(slinger).unwrap();
+    assert!(search::move_to(r, w.state(), &mut rt, slinger, goal).is_none());
 }
 
 fn projected_enemy_goal(visible: bool, known_only: bool) {

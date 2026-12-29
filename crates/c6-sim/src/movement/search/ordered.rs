@@ -11,6 +11,7 @@ pub(super) struct Mode<'a> {
     pub frontier_terrain: Option<&'a GameState>,
     pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
     pub known_only: bool,
+    pub issued_move: bool,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
     pub avoid_hostile: bool,
@@ -240,9 +241,10 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 }
                 _ => q.nav.tile(to),
             };
-            // A ranged escort cannot project a future attack into
-            // a hostile city, even in fog (Standard seed 44, 131934).
-            if mode.known_only
+            // A ranged unit cannot project a future attack into a hostile
+            // city in fog, whether escorting on known terrain (Standard 44,
+            // 131934) or moving alone on an ordinary order (45, 204042).
+            if (mode.known_only || mode.issued_move && mode.revealed.contains(to.index()))
                 && q.profile.moving_members().any(|m| m.ranged_dominant)
                 && mode.live_stacks.is_some_and(|(_, state, _)| {
                     state
