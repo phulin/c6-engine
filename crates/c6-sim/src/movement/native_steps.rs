@@ -423,6 +423,17 @@ fn projected_move_rejects_a_hostile_warrior_in_fog() {
 // executing the builder's non-attacking order fails before the first step.
 #[test]
 fn ordinary_ai_move_checks_an_explored_goal_in_fog_on_execution() {
+    occupied_ai_goal(false);
+}
+
+// Standard 144907. A warrior cannot initiate an attack on a barbarian
+// settler on an unexplored tile. Windows returned an empty path.
+#[test]
+fn ai_attack_move_checks_an_unexplored_goal_on_execution() {
+    occupied_ai_goal(true);
+}
+
+fn occupied_ai_goal(attack: bool) {
     let (r, ids) = stock_rules();
     let mut state = tactical_board();
     let mut log = DeltaLog::new();
@@ -439,23 +450,32 @@ fn ordinary_ai_move_checks_an_explored_goal_in_fog_on_execution() {
     );
     let start = PlotId::new(50);
     let destination = PlotId::new(56);
-    let unit = spawn_unit(r, &mut w, actor, ids.builder, start, None);
-    spawn_unit(r, &mut w, PlayerId::new(1), ids.scout, destination, None);
-    crate::visibility::survey_world(r, &mut w, actor);
+    let (mover, blocker) = if attack {
+        (ids.warrior, ids.settler)
+    } else {
+        (ids.builder, ids.scout)
+    };
+    let unit = spawn_unit(r, &mut w, actor, mover, start, None);
+    spawn_unit(r, &mut w, PlayerId::new(1), blocker, destination, None);
+    if !attack {
+        crate::visibility::survey_world(r, &mut w, actor);
+    }
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w, &mut rt);
     let p = w.state().players().get(actor).unwrap();
-    assert!(p.discovered.contains(destination.index()) && !p.visible.contains(destination.index()));
+    assert_eq!(p.discovered.contains(destination.index()), !attack);
+    assert!(!p.visible.contains(destination.index()));
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     assert!(q.ordered_route(unit, destination).is_some());
     let mut sim = Simulator::from_snapshot(state);
     let before = sim.state().units().get(unit).unwrap().movement;
     assert!(!before.is_zero());
-    sim.execute(
-        actor,
-        Command::Movement(MovementOrder::MoveTo { unit, destination }),
-    )
-    .unwrap();
+    let order = if attack {
+        MovementOrder::AttackMove { unit, destination }
+    } else {
+        MovementOrder::MoveTo { unit, destination }
+    };
+    sim.execute(actor, Command::Movement(order)).unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.plot, u.movement), (start, before));
     assert!(!u.has_pending_operation());

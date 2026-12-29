@@ -253,7 +253,7 @@ events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
 The tests for each speed use the corresponding private recording. To
-check Standard from the opening through the start of turn 51, run
+check Standard from the opening through the start of turn 52, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -266,7 +266,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 51, event 143053 | 6,821 | At 144907 Windows returned an empty path for a city-state Warrior. The simulator moved it from (41, 32) to (41, 33). |
+| Standard | Turn 52, event 147072 | 6,940 | At 147321 the replay could not resolve the Theater Square district. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

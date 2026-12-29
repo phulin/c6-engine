@@ -158,15 +158,16 @@ impl Simulator {
         let visible = player.visible.contains(destination.index());
         let in_fog = player.discovered.contains(destination.index()) && !visible;
         // TestMoveTo rejects occupied goals before generating a path.
-        // This includes discovered tiles in fog for tactical moves
-        // (Online 48363, Standard 37069) and ordinary AI orders
-        // (Standard 43386). The 0x1000 exemption is for intermediate steps.
+        // Tactical orders check discovered tiles in fog (Online 48363,
+        // Standard 37069). Ordinary AI moves also check unexplored goals,
+        // including attack orders downgraded because the target is out of
+        // sight (Standard 43386, 144907).
         let tactical = matches!(
             projection,
             Some(RouteOrder::Projected(_) | RouteOrder::KnownProjected(_))
         );
         let ordinary =
-            projection.is_none() && !allow_attack && player.human_difficulty.is_none() && in_fog;
+            projection.is_none() && !allow_attack && player.human_difficulty.is_none() && !visible;
         if (tactical || ordinary)
             && !u.movement.is_zero()
             && self.runtime.units_at(destination).any(|id| {
@@ -178,6 +179,7 @@ impl Simulator {
                         && (self.state.is_at_war(actor, v.owner)
                             || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
                         && (matches!(projection, Some(RouteOrder::KnownProjected(_)))
+                            || ordinary
                             || in_fog
                             || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
                 })
