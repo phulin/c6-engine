@@ -1308,3 +1308,61 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     );
     assert_eq!(advance(&mut sim, RouteOrder::Projected(true)), stop);
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
+    let (r, ids) = stock_rules();
+    let (mut sim, goal) = field();
+    sim.external_ai = true;
+    let start = shift(goal, -1);
+    let look = sim
+        .state
+        .board()
+        .geometry()
+        .neighbor(goal, Direction::NorthEast)
+        .unwrap();
+    let threat = shift(look, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(MOHENJO, CHINA);
+    w.set_war(MOHENJO, CHINA, true);
+    for p in [start, goal, look, shift(goal, 1), shift(goal, 2), threat] {
+        w.set_route(p, RouteTier::Classical);
+    }
+    let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
+    let archer = spawn_unit(r, &mut w, MOHENJO, ids.archer, goal, None);
+    spawn_unit(r, &mut w, CHINA, ids.scout, threat, None);
+    publish(&mut sim);
+    sim.advance_roster(CHINA, &mut Vec::new());
+    let visible = |sim: &Simulator| {
+        sim.state
+            .players()
+            .get(MOHENJO)
+            .unwrap()
+            .visible
+            .contains(threat.index())
+    };
+    assert!(!visible(&sim));
+    sim.execute(
+        MOHENJO,
+        Command::Movement(MovementOrder::MoveTo {
+            unit: archer,
+            destination: look,
+        }),
+    )
+    .unwrap();
+    assert!(visible(&sim));
+    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, MOHENJO);
+    assert!(q.civilian_danger().levels[goal.index()] > 0);
+    sim.execute(
+        MOHENJO,
+        Command::Movement(MovementOrder::ProjectedMove {
+            unit: builder,
+            destination: goal,
+            known_only: false,
+            avoid_land_danger: true,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state.units().get(builder).unwrap().plot, goal);
+}

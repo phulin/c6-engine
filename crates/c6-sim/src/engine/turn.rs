@@ -986,17 +986,21 @@ impl Simulator {
         // The same snapshot includes ranged exposure. Standard 43 kills
         // a horse archer at 132408 but the settler still avoids its fire
         // at 132478.
+        // City-states also keep this snapshot. In Standard 45, 253132,
+        // an archer reveals a scout after activation. The builder at
+        // 253153 still walks into its reach.
         #[cfg(feature = "native-replay")]
         if self.external_ai {
-            self.initial_danger = (player_kind == PlayerKind::Major).then(|| {
-                let mut q = crate::movement::SpatialQueries::new(
-                    &self.rules,
-                    &self.state,
-                    &self.runtime,
-                    actor,
-                );
-                (actor, q.civilian_danger())
-            });
+            self.initial_danger = matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
+                .then(|| {
+                    let mut q = crate::movement::SpatialQueries::new(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                    );
+                    (actor, q.civilian_danger())
+                });
         }
         self.resume_orders(actor, events);
 
