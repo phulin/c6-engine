@@ -146,17 +146,18 @@ then compares the turn, winner, victory and shared unit fields.
 
 ## Replay from the opening
 
-Both games were recorded again with the same Windows DLL to capture each use of
-the random generator. The new directories are `draws-online` and
-`draws-standard`. Both recordings reach the same winners and turns as above.
-The Rust simulator still stops before victory in both games.
+For Standard seed 42, use the latest complete Windows recording in
+`artifacts/windows-xp2/trades/standard-42`. It includes trade terms, orders,
+random draws and saves from one game. The Online recording is in
+`artifacts/windows-xp2/draws-online`. The Rust simulator still stops before
+victory in both games.
 
 Run from the repository root. The first command after choosing the recording
 prepares `game.jsonl` and checks the hash of every Windows save. You only need
 to repeat it after changing how the recording is read.
 
 ```sh
-run=artifacts/windows-xp2/draws-online  # or draws-standard
+run=artifacts/windows-xp2/trades/standard-42
 python3 -B scripts/native/windows/game.py "$run"
 cargo run -q -p c6-sim --features native-replay --example windows_game -- "$run/game.jsonl"
 ```
@@ -178,22 +179,10 @@ on Standard turn 44 Scythia offered America open borders and five gold
 per turn in exchange for salt. The simulator assigns the luxury, recalculates
 amenities and completes Horseback Riding in time for the turn 49 order.
 
-For a recording made before the probe, capture the same game through the
-desired turn and use a separate output file. Use a fresh directory, the
-original seed and speed, and a free worker. The following example reuses
-the original saves and collects terms through turn 60.
-
-```sh
-run=artifacts/windows-xp2/draws-standard
-probe=artifacts/windows-xp2/deals-42
-C6_ROUTES_ONLY=1 python3 -B scripts/native/windows/capture.py standard --seed 42 --worker 1 --routes-through 60 --output "$probe"
-python3 -B scripts/native/windows/game.py "$run" --deals-from "$probe" --output "$probe/game.jsonl"
-```
-
-The conversion checks the matching prefix of native actions, unit results,
-frame rosters and sizes, event sequence and random draws. It compares deal
-confirmations in full. Other notifications can contain unstable padding,
-so it compares their timing and hash without the opaque payload.
+Windows reports a separate declaration of war for each city-state joining
+its suzerain. For example, at Standard 195350 Brazil declared a surprise war
+on Preslav. At 195360 the replay checks that Nazca already joined Brazil’s
+war through the simulator’s diplomacy rules.
 
 The older recordings lack `draws.txt`. Each line of that file records the
 event number, previous seed, number of previous draws, upper bound, address
@@ -256,8 +245,11 @@ The program treats those as effects. Some choices must be inferred from
 events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
-The tests for each speed use the corresponding private recording. To
-check Standard from the opening through the start of turn 64, run
+The Standard opening test reads `trades/standard-42/game.jsonl` under
+`artifacts/windows-xp2`. It falls back to `draws-standard/game.jsonl` only
+when the current file is absent. Older recordings can lack trade terms
+needed to reach the checkpoint. To check Standard through the start of
+turn 66, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -270,7 +262,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 64, event 194763 | 9,118 | At 195350 the replay could not translate Brazil’s declaration of war. |
+| Standard | Turn 66, event 202976 | 9,536 | Before the Archer promotion at 204261, Brussels had no pending order for the unit. The simulator still had a move queued. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

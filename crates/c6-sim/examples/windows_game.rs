@@ -845,6 +845,38 @@ impl Game {
         let r = self.sim.rules();
         let cmd = match key {
             "deal" => return self.deal(actor, a),
+            "declare_war" => {
+                use c6_state::diplomacy::WarCause;
+                // Types.Hash in the pinned XP2 gameplay database.
+                const SURPRISE_WAR: i64 = 0x4396_d725;
+                const SUZERAIN_WAR: i64 = 0x5064_ce64;
+                let target = seat(num(&a["choice"]));
+                match a["arg"].as_i64() {
+                    Some(SURPRISE_WAR) => {
+                        Command::Diplomacy(c6_sim::DiplomacyOrder::DeclareWarWithCause {
+                            target,
+                            cause: WarCause::Surprise,
+                        })
+                    }
+                    Some(SUZERAIN_WAR) => {
+                        // City-states join automatically. Verify that the
+                        // simulator already processed the patron's war.
+                        let state = self.sim.state();
+                        let cause = state.diplomacy().get(actor, target).initiated_war;
+                        if matches!(cause, Some(WarCause::Suzerain(patron))
+                            if state.suzerain(actor) == Some(patron)
+                                && state.is_at_war(patron, target)
+                                && state.is_at_war(actor, target))
+                        {
+                            return Ok(());
+                        }
+                        return Err(format!(
+                            "missing suzerain war {actor:?} against {target:?}, found {cause:?}"
+                        ));
+                    }
+                    arg => return Err(format!("unknown declaration of war {arg:?}")),
+                }
+            }
             // The pinned XP2 Governments and CommemorationTypes tables
             // use the same order as the stock rules.
             "government" => {
@@ -1797,16 +1829,20 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
 
 #[cfg(test)]
 fn check_opening(speed: &str, saves: u32) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-        "../../artifacts/windows-xp2/draws-{speed}/game.jsonl"
-    ));
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/windows-xp2");
+    let latest = root.join("trades/standard-42/game.jsonl");
+    let path = if speed == "standard" && latest.try_exists().unwrap() {
+        latest
+    } else {
+        root.join(format!("draws-{speed}/game.jsonl"))
+    };
     replay(&path, Some(saves)).unwrap();
 }
 
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 64);
+    check_opening("standard", 66);
 }
 
 #[test]
@@ -2080,6 +2116,35 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     game.step(&json!({"kind": "result", "action": 2, "after": unit}))
         .unwrap();
     assert_eq!(game.sim.state().units().get(target).unwrap().hp, 100);
+}
+
+#[test]
+fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
+    use c6_state::diplomacy::WarCause;
+    use serde_json::json;
+    let mut state = Simulator::new_stock(Default::default()).snapshot();
+    let (actor, target, ally) = (seat(0), seat(1), seat(2));
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(actor, target);
+    w.set_met(actor, ally);
+    w.add_envoys(actor, ally, 3);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let declare = |owner, arg| {
+        json!({
+            "kind": "action", "name": "declare_war", "owner": owner, "choice": 1, "arg": arg
+        })
+    };
+    let join = declare(2, 1348783716);
+    assert!(game.step(&join).is_err());
+    assert!(game.step(&declare(0, -1)).is_err());
+    game.step(&declare(0, 1133958949)).unwrap();
+    assert_eq!(
+        game.sim.state().diplomacy().war_cause(actor, target),
+        Some(WarCause::Surprise)
+    );
+    game.step(&join).unwrap();
+    assert_eq!(game.orders, 1);
 }
 
 #[test]
