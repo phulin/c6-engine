@@ -391,8 +391,9 @@ impl Simulator {
         // During closing automation a voluntary stop before a friendly
         // stack can still leave a legal alternative this turn (Standard
         // seed 44, 117355). A visible foreign archer at peace blocks the
-        // same stop (Standard 43, 181900). Keep terrain waits cached.
-        if order == RouteOrder::KnownProjected(false)
+        // same stop (Standard 43, 181900). Even a civilian replans around
+        // a visible foreign unit (Standard 44, 253163 and 253239).
+        if matches!(order, RouteOrder::KnownProjected(_))
             && let Some(next) = steps.last()
             && next.turn > self.state.turn()
             && let Some(u) = self.state.units().get(unit)
@@ -402,13 +403,16 @@ impl Simulator {
                 };
                 other != unit
                     && movement::orders::friendly_slot(&self.rules, &self.state, u, v)
-                    && (actor == v.owner
-                        || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
+                    && if actor == v.owner {
+                        !order.avoids_capture()
+                    } else {
+                        crate::visibility::sees_unit(&self.rules, &self.state, player, v)
+                    }
             })
         {
             steps.clear();
         }
-        // A civilian waits behind a friendly stack (Standard 46, 98345),
+        // A civilian waits behind its own stack (Standard 46, 98345),
         // but can continue once it moves away (124152, then 124165).
         // Recheck the route with capture avoidance before spending the move.
         if order == RouteOrder::KnownProjected(true)

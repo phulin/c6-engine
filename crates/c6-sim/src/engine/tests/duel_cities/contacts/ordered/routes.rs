@@ -887,6 +887,9 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         // Standard 43, 181900. A peaceful foreign archer occupies the
         // next stop. The scout takes an open alternate step at turn end.
         (true, Some(ROME), false),
+        // Standard 44, 253163. A builder takes an alternate approach
+        // instead of waiting behind a peaceful foreign warrior.
+        (true, Some(ROME), true),
         (false, Some(MOHENJO), true),
         (true, Some(MOHENJO), true),
     ] {
@@ -898,7 +901,12 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             // Standard seed 44, 117355 reroutes around a friendly slinger.
             // Seed 46, 98345 waits before a friendly builder on the next
             // leg of a projected route that avoids capture.
-            spawn_unit(r, &mut w, owner, kind, next, None);
+            let blocker_kind = if civilian && owner == ROME {
+                ids.warrior
+            } else {
+                kind
+            };
+            spawn_unit(r, &mut w, owner, blocker_kind, next, None);
         } else {
             w.set_route(next, RouteTier::None);
             w.set_terrain(next, Terrain::Grassland, true);
@@ -933,7 +941,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
-        let wait = cached && (blocker.is_none() || civilian);
+        let wait = cached && (blocker.is_none() || civilian && blocker == Some(MOHENJO));
         assert_eq!(u.plot, if wait { start } else { east });
         assert_eq!(u.movement.is_zero(), !wait);
         assert!(u.has_pending_operation());
