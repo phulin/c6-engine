@@ -528,6 +528,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     _ => None,
                 },
                 visible: &player.visible,
+                revealed: &player.discovered,
                 origin: start,
                 future,
             });

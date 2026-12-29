@@ -843,3 +843,58 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
         }
     }
 }
+
+// Standard seed 43, 29589. The visible camp defender controls adjacent
+// explored land, but the scout can plan two steps across unknown land.
+#[test]
+fn scout_prices_control_only_on_discovered_terrain() {
+    let (r, ids) = stock_rules();
+    for discovered in [false, true] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        let middle = PlotId::new(52);
+        let goal = PlotId::new(53);
+        let enemy = PlotId::new(64);
+        for i in 0..108 {
+            if !(48..60).contains(&i) && i != enemy.index() as u32 {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(51), None);
+        w.edit_unit(scout, |u| {
+            u.movement = Mp::from_whole(3);
+            u.movement_start = u.movement;
+        });
+        spawn_unit(r, &mut w, PlayerId::new(1), ids.spearman, enemy, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::survey_world(r, &mut w, actor);
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        w.update_player_sight(actor, |s, _, _| {
+            assert!(s.visible.contains(enemy.index()));
+            for p in [middle, goal] {
+                s.visible.remove(p.index());
+                if !discovered {
+                    s.discovered.remove(p.index());
+                }
+            }
+        });
+        let unit = w.state().units().get(scout).unwrap();
+        let path = search::move_to(r, w.state(), &mut rt, unit, goal).unwrap();
+        assert_eq!(path[0].plot, middle);
+        assert_eq!(
+            path[0].remaining,
+            if discovered {
+                Mp::ZERO
+            } else {
+                Mp::from_whole(2)
+            }
+        );
+        assert_eq!(path[1].turn, u32::from(discovered));
+        assert_eq!(
+            path[1].remaining,
+            if discovered { Mp::ZERO } else { Mp::ONE }
+        );
+    }
+}

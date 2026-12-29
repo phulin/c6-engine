@@ -67,7 +67,12 @@ impl Query<'_> {
         // PathInitialize. Live placement later checks the arrival domain.
         let initial_water = self.profile.lead.started_embarked;
         if ORDERED {
-            step.triggers_zoc = self.nav.in_control_zone(&self.profile, to, initial_water);
+            // An observed defender cannot slow an ordered route on undiscovered
+            // ground (Standard seed 43, 29589). Live entry still checks control.
+            step.triggers_zoc = self
+                .projection
+                .is_none_or(|p| p.revealed.contains(to.index()))
+                && self.nav.in_control_zone(&self.profile, to, initial_water);
         }
         // Ordinary reach predicts both the action balance and the lock.
         // The former uses pre-placement control, the latter arrival control.

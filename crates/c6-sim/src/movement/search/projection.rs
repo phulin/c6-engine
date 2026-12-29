@@ -9,6 +9,7 @@ pub(super) struct Projection<'a> {
     pub future: bool,
     pub attack: Option<Attack<'a>>,
     pub visible: &'a c6_core::BitSet,
+    pub revealed: &'a c6_core::BitSet,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Attack<'a> {
