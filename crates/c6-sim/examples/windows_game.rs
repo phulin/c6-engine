@@ -1063,6 +1063,9 @@ impl Game {
                 }
                 Command::Diplomacy(c6_sim::DiplomacyOrder::MakePeace { target })
             }
+            "denounce" if a["flag"] == 1 => Command::Diplomacy(c6_sim::DiplomacyOrder::Denounce {
+                target: seat(num(&a["choice"])),
+            }),
             "declare_war" => {
                 use c6_state::diplomacy::WarCause;
                 // Types.Hash in the pinned XP2 gameplay database.
@@ -2958,6 +2961,37 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
         assert_eq!(game.orders, if current_tile { 1 } else { 2 });
         assert!(!game.waiting.contains_key(&unit));
     }
+}
+
+#[test]
+fn a_denouncement_records_the_issuer_once_and_requires_contact() {
+    use serde_json::json;
+    let (actor, target) = (seat(0), seat(1));
+    let mut state = Simulator::new_stock(Default::default()).snapshot();
+    let request = json!({
+        "kind":"action", "name":"denounce", "owner":0, "choice":1, "flag":1
+    });
+    assert!(
+        Game::new(Simulator::from_snapshot(state.clone()))
+            .step(&request)
+            .is_err()
+    );
+    state
+        .world_mut(&mut c6_state::DeltaLog::new())
+        .set_met(actor, target);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let mut unknown = request.clone();
+    unknown["flag"] = json!(0);
+    assert!(game.step(&unknown).is_err());
+    game.step(&request).unwrap();
+    let s = game.sim.state();
+    assert_eq!(
+        s.diplomacy().get(actor, target).history.denounced_on,
+        Some(s.turn())
+    );
+    assert_eq!(s.diplomacy().get(target, actor).history.denounced_on, None);
+    assert!(game.step(&request).is_err());
+    assert_eq!(game.orders, 1);
 }
 
 #[test]
