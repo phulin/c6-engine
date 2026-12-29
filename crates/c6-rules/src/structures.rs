@@ -366,7 +366,9 @@ pub(crate) fn install(r: &mut Ruleset) {
     if r.content.ethiopia {
         district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
     }
-    district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
+    if r.content.vietnam_kublai_khan {
+        district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
+    }
     district("oppidum", "Oppidum", Tech("iron_working"), DistrictRole::IndustrialZone, PlunderKind::None, true, true, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
     district("thanh", "Thành", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, false, true, false, true, 27, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
     if r.content.maya_gran_colombia {
@@ -649,8 +651,10 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("sukiennice", "Sukiennice", "commercial_hub", Tech("currency"), 120, 0, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 2, 0, 0, 0), 0, Yields::ZERO);
 
     building!("basilikoi_paides", "Basilikoi Paides", "encampment", Tech("bronze_working"), 90, 1, 1, 0, 0, 0, true, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
-    building!("grove","Grove","preserve",Civic("mysticism"),150,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
-    building!("sanctuary","Sanctuary","preserve",Civic("conservation"),440,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+    if r.content.vietnam_kublai_khan {
+        building!("grove","Grove","preserve",Civic("mysticism"),150,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+        building!("sanctuary","Sanctuary","preserve",Civic("conservation"),440,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+    }
     building!("palgum","Palgum","city_center",Tech("irrigation"),80,0,1,0,0,0,true,false,Yields::whole(0,2,0,0,0,0),0,Yields::ZERO);
     building!("navigation_school","Navigation School","campus",Tech("education"),250,2,1,0,0,0,true,false,Yields::whole(0,0,0,4,0,0),0,Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
@@ -813,18 +817,20 @@ pub(crate) fn install(r: &mut Ruleset) {
         target:TargetKind::Plot, channel:Channel::Appeal, op:ModifierOp::Add(1),
         predicate:Predicate::OldGrowthWoods,
     });
-    let preserve=district_id("preserve");
+    let preserve = r.content.vietnam_kublai_khan.then(|| district_id("preserve"));
     let hippodrome = district_id("hippodrome");
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
     ].map(|(land, water)| (district_id(land), district_id(water)));
-    r.districts[preserve.index()].adjacent_appeal_yields=[
-        ("grove",2,3,Yields::whole(1,0,0,0,0,1)),
-        ("grove",4,100,Yields::whole(2,0,0,0,2,2)),
-        ("sanctuary",2,3,Yields::whole(0,0,1,1,0,0)),
-        ("sanctuary",4,100,Yields::whole(0,2,2,2,0,0)),
-    ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:id(key),minimum,maximum,yields}).collect();
+    if let Some(preserve) = preserve {
+        r.districts[preserve.index()].adjacent_appeal_yields=[
+            ("grove",2,3,Yields::whole(1,0,0,0,0,1)),
+            ("grove",4,100,Yields::whole(2,0,0,0,2,2)),
+            ("sanctuary",2,3,Yields::whole(0,0,1,1,0,0)),
+            ("sanctuary",4,100,Yields::whole(0,2,2,2,0,0)),
+        ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:id(key),minimum,maximum,yields}).collect();
+    }
     let (complex, park) = exclusions[0];
     r.districts[hippodrome.index()].replaces = Some(complex);
     r.districts[hippodrome.index()].exclusive_with = Some(park);

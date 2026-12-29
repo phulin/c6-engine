@@ -170,6 +170,46 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
     assert!(w.state().quest(A, M).is_none());
 }
 
+// Windows Standard 46, 16914. Rome drew the fourth of four district
+// targets and earned an envoy on completing the Government Plaza at 98245.
+#[test]
+fn ancient_district_quests_use_the_installed_district_pool() {
+    let s = setup(46);
+    for vietnam_kublai_khan in [false, true] {
+        let (r, ids) = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+            vietnam_kublai_khan,
+            ..Default::default()
+        });
+        let mut choices = selection::candidates(&r, &s, s.players().get(A).unwrap(), M);
+        selection::order_targets(&r, &mut choices[4]);
+        let mut expected = vec![
+            Quest::ZoneDistrict(ids.holy_site),
+            Quest::ZoneDistrict(ids.campus),
+            Quest::ZoneDistrict(ids.encampment),
+            Quest::ZoneDistrict(ids.government_plaza),
+        ];
+        if vietnam_kublai_khan {
+            let preserve = r.districts.iter().find(|d| d.key == "preserve").unwrap();
+            expected.push(Quest::ZoneDistrict(preserve.kind));
+        }
+        assert_eq!(choices[4], expected);
+        let renaissance = &r.starts[Era::Renaissance as usize];
+        assert_eq!(
+            renaissance
+                .buildings
+                .iter()
+                .any(|&k| r.building(k).key == "grove"),
+            vietnam_kublai_khan
+        );
+        for key in ["grove", "sanctuary"] {
+            assert_eq!(
+                r.buildings.iter().any(|b| b.key == key),
+                vietnam_kublai_khan
+            );
+        }
+    }
+}
+
 #[test]
 fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     let (r, ids) = stock_rules();

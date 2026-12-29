@@ -252,6 +252,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             buildings: buildings
                 .split_whitespace()
                 .filter(|k| r.content.ethiopia || !matches!(*k, "consulate" | "chancery"))
+                .filter(|k| r.content.vietnam_kublai_khan || *k != "grove")
                 .map(|k| r.buildings.iter().find(|d| d.key == k).unwrap().kind)
                 .collect(),
         });
