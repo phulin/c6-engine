@@ -205,7 +205,15 @@ pub fn next_lock(
     {
         return None;
     }
-    let capacity = jobs(r, s, c, plot, None)?.capacity;
+    // Pillage can close the last slot before the next full assignment.
+    // ForceWorkerToPlot still compares the old lock with capacity zero
+    // and reallocates the city's workers. Only offer that reset while
+    // workers remain there, never a new assignment to a closed site.
+    let capacity = match jobs(r, s, c, plot, None) {
+        Some(job) => job.capacity,
+        None if c.worked_plots.contains(&plot) => 0,
+        None => return None,
+    };
     let here = count(&c.locked_plots, plot);
     let other = c.locked_plots.len() - here as usize;
     let available = (c.population as usize).saturating_sub(other);

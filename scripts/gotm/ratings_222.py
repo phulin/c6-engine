@@ -154,6 +154,7 @@ def check_marsh_routes(core, save, pair):
         for owner, city, plot in [(src, origin, path[0]), (dst, dest, path[-1])]:
             if owner == 0:
                 save.require(ids[plot] == city, "trade endpoint")
+        save.require(path[0] not in (1762, 1833, 1543), "outgoing trade")
         routes.add(uid)
     save.require(len(routes) == 15, "active routes")
 
@@ -240,19 +241,41 @@ def strategic_production(core, pair, save):
             save.require(all(locations[save.type_id("BUILDING_" + b)] < 0 for b in
                              ("MILITARY_ACADEMY", "SEAPORT", "STAR_FORT", "PALACE")),
                          "2180 other Science sources")
-        # Citizens v2 stores forced workers (including the free center)
-        # and ordinary workers separately. The last conquest has a graph
+        # Citizens v2 stores ordinary workers (including the free center)
+        # and forced workers separately. The last conquest has a graph
         # sample before its actual population is restored.
         pos = core.index(struct.pack("<3i", 2, 37, 1), start + 2200, start + 2500)
         _, count1, *jobs = struct.unpack_from("<78i", core, pos)
         save.require(count1 == jobs[37] == 37 and jobs[-1] == 6, "city assignments")
-        worked = [q for q, forced, regular in zip(job_plots(c["plot"], pair["end"]["width"]),
+        worked = [q for q, regular, forced in zip(job_plots(c["plot"], pair["end"]["width"]),
                   jobs[:37], jobs[38:-1], strict=True) if q != c["plot"]
                   for _ in range(forced + regular)]
         population, = struct.unpack_from("<i", core, start + 36)
         save.require(len(worked) == population and all(pair["end"]["plots"][q]["oc"] == c["id"]
                       for q in worked), "working citizens")
         science[c["plot"]]["worked"] = worked
+        idle, ordinary = struct.unpack_from("<ii", core, pos + 376)
+        save.require((idle, ordinary) == (0, sum(jobs[1:37])) and jobs[38] == 0,
+                     "citizen counters")
+        science[c["plot"]]["locked"] = [q for q, n in zip(
+            job_plots(c["plot"], pair["end"]["width"]), jobs[38:-1], strict=True)
+            for _ in range(n)]
+        if c["plot"] in (1762, 1833, 1543, 2602):
+            save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [c["plot"]]),
+                         "worked Science from disasters")
+            expected = {
+                1762: {"LIBRARY": 1836, "ZOO": 1760, "MILITARY_ACADEMY": 1911,
+                       "AMPHITHEATER": 1761, "MUSEUM_ARTIFACT": 1761},
+                1833: {"LIBRARY": 1757, "UNIVERSITY": 1757},
+                1543: {"MILITARY_ACADEMY": 1393},
+                2602: {"LIBRARY": 2453, "UNIVERSITY": 2453, "SHRINE": 2601,
+                       "TEMPLE": 2601, "SYNAGOGUE": 2601},
+            }[c["plot"]]
+            targets = {"LIBRARY", "UNIVERSITY", "RESEARCH_LAB", "ZOO", "MILITARY_ACADEMY",
+                       "SEAPORT", "STAR_FORT"}
+            for name in sorted(targets.union(expected)):
+                b = save.type_id("BUILDING_" + name)
+                save.require(locations[b] == expected.get(name, -1) and not damage[b], name)
         if c["plot"] == 2238:
             save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [2238]), "fertility")
             levels = []
@@ -285,7 +308,7 @@ def strategic_production(core, pair, save):
                 key, value = struct.unpack_from("<Ii", core, pos + 153 + 4 + 3*8)
                 save.require(key == y, "Campus Science")
                 science[c["plot"]]["adjacency_percent"] = value
-            if d["plot"] not in (1344, 2237, 2249, 2601) and not any(b[1] == d["plot"] for b in sites):
+            if d["plot"] not in (1344, 2237, 2249, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
             pos = core.index(loc, 2240000, 2313457) - 8

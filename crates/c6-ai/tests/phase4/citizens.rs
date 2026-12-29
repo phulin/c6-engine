@@ -511,3 +511,39 @@ fn park_host_follows_the_southern_base_tile() {
 
 #[path = "citizens/duel.rs"]
 mod duel;
+
+#[test]
+fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
+    let (_, ids) = stock_rules();
+    let p = plot(4);
+    for locked in [false, true] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| campus(w, 2, 2));
+        sim.execute(A, focus(city, Focus::Science)).unwrap();
+        if locked {
+            for _ in 0..2 {
+                sim.execute(A, manage(city, p)).unwrap();
+            }
+        }
+        assert_eq!(
+            job(&sim, city, p).unwrap().workers,
+            if locked { 2 } else { 1 }
+        );
+        let mut saved = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = saved.world_mut(&mut log);
+        for building in [ids.university, ids.library] {
+            w.pillage_building(city, building);
+        }
+        let mut sim = Simulator::from_snapshot(saved).with_runtime_verification(true);
+        assert!(job(&sim, city, p).is_none());
+        assert!(sim.execute(B, manage(city, p)).is_err());
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.next_citizen_lock(city, p), Some(0));
+        sim.execute(A, manage(city, p)).unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.locked_plots.is_empty());
+        assert_eq!(c.worked_plots.len(), 2);
+        assert!(!c.worked_plots.contains(&p));
+        assert!(sim.execute(A, manage(city, p)).is_err());
+    }
+}

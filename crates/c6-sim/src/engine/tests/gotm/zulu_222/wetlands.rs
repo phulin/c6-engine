@@ -217,3 +217,261 @@ fn gotm_222_marshes_before_potala() {
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     assert_eq!(output(&restored).income.science, 15 * 256 + 128);
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with separate worker vectors"]
+fn gotm_222_locked_specialists_and_population_threshold() {
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let rows = &ratings["production"]["science"];
+    let (r, i) = stock_rules();
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    found(&mut w, 0, 1578);
+    let palace = found(&mut w, 4, 2602);
+    let host = found(&mut w, 4, 2532);
+    restore_wonder(&mut w, &pair, palace, 2528);
+    restore_wonder(&mut w, &pair, host, 2606);
+    let centers = [1833, 1762, 1543];
+    let records = centers.map(|q| {
+        pair["cities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["plot"] == q)
+            .unwrap()
+    });
+    let graphs = records.map(|c| report(&pair, c));
+    assert_eq!(
+        graphs[0]["BuildingsBuiltByType"],
+        serde_json::json!({"BUILDING_LIBRARY":1,"BUILDING_UNIVERSITY":1})
+    );
+    assert_eq!(
+        graphs[1]["BuildingsBuiltByType"],
+        serde_json::json!({"BUILDING_ZOO":1})
+    );
+    assert_eq!(graphs[1]["BuildingsConstructed"]["204"], 13);
+    assert_eq!(graphs[1]["BuildingsConstructed"]["205"], 14);
+    let cities = centers.map(|q| {
+        let id = found(&mut w, 5, q);
+        transfer(r, &mut w, id, a, 100);
+        id
+    });
+    for (j, &city) in cities.iter().enumerate() {
+        let record = records[j];
+        let data = &rows[centers[j].to_string()];
+        assert_eq!(data["worked"], data["locked"]);
+        assert_eq!(data["envoys"], serde_json::json!([0, 0, 0]));
+        for d in record["districts"].as_array().unwrap() {
+            let plot = PlotId::new(num(&d["plot"]));
+            let kind = r
+                .districts
+                .iter()
+                .find(|k| {
+                    d["type"]
+                        == format!(
+                            "DISTRICT_{}",
+                            k.key.trim_end_matches("_square").to_uppercase()
+                        )
+                })
+                .unwrap()
+                .kind;
+            w.transfer_territory(city, plot);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                &mut w,
+                &rt,
+                city,
+                ProductionItem::District { kind, plot },
+            );
+        }
+        let buildings: &[&str] = match j {
+            0 => &["library"],
+            1 => &[
+                "library",
+                "amphitheater",
+                "museum_artifact",
+                "zoo",
+                "military_academy",
+            ],
+            _ => &["military_academy"],
+        };
+        for key in buildings {
+            let kind = r.buildings.iter().find(|b| b.key == *key).unwrap().kind;
+            economy::create_building(r, &mut w, city, kind);
+        }
+        // The save has a full set of locks only at submission. Hold the
+        // other jobs fixed for the growth control, leaving Marsh 1686 open.
+        let mut jobs = vec![];
+        for job in data["locked"].as_array().unwrap() {
+            let q = num(job);
+            let p = PlotId::new(q);
+            w.transfer_territory(city, p);
+            if q != 1686 {
+                jobs.push(p);
+            }
+        }
+        w.edit_city(city, |c| {
+            c.population = num(&graphs[j]["Population"]["210"]) as u16;
+            assert_eq!(jobs.len(), usize::from(c.population));
+            c.locked_plots = jobs.clone();
+            c.worked_plots = jobs;
+        });
+        let net = economy::city_net_amenities(r, w.state(), city);
+        w.edit_city(city, |c| c.luxury_amenities += 1 - net as i16);
+    }
+    assert_eq!(pair["end"]["plots"][1614]["r"], "RESOURCE_IRON");
+    w.set_resource(PlotId::new(1614), i.iron);
+    w.player_mut(a).unwrap().insert_revealed_resource(i.iron);
+    let fascism = r
+        .governments
+        .iter()
+        .find(|g| g.key == "fascism")
+        .unwrap()
+        .kind;
+    w.player_mut(a)
+        .unwrap()
+        .change_government(fascism, 208, None);
+    for key in ["five_year_plan", "rationalism", "military_research"] {
+        let d = r.policies.iter().find(|d| d.key == key).unwrap();
+        let mut player = w.player_mut(a).unwrap();
+        player.insert_civic(d.prereq_civic.unwrap());
+        player.active_policies_mut().push(d.kind);
+        economy::building_policies::attach(r, &mut w, a, d.kind);
+    }
+    let science = |s: &GameState| {
+        cities.map(|city| {
+            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city)
+                .income
+                .science
+        })
+    };
+    let whole = |s: &GameState| science(s).map(|n| n >> 8);
+    let observed = |turn: &str| graphs.map(|g| num(&g["Science"][turn]) as i64);
+    assert_eq!(whole(w.state()), observed("210"));
+    assert_eq!(graphs[0]["BuildingsConstructed"]["210"], 8);
+    assert_eq!(graphs[0]["BuildingsConstructed"]["211"], 9);
+    transfer(r, &mut w, host, a, 50);
+    assert_eq!(whole(w.state()), [11, 19, 8]);
+    economy::create_building(r, &mut w, cities[0], i.university);
+    assert_eq!(whole(w.state()), [15, 19, 8]);
+    let city = cities[1];
+    assert_eq!(graphs[1]["Population"]["211"], 15);
+    crate::progression::religion::benefits::change_population(r, &mut w, city, 15);
+    let marsh = PlotId::new(1686);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().worked_plots.last(),
+        Some(&marsh)
+    );
+    assert_eq!(
+        economy::citizens::next_lock(r, w.state(), a, city, marsh),
+        Some(1)
+    );
+    economy::citizens::lock(r, &mut w, city, marsh, 1);
+    assert_eq!(whole(w.state()), observed("211"));
+    assert_eq!(science(w.state())[1], 23 * 256 + 128);
+    let managed = economy::citizens::managed_plots(r, w.state(), a, city).unwrap();
+    for (q, n) in [(1836, 1), (1761, 2)] {
+        let job = managed.iter().find(|j| j.plot == PlotId::new(q)).unwrap();
+        assert_eq!((job.workers, job.locked, job.capacity), (n, n, n));
+    }
+    transfer(r, &mut w, palace, a, 50);
+    assert_eq!(whole(w.state()), [14, 18, 6]);
+    // Controlled loss of the sole Campus slot, after the observed state.
+    w.pillage_building(city, i.library);
+    let campus = PlotId::new(1836);
+    let reset = economy::citizens::next_lock(r, w.state(), a, city, campus).unwrap();
+    assert_eq!(reset, 0);
+    economy::citizens::lock(r, &mut w, city, campus, reset);
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(c.locked_plots.len(), 14);
+    assert!(!c.worked_plots.contains(&campus));
+    assert_eq!(whole(w.state()), [14, 14, 6]);
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with separate worker vectors"]
+fn gotm_222_automatic_jobs_at_last_conquest() {
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let record = pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["plot"] == 2602)
+        .unwrap();
+    let data = &ratings["production"]["science"]["2602"];
+    assert_eq!(data["locked"], serde_json::json!([]));
+    let (r, i) = stock_rules();
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    found(&mut w, 0, 1578);
+    let city = found(&mut w, 4, 2602);
+    for (index, tile) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        if tile["o"] != 0 || tile["oc"] != record["id"] {
+            continue;
+        }
+        let plot = PlotId::new(index as u32);
+        w.transfer_territory(city, plot);
+        if let Some(resource) = r
+            .resources
+            .iter()
+            .find(|d| tile["r"] == format!("RESOURCE_{}", d.key.to_uppercase()))
+        {
+            w.set_resource(plot, resource.kind);
+            if let Some(k) = resource.reveal_tech {
+                w.player_mut(a).unwrap().insert_tech(k);
+            }
+        }
+        if tile["im"] == "IMPROVEMENT_QUARRY" {
+            w.set_improvement(plot, i.quarry);
+        }
+    }
+    for d in record["districts"].as_array().unwrap() {
+        let plot = PlotId::new(num(&d["plot"]));
+        let kind = if d["type"] == "DISTRICT_IKANDA" {
+            i.encampment
+        } else {
+            r.districts
+                .iter()
+                .find(|k| d["type"] == format!("DISTRICT_{}", k.key.to_uppercase()))
+                .unwrap()
+                .kind
+        };
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District { kind, plot },
+        );
+    }
+    for key in ["library", "university", "shrine", "temple", "synagogue"] {
+        let kind = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+        economy::create_building(r, &mut w, city, kind);
+    }
+    for q in [2528, 2677] {
+        restore_wonder(&mut w, &pair, city, q);
+    }
+    assert_eq!(report(&pair, record)["Population"]["211"], 1);
+    crate::lifecycle::ownership::transfer_at_population(r, &mut w, city, a, 50, 8);
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.locked_plots.is_empty());
+    assert_eq!(c.worked_plots[0], PlotId::new(2601));
+    let mut actual = c.worked_plots.clone();
+    let mut expected = data["worked"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| PlotId::new(num(q)))
+        .collect::<Vec<_>>();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
