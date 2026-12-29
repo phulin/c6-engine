@@ -611,7 +611,15 @@ pub(super) fn align_patronage(
     for i in 0..w.state().players().slot_count() {
         let minor = PlayerId::from_index(i);
         if living_minor(w.state(), minor) {
-            crate::movement::borders::minor(rules, w, minor, w.state().suzerain(minor));
+            // A change first withdraws the old patron's access. Keep
+            // independent policy grants, but wait for the new patron's
+            // declarations and map exchange before opening its borders.
+            let patron = if changed.is_some_and(|(host, _)| host == minor) {
+                None
+            } else {
+                w.state().suzerain(minor)
+            };
+            crate::movement::borders::minor(rules, w, minor, patron);
         }
     }
     if !w.state().diplomacy().levies().is_empty() {

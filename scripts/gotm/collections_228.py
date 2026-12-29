@@ -771,6 +771,19 @@ def opening_occurrences(save, core, pair):
     check(31781967, 48, "POLICY_ENACTED", "POLICY_DIPLOMATIC_LEAGUE")
     for offset, turn in ((31782331, 49), (31782359, 49), (31782789, 50)):
         check(offset, turn, "CITY_STATE_INFLUENCE", 19)
+    check(31812999, 125, "POLICY_ENACTED", "POLICY_RAJ")
+    check(31813023, 125, "POLICY_ENACTED", "POLICY_COLONIAL_TAXES")
+    check(31813584, 127, "RESEARCH_TECH", "TECH_BANKING")
+    check(31814328, 128, "CITY_STATE_INFLUENCE", 15)
+    marker = struct.pack("<I", code("GOSSIP_CITY_STATE_INFLUENCE")) * 2
+    signals = []
+    for hit in re.finditer(re.escape(marker), core):
+        turn, seat, version, minor = save.Reader(core, hit.end()).read("4i")
+        if seat == 0 and minor == 13:
+            save.require(version == 6, "bad Taruga influence record")
+            signals.append(turn)
+    save.require(signals == [91, 100, 121, 125, 125, 125, 176], "Taruga influence timeline")
+    pair["taruga_signals"] = signals
     check(31787492, 65, "CULTUREVATE_CIVIC", "CIVIC_DEFENSIVE_TACTICS")
     check(31793472, 76, "CULTUREVATE_CIVIC", "CIVIC_FEUDALISM")
     check(31793524, 76, "POLICY_ENACTED", "POLICY_SERFDOM")

@@ -123,6 +123,9 @@ impl Influence {
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);
                 crate::visibility::grant_map(r, w, minor, patron);
+                // UpdateSuzerain grants open borders after outgoing
+                // visibility. Discoveries may themselves resolve quests.
+                crate::movement::borders::minor(r, w, minor, w.state().suzerain(minor));
             }
             for id in previous.into_iter().chain(patron) {
                 crate::economy::allocate_luxuries(r, w, id);

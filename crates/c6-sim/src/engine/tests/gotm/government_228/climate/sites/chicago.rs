@@ -26,6 +26,107 @@ fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> Unit
     entry.recipient.unwrap().1
 }
 
+fn add_seat(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
+    let (r, i) = stock_rules();
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        kind,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ))
+}
+
+#[test]
+fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
+    use c6_state::intelligence::{Contact, Gossip, Occurrence};
+    let (r, i) = stock_rules();
+    let (mut state, _, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let rival = add_seat(&mut w, PlayerKind::Major);
+    let minor = add_seat(&mut w, PlayerKind::CityState);
+    w.player_mut(minor)
+        .unwrap()
+        .set_city_state(Some(c6_rules::CityState::Taruga));
+    let plot = PlotId::new(36);
+    crate::lifecycle::apply_found_city(r, i, &mut w, minor, UnitId::NONE, plot, String::new());
+    w.set_met(A, minor);
+    w.set_met(rival, minor);
+    w.set_met(A, rival);
+    w.edit_intelligence(|intel| {
+        intel.record(
+            rival,
+            A,
+            Contact {
+                since: 1,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        )
+    });
+    // Synthetic counts put the first grant exactly at a tie.
+    w.add_envoys(A, minor, 2);
+    w.add_envoys(rival, minor, 2);
+    crate::diplomacy::give_free_envoy(r, &mut w, rival, minor);
+    assert!(w.state().diplomacy().has_open_borders(minor, rival));
+    let unit = recruit(&mut w, "zhou_daguan", 310, false);
+    w.move_unit(unit, plot);
+    let rt = SimRuntime::rebuild(w.state());
+    let start = w.pending_changes().entries().len();
+    let stock = w.state().players().get(A).unwrap().envoys_available;
+    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+    let s = w.state();
+    assert_eq!(s.players().get(A).unwrap().envoys_available, stock);
+    assert_eq!(s.effective_envoys(A, minor), 5);
+    assert_eq!(s.suzerain(minor), Some(A));
+    assert!(s.diplomacy().has_open_borders(minor, A));
+    assert!(!s.diplomacy().has_open_borders(minor, rival));
+    let grants = s
+        .intelligence()
+        .occurrences()
+        .iter()
+        .filter(|event| {
+            matches!(event, Occurrence::Incident(item)
+            if item.kind == Gossip::Influence && item.subject == A && item.other == Some(minor))
+        })
+        .count();
+    assert_eq!(grants, 3);
+    let sequence: Vec<_> = w.pending_changes().entries()[start..]
+        .iter()
+        .filter_map(|d| match d {
+            Delta::DiplomacyChanged { a: A, b } if *b == minor => Some("token"),
+            Delta::SharedSightChanged {
+                donor,
+                viewer,
+                added: false,
+            } if *donor == minor && *viewer == rival => Some("withdraw"),
+            Delta::DiplomacyChanged { a, b } if *a == minor && *b == rival => Some("close"),
+            Delta::SharedSightChanged {
+                donor,
+                viewer: A,
+                added: true,
+            } if *donor == minor => Some("share"),
+            Delta::MapSurveyed { player: A } => Some("survey"),
+            Delta::DiplomacyChanged { a, b: A } if *a == minor => Some("open"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sequence,
+        [
+            "token", "withdraw", "close", "token", "share", "survey", "open", "token"
+        ]
+    );
+}
+
 #[test]
 fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints() {
     let (r, i) = stock_rules();
@@ -38,17 +139,7 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         assert_eq!(actor, A);
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
-        let other = w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::Major,
-            81,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            i.chiefdom,
-        ));
+        let other = add_seat(&mut w, PlayerKind::Major);
         let site = PlotId::new(41);
         if role == DistrictRole::Harbor {
             w.set_terrain(site, Terrain::Coast, false);
@@ -121,6 +212,20 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let record = &d["chicago"];
+    let signals = d["taruga_signals"].as_array().unwrap();
+    assert_eq!(signals.iter().filter(|t| num(t) == 125).count(), 3);
+    assert_eq!(d["recruitment"][3]["person"], "zhou_daguan");
+    assert_eq!(d["recruitment"][3]["turn"], 122);
+    // Supply only the first scientific threshold. Neither the source
+    // of the three signals nor the active delegation is saved here.
+    let taruga = (8..=13)
+        .map(|_| add_seat(&mut w, PlayerKind::CityState))
+        .last()
+        .unwrap();
+    assert_eq!(taruga, PlayerId::new(13));
+    w.player_mut(taruga)
+        .unwrap()
+        .set_city_state(Some(c6_rules::CityState::Taruga));
     let city = &d["cities"][10];
     let center = PlotId::new(num(&record["gold"][1]));
     let counts = &report(&d, city)["DistrictsConstructed"];
@@ -156,6 +261,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     }
     let row = &d["recruitment"][5];
     w.set_turn(num(&row["turn"]));
+    w.add_envoys(A, taruga, 1);
     w.set_world_era(c6_rules::Era::Medieval);
     // Supply a half-price point balance to exercise the threshold. Only
     // the currency and the qualifying award are recorded, not the debit.
@@ -220,8 +326,14 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
                 (num(&culture["127"]) - num(&culture["126"])) as i32
             );
         } else if n == 1 {
-            // Library alone, without the unrecorded contemporary envoy split.
-            assert_eq!(after[3] - base[3], 2);
+            let science = &report(&d, &d["cities"][3])["Science"];
+            assert_eq!(after[3] - base[3], 3);
+            for turn in 127..=130 {
+                assert_eq!(num(&science[turn.to_string()]), num(&science["126"]) + 3);
+            }
+            w.remove_envoys(A, taruga, 1);
+            assert_eq!(yields(w.state())[3] - base[3], 2);
+            w.add_envoys(A, taruga, 1);
         } else if n >= 3 {
             assert_eq!(base, after);
         }
