@@ -770,6 +770,7 @@ fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     let group = world.state().escort_group(plan.unit);
     world.move_formation(plan.unit, plan.to);
     for id in group.members() {
+        world.invalidate_blocked_waypoints(rules, id);
         let u = world.state().units().get(id).unwrap();
         let embarked = if u.escort.is_some() {
             rules.unit(u.kind).domain == Domain::Land

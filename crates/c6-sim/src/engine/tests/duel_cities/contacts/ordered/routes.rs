@@ -1012,6 +1012,59 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     }
 }
 
+// Standard 44, 262312 and 262332. The second builder enters the
+// first builder's next stop after the first one has planned its route.
+#[test]
+fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
+    let (r, ids) = stock_rules();
+    for incoming in [ids.builder, ids.warrior] {
+        let (mut sim, start) = field();
+        let (next, east, destination) = fork(&mut sim, start);
+        let turn = sim.state.turn() + 1;
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_route(next, RouteTier::None);
+        w.set_feature(next, Feature::Woods);
+        let waiting = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
+        let other = spawn_unit(r, &mut w, MOHENJO, incoming, east, None);
+        w.edit_unit(waiting, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            };
+            u.avoid_capture = true;
+            u.has_moved = true;
+            u.movement = MovementPoints::ONE;
+        });
+        publish(&mut sim);
+        sim.deltas.clear();
+        sim.state.world_mut(&mut sim.deltas).set_waypoints(
+            waiting,
+            [destination, next]
+                .map(|plot| c6_state::game::Waypoint {
+                    plot,
+                    turn,
+                    tunnel: false,
+                    unseen: false,
+                })
+                .to_vec(),
+        );
+        let plan = crate::movement::prepare_step(r, &sim.state, &sim.runtime, MOHENJO, other, next)
+            .unwrap();
+        crate::movement::apply_step(
+            r,
+            &mut sim.state.world_mut(&mut sim.deltas),
+            &sim.runtime,
+            plan,
+        );
+        publish(&mut sim);
+        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        let u = sim.state.units().get(waiting).unwrap();
+        assert_eq!(u.plot, if incoming == ids.builder { east } else { start });
+        assert_eq!(u.movement.is_zero(), incoming == ids.builder);
+        assert!(u.has_pending_operation());
+    }
+}
+
 #[test]
 fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     let (r, ids) = stock_rules();

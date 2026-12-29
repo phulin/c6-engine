@@ -79,6 +79,34 @@ impl WorldMut<'_> {
         }
     }
 
+    /// A friendly unit taking the next stop after a civilian has planned
+    /// its route forces a fresh search during closing automation. An
+    /// existing stack was already considered in the original search.
+    pub fn invalidate_blocked_waypoints(
+        &mut self,
+        rules: &c6_rules::CompiledRules,
+        arrival: UnitId,
+    ) {
+        if self.state.waypoints.is_empty() {
+            return;
+        }
+        let incoming = self.state.units.get(arrival).unwrap();
+        self.state.waypoints.retain(|(unit, steps)| {
+            if steps.last().is_some_and(|step| step.plot == incoming.plot)
+                && let Some(u) = self.state.units.get(*unit)
+                && u.owner == incoming.owner
+                && u.avoid_capture
+                && rules
+                    .unit(u.kind)
+                    .shares_stack_slot(rules.unit(incoming.kind))
+            {
+                self.deltas.push(Delta::OrderChanged { unit: *unit });
+                return false;
+            }
+            true
+        });
+    }
+
     /// Changes to the map or access rights may open a better route as well
     /// as close the old one. Keep the destination and replan on activation.
     pub fn invalidate_waypoints(&mut self) {
