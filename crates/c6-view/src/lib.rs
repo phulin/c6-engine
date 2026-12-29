@@ -490,16 +490,7 @@ impl<'a> PlayerView<'a> {
 
     /// Slowest rival estimate. Unknown if any opposing major lacks one.
     pub fn turns_until_culture_victory(&self) -> Option<u32> {
-        let mut turns = None;
-        for (id, p) in self.state.players().iter() {
-            if p.alive
-                && p.kind == c6_state::PlayerKind::Major
-                && !self.state.same_team(self.actor, id)
-            {
-                turns = turns.max(Some(self.turns_until_dominant(id)?));
-            }
-        }
-        turns
+        progression::culture::turns_until_culture_victory(self.state, self.actor)
     }
 
     /// Revealed eligible venues, independent of movement remaining.

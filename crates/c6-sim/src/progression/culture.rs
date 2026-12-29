@@ -522,6 +522,72 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     apply_tourism(r, world, actor, None)
 }
 
+/// GetTurnsUntilVictory uses the slowest living opponent. An unknown
+/// estimate for even one rival prevents a victory warning.
+pub fn turns_until_culture_victory(s: &GameState, actor: PlayerId) -> Option<u32> {
+    let flows = &s.players().get(actor)?.tourism.from;
+    let mut turns = None;
+    for (id, p) in s.players().iter() {
+        if p.alive && p.kind == PlayerKind::Major && !s.same_team(actor, id) {
+            if !s.diplomacy().has_met(actor, id) {
+                return None;
+            }
+            turns = turns.max(Some(flows.get(id.index())?.turns_until_dominant?));
+        }
+    }
+    turns
+}
+
+/// CheckForDominance runs after distribution. Only a transition sends
+/// the pair of dominance notices. Victory warnings follow all such pairs.
+pub(crate) fn settle_with_notices(
+    r: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    use crate::GameEvent;
+    let Some(player) = world
+        .state()
+        .players()
+        .get(actor)
+        .filter(|p| p.alive && p.kind == PlayerKind::Major)
+    else {
+        return;
+    };
+    let before = player.tourism.dominant_over;
+    settle_tourism(r, world, actor);
+    let s = world.state();
+    let progress = &s.players().get(actor).unwrap().tourism;
+    for i in progress
+        .dominant_over
+        .iter_ones()
+        .filter(|&i| !before.contains(i))
+    {
+        let rival = PlayerId::new(i as u32);
+        for recipient in [actor, rival] {
+            events.push(GameEvent::CulturalDominanceNotice {
+                recipient,
+                dominant: actor,
+                rival,
+            });
+        }
+    }
+    if progress.from.is_empty() || !s.victory_options().culture || s.winning_team().is_some() {
+        return;
+    }
+    if let Some(turns @ 0..=10) = turns_until_culture_victory(s, actor) {
+        // Teammates do not constrain the estimate, but receive the warning.
+        for recipient in std::iter::once(actor).chain(rivals(s, actor).map(|p| p.id)) {
+            events.push(GameEvent::CultureVictorySoon {
+                recipient,
+                contender: actor,
+                turns,
+            });
+        }
+    }
+}
+
 fn apply_tourism(
     r: &CompiledRules,
     world: &mut WorldMut<'_>,

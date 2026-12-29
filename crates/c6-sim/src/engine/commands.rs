@@ -525,6 +525,18 @@ pub enum GameEvent {
         anchor: PlotId,
         event: c6_state::disasters::Occurrence,
     },
+    /// Sent to both players on gaining dominance over a rival.
+    CulturalDominanceNotice {
+        recipient: PlayerId,
+        dominant: PlayerId,
+        rival: PlayerId,
+    },
+    /// Repeated during each qualifying culture step, including at zero.
+    CultureVictorySoon {
+        recipient: PlayerId,
+        contender: PlayerId,
+        turns: u32,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

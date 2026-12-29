@@ -116,6 +116,25 @@ def check_excavations(core, save, ledger):
 
     # Join each collection to its city record and its museum's district plot.
     centers = {city["id"]: city["plot"] for city in save.history(core)["cities"]}
+    for center, city, offset, indices in [
+        (2888, 3813612, 3834339, [155, 157, 158]),
+        (2712, 3932489, 3953085, [73, 77, 100]),
+        (2550, 3956244, 3976849, [78, 119, 94]),
+        (2387, 4003869, 4024578, [101, 125, 38]),
+    ]:
+        local, = struct.unpack_from("<I", core, city - 1401)
+        r = save.Reader(core, offset)
+        save.require(centers[local] == center and
+                     r.read("Ii") == (save.type_id("BUILDING_MUSEUM_ART"), 3) and
+                     [r.read("iii") for _ in indices] == [(10, 0, n) for n in indices],
+                     f"Art Museum in city {center}")
+    for n, key, owner, turn in [
+        (155, "LEWIS_1", 0, 240), (157, "LEWIS_2", 0, 241), (158, "LEWIS_3", 0, 242),
+        (73, "TITIAN_3", 6, 186), (77, "REMBRANDT_1", 0, 191), (100, "KAUFFMAN_2", 0, 208),
+        (78, "REMBRANDT_2", 0, 192), (119, "ANGUISSOLA_1", 5, 219), (94, "KAUFFMAN_1", 0, 206),
+        (101, "KAUFFMAN_3", 0, 210), (125, "ANGUISSOLA_2", 5, 220), (38, "BEHZAD_3", 0, 156),
+    ]:
+        save.require(works[n] == (save.type_id("GREATWORK_" + key), owner, turn), key)
     museum = save.type_id("BUILDING_MUSEUM_ARTIFACT")
     finds = {index: (keys[key] // 5, owner, event[1], name)
              for (index, key, owner, _, name), event in zip(exhibits, news)}

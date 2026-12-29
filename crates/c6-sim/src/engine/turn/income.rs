@@ -174,7 +174,7 @@ pub(crate) fn opening_income(
     report_progress(world, events);
     let tourism = match scope {
         Scope::Live => {
-            progression::culture::settle_tourism(rules, world, actor);
+            progression::culture::settle_with_notices(rules, world, actor, events);
             Default::default()
         }
         Scope::OwnerForecast => progression::culture::forecast(rules, world, actor),
