@@ -138,6 +138,7 @@ struct Game {
     pantheon: Option<PlayerId>,
     boosts_before_activation: c6_core::BitMask128,
     last: Option<(UnitId, Value)>,
+    fallen_attack: Option<(UnitId, Value)>,
     mission_without_order: BTreeSet<UnitId>,
 }
 impl Game {
@@ -148,6 +149,7 @@ impl Game {
             cities: HashMap::new(),
             orders: 0,
             last: None,
+            fallen_attack: None,
             mission_without_order: BTreeSet::new(),
             ai: 0,
             waiting: HashMap::new(),
@@ -714,6 +716,8 @@ impl Game {
     }
 
     fn step(&mut self, a: &Value) -> Check<()> {
+        // A retry must immediately follow the lethal attack's result.
+        let fallen = self.fallen_attack.take();
         match a["kind"].as_str().unwrap() {
             "frame" => {
                 if self.ended {
@@ -736,6 +740,40 @@ impl Game {
                         order["unit_key"]
                     )
                 })?;
+                // Standard 43, 142691 and 150275. The barbarian AI can
+                // repeat an attack after the warrior died. Windows still
+                // has a detached unit object until cleanup. It queues the
+                // retry without starting it or spending another attack.
+                if order["type_key"] == "UNITOPERATION_MOVE_TO"
+                    && order["flags"] == 16
+                    && order["handler"] == 19
+                    && self.sim.state().units().get(id).is_none()
+                {
+                    let retry = order["before"]["x"] == -9999;
+                    let mut expected = order["before"].clone();
+                    expected["x"] = (-9999).into();
+                    expected["y"] = (-9999).into();
+                    expected["damage"] = 100.into();
+                    expected["moves"] = 0.into();
+                    expected["attacks"] = 0.into();
+                    expected["activity"] = "6b25012e".into();
+                    expected["queue"] = i32::from(retry).into();
+                    expected["front"] = if retry {
+                        order["handler"].clone()
+                    } else {
+                        (-1).into()
+                    };
+                    if retry && expected != a["after"] {
+                        return Err(format!(
+                            "incorrect queued attack on removed {id:?}: expected {expected}"
+                        ));
+                    }
+                    if !retry && expected == a["after"] {
+                        let mut repeat = order;
+                        repeat["before"] = expected;
+                        self.fallen_attack = Some((id, repeat));
+                    }
+                }
                 self.results += 1;
                 return Ok(());
             }
@@ -1193,6 +1231,36 @@ impl Game {
             }
             _ if !a["before"].is_null() => {
                 let b = &a["before"];
+                if name == "unit_operation" && b["x"] == -9999 {
+                    let (id, prior) =
+                        fallen.ok_or("operation on removed unit without lethal attack")?;
+                    if self.last.is_some()
+                        || self.sim.state().units().get(id).is_some()
+                        || self.units.get(&(actor, num(&a["unit"]))) != Some(&id)
+                        || [
+                            "owner",
+                            "unit",
+                            "turn",
+                            "step",
+                            "name",
+                            "type_key",
+                            "unit_key",
+                            "handler",
+                            "flags",
+                            "parameters",
+                            "mode",
+                            "append",
+                            "before",
+                        ]
+                        .iter()
+                        .any(|&field| a[field] != prior[field])
+                    {
+                        return Err(format!("invalid repeated attack on removed {id:?}"));
+                    }
+                    self.waiting.insert(id, Waiting::request(a));
+                    self.last = Some((id, a.clone()));
+                    return Ok(());
+                }
                 let unit = self.unit(b, a["unit_key"].as_str().unwrap())?;
                 // The AI drops its route before calling Promote. A started
                 // move keeps mission activity (Online 61932), but an order
@@ -2021,6 +2089,56 @@ fn held_swap_checks_adjacency_on_its_owners_activation() {
     assert!(!distant.retain_on_activation(state, u.owner, id));
     assert!(Waiting::Swap(target(1)).retain_on_activation(state, u.owner, id));
     assert!(Waiting::Other(19).retain_on_activation(state, u.owner, id));
+}
+
+#[test]
+fn only_the_immediate_repeat_of_a_lethal_attack_queues_on_a_removed_unit() {
+    use serde_json::json;
+
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let id = UnitId::new(1000);
+    assert!(game.sim.state().units().get(id).is_none());
+    game.units.insert((seat(0), 1), id);
+    let mut attack = json!({
+        "kind":"action", "name":"unit_operation", "event_index":1, "owner":0, "unit":1,
+        "type_key":"UNITOPERATION_MOVE_TO", "unit_key":"UNIT_WARRIOR", "handler":19,
+        "flags":16, "parameters":{"x":4, "y":2, "flags":16},
+        "before":{"owner":0, "id":1, "x":3, "y":2, "damage":85, "moves":512,
+            "attacks":1, "activity":"047c048b", "queue":0, "front":-1}
+    });
+    let dead = json!({"owner":0, "id":1, "x":-9999, "y":-9999, "damage":100,
+        "moves":0, "attacks":0, "activity":"6b25012e", "queue":0, "front":-1});
+    game.last = Some((id, attack.clone()));
+    game.step(&json!({"kind":"result","action":1,"after":dead}))
+        .unwrap();
+
+    attack["event_index"] = json!(2);
+    attack["before"] = dead.clone();
+    let prior = game.fallen_attack.clone();
+    let mut wrong = attack.clone();
+    wrong["parameters"]["x"] = json!(5);
+    assert!(game.step(&wrong).is_err());
+    assert!(game.step(&attack).is_err());
+
+    game.fallen_attack = prior;
+    game.step(&attack).unwrap();
+    let pending = game.last.clone();
+    assert!(
+        game.step(&json!({"kind":"result","action":2,"after":dead}))
+            .is_err()
+    );
+    game.last = pending;
+    let mut queued = dead;
+    queued["queue"] = json!(1);
+    queued["front"] = json!(19);
+    game.step(&json!({"kind":"result","action":2,"after":queued}))
+        .unwrap();
+    assert_eq!(game.results, 2);
+    assert!(game.waiting.get(&id) == Some(&Waiting::Other(19)));
+    game.step(&json!({"kind":"action","name":"cancel_move","owner":0,"unit":1}))
+        .unwrap();
+    assert!(game.waiting.get(&id).is_none());
+    assert_eq!(game.orders, 0);
 }
 
 #[test]
