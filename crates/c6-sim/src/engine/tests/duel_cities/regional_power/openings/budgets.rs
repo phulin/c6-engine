@@ -302,3 +302,33 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
     assert!(expected.opening.active_policies.is_empty());
     assert_eq!(expected.gold_budget.units, 200);
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let cost = crate::progression::civic_cost(&s, r.civic(i.c_code_of_laws));
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(CHINA).unwrap();
+    p.set_current_civic(Some(i.c_code_of_laws));
+    p.set_culture_overflow(cost);
+
+    let activate = |economic| {
+        let mut sim = Simulator::from_snapshot(s.clone());
+        sim.request_opening_policies(CHINA, vec![i.discipline, economic]);
+        sim.finish_activation(ROME, &mut vec![]);
+        sim.check_opening_policies().unwrap();
+        let p = sim.state().players().get(CHINA).unwrap();
+        assert!(p.has_civic(i.c_code_of_laws));
+        assert!(p.has_policy(economic));
+        (p.gold_precise(), p.faith_precise())
+    };
+    let (gold, faith) = activate(i.urban_planning);
+    // The AI yield bonus rounds one faith to 276 Q8 ticks.
+    assert_eq!(
+        activate(i.god_king),
+        (gold, faith + 276 * c6_state::income::TICK)
+    );
+}

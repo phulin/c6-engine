@@ -748,7 +748,7 @@ impl Simulator {
                 diplomacy::statements::settle(&mut world, actor, events);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
-            income::opening_income(
+            let opening = income::opening_before_faith(
                 &self.rules,
                 self.stock_ids,
                 &mut self.state.world_mut(&mut self.deltas),
@@ -758,8 +758,11 @@ impl Simulator {
                 income::Scope::Live,
             );
 
+            // XP2 grants the civic's policy change after tax and culture,
+            // before Religion samples the capital's God King yield.
+            let faith = opening.gross.faith;
             #[cfg(feature = "native-replay")]
-            if let Some((seat, policies)) = &self.opening_policies
+            let faith = if let Some((seat, policies)) = &self.opening_policies
                 && *seat == actor
                 && let Ok(plan) = self.prepare_progression(
                     actor,
@@ -767,11 +770,22 @@ impl Simulator {
                         policies: policies.clone(),
                     },
                     self.state.players().get(actor).unwrap(),
-                )
-            {
+                ) {
                 self.opening_policies = None;
                 self.apply_progression(actor, plan, events);
-            }
+                economy::treasury::budget(
+                    &self.rules,
+                    self.stock_ids,
+                    &self.state,
+                    actor,
+                    |_, _| {},
+                )
+                .total
+                .faith
+            } else {
+                faith
+            };
+            income::credit_faith(&mut self.state.world_mut(&mut self.deltas), actor, faith);
 
             let extracted = self.activate_components(actor, events);
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);

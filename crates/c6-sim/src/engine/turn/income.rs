@@ -136,6 +136,28 @@ pub(crate) fn opening_income(
     events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
+    let statement = opening_before_faith(rules, ids, world, actor, cities, events, scope);
+    credit_faith(world, actor, statement.gross.faith);
+    statement
+}
+
+pub(super) fn credit_faith(world: &mut c6_state::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
+    let mut p = world.player_mut(actor).unwrap();
+    p.set_faith_precise(c6_state::income::balance_after(
+        p.faith_precise(),
+        faith_q8 * c6_state::income::TICK,
+    ));
+}
+
+pub(super) fn opening_before_faith(
+    rules: &c6_rules::CompiledRules,
+    ids: c6_rules::StockIds,
+    world: &mut c6_state::WorldMut<'_>,
+    actor: PlayerId,
+    cities: &mut Vec<(CityId, economy::OpeningYields)>,
+    events: &mut Vec<GameEvent>,
+    scope: Scope,
+) -> Statement {
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
         economy::treasury::budget(rules, ids, state, actor, |cid, opening| {
@@ -204,11 +226,6 @@ pub(crate) fn opening_income(
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
     }
-    let mut p = world.player_mut(actor).unwrap();
-    p.set_faith_precise(c6_state::income::balance_after(
-        p.faith_precise(),
-        opening.total.faith * c6_state::income::TICK,
-    ));
     Statement {
         unused_faith_q8: opening.unused_faith_q8,
         tourism,

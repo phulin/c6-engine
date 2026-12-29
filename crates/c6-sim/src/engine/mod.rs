@@ -242,7 +242,7 @@ impl Simulator {
             .below(u32::from(bound))
     }
 
-    /// XP2 can choose policies during civic completion, before production.
+    /// XP2 can choose policies during civic completion, before faith and production.
     /// Keep the request until the matching seat can legally make the change.
     #[cfg(feature = "native-replay")]
     pub fn request_opening_policies(
