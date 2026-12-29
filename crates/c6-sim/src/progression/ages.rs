@@ -32,6 +32,10 @@ pub enum Moment {
     SettledHarshTerrain,
     SettledNewContinent,
     First(MomentKey),
+    Railroad {
+        plot: c6_core::PlotId,
+        cities: [c6_core::CityId; 2],
+    },
     Concert {
         unit: c6_core::UnitKind,
         plot: c6_core::PlotId,
@@ -254,6 +258,12 @@ pub(crate) fn record_with_rules(
             debut = Some((unit, plot, world_first));
             2 + u32::from(world_first)
         }
+        Moment::Railroad { plot, cities } => {
+            let Some(world_first) = world.remember_railroad(actor, plot, cities) else {
+                return;
+            };
+            2 + u32::from(world_first)
+        }
         Moment::First(key) => {
             let (personal, world_bonus) = match key {
                 MomentKey::LargestByThreeCities
@@ -269,9 +279,7 @@ pub(crate) fn record_with_rules(
                 | MomentKey::StrategicUnit(_)
                 | MomentKey::Formation { .. } => (1, 1),
                 MomentKey::CommanderVictory(_) => (2, 0),
-                MomentKey::ResourcePower | MomentKey::RailroadConnection | MomentKey::FirstShip => {
-                    (2, 1)
-                }
+                MomentKey::ResourcePower | MomentKey::FirstShip => (2, 1),
                 MomentKey::FirstAircraft => (3, 2),
                 MomentKey::UniqueUnit(_)
                 | MomentKey::UniqueBuilding(_)

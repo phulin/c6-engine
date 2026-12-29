@@ -343,6 +343,8 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
 mod alerts_228;
 #[path = "collections_228.rs"]
 mod collections_228;
+#[path = "engineer_228.rs"]
+mod engineer_228;
 
 fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
     let (r, ids) = stock_rules();

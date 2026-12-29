@@ -270,11 +270,14 @@ def attach_routes(save, core, pair):
     starts = [m.start() - 12 for m in marker.finditer(core, 2701684, 3030007)]
     require(len(starts) == len(plots), "bad plot count")
     rails = pair["rail"] = []
+    roads = pair["roads"] = []
     for q, start in enumerate(starts):
         require(struct.unpack_from("<I", core, start + 12)[0] == code(plots[q]["t"]),
                 "unexpected terrain")
         if core[start + 38] == 4:
             rails.append(q)
+        elif core[start + 38] == 3:
+            roads.append(q)
     starts.append(3030007)
 
     def assigned(q):
@@ -860,7 +863,9 @@ def attach(save, core, pair):
     opening_occurrences(save, core, pair)
     attach_treasury(save, core, pair)
     import alerts_228
+    import engineer_228
     alerts_228.attach(save, core, pair, code)
+    engineer_228.attach(save, core, pair, code)
     attach_religions(save, core, pair)
     attach_progress(save, core, pair)
     attach_workshops(save, core, pair)

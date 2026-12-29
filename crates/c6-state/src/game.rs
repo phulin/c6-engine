@@ -34,7 +34,17 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 346;
+pub const SNAPSHOT_VERSION: u32 = 347;
+
+/// RouteChanged copies the names in discovery order. City IDs and
+/// ownership may change after the historic moment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RailroadConnection {
+    pub turn: u32,
+    pub plot: PlotId,
+    pub cities: [String; 2],
+    pub world_first: bool,
+}
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -198,6 +208,7 @@ pub struct GameState {
     pub(crate) exploration: Vec<ExplorationRegions>,
     pub(crate) free_city_research: FreeCityResearch,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
+    pub(crate) railroads: Vec<(PlayerId, RailroadConnection)>,
     pub(crate) active_player: PlayerId,
     pub(crate) revived_this_turn: BitMask64,
     pub(crate) phase: Phase,
@@ -336,6 +347,7 @@ impl GameState {
             exploration: Vec::new(),
             free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
+            railroads: Vec::new(),
             created_products: [0; c6_rules::works::Product::ALL.len()],
             created_relics: BitMask64::EMPTY,
             relic_history: Vec::new(),
@@ -463,6 +475,13 @@ impl GameState {
 
     pub fn known_exploration_regions(&self, owner: PlayerId) -> &[u16] {
         &self.exploration[owner.index()].known
+    }
+
+    pub fn first_railroad(&self, player: PlayerId) -> Option<&RailroadConnection> {
+        self.railroads
+            .iter()
+            .find(|(id, _)| *id == player)
+            .map(|(_, record)| record)
     }
 
     pub fn history(&self) -> &[(PlayerId, MomentKey)] {

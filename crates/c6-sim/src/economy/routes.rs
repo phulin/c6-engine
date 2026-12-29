@@ -4,7 +4,7 @@ use crate::{
     climate::{self, Usage},
     progression::ages::{self, Moment},
 };
-use c6_core::{BitSet, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
+use c6_core::{BitSet, CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Era, StockIds};
 use c6_state::{GameState, MomentKey, WorldMut};
 
@@ -182,7 +182,7 @@ impl BuildRoute {
 
 /// City centers are traversable regardless of ownership or tier. Other
 /// plots need the installed railroad, including track awaiting repair.
-fn connected(s: &GameState, actor: PlayerId, start: PlotId) -> bool {
+fn connected_cities(s: &GameState, actor: PlayerId, start: PlotId) -> Option<[CityId; 2]> {
     let b = s.board();
     if !b
         .geometry()
@@ -191,33 +191,33 @@ fn connected(s: &GameState, actor: PlayerId, start: PlotId) -> bool {
         .filter_map(PlotId::into_option)
         .any(|p| b.route_tier(p) == RouteTier::Railroad || s.city_at_plot(p).is_some())
     {
-        return false;
+        return None;
     }
     let mut seen = BitSet::new(b.plot_count());
     let mut stack = vec![start];
-    let mut first = false;
+    let mut first = None;
     while let Some(p) = stack.pop() {
         if !seen.insert(p.index()) {
             continue;
         }
-        if let Some((_, city)) = s.city_at_plot(p) {
+        if let Some((id, city)) = s.city_at_plot(p) {
             if city.owner == actor {
-                if first {
-                    return true;
+                if let Some(other) = first {
+                    return Some([other, id]);
                 }
-                first = true;
+                first = Some(id);
             }
         } else if b.route_tier(p) != RouteTier::Railroad {
             continue;
         }
-        stack.extend(
-            b.geometry()
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option),
-        );
+        // XP2 FindTwoCitiesConnectedByRoute recurses in IterateNeighbors
+        // order. Reverse just this batch for the LIFO stack. Marking on
+        // pop allows a deeper branch to visit a queued sibling first.
+        let base = stack.len();
+        stack.extend(b.geometry().neighborhood(p, 1).skip(1));
+        stack[base..].reverse();
     }
-    false
+    None
 }
 
 fn install(
@@ -237,9 +237,9 @@ fn install(
     if (tier == RouteTier::Railroad || s.city_at_plot(plot).is_some())
         && s.players().get(actor).is_some_and(|p| p.cities.len() >= 2)
         && !s.history().contains(&(actor, key))
-        && connected(s, actor, plot)
+        && let Some(cities) = connected_cities(s, actor, plot)
     {
-        ages::record_with_rules(r, w, actor, Moment::First(key));
+        ages::record_with_rules(r, w, actor, Moment::Railroad { plot, cities });
     }
 }
 

@@ -174,6 +174,10 @@ impl<'a> PlayerView<'a> {
     pub fn era_transition_turn(&self) -> Option<u32> {
         self.state.era_transition_turn()
     }
+    /// Our first rail connection, including the names at construction time.
+    pub fn first_railroad(&self) -> Option<&'a c6_state::game::RailroadConnection> {
+        self.state.first_railroad(self.actor)
+    }
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
     }

@@ -134,12 +134,30 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             .world_mut(&mut DeltaLog::new())
             .set_active_player(owner);
         let start = score(&state, owner);
+        let x = if owner == A { 1 } else { 13 };
         for (id, earned) in units.into_iter().zip([0, points, points]) {
             let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
             check(&sim, id, Some(Railroad));
             sim.execute(owner, build(id)).unwrap();
             assert_eq!(score(sim.state(), owner), start + earned);
             state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+            let view = PlayerView::from_simulator(&sim, owner).unwrap();
+            assert_eq!(view.first_railroad(), state.first_railroad(owner));
+            if earned == 0 {
+                assert!(view.first_railroad().is_none());
+                continue;
+            }
+            let record = view.first_railroad().unwrap();
+            assert_eq!(record.plot, plot(x + 6));
+            assert_eq!(record.world_first, owner == A);
+            assert_eq!(
+                record.cities,
+                [format!("City {x}"), format!("City {}", x + 8)]
+            );
+            let id = state.city_at_plot(plot(x)).unwrap().0;
+            state
+                .world_mut(&mut DeltaLog::new())
+                .edit_city(id, |c| c.name = "Renamed".into());
         }
     }
 }

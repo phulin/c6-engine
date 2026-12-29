@@ -21,6 +21,36 @@ impl GameState {
 }
 
 impl WorldMut<'_> {
+    /// The moment key publishes the AgeChanged delta for both the
+    /// award and its immutable route details.
+    pub fn remember_railroad(
+        &mut self,
+        player: PlayerId,
+        plot: PlotId,
+        cities: [CityId; 2],
+    ) -> Option<bool> {
+        let [first, second] = cities;
+        let a = self.state.cities.get(first)?;
+        let b = self.state.cities.get(second)?;
+        if first == second || a.owner != player || b.owner != player {
+            return None;
+        }
+        let names = [a.name.clone(), b.name.clone()];
+        let key = crate::MomentKey::RailroadConnection;
+        let world_first = !self.state.history.iter().any(|&(_, k)| k == key);
+        if !self.remember_moment(player, key) {
+            return None;
+        }
+        let record = crate::game::RailroadConnection {
+            turn: self.state.turn(),
+            plot,
+            cities: names,
+            world_first,
+        };
+        self.state.railroads.push((player, record));
+        Some(world_first)
+    }
+
     pub fn report_trading_post(&mut self, report: crate::delta::TradingPostReport) {
         self.deltas.push(Delta::TradingPostCreated(report));
     }
