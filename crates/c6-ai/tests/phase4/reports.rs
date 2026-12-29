@@ -232,6 +232,7 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
                 Gossip::Razed,
             ] {
                 i.pending.push(Incident {
+                    spy: None,
                     plot: None,
                     concert: None,
                     turn: 1,
@@ -387,6 +388,7 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
                 (CityId::new(2), "Petit Books"),
             ] {
                 i.pending.push(Incident {
+                    spy: None,
                     plot: None,
                     concert: Some(i.concerts.len()),
                     turn: 1,

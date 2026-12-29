@@ -8,6 +8,7 @@ mod church;
 mod civilian_prices;
 mod construction_news;
 mod controls;
+mod covert;
 mod formations;
 mod haboob;
 mod inspirations;

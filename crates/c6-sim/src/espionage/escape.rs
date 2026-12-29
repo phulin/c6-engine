@@ -144,7 +144,7 @@ pub(super) fn resolve(
             Escape::FailedMission | Escape::Applied | Escape::InterruptedPartisans { .. } => false,
             Escape::Gold => {
                 if let Some(job) = station.assignment.filter(|job| job.siphon > 0) {
-                    super::reward(rules, world, actor, station, job, agent.rank);
+                    super::reward(rules, world, actor, station, job, agent);
                     true
                 } else {
                     false
@@ -156,11 +156,8 @@ pub(super) fn resolve(
             }
             Escape::Work(work) => heist::deliver(rules, world, actor, work),
         };
-        if promote && matches!(loot, Escape::Tech(_) | Escape::Work(_)) {
-            progression::ages::quests::award(rules, world, actor, c6_state::EraQuest::SpyMission);
-        }
         if promote {
-            super::spy_report(world, station.owner, mission, Some(actor));
+            super::spy_report(rules, world, actor, station, mission, true);
             offer_promotion(rules, world, actor, ids, &mut agent);
         }
         let time = rules.district(route).spy_travel_turns.unwrap_or_default();

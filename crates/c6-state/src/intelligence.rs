@@ -235,7 +235,16 @@ pub enum Occurrence {
     Incident(Incident),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpyTarget {
+    pub city: CityId,
+    pub ownership_generation: u32,
+    pub detected: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Incident {
+    /// For espionage, other always identifies the agent's owner internally.
+    /// Only detection permits naming that owner in an observer's report.
+    pub spy: Option<SpyTarget>,
     /// Private PlotData for a resort or the southern tip of a national park.
     /// Observer reports retain the event kind without revealing terrain.
     pub plot: Option<c6_core::PlotId>,

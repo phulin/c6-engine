@@ -136,23 +136,38 @@ def check_marsh_routes(core, save, pair):
     ids = {c["plot"]: c["id"] for c in pair["cities"]}
     marker = struct.pack("<iI", 6, save.type_id("YIELD_FOOD"))
     routes = set()
+    venice = []
     incoming = []
     foreign = []
     domestic = []
     for hit in re.finditer(re.escape(marker), core):
         r = save.Reader(core, hit.start() - 52)
         edge, _, version, uid, turn = r.read("5i")
-        if (edge, version) != (3, 4) or not core[hit.start() + 104]:
+        if (edge, version) != (3, 4):
             continue
         trader, unit, _, _ = r.read("4i")
         src, origin, dst, dest = r.read("h2xih2xi")
-        if src and dst:
+        if (src and dst) or (not core[hit.start() + 104] and (src, dst, turn) != (0, 12, 197)):
             continue
         for _ in range(2):
             save.require(r.count() == 6, "trade yields")
             r.read("Ii" * 6)
         active, starts, ends = r.read("Bii")
         path = r.read("i" * r.count(256))
+        cursor, outbound = r.read("iB")
+        if src == 0:
+            header = struct.pack("<iiII", unit & 65535, 28, unit, save.type_id("UNIT_TRADER"))
+            pos = core.find(header, 2334231, 2618000)
+            if not active:
+                save.require(pos == -1 and starts == ends == outbound == 1, "Venice traders")
+                venice.append((path[0], path[-1], cursor, path[cursor]))
+                continue
+            save.require(pos >= 0 and trader & 65535 == src, "active Zulu trader")
+            x, y = struct.unpack_from("<ii", core, pos + 32)
+            save.require(path[cursor] == x + 74*y, "active trader position")
+            leg = len(path) - 1
+            steps = max(1, pair["end"]["turn"] - turn)
+            save.require(cursor == leg - abs(leg - steps % (2*leg)), "trader progress")
         save.require(active == 1 and starts == ends + 1 and 2238 not in path, "2238 trade")
         for owner, city, plot in [(src, origin, path[0]), (dst, dest, path[-1])]:
             if owner == 0:
@@ -164,11 +179,10 @@ def check_marsh_routes(core, save, pair):
             foreign.append((turn, src, path[0], dst, path[-1]))
         if path[-1] == 1510:
             save.require(src == dst == 0 and trader & 65535 == src, "domestic route")
-            header = struct.pack("<iiII", unit & 65535, 28, unit, save.type_id("UNIT_TRADER"))
-            pos = core.index(header, 2334231, 2618000)
-            x, y = struct.unpack_from("<ii", core, pos + 32)
             incoming.append(dict(turn=turn, path=path, plot=x + 74*y))
         routes.add(uid)
+    save.require(sorted(venice) == [(1578, 1058, 5, 1279), (1798, 1058, 6, 1354)],
+                 "last Venice paths")
     save.require(len(routes) == 15 and len(incoming) == 1, "active routes")
     save.require(len(domestic) == 8 and sorted(foreign) == [
         (172, 14, 2475, 0, 2322), (197, 0, 1578, 14, 2475),

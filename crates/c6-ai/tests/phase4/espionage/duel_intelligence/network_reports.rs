@@ -95,9 +95,20 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
             kind: NoticeKind::FundsLost(amount)
         }]
     );
-    assert!(view(&direct, A).spy_notices().is_empty());
+    assert_eq!(
+        view(&direct, A).spy_notices(),
+        &[SpyNotice {
+            city,
+            turn: 15,
+            kind: NoticeKind::FundsSiphoned {
+                citizen: agent(&sim, A).citizen,
+                amount
+            }
+        }]
+    );
     let exposed = resolve(&sim, 108);
     assert!(view(&exposed, B).spy_notices().is_empty());
+    assert!(view(&exposed, A).spy_notices().is_empty());
     let mut state = exposed.snapshot();
     *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
         .map(c6_core::StockRng::from_seed)
@@ -208,6 +219,13 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     assert_eq!(
         view(&success, B).spy_notices()[0].kind,
         NoticeKind::BoostStolen(ids.writing)
+    );
+    assert_eq!(
+        view(&success, A).spy_notices()[0].kind,
+        NoticeKind::BoostAcquired {
+            citizen: agent(&sim, A).citizen,
+            tech: ids.writing
+        }
     );
     let mut state = sim.snapshot();
     state

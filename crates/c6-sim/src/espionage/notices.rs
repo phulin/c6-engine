@@ -21,36 +21,29 @@ pub(super) fn intercepted(
 
 /// Direct theft has a detailed victim notification. AwardLoot on escape
 /// instead sends just the generic escape notice and the success signal.
-pub(super) fn success(
+pub(super) fn prepare_success(
     rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
+    state: &GameState,
     actor: PlayerId,
     at: Station,
     job: Assignment,
     rank: u8,
-) {
+) -> Option<NoticeKind> {
     let kind = match job.mission {
         Mission::SiphonFunds => NoticeKind::FundsLost(job.siphon),
         Mission::GreatWorkHeist => {
-            let Some(name) = heist::target(rules, world.state(), actor, at)
-                .and_then(|(work, _)| WorkName::of(work))
-            else {
-                return;
-            };
+            let name =
+                heist::target(rules, state, actor, at).and_then(|(work, _)| WorkName::of(work))?;
             NoticeKind::WorkStolen(name)
         }
         Mission::NeutralizeGovernor => {
-            let Some(governor) = world
-                .state()
+            let governor = state
                 .players()
                 .get(at.owner)
-                .and_then(|p| p.governor_at(at.city))
-            else {
-                return;
-            };
+                .and_then(|p| p.governor_at(at.city))?;
             NoticeKind::GovernorNeutralized {
                 governor,
-                turns: briefing::neutralization(world.state(), rank),
+                turns: briefing::neutralization(state, rank),
             }
         }
         m @ (Mission::FomentUnrest
@@ -59,7 +52,33 @@ pub(super) fn success(
         | Mission::DisruptRocketry
         | Mission::SabotageProduction) => NoticeKind::EnemyOperation(m),
         // Tech theft sends one per Eureka. Scandal alerts only players losing envoys.
-        _ => return,
+        _ => return None,
     };
+    Some(kind)
+}
+
+/// Direct success summaries follow the mission signal and promotion.
+/// Escaping with portable loot uses AwardLoot instead of these notices.
+pub(super) fn send_success(
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    spy: Spy,
+    at: Station,
+    kind: NoticeKind,
+) {
+    let citizen = spy.citizen;
+    match kind {
+        NoticeKind::FundsLost(amount) => world.spy_notice(
+            actor,
+            at.city,
+            NoticeKind::FundsSiphoned { citizen, amount },
+        ),
+        NoticeKind::GovernorNeutralized { turns, .. } => world.spy_notice(
+            actor,
+            at.city,
+            NoticeKind::GovernorDisplaced { citizen, turns },
+        ),
+        _ => {}
+    }
     world.spy_notice(at.owner, at.city, kind);
 }

@@ -190,6 +190,18 @@ pub enum NoticeKind {
     /// No perpetrator or agent identity appears in the victim's summary.
     EnemyOperation(Mission),
     FundsLost(i32),
+    FundsSiphoned {
+        citizen: Option<crate::intelligence::CitizenId>,
+        amount: i32,
+    },
+    BoostAcquired {
+        citizen: Option<crate::intelligence::CitizenId>,
+        tech: c6_core::TechKind,
+    },
+    GovernorDisplaced {
+        citizen: Option<crate::intelligence::CitizenId>,
+        turns: u8,
+    },
     BoostStolen(c6_core::TechKind),
     WorkStolen(WorkName),
     GovernorNeutralized {

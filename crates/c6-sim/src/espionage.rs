@@ -433,17 +433,10 @@ fn reward(
     actor: PlayerId,
     s: Station,
     job: Assignment,
-    rank: u8,
+    spy: Spy,
 ) {
+    let rank = spy.rank;
     let m = job.mission;
-    if m.base_roll().is_some() {
-        crate::progression::ages::quests::award(
-            rules,
-            world,
-            actor,
-            c6_state::EraQuest::SpyMission,
-        );
-    }
     match m {
         Mission::ListeningPost
         | Mission::Travel
@@ -497,6 +490,14 @@ fn reward(
                     break;
                 };
                 progression::boost_tech(rules, world, actor, tech);
+                world.spy_notice(
+                    actor,
+                    s.city,
+                    NoticeKind::BoostAcquired {
+                        citizen: spy.citizen,
+                        tech,
+                    },
+                );
                 world.spy_notice(s.owner, s.city, NoticeKind::BoostStolen(tech));
             }
         }
@@ -875,15 +876,18 @@ pub(crate) fn check_operation(
             None | Some(Escape::Applied | Escape::InterruptedPartisans { .. })
         )
     {
-        notices::success(rules, world, actor, s, job, spy.rank);
-        reward(rules, world, actor, spy.station.unwrap(), job, spy.rank);
+        let notice = notices::prepare_success(rules, world.state(), actor, s, job, spy.rank);
+        reward(rules, world, actor, spy.station.unwrap(), job, spy);
         if mission == Mission::FabricateScandal {
             crate::diplomacy::war::align_minors(rules, world, events);
             crate::diplomacy::levy::settle_with_rules(rules, world);
         }
-        spy_report(world, s.owner, mission, escaping.then_some(actor));
         if mission.base_roll().is_some() {
+            spy_report(rules, world, actor, s, mission, escaping);
             offer_promotion(rules, world, actor, ids, &mut spy);
+        }
+        if let Some(kind) = notice {
+            notices::send_success(world, actor, spy, s, kind);
         }
     }
     if let Some(mut record) = record {
@@ -911,8 +915,18 @@ pub(crate) fn check_operation(
 
 /// Undetected successes deliberately leave the agent's civilization unknown.
 /// Portable rewards are only reported on successful escape.
-fn spy_report(w: &mut WorldMut<'_>, host: PlayerId, mission: Mission, detected: Option<PlayerId>) {
-    use crate::diplomacy::intelligence::gossip::{Gossip, notify};
+fn spy_report(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    at: Station,
+    mission: Mission,
+    detected: bool,
+) {
+    use crate::diplomacy::intelligence::gossip::{self, Gossip};
+    // Game::Eras subscribes to the success signal, after the payout.
+    crate::progression::ages::quests::award(rules, w, actor, c6_state::EraQuest::SpyMission);
+    let host = at.owner;
     if !w
         .state()
         .players()
@@ -932,5 +946,5 @@ fn spy_report(w: &mut WorldMut<'_>, host: PlayerId, mission: Mission, detected: 
         // Game::Gossip::Manager registers only these seven spy handlers.
         _ => return,
     };
-    notify(w, kind, host, detected)
+    gossip::spy(w, kind, actor, at, detected)
 }

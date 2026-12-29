@@ -137,7 +137,28 @@ def actions(core, save, pair, policies):
                 check(owner not in centers, "multiple original capitals")
                 centers[owner] = n
     check(len(centers) == 7, "converted capitals")
-    return dict(universities=universities, dust=dust, training=training, capital_structures=sorted(structures),
+    # Match successful missions to the separate v6 gossip archive. The
+    # attacker and target city survive even when detection is false.
+    spies = []
+    for offset, owner, op in [
+        (9967469, 4, "STEAL_TECH_BOOST"), (10953843, 5, "SIPHON_FUNDS"),
+        (9967557, 4, "NEUTRALIZE_GOVERNOR"), (8973217, 3, "SIPHON_FUNDS"),
+    ]:
+        version, citizen, operation, city, host, plot, turn, result, escape, level, loot = (
+            struct.unpack_from("<iiII7i", core, offset))
+        check((version, operation, host, result, escape) ==
+              (17, save.type_id("UNITOPERATION_SPY_" + op), 0, 5, -1), "spy mission")
+        matching = [(seat, *struct.unpack_from("<iB", core, pos))
+                    for t, seat, pos in occurrences("SPY_" + op) if t == turn]
+        check(matching == ([] if op == "NEUTRALIZE_GOVERNOR" else [(owner, city, 0)]),
+              "spy detection")
+        spies.append(dict(turn=turn, owner=owner, citizen=citizen, operation=op,
+                          city=cities[city], plot=plot, level=level, loot=loot))
+    check([(v["turn"], v["city"]) for v in spies] ==
+          [(135, 1578), (173, 1578), (203, 1510), (209, 1510)], "Zulu operations")
+    check([t for t, seat, _ in occurrences("RECEIVE_DOW") if seat == 12] == [205],
+          "Venice declaration")
+    return dict(spies=spies, universities=universities, dust=dust, training=training, capital_structures=sorted(structures),
                 eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
                 hires=hires(core, save, pair), influence=influence, settlers=settlers,
                 discoveries=discoveries, wonder_starts=starts)

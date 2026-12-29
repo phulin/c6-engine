@@ -37,7 +37,9 @@ fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
         turn: item.turn,
         kind: item.kind,
         subject: known(item.subject).then_some(item.subject),
-        other: item.other.filter(|&p| known(p)),
+        other: item
+            .other
+            .filter(|&p| item.spy.is_none_or(|target| target.detected) && known(p)),
         contact: first.or(second)?,
     })
 }
@@ -69,12 +71,41 @@ fn publish_incident(
     plot: Option<c6_core::PlotId>,
 ) {
     let item = Incident {
+        spy: None,
         plot,
         concert: None,
         turn: w.state().turn(),
         kind,
         subject,
         other,
+    };
+    publish(w, item);
+}
+
+/// The host alone supplies visibility. Retain the city identity at the
+/// operation, even if a later transfer changes the owner before delivery.
+pub(crate) fn spy(
+    w: &mut WorldMut<'_>,
+    kind: Gossip,
+    actor: PlayerId,
+    at: c6_state::espionage::Station,
+    detected: bool,
+) {
+    let Some(city) = w.state().cities().get(at.city) else {
+        return;
+    };
+    let item = Incident {
+        spy: Some(c6_state::intelligence::SpyTarget {
+            city: at.city,
+            ownership_generation: city.ownership_generation,
+            detected,
+        }),
+        plot: None,
+        concert: None,
+        turn: w.state().turn(),
+        kind,
+        subject: at.owner,
+        other: Some(actor),
     };
     publish(w, item);
 }
@@ -87,6 +118,7 @@ pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
         return;
     }
     let item = Incident {
+        spy: None,
         plot: None,
         turn: show.turn,
         kind: Gossip::Concert(show.city, show.stars),
