@@ -37,6 +37,8 @@ pub struct EvalContext {
     pub work: Option<c6_rules::WorkKind>,
     /// Optional target unit class/era when evaluating production or combat.
     pub target_unit_kind: Option<c6_core::UnitKind>,
+    /// Military rank of a roster slot no longer present on the map.
+    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
     /// Forecasts may evaluate a different item from the one in the queue.
     pub production: Option<c6_state::ProductionItem>,
     pub combat: Option<CombatEvalFacts>,
@@ -83,6 +85,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            delayed_formation: None,
             production: None,
             combat: None,
             great_person: None,
@@ -105,6 +108,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            delayed_formation: None,
             production: None,
             combat: None,
             great_person: None,
@@ -127,6 +131,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            delayed_formation: None,
             production: None,
             combat: None,
             great_person: None,

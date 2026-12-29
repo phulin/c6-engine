@@ -686,10 +686,13 @@ pub fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| crate::economy::power::fully_powered(rules, state, c)),
-        Predicate::Formation(rank) => ctx
-            .unit
-            .and_then(|id| state.units().get(id))
-            .is_some_and(|u| u.formation == *rank),
+        Predicate::Formation(rank) => {
+            ctx.unit
+                .and_then(|id| state.units().get(id))
+                .map(|u| u.formation)
+                .or(ctx.delayed_formation)
+                == Some(*rank)
+        }
         // Site replacement checks the old type even when pillaged.
         Predicate::ReplacingImprovement(kind) => {
             ctx.plot.and_then(|p| state.board().improvement(p)) == Some(*kind)

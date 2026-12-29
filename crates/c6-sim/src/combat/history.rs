@@ -9,7 +9,7 @@ pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     let mut domains = [0; 3];
-    for unit in p.units.iter().filter_map(|&id| s.units().get(id)) {
+    let mut count = |unit: &Unit| {
         let power = weapon_strength(r, s, unit, AttackMode::Melee).max(weapon_strength(
             r,
             s,
@@ -18,6 +18,18 @@ pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
         ));
         let weighted = power * i32::from(unit.hp) * 256 / i32::from(Unit::MAX_HP);
         domains[r.unit(unit.kind).domain as usize] += weighted;
+    };
+    for unit in p.units.iter().filter_map(|&id| s.units().get(id)) {
+        count(unit);
+    }
+    // CalculateMilitaryStrength iterates slots without the IsDelayedDeath
+    // exclusion used by maintenance. Reuse the normal weapon evaluation.
+    for (kind, hp, formation, embarked) in p.delayed_forces() {
+        let mut unit = crate::world::fresh_unit(r, s, actor, kind, c6_core::PlotId::NONE, None);
+        unit.hp = hp;
+        unit.formation = formation;
+        unit.embarked = embarked;
+        count(&unit);
     }
     // Stats adds treasury/12 before truncating total power, then subtracts
     // the separately truncated treasury share for GetMilitaryStrength(false).

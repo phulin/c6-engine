@@ -315,3 +315,63 @@ fn only_initialized_opponents_decay_and_the_last_fraction_stops_at_zero() {
     history::survey(r, &mut w, ROME);
     assert_eq!(scores(w.state()), [0, 0]);
 }
+
+#[test]
+fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_leader(Some(c6_rules::Leader::Shaka));
+    let plots = ring(w.state(), capital(w.state(), ROME));
+    history::snapshot(r, &mut w, ROME);
+    let baseline = w
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .land_military_strength;
+    let corps = spawn_unit(r, &mut w, ROME, i.infantry, plots[0], None);
+    w.edit_unit(corps, |u| {
+        u.formation = MilitaryFormation::Corps;
+        u.hp = 51;
+    });
+    let water = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(plots[0], 12)
+        .find(|&p| w.state().board().is_navigable_water(p))
+        .unwrap();
+    let ship = spawn_unit(r, &mut w, ROME, i.infantry, water, None);
+    w.edit_unit(ship, |u| u.embarked = true);
+    history::snapshot(r, &mut w, ROME);
+    let before = w
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .land_military_strength;
+    assert_eq!(before - baseline, 45 + 10);
+    w.delay_unit_death(corps);
+    w.delay_unit_death(ship);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    history::snapshot(r, &mut w, ROME);
+    let p = w.state().players().get(ROME).unwrap();
+    assert_eq!(p.land_military_strength, before);
+    let mut pass = p.unit_turn_end();
+    while pass.next_instance(w.state()).is_some() {}
+    w.finish_unit_turn(pass);
+    history::snapshot(r, &mut w, ROME);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .land_military_strength,
+        baseline
+    );
+}

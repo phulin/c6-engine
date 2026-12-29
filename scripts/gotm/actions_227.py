@@ -218,8 +218,23 @@ def actions(core, save, data, pair, moments):
                 options.append([names[key] for key, can in entries.items() if can])
     # Stats v27 precedes the last reinforcement. In Unit v28 the tribe
     # index links both survivors to independence instance 5 at 2181.
-    save.require(save.Reader(core, 30565785).read("9i") == (27, 0, 0, 0, 75, 0, 0, 75, 0),
-                 "Free Cities military snapshot")
+    stats = save.Reader(core, 30565785).read("9i")
+    save.require(stats == (27, 0, 0, 0, 75, 0, 0, 75, 0), "Free Cities military snapshot")
+    pair["free_forces"] = stats[1:]
+    # Treasury v10 precedes the unit list. The cached net income is Q8.
+    treasury = save.Reader(core, 30570750).read("12i")
+    save.require(treasury == (10, 0, 0, 0, 1, 0, 0, 0, 0, -1536, 0, 59),
+                 "Free Cities treasury and improvement vector")
+    pair["free_treasury"] = dict(balance=treasury[1], penalty=treasury[4], net=treasury[9])
+    # The independent stock vector includes carried inventory from prior
+    # accessions. No deposit worked by 2181 can supply Oil or Horses.
+    for slot, name, stock, demand in [(1, "HORSES", 40, 0), (4, "OIL", 0, 1)]:
+        key = save.type_id("RESOURCE_" + name)
+        save.require(save.Reader(core, 30560725 + 20 * slot).read("I4i") ==
+                     (key, 3, stock, 0, 0), "Free Cities strategic stock")
+        for base, amount in [(30561317, 0), (30590419, demand)]:
+            save.require(save.Reader(core, base + 8 * slot).read("Ii") == (key, amount),
+                         "Free Cities extraction or unit demand")
     for pos, unit in [(30571298, "UNIT_MACHINE_GUN"), (30577023, "UNIT_INFANTRY")]:
         version, uid, key, x, y, owner, original, index = (
             save.Reader(core, pos).read("iiI16xii4xii58xi"))

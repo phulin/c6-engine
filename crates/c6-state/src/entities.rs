@@ -540,7 +540,13 @@ impl Player {
             land_military_strength: 0,
             agenda_yields_q8: [0; 2],
             military_strength_without_gold: 0,
-            highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
+            // Independent defenders are spawned, not trained. Free Cities
+            // never receive the starting militia strength of a city-state.
+            highest_melee_strength: match kind {
+                PlayerKind::FreeCities => 0,
+                PlayerKind::Major => 20,
+                _ => 25,
+            },
             highest_ranged_strength: 0,
             highest_bombard_strength: 0,
             gold_spent_levying: 0,

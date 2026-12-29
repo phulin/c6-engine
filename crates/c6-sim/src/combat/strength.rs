@@ -178,6 +178,12 @@ pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
     if u.formation == c6_rules::MilitaryFormation::Single {
         return 0;
     }
+    if u.id == c6_core::UnitId::NONE {
+        let mut ctx = modifiers::EvalContext::for_player(u.owner);
+        ctx.target_unit_kind = Some(u.kind);
+        ctx.delayed_formation = Some(u.formation);
+        return modifiers::sum_i32(r, s, TargetKind::Unit, Channel::FormationStrength, &ctx);
+    }
     modifiers::unit_bonus(r, s, u, Channel::FormationStrength)
 }
 
@@ -592,6 +598,7 @@ pub(super) fn observed_strength_q8(
         unit: Some(unit_id),
         plot: Some(unit_plot),
         target_unit_kind: Some(unit.kind),
+        delayed_formation: None,
         production: None,
         great_person: None,
         combat: Some(CombatEvalFacts {

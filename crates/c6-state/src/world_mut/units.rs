@@ -267,8 +267,7 @@ impl WorldMut<'_> {
         }
         let pending = delayed.then(|| {
             (
-                unit.kind,
-                unit.promotions.count(),
+                &unit,
                 self.state.unit_grants(id).ignore_resource_maintenance,
             )
         });

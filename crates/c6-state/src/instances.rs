@@ -17,7 +17,14 @@ enum Slot {
     Live(UnitInstance),
     // Treasury::DisbandUnit still sees the type and promotions on a
     // subsequent scan, even though this unit has already lost its cargo.
-    Delayed(UnitKind, u32, bool),
+    Delayed {
+        kind: UnitKind,
+        promotions: u32,
+        exempt: bool,
+        hp: i16,
+        rank: c6_rules::MilitaryFormation,
+        embarked: bool,
+    },
     DepartedSpy(u32),
     Vacant,
 }
@@ -84,7 +91,7 @@ impl UnitTurnEnd {
             self.cursor += 1;
             match slot {
                 Slot::Live(member) => return Some(member),
-                Slot::Delayed(..) | Slot::DepartedSpy(_) => self.collected.push(index),
+                Slot::Delayed { .. } | Slot::DepartedSpy(_) => self.collected.push(index),
                 _ => {}
             }
         }
@@ -98,7 +105,7 @@ impl UnitTurnEnd {
         for i in self.collected {
             if matches!(
                 player.instances.slots[i],
-                Slot::Delayed(..) | Slot::DepartedSpy(_)
+                Slot::Delayed { .. } | Slot::DepartedSpy(_)
             ) {
                 player.instances.release(i);
             }
@@ -250,7 +257,7 @@ impl Player {
     /// Unlike fuel demand, the type count includes maintenance exemptions.
     pub fn delayed_unit_types(&self) -> impl Iterator<Item = UnitKind> + '_ {
         self.instances.slots.iter().filter_map(|slot| match *slot {
-            Slot::Delayed(kind, ..) => Some(kind),
+            Slot::Delayed { kind, .. } => Some(kind),
             _ => None,
         })
     }
@@ -259,7 +266,28 @@ impl Player {
     /// sweep, including units lost to bankruptcy during this activation.
     pub fn delayed_fuel_consumers(&self) -> impl Iterator<Item = UnitKind> + '_ {
         self.instances.slots.iter().filter_map(|slot| match *slot {
-            Slot::Delayed(kind, _, false) => Some(kind),
+            Slot::Delayed {
+                kind,
+                exempt: false,
+                ..
+            } => Some(kind),
+            _ => None,
+        })
+    }
+
+    /// Stats walks the full roster, including delayed units with remaining
+    /// health. A lethal hit contributes nothing, a disband can still count.
+    pub fn delayed_forces(
+        &self,
+    ) -> impl Iterator<Item = (UnitKind, i16, c6_rules::MilitaryFormation, bool)> + '_ {
+        self.instances.slots.iter().filter_map(|slot| match *slot {
+            Slot::Delayed {
+                kind,
+                hp,
+                rank,
+                embarked,
+                ..
+            } if hp > 0 => Some((kind, hp, rank, embarked)),
             _ => None,
         })
     }
@@ -277,7 +305,7 @@ impl Player {
         self.instances.add(UnitInstance::Unit(id));
     }
 
-    pub(crate) fn detach_unit(&mut self, id: UnitId, pending: Option<(UnitKind, u32, bool)>) {
+    pub(crate) fn detach_unit(&mut self, id: UnitId, pending: Option<(&crate::Unit, bool)>) {
         self.units.retain(|&uid| uid != id);
         let index = self
             .instances
@@ -285,8 +313,15 @@ impl Player {
             .iter()
             .position(|&entry| entry == Slot::Live(UnitInstance::Unit(id)))
             .expect("unit has a local slot");
-        if let Some((kind, promotions, exempt)) = pending {
-            self.instances.slots[index] = Slot::Delayed(kind, promotions, exempt);
+        if let Some((unit, exempt)) = pending {
+            self.instances.slots[index] = Slot::Delayed {
+                kind: unit.kind,
+                promotions: unit.promotions.count(),
+                exempt,
+                hp: unit.hp,
+                rank: unit.formation,
+                embarked: unit.embarked,
+            };
         } else {
             self.instances.release(index);
         }
@@ -355,7 +390,9 @@ impl Player {
                     let agent = self.espionage.spies[i as usize]?;
                     Some((Some(UnitInstance::Spy(i)), spy?, agent.promotions.count()))
                 }
-                Slot::Delayed(kind, promotions, _) => Some((None, kind, promotions)),
+                Slot::Delayed {
+                    kind, promotions, ..
+                } => Some((None, kind, promotions)),
                 Slot::DepartedSpy(promotions) => Some((None, spy?, promotions)),
                 _ => None,
             })

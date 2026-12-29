@@ -383,3 +383,101 @@ fn gotm_227_independence_before_eruption_casualties() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_independent_treasury_and_defenders() {
+    use crate::{
+        combat,
+        economy::{power, stockpile, treasury},
+    };
+    use c6_state::income::TICK;
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut s = capitals(&pair);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = center(&mut w, 7, 2181);
+    let old = PlayerId::new(7);
+    w.edit_city(city, |c| c.population = 2);
+    economy::create_building(r, &mut w, city, i.monument);
+    let mut founder = w.player_mut(old).unwrap();
+    founder.insert_tech(r.urban_defenses.unwrap().0);
+    founder.insert_tech(r.unit(i.infantry).prereq_tech.unwrap());
+    // Distinguish the original owner's militia from the current battery.
+    founder.set_highest_melee_strength(75);
+    founder.set_highest_ranged_strength(85);
+    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    w.set_active_player(free);
+    // Two supplied land jobs produce the saved zero gross Gold.
+    w.edit_city(city, |c| {
+        c.worked_plots = vec![PlotId::new(2097), PlotId::new(2265)]
+    });
+    let guards = w.state().players().get(free).unwrap().units.clone();
+    assert_eq!(guards.len(), 2);
+    assert!(
+        guards
+            .iter()
+            .all(|&id| w.state().units().get(id).unwrap().kind == i.infantry)
+    );
+    let rt = SimRuntime::rebuild(w.state());
+    let (strength, bonus) = combat::city_defense_profile(r, w.state(), &rt, city).unwrap();
+    assert_eq!(strength - bonus, 65);
+    assert_eq!(combat::evaluate_city_ranged_strength(w.state(), city), 3);
+    // Controlled branch with no opening reserves or receipts. The save
+    // establishes the final bill but does not date the first unit loss.
+    for turn in 216..=220 {
+        w.set_turn(turn);
+        let first = turn == 216;
+        let budget = treasury::budget(r, i, w.state(), free, |_, _| {});
+        assert_eq!(budget.total.gold, 0);
+        assert_eq!(budget.gold.units, if first { 1200 } else { 600 });
+        let mut events = vec![];
+        treasury::settle_precise(
+            r,
+            &mut w,
+            free,
+            budget.net_precise(),
+            budget.unit_disc,
+            &mut events,
+        );
+        assert_eq!(
+            events.contains(&GameEvent::UnitDisbanded {
+                player: free,
+                unit: guards[0]
+            }),
+            first
+        );
+        stockpile::collect(r, &mut w, free);
+        power::military_upkeep(r, &mut w, free);
+        combat::history::snapshot(r, &mut w, free);
+        let p = w.state().players().get(free).unwrap();
+        assert_eq!(p.units, [guards[1]]);
+        assert_eq!(p.resource_rate(i.oil).units, if first { 2 } else { 1 });
+        assert_eq!(p.strategic_amount(i.oil), 0);
+        assert_eq!(w.state().units().get(guards[1]).unwrap().fuel_penalty, 0);
+        assert_eq!(p.land_military_strength, if first { 150 } else { 75 });
+        if turn == 220 {
+            let saved = &pair["free_treasury"];
+            assert_eq!(saved["net"], budget.net_precise() / TICK);
+            assert_eq!(saved["penalty"], p.bankruptcy_amenities);
+            assert_eq!(saved["balance"], p.gold_precise() / TICK);
+            assert_eq!(
+                pair["free_forces"],
+                serde_json::json!([
+                    p.highest_melee_strength,
+                    p.highest_ranged_strength,
+                    p.highest_bombard_strength,
+                    p.military_strength,
+                    p.military_strength - p.military_strength_without_gold,
+                    p.air_military_strength,
+                    p.land_military_strength,
+                    p.naval_military_strength
+                ])
+            );
+        }
+        let mut pass = p.unit_turn_end();
+        while pass.next_instance(w.state()).is_some() {}
+        w.finish_unit_turn(pass);
+    }
+}
