@@ -230,6 +230,9 @@ pub(super) fn finish(
     // A private projection cannot settle rival queues. In particular, the
     // current seat may differ from the observer and receive instant salvage.
     let owner = w.state().cities().get(city).unwrap().owner;
+    if matches!(turn, super::production::CityTurn::Live) {
+        w.report_wonder_completion(owner, kind, plot);
+    }
     // RemoveWonderFromCities walks living players and their local city
     // lists. Immediate salvage can complete the next order, so read each
     // site and investment only when the traversal reaches that city.
@@ -293,6 +296,10 @@ pub(super) fn finish(
                 w.edit_city(id, |c| {
                     c.production_salvage = c.production_salvage.saturating_add(salvage)
                 });
+            }
+            // The account keeps half points. Only the notification uses AsInt().
+            if matches!(turn, super::production::CityTurn::Live) {
+                w.report_wonder_loss(id, kind, salvage / 100);
             }
         }
     }

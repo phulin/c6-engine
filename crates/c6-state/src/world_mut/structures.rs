@@ -36,6 +36,36 @@ impl WorldMut<'_> {
         remaining
     }
 
+    /// Single-player completion summaries precede removal of competing orders.
+    pub fn report_wonder_completion(&mut self, owner: PlayerId, kind: WonderKind, plot: PlotId) {
+        use crate::delta::{WonderNotice, WonderReport};
+        for (player, p) in self.state.players.iter() {
+            if player == owner || !p.alive || p.human_difficulty.is_none() {
+                continue;
+            }
+            let met = self.state.diplomacy.has_met(player, owner);
+            self.deltas.push(Delta::WonderNotice(WonderReport {
+                player,
+                kind,
+                notice: WonderNotice::Completed {
+                    builder: met.then_some(owner),
+                    plot: (met && p.visible.contains(plot.index())).then_some(plot),
+                },
+            }));
+        }
+    }
+
+    pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
+        use crate::delta::{WonderNotice, WonderReport};
+        if let Some(c) = self.state.cities.get(city) {
+            self.deltas.push(Delta::WonderNotice(WonderReport {
+                player: c.owner,
+                kind,
+                notice: WonderNotice::Failed { city, salvage },
+            }));
+        }
+    }
+
     /// Keep the warning in sequence with population and border changes.
     pub fn report_growth_warning(&mut self, city: CityId, warning: crate::delta::GrowthWarning) {
         if let Some(c) = self.state.cities.get(city) {

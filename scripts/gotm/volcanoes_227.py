@@ -119,6 +119,8 @@ def placement(core, save, pair, moments, reader):
     save.require(win["kind"].endswith("PAST_ERA_WONDER") and
                  set(wonders.values()) == {"BUILDING_JEBEL_BARKAL", "BUILDING_UNIVERSITY_SANKORE"},
                  "rival wonders")
+    site, = [plot for plot, name in wonders.items() if name == "BUILDING_JEBEL_BARKAL"]
+    pair["wonder_race"] = [win["turn"], win["seat"], host["plot"], site]
     pair["lost_wonder_plot"] = lost
 
 

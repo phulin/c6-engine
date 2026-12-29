@@ -16,6 +16,7 @@ pub(in crate::engine) fn report_city_changes(
             Delta::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
             Delta::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
             Delta::CityGrowth(row) => Some(GameEvent::CityGrowth(*row)),
+            Delta::WonderNotice(row) => Some(GameEvent::WonderNotice(*row)),
             _ => None,
         }));
     }

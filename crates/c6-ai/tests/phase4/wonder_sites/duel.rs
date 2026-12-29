@@ -192,6 +192,11 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
             1
         );
         let s = sim.state();
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, GameEvent::WonderNotice(_)))
+        );
         assert_eq!(s.wonder_city(k), Some(china));
         assert_eq!(s.cities().get(china).unwrap().territory.len(), old + 2);
         assert_eq!(s.cities().get(china).unwrap().production_overflow, 0);
@@ -631,14 +636,43 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     stage(&mut sim, ROME, |w| {
         w.edit_city(rome, |c| c.queue[0].progress = 5799);
         w.set_fallout(home[1], 3);
+        w.player_mut(ROME)
+            .unwrap()
+            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
         let mut p = w.player_mut(ROME).unwrap();
         p.set_current_tech(Some(i.pottery));
         p.set_current_civic(Some(i.c_code_of_laws));
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert_eq!(view.production_turns(china, item), Some(1));
-    replay(&mut sim, Command::EndTurn);
+    let events = replay(&mut sim, Command::EndTurn);
     let s = sim.state();
+    use c6_state::delta::{WonderNotice, WonderReport};
+    let notices: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::WonderNotice(row) => Some(*row),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        notices,
+        [
+            WonderNotice::Completed {
+                builder: None,
+                plot: None
+            },
+            WonderNotice::Failed {
+                city: rome,
+                salvage: 28
+            }
+        ]
+        .map(|notice| WonderReport {
+            player: ROME,
+            kind: i.pyramids,
+            notice
+        })
+    );
     assert_eq!(s.wonder_city(i.pyramids), Some(china));
     assert_eq!(s.cities().get(china).unwrap().queue.len(), 0);
     assert!(

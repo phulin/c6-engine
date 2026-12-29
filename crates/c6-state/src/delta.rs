@@ -64,6 +64,26 @@ pub struct CityPlotReport {
     pub change: CityPlotChange,
 }
 
+/// Private notifications in WonderConstructionComplete order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WonderNotice {
+    Completed {
+        builder: Option<PlayerId>,
+        plot: Option<PlotId>,
+    },
+    Failed {
+        city: CityId,
+        salvage: i32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WonderReport {
+    pub player: PlayerId,
+    pub kind: c6_core::WonderKind,
+    pub notice: WonderNotice,
+}
+
 /// Owner-only notifications from DoCityGrowth, in issue order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GrowthWarning {
@@ -460,6 +480,7 @@ pub enum Delta {
     CityPlot(CityPlotReport),
     CityPopulation(CityPopulationReport),
     CityGrowth(GrowthReport),
+    WonderNotice(WonderReport),
     Builder(BuilderReport),
     VillageReward(VillageReward),
     VillageClaimed {
@@ -534,9 +555,10 @@ impl DeltaLog {
                 self.first_progress.get_or_insert(self.entries.len());
             }
             Delta::Builder(_) => self.dirty.set(DirtyMask::BUILDER),
-            Delta::CityPlot(_) | Delta::CityPopulation(_) | Delta::CityGrowth(_) => {
-                self.dirty.set(DirtyMask::CITY_PLOT)
-            }
+            Delta::CityPlot(_)
+            | Delta::CityPopulation(_)
+            | Delta::CityGrowth(_)
+            | Delta::WonderNotice(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageReward(_)

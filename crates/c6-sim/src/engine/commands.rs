@@ -428,6 +428,7 @@ pub enum GameEvent {
     CityPlot(c6_state::delta::CityPlotReport),
     CityPopulation(c6_state::delta::CityPopulationReport),
     CityGrowth(c6_state::delta::GrowthReport),
+    WonderNotice(c6_state::delta::WonderReport),
     Builder(c6_state::delta::BuilderReport),
     Government {
         player: PlayerId,

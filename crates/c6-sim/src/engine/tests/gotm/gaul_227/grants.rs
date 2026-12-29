@@ -425,3 +425,127 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         ])
     );
 }
+
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_barkal_race_notices_and_salvage() {
+    use c6_state::delta::{WonderNotice, WonderReport};
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(pair["wonder_race"], serde_json::json!([98, 7, 3188, 3356]));
+    let winner = PlayerId::new(7);
+    let plot = PlotId::new(3356);
+    let lost = PlotId::new(num(&pair["lost_wonder_plot"]));
+    let capital = &pair["cities"][0];
+    let home = found(&mut w, capital);
+    let host = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        winner,
+        UnitId::NONE,
+        PlotId::new(3188),
+        String::new(),
+    );
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "jebel_barkal")
+        .unwrap()
+        .kind;
+    assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
+    w.player_mut(A)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    assert!(
+        pair["gaul_moments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["turn"] == 60
+                && row["kind"] == "MOMENT_PLAYER_MET_MAJOR"
+                && row["extra"][0][1] == 7)
+    );
+    w.set_turn(60);
+    w.set_met(A, winner);
+    w.set_turn(94);
+    w.set_world_era(Era::Medieval);
+    for (owner, city, site) in [(A, home, lost), (winner, host, plot)] {
+        w.set_active_player(owner);
+        w.player_mut(owner).unwrap().insert_tech(i.iron_working);
+        w.transfer_territory(city, site);
+        order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
+    }
+    // Supply uninterrupted work at the four reported whole rates.
+    w.set_active_player(A);
+    let rt = SimRuntime::rebuild(w.state());
+    for turn in 95..=98 {
+        w.set_turn(turn);
+        let production = num(&report(&pair, capital)["Production"][turn.to_string()]);
+        assert_eq!(
+            economy::credit_production(r, &mut w, &rt, home, production as i32 * 100),
+            None
+        );
+    }
+    assert_eq!(
+        w.state().cities().get(home).unwrap().queue[0].progress,
+        14200
+    );
+    w.set_active_player(winner);
+    // The history records contact but not sight at completion.
+    for visible in [false, true] {
+        let mut branch = w.state().clone();
+        let mut deltas = DeltaLog::new();
+        let mut trial = branch.world_mut(&mut deltas);
+        trial.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot.index());
+            if visible {
+                p.visible.insert(plot.index());
+            }
+        });
+        let rt = SimRuntime::rebuild(trial.state());
+        assert_eq!(
+            economy::credit_production(r, &mut trial, &rt, host, 40000),
+            Some(ProductionItem::Wonder { kind, plot })
+        );
+        assert_eq!(
+            trial.state().players().get(A).unwrap().wonders_lost_plots,
+            [lost]
+        );
+        assert_eq!(
+            trial.state().cities().get(home).unwrap().production_salvage,
+            7100
+        );
+        assert!(trial.state().board().wonder_site(lost).is_none());
+        let mut events = Vec::new();
+        crate::engine::turn::income::report_city_changes(&deltas, &mut events);
+        let notices: Vec<_> = events
+            .into_iter()
+            .filter_map(|e| match e {
+                crate::GameEvent::WonderNotice(row) => Some(row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            notices,
+            [
+                WonderNotice::Completed {
+                    builder: Some(winner),
+                    plot: visible.then_some(plot)
+                },
+                WonderNotice::Failed {
+                    city: home,
+                    salvage: 71
+                }
+            ]
+            .map(|notice| WonderReport {
+                player: A,
+                kind,
+                notice
+            })
+        );
+    }
+}
