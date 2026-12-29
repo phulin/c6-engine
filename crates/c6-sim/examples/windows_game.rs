@@ -151,6 +151,7 @@ struct Game {
     fallen_attack: Option<(UnitId, Value)>,
     mission_without_order: BTreeSet<UnitId>,
     minor_peace: BTreeSet<(PlayerId, PlayerId)>,
+    minor_wars: Vec<(PlayerId, PlayerId)>,
 }
 impl Game {
     fn new(sim: Simulator) -> Self {
@@ -163,6 +164,7 @@ impl Game {
             fallen_attack: None,
             mission_without_order: BTreeSet::new(),
             minor_peace: BTreeSet::new(),
+            minor_wars: Vec::new(),
             ai: 0,
             waiting: HashMap::new(),
             previous_camps: Value::Null,
@@ -635,7 +637,14 @@ impl Game {
         }
         self.orders += 1;
         self.minor_peace.clear();
+        self.minor_wars.clear();
         for event in &report.events {
+            if let c6_sim::GameEvent::WarDeclared { aggressor, target } = *event
+                && self.sim.state().players().get(aggressor).unwrap().kind
+                    == c6_state::PlayerKind::CityState
+            {
+                self.minor_wars.push((aggressor, target));
+            }
             if let c6_sim::GameEvent::PeaceMade { a, b } = *event
                 && self.sim.state().players().get(a).unwrap().kind
                     == c6_state::PlayerKind::CityState
@@ -1068,15 +1077,30 @@ impl Game {
                         })
                     }
                     Some(SUZERAIN_WAR) => {
-                        // City-states join automatically. Verify that the
-                        // simulator already processed the patron's war.
+                        // First contact can trigger nested declarations. Windows
+                        // records calls on entry, while simulator events appear
+                        // after contact. The final declaration can also reverse
+                        // the initiator (Standard 42, 377990 through 378007).
                         let state = self.sim.state();
-                        let cause = state.diplomacy().get(actor, target).initiated_war;
+                        let d = state.diplomacy();
+                        let initiator = if d.get(actor, target).initiated_war.is_some() {
+                            actor
+                        } else {
+                            target
+                        };
+                        let cause = d.war_cause(actor, target);
                         if matches!(cause, Some(WarCause::Suzerain(patron))
-                            if state.suzerain(actor) == Some(patron)
-                                && state.is_at_war(patron, target)
-                                && state.is_at_war(actor, target))
+                            if state.suzerain(initiator) == Some(patron))
+                            && state.is_at_war(actor, target)
+                            && state
+                                .suzerain(actor)
+                                .is_some_and(|patron| state.is_at_war(patron, target))
+                            && let Some(i) = self
+                                .minor_wars
+                                .iter()
+                                .position(|&pair| pair == (actor, target))
                         {
+                            self.minor_wars.swap_remove(i);
                             return Ok(());
                         }
                         return Err(format!(
@@ -2322,7 +2346,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 105);
+    check_opening("standard", 106);
 }
 
 #[test]
@@ -2962,6 +2986,37 @@ fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
         Some(WarCause::Surprise)
     );
     game.step(&join).unwrap();
+    assert_eq!(game.orders, 1);
+}
+
+#[test]
+fn opposing_city_states_can_each_declare_the_same_war() {
+    use serde_json::json;
+    let mut state = Simulator::new_stock(Default::default()).snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for a in 0..4 {
+        for b in 0..a {
+            w.set_met(seat(a), seat(b));
+        }
+    }
+    w.add_envoys(seat(0), seat(2), 3);
+    w.add_envoys(seat(1), seat(3), 3);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let declare = |owner, target, arg| {
+        json!({
+            "kind":"action", "name":"declare_war", "owner":owner, "choice":target, "arg":arg
+        })
+    };
+    game.step(&declare(0, 1, 1133958949)).unwrap();
+    // Only the second city-state's response survives in the relationship.
+    let d = game.sim.state().diplomacy();
+    assert_eq!(d.get(seat(3), seat(2)).initiated_war, None);
+    for (actor, target) in [(2, 1), (3, 2), (3, 0), (2, 3)] {
+        let request = declare(actor, target, 1348783716);
+        game.step(&request).unwrap();
+        assert!(game.step(&request).is_err());
+    }
     assert_eq!(game.orders, 1);
 }
 
