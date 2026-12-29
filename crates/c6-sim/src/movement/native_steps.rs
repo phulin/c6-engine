@@ -1405,3 +1405,41 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
         assert_eq!(q.capture_risk()[stop.index()] > 0, threatens);
     }
 }
+
+// Standard 46, 102046. The scout is moving away, but the builder
+// still avoids the adjacent hill on its first step.
+#[test]
+fn wounded_explorer_on_the_move_still_threatens_a_builder() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let hill = PlotId::new(52);
+    w.set_terrain(hill, Terrain::Grassland, true);
+    let builder = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(51), None);
+    let scout = spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.scout,
+        PlotId::new(53),
+        None,
+    );
+    w.edit_unit(scout, |u| {
+        u.hp = 13;
+        u.standing_order = c6_state::StandingOrder::MoveTo {
+            destination: PlotId::new(56),
+            allow_attack: false,
+        };
+    });
+    spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(54), None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let risk = q.capture_risk();
+    assert!(risk[hill.index()] > 0);
+    let detour = q.projected_safe_move_to(builder, hill, &risk).unwrap();
+    assert_ne!(detour[0].plot, hill);
+    assert_eq!(detour.last().unwrap().plot, hill);
+}

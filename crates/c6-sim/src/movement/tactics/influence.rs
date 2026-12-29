@@ -82,9 +82,11 @@ impl SpatialQueries<'_> {
             // Standard 45, 100261 and 103916. The same wounded warrior
             // threatens capture before starting a retreat. Approximate
             // withdrawal with the assault team's 66% damage threshold
-            // and an active non-attack move. A moving scout at 35%
-            // damage still threatens the builder (Standard 43, 22590).
+            // and an active non-attack move. Explorers are outside
+            // that tactical team. A scout at 13 HP following a move
+            // order still threatens a builder (Standard 46, 102046).
             if capture
+                && !d.flags.explorer
                 && (Unit::MAX_HP - unit.hp) * 100 >= Unit::MAX_HP * 66
                 && matches!(
                     unit.standing_order,
