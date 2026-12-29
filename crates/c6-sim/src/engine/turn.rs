@@ -698,18 +698,19 @@ impl Simulator {
     // earlier in the turn would spend gold and change city yields too soon.
     #[cfg(feature = "native-replay")]
     fn apply_opening_policies(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) -> bool {
-        if let Some((seat, policies)) = &self.opening_policies
+        let mut applied = false;
+        while let Some((seat, policies)) = self.opening_policies.front()
             && *seat == actor
             && let Some(player) = self.state.players().get(actor)
             && player.policy_unlocked_this_turn
-            && let Ok(plan) = self.prepare_progression(actor, policies, player)
+            && let Ok(order) = policies.resolve(&self.rules, &self.state, player)
+            && let Ok(plan) = self.prepare_progression(actor, &order, player)
         {
-            self.opening_policies = None;
+            self.opening_policies.pop_front();
             self.apply_progression(actor, plan, events);
-            true
-        } else {
-            false
+            applied = true;
         }
+        applied
     }
 
     /// Player::TurnManager runs empire income, player components, each city,

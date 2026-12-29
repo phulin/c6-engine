@@ -1841,6 +1841,9 @@ fn opening_slots(rows: impl Iterator<Item = Value>) -> impl Iterator<Item = Valu
             {
                 selections.push(next);
             }
+            if let Some(next) = rows.next_if(|r| same_seat(r) && r["name"] == "government") {
+                pending.push_back(next);
+            }
             while let Some(next) = rows.next_if(|r| same_seat(r) && r["name"] == "slot_policy") {
                 pending.push_back(next);
             }
@@ -1995,32 +1998,38 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
             game.last = Some((unit, row));
             continue;
         }
+        let same_seat = |a: &Value| a["owner"] == row["owner"] && a["choices"].is_null();
         let opening = row["name"] == "activate"
             && rows.peek().is_some_and(|a| {
-                a["name"] == "slot_policy" && a["owner"] == row["owner"] && a["choices"].is_null()
+                (a["name"] == "slot_policy" || a["name"] == "government") && same_seat(a)
             });
         if opening || row["name"] == "slot_policy" {
             let actor = seat(num(&row["owner"]));
-            let state = game.sim.state();
-            let player = state.players().get(actor).unwrap();
-            let positions =
-                c6_sim::progression::government::policy_positions(game.sim.rules(), state, player);
-            let mut add = Vec::new();
-            let mut next = if opening {
-                rows.next().unwrap()
+            let government = if opening && let Some(g) = rows.next_if(|a| a["name"] == "government")
+            {
+                Some(
+                    game.sim
+                        .rules()
+                        .governments
+                        .get(num(&g["choice"]) as usize)
+                        .ok_or("unknown government")?
+                        .kind,
+                )
             } else {
-                row.clone()
+                None
             };
-            loop {
+            let mut slots = Vec::new();
+            let mut first = (!opening).then(|| row.clone());
+            while let Some(next) = first
+                .take()
+                .or_else(|| rows.next_if(|a| a["name"] == "slot_policy" && same_seat(a)))
+            {
                 let key = next["key"]
                     .as_str()
                     .unwrap()
                     .strip_prefix("POLICY_")
                     .unwrap();
                 let slot = num(&next["arg"]) as usize;
-                let position = *positions.get(slot).ok_or_else(|| {
-                    format!("invalid policy slot {slot} at {}", next["event_index"])
-                })?;
                 let card = game
                     .sim
                     .rules()
@@ -2029,21 +2038,27 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                     .find(|p| p.key.eq_ignore_ascii_case(key))
                     .ok_or(format!("unknown policy {key}"))?
                     .kind;
-                add.push(c6_state::PolicyPlacement {
-                    position,
-                    policy: card,
-                });
-                if !rows.peek().is_some_and(|a| {
-                    a["name"] == "slot_policy"
-                        && a["owner"] == row["owner"]
-                        && a["choices"].is_null()
-                }) {
-                    break;
-                }
-                next = rows.next().unwrap();
+                slots.push((slot, card));
             }
+            let placements = |game: &Game, slots: &[_]| {
+                let state = game.sim.state();
+                let player = state.players().get(actor).unwrap();
+                c6_sim::progression::government::policy_placements(
+                    game.sim.rules(),
+                    state,
+                    player,
+                    slots,
+                )
+                .map_err(|slot| format!("invalid policy slot {slot} at {}", row["event_index"]))
+            };
             if opening {
-                game.sim.request_opening_policy_slots(actor, add);
+                let count = usize::from(government.is_some()) + usize::from(!slots.is_empty());
+                if let Some(gov) = government {
+                    game.sim.request_opening_government(actor, gov, slots);
+                } else {
+                    game.sim
+                        .request_opening_policy_slots(actor, placements(&game, &slots)?);
+                }
                 game.step(&row)?;
                 game.sim.check_opening_policies().map_err(|e| {
                     format!(
@@ -2051,9 +2066,10 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                         row["turn"], row["event_index"]
                     )
                 })?;
-                game.orders += 1;
+                game.orders += count;
                 continue;
             }
+            let add = placements(&game, &slots)?;
             game.issue(
                 actor,
                 Command::Progression(ProgressionOrder::EditPolicySlots { clear: vec![], add }),
@@ -2830,6 +2846,17 @@ fn opening_policy_slots_can_follow_research_and_civic_choices() {
     let civic = json!({"name":"civic","owner":0});
     let first = json!({"name":"slot_policy","owner":0,"arg":0});
     let second = json!({"name":"slot_policy","owner":0,"arg":1});
+    let government = json!({"name":"government","owner":0,"choice":3});
+    let changes = [
+        activation.clone(),
+        civic.clone(),
+        government.clone(),
+        first.clone(),
+    ];
+    assert_eq!(
+        opening_slots(changes.into_iter()).collect::<Vec<_>>(),
+        [activation.clone(), government, first.clone(), civic.clone()]
+    );
     let input = [
         activation.clone(),
         research.clone(),

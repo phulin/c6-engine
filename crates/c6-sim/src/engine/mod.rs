@@ -32,6 +32,33 @@ pub enum TeamMatchError {
     Teams(c6_state::TeamSetupError),
 }
 
+#[cfg(feature = "native-replay")]
+#[derive(Clone)]
+enum OpeningPolicy {
+    Order(ProgressionOrder),
+    // A new government changes the interpretation of physical slot indices.
+    Slots(Vec<(usize, c6_core::PolicyKind)>),
+}
+
+#[cfg(feature = "native-replay")]
+impl OpeningPolicy {
+    fn resolve(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        player: &c6_state::Player,
+    ) -> Result<ProgressionOrder, CommandError> {
+        match self {
+            Self::Order(cmd) => Ok(cmd.clone()),
+            Self::Slots(slots) => {
+                let add = progression::government::policy_placements(rules, state, player, slots)
+                    .map_err(|_| CommandError::Rule("invalid policy slot".into()))?;
+                Ok(ProgressionOrder::EditPolicySlots { clear: vec![], add })
+            }
+        }
+    }
+}
+
 /// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
 /// `GameState`, and non-serializable derived `SimRuntime`.
 pub struct Simulator {
@@ -43,7 +70,7 @@ pub struct Simulator {
     pub(crate) verify_runtime: bool,
     reconciled: bool,
     #[cfg(feature = "native-replay")]
-    opening_policies: Option<(PlayerId, ProgressionOrder)>,
+    opening_policies: std::collections::VecDeque<(PlayerId, OpeningPolicy)>,
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
@@ -250,35 +277,56 @@ impl Simulator {
         actor: PlayerId,
         policies: Vec<c6_core::PolicyKind>,
     ) {
-        assert!(self.opening_policies.is_none());
-        self.opening_policies = Some((actor, ProgressionOrder::SetPolicies { policies }));
+        assert!(self.opening_policies.is_empty());
+        self.opening_policies.push_back((
+            actor,
+            OpeningPolicy::Order(ProgressionOrder::SetPolicies { policies }),
+        ));
     }
 
-    /// The recorded AI names physical slots, which may have gaps after a civic or government change.
     #[cfg(feature = "native-replay")]
     pub fn request_opening_policy_slots(
         &mut self,
         actor: PlayerId,
         add: Vec<c6_state::PolicyPlacement>,
     ) {
-        assert!(self.opening_policies.is_none());
-        self.opening_policies = Some((
+        assert!(self.opening_policies.is_empty());
+        self.opening_policies.push_back((
             actor,
-            ProgressionOrder::EditPolicySlots { clear: vec![], add },
+            OpeningPolicy::Order(ProgressionOrder::EditPolicySlots { clear: vec![], add }),
         ));
+    }
+
+    /// The AI can change government and then fill the newly available slots
+    /// within the same civic unlock, before the first city settles.
+    #[cfg(feature = "native-replay")]
+    pub fn request_opening_government(
+        &mut self,
+        actor: PlayerId,
+        government: c6_core::GovernmentKind,
+        slots: Vec<(usize, c6_core::PolicyKind)>,
+    ) {
+        assert!(self.opening_policies.is_empty());
+        self.opening_policies.push_back((
+            actor,
+            OpeningPolicy::Order(ProgressionOrder::SetGovernment { government }),
+        ));
+        if !slots.is_empty() {
+            self.opening_policies
+                .push_back((actor, OpeningPolicy::Slots(slots)));
+        }
     }
 
     #[cfg(feature = "native-replay")]
     pub fn check_opening_policies(&mut self) -> Result<(), CommandError> {
-        if let Some((actor, cmd)) = self.opening_policies.take() {
-            self.prepare_progression(
-                actor,
-                &cmd,
-                self.state
-                    .players()
-                    .get(actor)
-                    .ok_or(CommandError::PlayerEliminated)?,
-            )?;
+        if let Some((actor, cmd)) = self.opening_policies.front() {
+            let player = self
+                .state
+                .players()
+                .get(*actor)
+                .ok_or(CommandError::PlayerEliminated)?;
+            let order = cmd.resolve(&self.rules, &self.state, player)?;
+            self.prepare_progression(*actor, &order, player)?;
             return Err(CommandError::Rule(
                 "policy request did not run during activation".into(),
             ));
@@ -308,7 +356,7 @@ impl Simulator {
             verify_runtime: false,
             reconciled: false,
             #[cfg(feature = "native-replay")]
-            opening_policies: None,
+            opening_policies: Default::default(),
             #[cfg(feature = "native-replay")]
             external_ai: false,
             #[cfg(feature = "native-replay")]

@@ -335,6 +335,40 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
 
 #[cfg(feature = "native-replay")]
 #[test]
+fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let cost = crate::progression::civic_cost(&s, r.civic(i.c_political_philosophy));
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(2);
+    let mut p = w.player_mut(CHINA).unwrap();
+    p.insert_civic(i.c_code_of_laws);
+    p.insert_civic(i.c_early_empire);
+    p.insert_civic(i.c_state_workforce);
+    p.set_government(i.chiefdom);
+    p.set_current_civic(Some(i.c_political_philosophy));
+    p.set_culture_overflow(cost);
+
+    let activate = |card| {
+        let mut sim = Simulator::from_snapshot(s.clone());
+        sim.request_opening_government(CHINA, i.classical_republic, vec![(3, card)]);
+        sim.finish_activation(ROME, &mut vec![]);
+        sim.check_opening_policies().unwrap();
+        let p = sim.state().players().get(CHINA).unwrap();
+        assert_eq!(p.government, i.classical_republic);
+        let positions = crate::progression::government::policy_positions(r, sim.state(), p);
+        assert_eq!(p.policy_positions(), [positions[3]]);
+        p.faith_precise()
+    };
+    assert_eq!(
+        activate(i.god_king) - activate(i.urban_planning),
+        276 * c6_state::income::TICK
+    );
+}
+
+#[cfg(feature = "native-replay")]
+#[test]
 fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
     let (r, i) = stock_rules();
     let mut s = duel();
