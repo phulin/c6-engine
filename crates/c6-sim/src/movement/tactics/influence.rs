@@ -164,7 +164,12 @@ impl SpatialQueries<'_> {
             let mut add = |p: PlotId| {
                 let i = p.index();
                 if exposure {
-                    if s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor) {
+                    // A shot at a friendly city or intact Encampment hits
+                    // its defenses, leaving a civilian inside sheltered
+                    // (Standard 46, 268344).
+                    if s.board().owner(p) == Some(actor)
+                        && combat::district_target(r, s, unit.owner, p).is_some()
+                    {
                         return;
                     }
                     if rt.units_at(p).any(|id| {

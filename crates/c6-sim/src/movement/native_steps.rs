@@ -1721,6 +1721,51 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
     }
 }
 
+#[test]
+fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(1);
+    let [center, start, post, woods, archer] = [50, 51, 52, 53, 54].map(PlotId::new);
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let settler = spawn_unit(r, &mut w, actor, ids.settler, center, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, ids, &mut w, actor, settler, center, String::new());
+    w.claim_plot_for_city(city, post);
+    w.set_terrain(post, Terrain::Grassland, true);
+    w.set_feature(woods, Feature::Woods);
+    let rt = SimRuntime::rebuild(w.state());
+    crate::economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        c6_state::ProductionItem::District {
+            kind: ids.encampment,
+            plot: post,
+        },
+    );
+    let district = w.state().board().district(post).unwrap();
+    let prophet = spawn_unit(r, &mut w, actor, ids.great_prophet, start, None);
+    spawn_unit(r, &mut w, enemy, ids.archer, archer, None);
+    spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(55), None);
+    for pillaged in [false, true] {
+        w.edit_district(district, |d| d.pillaged = pillaged);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let danger = q.civilian_danger();
+        assert_eq!(danger.levels[post.index()] > 0, pillaged);
+        assert_eq!(
+            q.projected_safe_move_to(prophet, post, &danger)
+                .is_some_and(|path| path.last().is_some_and(|step| step.turn == 0)),
+            !pillaged
+        );
+    }
+}
+
 // Standard seed 44, 142440. The archer threatens the hill across
 // rough terrain despite having no route onto it this turn.
 #[test]

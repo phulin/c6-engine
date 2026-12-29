@@ -208,7 +208,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, target: CombatTarget, hit: &CombatFore
     }
 }
 
-pub(super) fn target(
+pub(crate) fn target(
     rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
