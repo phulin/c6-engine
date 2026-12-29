@@ -357,7 +357,17 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
         replay(&mut sim, Command::ForceEndTurn);
     }
     replay(&mut sim, work(BuilderAction::RemoveImprovement));
-    assert_eq!(sim.state().board().improvement_order(), [other]);
+    // Barbarian activation also built an outpost after the airstrip.
+    let [camp] = sim.state().camps() else {
+        panic!("expected one outpost after barbarian activation");
+    };
+    let b = sim.state().board();
+    assert_eq!(b.improvement_order(), [other, camp.plot]);
+    let owner = b.improvement_owner(camp.plot).unwrap();
+    assert_eq!(
+        sim.state().players().get(owner).unwrap().kind,
+        c6_state::PlayerKind::Barbarian
+    );
     assert_eq!(combat::terrain_defense_bonus(r, sim.state(), fort), 0);
 }
 

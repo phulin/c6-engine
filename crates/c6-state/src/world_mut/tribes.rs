@@ -63,6 +63,19 @@ impl WorldMut<'_> {
         if !self.state.board.camps.contains(plot.index()) {
             self.set_improvement(plot, c6_core::ImprovementKind::NONE);
             let site = SightImprovement::read(&self.state.board, plot);
+            // Outposts are built by the barbarian player. Their improvement
+            // ownership supplies first-ring sight even without a garrison.
+            if let Some((owner, _)) = self
+                .state
+                .players
+                .iter()
+                .find(|(_, p)| p.kind == crate::PlayerKind::Barbarian)
+            {
+                let b = &mut self.state.board;
+                let before = b.sight_owners(plot);
+                b.assign_improvement(plot, owner);
+                self.deltas.plot_sight(plot, before, b.sight_owners(plot));
+            }
             self.state.board.camps.insert(plot.index());
             self.deltas
                 .improvement_change(&self.state.board, plot, site);

@@ -91,6 +91,38 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
 }
 
 #[test]
+fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
+    let (rules, _) = stock_rules();
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut runtime = SimRuntime::rebuild(&s);
+    crate::visibility::refresh_all(rules, &mut s.world_mut(&mut log), &mut runtime);
+    assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
+    assert_eq!(s.board().owner(CAMP), None);
+    let observer = s.players().get(BARB).unwrap();
+    assert_eq!(observer.visible.iter_ones().count(), 7);
+    assert!(observer.visible.contains(CAMP.index()));
+    for plot in s.board().geometry().neighbors_raw(CAMP) {
+        assert!(observer.visible.contains(plot.index()));
+    }
+
+    log.clear();
+    assert!(s.world_mut(&mut log).remove_camp(rules, CAMP));
+    let (mask, memory) = runtime.sight_updates(&s, &log);
+    crate::visibility::refresh_changed(
+        rules,
+        &mut s.world_mut(&mut log),
+        &mut runtime,
+        mask,
+        memory,
+    );
+    assert_eq!(s.board().improvement_owner(CAMP), None);
+    let observer = s.players().get(BARB).unwrap();
+    assert_eq!(observer.visible.iter_ones().count(), 0);
+    assert!(observer.discovered.contains(CAMP.index()));
+}
+
+#[test]
 fn area_and_water_thresholds_take_priority_over_unowned_horses() {
     let (r, ids) = stock_rules();
     let mut s = setup();
