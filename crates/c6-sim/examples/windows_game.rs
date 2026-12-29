@@ -184,7 +184,7 @@ impl Game {
                     .eq_ignore_ascii_case(key.strip_prefix("UNIT_").unwrap())
                 && !self.units.values().any(|s| s == sid)
         });
-        let Some((unit, _)) = candidates.next() else {
+        let Some((mut unit, first)) = candidates.next() else {
             return Err(format!(
                 "cannot bind {key} {actor:?}/{id} at {:?}, own units {:?}",
                 plot(b),
@@ -197,8 +197,30 @@ impl Game {
                     .collect::<Vec<_>>()
             ));
         };
-        if candidates.next().is_some() {
-            return Err(format!("ambiguous {key} at {:?}", plot(b)));
+        if let Some((other, second)) = candidates.next() {
+            // A single training order can deliver two identical units on
+            // one tile (Standard 166889, 166917). Bind in production order
+            // only when the two copies are otherwise indistinguishable.
+            let state = self.sim.state();
+            let reports = &state.players().get(actor).unwrap().training_reports;
+            let pair = reports.windows(2).find(|pair| {
+                let (city, kind, a) = pair[0];
+                let (next_city, next_kind, b) = pair[1];
+                city == next_city
+                    && kind == next_kind
+                    && ((a, b) == (unit, other) || (a, b) == (other, unit))
+            });
+            let mut copy = *second;
+            copy.id = unit;
+            if let Some(pair) = pair
+                && candidates.next().is_none()
+                && *first == copy
+                && state.unit_grants(unit) == state.unit_grants(other)
+            {
+                unit = pair[0].2;
+            } else {
+                return Err(format!("ambiguous {key} at {:?}", plot(b)));
+            }
         }
         self.units.insert((actor, id), unit);
         Ok(unit)
@@ -1773,6 +1795,39 @@ fn windows_opening_standard() {
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_online() {
     check_opening("online", 22);
+}
+
+#[test]
+fn only_identical_training_pairs_bind_in_report_order() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let actor = seat(0);
+    let mut state = sim.snapshot();
+    let mut horse = *state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor)
+        .unwrap()
+        .1;
+    horse.kind = sim.stock_ids().horseman;
+    horse.plot = PlotId::new(3);
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = w.spawn_unit(horse);
+    let b = w.spawn_unit(horse);
+    let request = |id| json!({"owner": 0, "id": id, "x": 3, "y": 0});
+    let bind = |s: &c6_state::GameState| Game::new(Simulator::from_snapshot(s.clone()));
+    let key = "UNIT_HORSEMAN";
+    assert!(bind(w.state()).unit(&request(1), key).is_err());
+    w.player_mut(actor)
+        .unwrap()
+        .training_reports_mut()
+        .extend([b, a].map(|id| (CityId::new(0), horse.kind, id)));
+    let mut game = bind(w.state());
+    assert_eq!(game.unit(&request(1), key), Ok(b));
+    assert_eq!(game.unit(&request(2), key), Ok(a));
+    w.edit_unit(a, |u| u.hp -= 1);
+    assert!(bind(w.state()).unit(&request(1), key).is_err());
 }
 
 #[test]

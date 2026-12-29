@@ -308,7 +308,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "chichen_itza" => vec![plot(Feature(F::Rainforest), Y::whole(0, 1, 0, 0, 2, 0))],
             "venetian_arsenal" => vec![
                 crate::ModifierDef::flag(
-                    crate::RuleFlag::DoubleNavalTraining,
+                    crate::RuleFlag::DoubleUnitTraining,
                     AbilityTags(
                         Tags::NAVAL_MELEE
                             .or(Tags::NAVAL_RANGED)

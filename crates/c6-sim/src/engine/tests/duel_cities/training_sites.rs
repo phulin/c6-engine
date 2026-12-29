@@ -344,6 +344,48 @@ fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
     );
 }
 
+// Standard 166889 and 166917. Both Horsemen start on the same city
+// center and can receive separate orders on their first turn.
+#[test]
+fn scythia_trains_two_light_cavalry_for_one_payment() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let center = s.cities().get(city).unwrap().plot;
+    let saka = r
+        .units
+        .iter()
+        .find(|d| d.key == "scythian_horse_archer")
+        .unwrap()
+        .kind;
+    let copies = |s: &GameState| {
+        [i.horseman, saka, i.heavy_chariot, i.archer, i.galley]
+            .map(|k| economy::trained_copies(r, s, city, k))
+    };
+    assert_eq!(copies(&s), [1; 5]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.set_leader(Some(Leader::Tomyris));
+    p.insert_tech(i.horseback_riding);
+    p.strategic_stock_mut()[i.horses.index()] = 20;
+    assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
+    let mut sim = checkpoint(s);
+    sim.execute(ROME, train(city, i.horseman)).unwrap();
+    assert_eq!(credit(&mut sim, city, 20000), Some(Unit(i.horseman)));
+    let s = sim.state();
+    let owner = s.players().get(ROME).unwrap();
+    assert_eq!(owner.strategic_amount(i.horses), 0);
+    let plots: Vec<_> = owner
+        .units
+        .iter()
+        .map(|&id| s.units().get(id).unwrap())
+        .filter(|u| u.kind == i.horseman)
+        .map(|u| u.plot)
+        .collect();
+    assert_eq!(plots, [center, center]);
+}
+
 #[test]
 fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
     let (r, i) = stock_rules();

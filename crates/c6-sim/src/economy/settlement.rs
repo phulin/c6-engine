@@ -535,7 +535,7 @@ pub fn trained_copies(
     1 + i32::from(modifiers::has_flag(
         r,
         s,
-        c6_rules::RuleFlag::DoubleNavalTraining,
+        c6_rules::RuleFlag::DoubleUnitTraining,
         &ctx,
     ))
 }

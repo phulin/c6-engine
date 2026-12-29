@@ -376,7 +376,7 @@ pub enum RuleFlag {
     HolySiteBomb,
     ConvertNewCities,
     ProphetSite,
-    DoubleNavalTraining,
+    DoubleUnitTraining,
     ForeignRecruitmentEureka,
     Martyr,
     PreventResourceHarvest,
@@ -453,7 +453,7 @@ impl RuleFlag {
             | ImprovementCultureBombOwned
             | ImprovementCultureBombUnowned
             | ProtectReligiousTourism => TargetKind::Player,
-            FaithBuilding | FaithUnit | ProphetSite | DoubleNavalTraining => TargetKind::City,
+            FaithBuilding | FaithUnit | ProphetSite | DoubleUnitTraining => TargetKind::City,
             _ => TargetKind::Unit,
         }
     }
