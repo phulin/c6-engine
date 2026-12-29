@@ -1,7 +1,7 @@
 //! Concert offers, 3d6 outcome weights and one-time tourism.
 use crate::diplomacy::intelligence::gossip;
 use crate::{GameEvent, modifiers};
-use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
 use c6_state::{GameState, PlayerKind, Unit, WorldMut};
 
@@ -374,12 +374,12 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         crate::progression::ages::Moment::First(c6_state::MomentKey::TourismBomb),
     );
     if retired {
+        // TourismBomb kills retiring bands before FinishMoves. Refresh
+        // the remaining formation without spending the band's balance.
+        crate::movement::change_escort(r, w, unit, None);
         w.delay_unit_death(unit);
     } else {
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            // FinishMoves alone preserves healing eligibility.
-        });
+        crate::movement::finish_preserving_activity(w, unit);
     }
     GameEvent::ConcertPerformed {
         unit,

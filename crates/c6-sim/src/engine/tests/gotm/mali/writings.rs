@@ -201,6 +201,9 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         (173, "dimitrie_cantemir", 172, 420),
     ] {
         w.set_turn(turn);
+        if turn == 173 {
+            culture::settle_tourism(r, &mut w, actor);
+        }
         let id = person(key);
         let def = id.definition().unwrap();
         let unit = if turn == 173 {
@@ -250,6 +253,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         }
     }
     w.set_turn(174);
+    culture::settle_tourism(r, &mut w, actor);
     w.edit_unit(composer, |u| u.movement = u.movement_start);
     let rt = SimRuntime::rebuild(w.state());
     assert!(actions::prepare(i, r, w.state(), &rt, actor, composer).is_none());
@@ -257,9 +261,88 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         works::remaining_works(w.state(), person("dimitrie_cantemir")).count(),
         1
     );
-    // The third work exists on T174. Its creation site and the later
-    // transfers aren't known. Restore the other venues at submission.
-    w.remove_unit(composer);
+    // Exercise a same-turn transfer without assuming a T174 journey.
+    // The save establishes the end slots only. Move the first work out,
+    // publish in the newly free slot, then exchange the two works.
+    let first = Slot {
+        city,
+        venue: Venue::Building(i.bank),
+        index: 0,
+    };
+    let palace = Slot {
+        city: home,
+        venue: Venue::Building(i.palace),
+        index: 0,
+    };
+    let transfer = works::Order::Move {
+        from: first,
+        to: palace,
+    };
+    works::validate(r, w.state(), actor, transfer).unwrap();
+    works::apply(r, &mut w, transfer);
+    let rt = SimRuntime::rebuild(w.state());
+    actions::prepare(i, r, w.state(), &rt, actor, composer)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+    assert!(w.state().units().get(composer).is_none());
+    works::validate(r, w.state(), actor, transfer).unwrap();
+    works::apply(r, &mut w, transfer);
+    for (slot, ordinal) in [(first, 0), (Slot { index: 1, ..first }, 1), (palace, 2)] {
+        let work = w
+            .state()
+            .cities()
+            .get(slot.city)
+            .unwrap()
+            .works
+            .iter()
+            .find(|work| work.slot == slot)
+            .unwrap();
+        assert_eq!(
+            work.authorship,
+            Some(Authorship {
+                id: WorkId {
+                    person: person("dimitrie_cantemir"),
+                    ordinal
+                },
+                origin: actor,
+                turn: 172 + u32::from(ordinal),
+            })
+        );
+    }
+
+    // Research and cultural progress precede RecordTourism. Card edits
+    // happen after that activation. Hold both Bank slots fixed throughout.
+    let environmentalism = r
+        .civics
+        .iter()
+        .find(|c| c.key == "environmentalism")
+        .unwrap()
+        .kind;
+    for turn in 175..243 {
+        w.set_turn(turn);
+        if turn == 209 {
+            w.player_mut(actor).unwrap().insert_tech(i.computers);
+        }
+        if turn == 237 {
+            w.player_mut(actor).unwrap().insert_civic(environmentalism);
+        }
+        culture::settle_tourism(r, &mut w, actor);
+        if turn == 217 {
+            recorded_policy(&mut w, "satellite_broadcasts", None);
+        }
+    }
+    let bank_total = |s: &GameState| {
+        s.players()
+            .get(actor)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .find(|l| l.plot == bank)
+            .unwrap()
+            .lifetime
+    };
+    let before = bank_total(w.state());
     w.set_turn(243);
     republic::district(
         &pair,
@@ -321,15 +404,16 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
             })
         });
     }
-    for card in ["heritage_tourism", "satellite_broadcasts"] {
-        recorded_policy(&mut w, card, None);
-    }
+    recorded_policy(&mut w, "heritage_tourism", None);
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(i.printing);
-    p.insert_tech(i.computers);
-    for key in ["environmentalism", "conservation"] {
-        p.insert_civic(r.civics.iter().find(|c| c.key == key).unwrap().kind);
-    }
+    p.insert_civic(
+        r.civics
+            .iter()
+            .find(|c| c.key == "conservation")
+            .unwrap()
+            .kind,
+    );
     let eiffel = r
         .wonders
         .iter()
@@ -350,9 +434,10 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let rate = culture::city_tourism_per_turn(r, w.state(), city).unwrap();
     assert_eq!(row["Tourism"]["243"], rate);
     culture::settle_tourism(r, &mut w, actor);
+    assert_eq!(bank_total(w.state()) - before, 36);
     let ledger = &w.state().players().get(actor).unwrap().tourism.locations;
     for (plot, value) in [
-        (2303, 36),
+        (2303, 1196),
         (2470, 66),
         (2302, 6),
         (2387, 9),

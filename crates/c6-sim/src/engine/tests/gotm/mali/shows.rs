@@ -130,6 +130,10 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             }
         );
         assert_eq!(w.state().units().get(unit).is_none(), retired);
+        if !retired {
+            let u = w.state().units().get(unit).unwrap();
+            assert!(u.has_moved && u.movement.is_zero() && !u.acted_this_turn);
+        }
         let intel = w.state().intelligence();
         let show = intel.concerts.last().unwrap();
         assert_eq!(

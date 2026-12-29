@@ -247,4 +247,15 @@ def check_displays_2387(core, save, works):
         (80, "REMBRANDT_3", 0, 193), (99, "MOZART_2", 0, 207),
     ]:
         save.require(works[n] == (save.type_id("GREATWORK_" + key), owner, turn), key)
-    print("2387 displays and Cantemir works 44, 46 and 49")
+    palace = save.type_id("BUILDING_PALACE")
+    save.require(struct.unpack_from("<Ih", core, 3806625) == (palace, 3059)
+                 and struct.unpack_from("<Iiiii", core, 3810169) == (palace, 1, 10, 4, 49),
+                 "Cantemir in Niani")
+    tag = save.type_id("GOSSIP_POLICY_ENACTED")
+    news = [struct.unpack_from("<iiiI", core, m.end())
+            for m in re.finditer(re.escape(struct.pack("<II", tag, tag)), core)]
+    for key, turn in [("SATELLITE_BROADCASTS", 217), ("FUTURE_VICTORY_CULTURE", 242)]:
+        policy = save.type_id("POLICY_" + key)
+        save.require([event for event in news if event[1] == 0 and event[3] == policy]
+                     == [(turn, 0, 6, policy)], key)
+    print("Cantemir in the Bank and Palace, Satellite Broadcasts T217 and Hallyu T242")

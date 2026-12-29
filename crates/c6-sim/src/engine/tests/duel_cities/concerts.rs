@@ -202,6 +202,11 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         u.xp = 45;
     });
     w.set_open_borders(CHINA, ROME, true);
+    let guard = spawn_unit(r, &mut w, ROME, ids.warrior, plot, None);
+    assert!(crate::movement::can_escort(r, w.state(), ROME, guard, unit));
+    crate::movement::change_escort(r, &mut w, guard, Some(unit));
+    let allowance = w.state().units().get(guard).unwrap().movement;
+    assert!(!w.state().units().get(guard).unwrap().has_moved);
     let mut sim = ready(s);
     replay(&mut sim, name(unit));
     let q = prepare(r, sim.state(), ROME, unit).unwrap();
@@ -232,11 +237,15 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         assert_eq!(visiting_tourists(s, ROME), i64::from(awards[i] / 400));
         assert_eq!(domestic_tourists(s, CHINA), 10 - i64::from(awards[i] / 400));
         assert_eq!(p.tourism.bands.is_empty(), i >= 4);
+        let escort = s.units().get(guard).unwrap();
+        assert_eq!(escort.movement, allowance);
+        assert_eq!(escort.has_moved, i < 4);
+        assert_eq!(escort.escort.is_some(), i < 4);
         if i < 4 {
             let u = s.units().get(unit).unwrap();
             assert_eq!(u.can_promote(), i < 2);
             assert_eq!(u.promotion_choices.is_some(), i < 2);
-            assert!(!u.acted_this_turn && u.movement.is_zero());
+            assert!(!u.acted_this_turn && u.has_moved && u.movement.is_zero());
             let b = &p.tourism.bands[0];
             assert_eq!(b.played, [plot]);
             assert_eq!(b.sales, [200, 150, 100, 50][i]);
