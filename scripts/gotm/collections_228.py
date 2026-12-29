@@ -780,6 +780,9 @@ def opening_occurrences(save, core, pair):
     check(31794457, 79, "POLICY_ENACTED", "POLICY_FEUDAL_CONTRACT")
     check(31795323, 81, "CULTUREVATE_CIVIC", "CIVIC_THEOLOGY")
     check(31795371, 81, "POLICY_ENACTED", "POLICY_SERFDOM")
+    check(31797533, 88, "RESEARCH_TECH", "TECH_MACHINERY")
+    check(31797557, 88, "CULTUREVATE_CIVIC", "CIVIC_CIVIL_SERVICE")
+    check(31797713, 88, "FOUND_CITY", pair["cities"][5]["id"])
     check(31793908, 77, "FOUND_CITY", pair["cities"][4]["id"])
     marker = struct.pack("<I", code("GOSSIP_TRAIN_SETTLER")) * 2
     dates = []

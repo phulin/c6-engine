@@ -4,7 +4,7 @@ use crate::GameEvent;
 use c6_core::EntityId;
 use c6_core::{PlotId, Yields};
 use c6_rules::{
-    CompiledRules, DistrictRole, Feature, ResourceClass, Terrain,
+    CompiledRules, DistrictRole, Feature, Terrain,
     disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
 };
 use c6_state::{GameState, WorldMut, disasters::Occurrence};
@@ -374,22 +374,6 @@ pub(crate) fn resolve_at(
     });
     let mut impact = damage::Impact::default();
     if !record.mitigated {
-        if river.is_none() {
-            for &p in &targets {
-                if w.state()
-                    .board()
-                    .resource(p)
-                    .is_some_and(|k| r.resource(k).class == ResourceClass::Bonus)
-                {
-                    w.set_resource(p, c6_core::ResourceKind::NONE);
-                    // The resource disappears before the improvement row,
-                    // including on governor-protected plots.
-                    if w.state().board().owner(p).is_some() {
-                        crate::economy::reconcile_resource_changes(r, w);
-                    }
-                }
-            }
-        }
         if river.is_some() {
             // Avoidance suppresses every damage draw on these banks, but
             // never removes a plot from the subsequent fertility pass.
@@ -412,10 +396,11 @@ pub(crate) fn resolve_at(
             }
             damage::resolve(r, w, event, &exposed, &mut record, &mut impact);
         } else {
-            for ring in [&targets[..split], &targets[split..]] {
-                if !ring.is_empty() {
-                    damage::resolve(r, w, event, ring, &mut record, &mut impact);
-                }
+            // A named volcano can still roll its extended ring when
+            // every adjacent tile is blocked. Wonder rims have no extension.
+            damage::resolve(r, w, event, &targets[..split], &mut record, &mut impact);
+            if split < targets.len() {
+                damage::resolve(r, w, event, &targets[split..], &mut record, &mut impact);
             }
         }
     }

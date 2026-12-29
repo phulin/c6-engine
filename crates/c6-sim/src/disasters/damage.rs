@@ -81,15 +81,31 @@ pub(super) fn resolve(
     ];
     let included =
         |kind| event.severity != Severity::Minor || matches!(kind, Improvement | Building);
+    let mut first_eruption_row = event.source != Source::River;
     for (kind, chance) in rows {
         if !included(kind) {
             continue;
         }
         for &p in targets {
+            // EruptVolcano removes the deposit immediately before this
+            // plot's roll, even if damage is prevented. Later rows find
+            // it gone. The extra range pass never removes resources.
+            if first_eruption_row
+                && w.state()
+                    .board()
+                    .resource(p)
+                    .is_some_and(|k| r.resource(k).class == c6_rules::ResourceClass::Bonus)
+            {
+                w.set_resource(p, c6_core::ResourceKind::NONE);
+                if w.state().board().owner(p).is_some() {
+                    crate::economy::reconcile_resource_changes(r, w);
+                }
+            }
             if w.gameplay_rng().below(100) < chance {
                 apply(r, w, p, kind, event.damage, record, impact);
             }
         }
+        first_eruption_row = false;
     }
     if event.source != Source::Volcano || !w.state().climate().disasters.intensity.extra_range() {
         return;

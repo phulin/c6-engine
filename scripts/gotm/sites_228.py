@@ -7,13 +7,13 @@ def opening_sites(save, core, pair):
     # District::Instance v15. The serial orders placements (including
     # unfinished sites). Join its saved cost to the first city count step.
     rows = []
-    for city in pair["cities"][:5]:
+    for city in pair["cities"][:6]:
         entity, = (e for e in pair["city_entities"] if e["uid"] == city["uid"])
         counts = entity["DistrictsConstructed"]
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for n, district in enumerate([center] + city["districts"], 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 87:
+            if turn > 90:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -25,7 +25,7 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 17)) and
+    save.require([row[0] for row in rows] == list(range(1, 19)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
@@ -38,7 +38,8 @@ def opening_sites(save, core, pair):
         save.require((version, key, seat, index) ==
                      (8, save.type_id("MOMENT_" + kind), player, serial), "bad moment")
         data = dict(r.read("II") for _ in range(r.count()))
-        expected = {save.type_id("MOMENT_DATA_" + k): v for k, v in extra.items()}
+        expected = {save.type_id("MOMENT_DATA_" + k) if isinstance(k, str) else k: v
+                    for k, v in extra.items()}
         save.require(data == expected and r.string() == city, "bad moment data")
         _, _, points = r.read("3i")
         site = y * pair["start"]["width"] + x if city else None
@@ -76,3 +77,14 @@ def opening_sites(save, core, pair):
     save.require(turn == 84 and score == pair["turns"][84]["era"] - pair["turns"][83]["era"],
                  "bad technology moment")
     pair["apprenticeship"] = dict(turn=turn, earlier=earlier, points=score)
+
+    golden = moment(31433489, 585, "GAME_ERA_STARTED_WITH_GOLDEN_AGE", dict(PLAYER_ERA=2))
+    city = "LOC_CITY_NAME_CINCINNATI"
+    volcano = moment(31433977, 593, "CITY_BUILT_NEAR_VOLCANO", {0x49a17d1: 52}, city)
+    mine = moment(31437178, 636, "IMPROVEMENT_CONSTRUCTED_ON_DISASTER_YIELD_TILE_FIRST",
+                  dict(IMPROVEMENT=2), city)
+    save.require(golden == [88, None, 0] and volcano[0] == 88 and
+                 volcano[1] == rows[16][2] and mine[0] == 91 and
+                 pair["end"]["plots"][mine[1]]["im"] == "IMPROVEMENT_MINE",
+                 "bad Cincinnati timeline")
+    pair["cincinnati"] = dict(golden=golden, volcano=volcano, mine=mine)

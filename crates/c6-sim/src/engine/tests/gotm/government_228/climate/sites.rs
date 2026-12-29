@@ -323,3 +323,128 @@ fn gotm_228_unzen_eruption_duration_and_soil() {
         );
     }
 }
+
+fn named_eruption(severity: Severity) -> c6_rules::disasters::Event {
+    c6_rules::disasters::EVENTS
+        .into_iter()
+        .find(|e| e.source == Source::Volcano && e.severity == severity)
+        .unwrap()
+}
+
+#[test]
+fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
+    let (r, i) = stock_rules();
+    let (mut state, _, city) = grassland_city();
+    let mut setup = DeltaLog::new();
+    let mut w = state.world_mut(&mut setup);
+    w.set_feature(PlotId::new(31), Feature::Volcano);
+    let farms = [41, 30].map(PlotId::new);
+    for p in farms {
+        assert_eq!(w.state().board().city_owner(p), Some(city));
+        w.set_resource(p, i.wheat);
+        w.set_improvement(p, i.farm);
+    }
+    let mut log = DeltaLog::new();
+    crate::disasters::apply_at(
+        r,
+        &mut state.world_mut(&mut log),
+        named_eruption(Severity::Minor),
+        0,
+    );
+    for p in farms {
+        assert!(state.board().resource(p).is_none());
+        assert!(state.board().is_improvement_pillaged(p));
+    }
+    let edits: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|e| match e {
+            c6_state::Delta::PlotChanged { plot } if farms.contains(plot) => Some(*plot),
+            _ => None,
+        })
+        .take(4)
+        .collect();
+    assert_eq!(edits, [farms[0], farms[0], farms[1], farms[1]]);
+}
+
+#[test]
+fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
+    let (r, i) = stock_rules();
+    let (mut state, _, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let cone = PlotId::new(20);
+    w.set_feature(cone, Feature::Volcano);
+    for q in w.state().board().geometry().neighbors_raw(cone) {
+        w.set_terrain(q, Terrain::Mountain, false);
+    }
+    w.edit_climate(|c| c.disasters.intensity = c6_rules::disasters::Intensity::Heavy);
+    let outer = PlotId::new(22);
+    w.set_resource(outer, i.stone);
+    let before = w.state().rng().gameplay.call_count();
+    // Even the two zero-chance outer rows of a gentle eruption roll.
+    crate::disasters::apply_at(r, &mut w, named_eruption(Severity::Minor), 0);
+    assert_eq!(w.state().rng().gameplay.call_count() - before, 24);
+    assert_eq!(w.state().board().resource(outer), Some(i.stone));
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with Cincinnati moments"]
+fn gotm_228_mauna_loa_and_cincinnati() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let cone = PlotId::new(3498);
+    let site = w
+        .state()
+        .climate()
+        .disasters
+        .volcanoes
+        .iter()
+        .position(|v| v.plot == cone)
+        .unwrap();
+    let events: Vec<_> = d["climate"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["plot"] == cone.index())
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["kind"], "VOLCANO_CATASTROPHIC");
+    assert_eq!(events[0]["turn"], 66);
+    assert_eq!(events[1]["turn"], 193);
+    w.set_turn(num(&events[0]["turn"]));
+    let stones = [3414, 3497].map(PlotId::new);
+    for p in stones {
+        assert_eq!(d["start"]["plots"][p.index()]["r"], "RESOURCE_STONE");
+        w.set_resource(p, i.stone);
+    }
+    // Isolate deterministic damage on the opening terrain. The save
+    // cannot separate the individual fertility rolls of the two eruptions.
+    crate::disasters::apply_at(r, &mut w, named_eruption(Severity::Major), site);
+    for p in stones {
+        assert!(w.state().board().resource(p).is_none());
+        assert!(d["end"]["plots"][p.index()]["r"].is_null());
+    }
+    let c = &d["cincinnati"];
+    let center = PlotId::new(num(&c["volcano"][1]));
+    assert_eq!(w.state().board().geometry().distance(center, cone), 2);
+    assert_eq!(c["golden"][0], c["volcano"][0]);
+    assert_eq!(
+        num(&d["turns"][87]["era"]) + num(&c["volcano"][2]),
+        d["turns"][88]["era"]
+    );
+    assert_eq!(c["mine"][1], stones[0].index());
+    assert_eq!(c["mine"][2], 1);
+    let report = report(&d, &d["cities"][5]);
+    assert_eq!(report["Food"]["89"], 5);
+    assert_eq!(report["Production"]["89"], 3);
+    assert_eq!(
+        num(&report["Production"]["92"]) - num(&report["Production"]["91"]),
+        2
+    );
+    assert_eq!(d["opening_sites"][17], serde_json::json!([90, 3330, 170]));
+}
