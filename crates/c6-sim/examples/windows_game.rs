@@ -1225,24 +1225,6 @@ impl Game {
                                 describe(q.ordered_route(unit, destination))
                             );
                         }
-                        // The same flag also lets a warrior advance toward
-                        // an empty, unseen tile (Standard 32873).
-                        if flags & 0x10 != 0
-                            && !visible
-                            && !u.movement.is_zero()
-                            && self.sim.runtime().units_at(destination).next().is_some()
-                        {
-                            // XP2 rejects the immediate attack path after
-                            // losing sight of the goal. Replacing a previous
-                            // request still clears it (Standard 23573, 23586).
-                            if u.has_pending_operation() {
-                                return self.issue(actor, Command::Movement(Move::Cancel { unit }));
-                            }
-                            if u.is_waiting() {
-                                return self.issue(actor, Command::Movement(Move::Wake { unit }));
-                            }
-                            return Ok(());
-                        }
                         if flags & 0x10 != 0 {
                             return self.issue(
                                 actor,
