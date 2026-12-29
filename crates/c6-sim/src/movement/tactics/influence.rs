@@ -111,7 +111,11 @@ impl SpatialQueries<'_> {
             // Standard 43, 117172. The horse archer projects through a
             // marsh held by the opposing scout and through a rainforest
             // held by an allied scout. Neither is a legal firing stop.
-            let target = if capture {
+            // Standard 46, 197438. The scout threatens a third flat step
+            // even with the first two steps in enemy zones of control.
+            let target = if capture && range == 0 && d.flags.explorer && u.escort.is_none() {
+                Target::ScoutCaptureReach
+            } else if capture {
                 Target::Reach(1)
             } else if range > 0 {
                 Target::RangedInfluence

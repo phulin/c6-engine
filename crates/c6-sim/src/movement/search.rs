@@ -248,6 +248,8 @@ pub(super) enum Target<'a> {
     CampPatrol,
     MoveTo(PlotId, Option<&'a SimRuntime>),
     Reach(u32),
+    /// Scout capture danger uses the personal movement budget through control.
+    ScoutCaptureReach,
     Scout,
     ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
@@ -458,6 +460,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     let mut avoid = None;
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
+    let capture_reach = matches!(target, Target::ScoutCaptureReach);
     let ranged_influence = matches!(target, Target::RangedInfluence);
     let attack_reach = ranged_influence || matches!(target, Target::AttackReach);
     // A frontier hint supplies a geometric endpoint for the lower bound.
@@ -597,7 +600,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             (Some(p), None, None)
         }
         Target::Plot(p) => (Some(p), None, None),
-        Target::AttackReach | Target::RangedInfluence => (None, Some(1), None),
+        Target::AttackReach | Target::RangedInfluence | Target::ScoutCaptureReach => {
+            (None, Some(1), None)
+        }
         Target::ExplorationReach(exposure) => {
             avoid = Some((exposure, false));
             (None, Some(1), None)
@@ -614,7 +619,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     let cursor = prepared.cursor;
     let land_remaining = prepared.land_remaining;
     let Some(setup::Refill {
-        profile,
+        mut profile,
         landing,
         commanders,
         emergencies,
@@ -623,6 +628,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     else {
         return false;
     };
+    if capture_reach {
+        profile.zoc = false;
+    }
     // An attack into fog becomes an ordinary move. Check the actual
     // explored destination before expanding the route, even if it was
     // completed after the last sighting (Standard 46, 146124).

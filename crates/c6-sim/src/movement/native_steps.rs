@@ -1461,25 +1461,31 @@ fn ranged_attack_move_approaches_without_spending_the_shot() {
     }
 }
 
-// Standard 42, 139770. The hostile scout can attack from a controlled
-// position with one personal movement point left, but cannot enter woods.
+// Standard 42, 139770 and 46, 197438. Control on the second or the
+// first step leaves a scout able to threaten a third flat tile. The
+// same three movement points do not pay for woods on the last edge.
 #[test]
 fn civilian_capture_after_control_checks_the_final_edge_cost() {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
-    for feature in [Feature::None, Feature::Woods] {
+    for (guard, feature) in [
+        (64, Feature::None),
+        (64, Feature::Woods),
+        (63, Feature::None),
+        (63, Feature::Woods),
+    ] {
         let mut state = tactical_board();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         for i in 0..108 {
-            if !(49..=53).contains(&i) && i != 64 {
+            if !(49..=53).contains(&i) && i != guard {
                 w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
             }
         }
         w.set_feature(goal, feature);
         spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(49), None);
-        spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(64), None);
+        spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(guard), None);
         spawn_unit(
             r,
             &mut w,
