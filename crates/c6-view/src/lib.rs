@@ -178,6 +178,10 @@ impl<'a> PlayerView<'a> {
     pub fn first_railroad(&self) -> Option<&'a c6_state::game::RailroadConnection> {
         self.state.first_railroad(self.actor)
     }
+    /// Our first units by strategic resource, domain and formation rank.
+    pub fn unit_moments(&self) -> impl Iterator<Item = &'a c6_state::game::UnitMoment> {
+        self.state.unit_moments(self.actor)
+    }
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
     }

@@ -74,6 +74,17 @@ def attach(save, core, pair, code):
     # Do not backsolve the corps wound or manufacture an activation roster.
     check(read(3812775, "2i") == (48, 39), "local unit table")
     names = {code(k): k[5:].lower() for k in pair["totals"]["UnitsTrainedByType"]}
+    plots = pair["end"]["plots"]
+    n = len(plots)
+
+    def counts(offset, tag, layer):
+        check(read(offset, "5I") == (tag, layer, n, 84, n), "visibility layer")
+        return read(offset + 20, f"{n}h")
+
+    visible = counts(7363, 0x11351026, 0)
+    hidden = counts(43731, 0xc1f3bebd, 4)
+    sight = [0] * n
+    detection = [0] * n
     slots = []
     closing = []
     for marker in re.finditer(b"\x1c\0\0\0", core[3812783:4038880]):
@@ -82,10 +93,19 @@ def attach(save, core, pair, code):
         if slot != uid & 65535 or kind not in names:
             continue
         slots.append(slot)
+        radius, detector, version, _, size = read(at + 338, "5i")
+        check(version == 1 and radius == (4 if names[kind] == "biplane" else 2)
+              and detector == (0 if names[kind] == "scout" else -1), "sight source")
+        x, y = read(at + 20, "ii")
+        seen = [read(at + 358 + 8*i, "ii") for i in range(size)]
+        check(seen[0] == (0, x + 84*y) and len({p for _, p in seen}) == size, "sight center")
+        for distance, tile in seen:
+            sight[tile] += 1
+            detection[tile] += distance < 2 or (detector == 0 and not plots[tile]["w"])
         if names[kind] in ("trader", "builder", "military_engineer", "rock_band",
                            "great_artist", "great_engineer"):
             continue
-        x, y, _, owner = read(at + 20, "4i")
+        owner, = read(at + 32, "i")
         form, rank, _, _, damage = read(at + 41, "5i")
         check(owner == 0 and 0 <= damage < 100 and rank in range(3), "military unit")
         start = core.index(struct.pack("<3i", form & 65535, 1, form), 3380074, 3382750)
@@ -93,6 +113,52 @@ def attach(save, core, pair, code):
               and read(start + 52, "2i") == (1, uid), "military unit placement")
         closing.append([names[kind], x + 84*y, rank, damage])
     check(len(set(slots)) == len(slots) == 39 and len(closing) == 7, "closing roster")
+    # DoUpdateMap contributes once per unit, even on shared Trader tiles.
+    # Compare only the 427 unit-covered plots. Ownership adds direct sight.
+    covered = [p for p, value in enumerate(sight) if value]
+    check(len(covered) == 427 and sum(sight) == 631 and sum(detection) == 277
+          and all(visible[p] >= sight[p] and hidden[p] == detection[p] for p in covered),
+          "unit sight and detection")
+    def beyond_border(p):
+        y, x = divmod(p, 84)
+        left = x - 1 + y % 2
+        coords = [(y, x-1), (y, x), (y, x+1)]
+        coords.extend((row, col) for row in (y-1, y+1) for col in (left, left+1))
+        return all(plots[row*84 + col%84].get("o") != 0 for row, col in coords if 0 <= row < 54)
+
+    distant = [p for p in covered if beyond_border(p)]
+    check(len(distant) == 220 and all(visible[p] == sight[p] for p in distant),
+          "distant unit coverage")
+    residual = [p for p, value in enumerate(hidden) if value and not sight[p]]
+    check(residual == [720, 723, 803, 807, 888, 891] and
+          all(hidden[p] == 1 and not visible[p] for p in residual), "unattributed detection")
     melee, ranged, bombard, total, gold, air, land, sea = read(3804495, "8i")
     pair["military"] = dict(closing=closing, peak=[melee, ranged, bombard],
                             total=total, gold=gold, air=air, land=land, sea=sea)
+
+    # UnitCreated and the two formation dispatchers use collection indices
+    # for unit/resource and the player's era. The header uses a world-era hash.
+    eras = {code("ERA_" + name): i for i, name in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL MODERN ATOMIC INFORMATION FUTURE".split())}
+    keys = {code("MOMENT_" + name + suffix): (label, bool(suffix))
+            for label, name in [("strategic", "UNIT_CREATED_FIRST_REQUIRING_STRATEGIC"),
+                                ("sea", "UNIT_CREATED_FIRST_DOMAIN_SEA"),
+                                ("air", "UNIT_CREATED_FIRST_DOMAIN_AIR"),
+                                ("corps", "FORMATION_CORPS_FIRST"),
+                                ("army", "FORMATION_ARMY_FIRST")]
+            for suffix in ("", "_IN_WORLD")}
+    history = pair["unit_moments"] = []
+    for offset in [31395912, 31411653, 31417007, 31422502, 31424266, 31470620, 31474809,
+                   31480801, 31486163, 31495491, 31509495, 31517611, 31522250, 31522319]:
+        r = save.Reader(core, offset)
+        version, key, turn, x, y, seat, _, _, era = r.read("iIiiiiiBI")
+        check(version == 8 and x == y == -9999 and key in keys, "unit moment")
+        label, first = keys[key]
+        fields = dict(r.read("II") for _ in range(r.count()))
+        unit = fields.pop(code("MOMENT_DATA_UNIT"))
+        resource = fields.pop(code("MOMENT_DATA_RESOURCE")) if label == "strategic" else None
+        personal = fields.pop(code("MOMENT_DATA_PLAYER_ERA")) if label in ("air", "sea") else None
+        check(not fields and not r.string() and (seat == 0 or first), "unit moment payload")
+        _, _, score = r.read("3i")
+        history.append(dict(turn=turn, seat=seat, label=label, first=first, unit=unit,
+                            resource=resource, personal=personal, era=eras[era], score=score))

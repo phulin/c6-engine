@@ -403,3 +403,97 @@ fn full_heal_clears_the_shared_path_and_only_the_healers_queue() {
     assert_eq!(w.state().units().get(escort).unwrap().standing_order, order);
     assert!(orders::can_cancel(w.state(), actor, escort));
 }
+
+#[test]
+#[ignore = "requires GOTM 228 unit and formation moments"]
+fn gotm_228_unit_moments() {
+    use c6_rules::Era::*;
+    let eras = [
+        Ancient,
+        Classical,
+        Medieval,
+        Renaissance,
+        Industrial,
+        Modern,
+        Atomic,
+        Information,
+        Future,
+    ];
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut count = 0;
+    let rows = d["unit_moments"].as_array().unwrap();
+    for row in rows {
+        let kind = r
+            .units
+            .iter()
+            .find(|u| u.collection_index == num(&row["unit"]) as u8)
+            .unwrap()
+            .kind;
+        let key = match row["label"].as_str().unwrap() {
+            "strategic" => MomentKey::StrategicUnit(match num(&row["resource"]) {
+                42 => i.horses,
+                43 => i.iron,
+                44 => i.niter,
+                45 => i.oil,
+                _ => unreachable!(),
+            }),
+            "sea" => MomentKey::FirstShip,
+            "air" => MomentKey::FirstAircraft,
+            "corps" => MomentKey::Formation {
+                naval: false,
+                rank: Corps,
+            },
+            "army" => MomentKey::Formation {
+                naval: false,
+                rank: Army,
+            },
+            _ => unreachable!(),
+        };
+        let actor = PlayerId::new(num(&row["seat"]));
+        if actor != A {
+            assert!(w.remember_moment(actor, key));
+            continue;
+        }
+        w.set_turn(num(&row["turn"]));
+        w.set_world_era(eras[num(&row["era"]) as usize]);
+        // Read the personal era from the domain row before dispatching
+        // either of the two simultaneous Biplane moments.
+        if let Some(era) = rows
+            .iter()
+            .find(|item| item["turn"] == row["turn"] && item["personal"].is_number())
+            .and_then(|item| item["personal"].as_u64())
+        {
+            w.player_mut(A).unwrap().set_era(eras[era as usize]);
+        }
+        // The history identifies the type, not the source of the unit.
+        // Exercise the rank signal directly at a supplied location. The
+        // Biplane's creation produces both of the last two entries.
+        if let MomentKey::Formation { rank, .. } = key {
+            let id = spawn_unit(r, &mut w, A, kind, PlotId::new(2912), None);
+            combat::formations::set_rank(r, &mut w, id, rank);
+        } else if key != MomentKey::FirstAircraft {
+            crate::progression::ages::military::created(r, &mut w, A, kind);
+            crate::progression::ages::military::created(r, &mut w, A, kind);
+        }
+        let item = w.state().unit_moments(A).nth(count).unwrap();
+        assert_eq!((item.key, item.unit), (key, kind));
+        assert_eq!(item.turn, row["turn"]);
+        assert_eq!(item.world_era as u8, row["era"]);
+        assert_eq!(
+            item.player_era.map(|era| era as u64),
+            row["personal"].as_u64()
+        );
+        assert_eq!(item.world_first, row["first"]);
+        assert_eq!(item.era_score, row["score"]);
+        count += 1;
+    }
+    assert_eq!(count, 8);
+    assert_eq!(s.unit_moments(A).count(), count);
+    let loaded: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    assert!(loaded.unit_moments(A).eq(s.unit_moments(A)));
+}

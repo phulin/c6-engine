@@ -34,7 +34,20 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 352;
+pub const SNAPSHOT_VERSION: u32 = 353;
+
+/// The type that earned a strategic, domain or formation first survives
+/// upgrades and losses. Only domain moments carry the player's own era.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitMoment {
+    pub key: MomentKey,
+    pub unit: c6_core::UnitKind,
+    pub turn: u32,
+    pub world_era: Era,
+    pub player_era: Option<Era>,
+    pub world_first: bool,
+    pub era_score: u32,
+}
 
 /// RouteChanged copies the names in discovery order. City IDs and
 /// ownership may change after the historic moment.
@@ -208,6 +221,7 @@ pub struct GameState {
     pub(crate) exploration: Vec<ExplorationRegions>,
     pub(crate) free_city_research: FreeCityResearch,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
+    pub(crate) unit_moments: Vec<(PlayerId, UnitMoment)>,
     pub(crate) railroads: Vec<(PlayerId, RailroadConnection)>,
     pub(crate) active_player: PlayerId,
     pub(crate) revived_this_turn: BitMask64,
@@ -347,6 +361,7 @@ impl GameState {
             exploration: Vec::new(),
             free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
+            unit_moments: Vec::new(),
             railroads: Vec::new(),
             created_products: [0; c6_rules::works::Product::ALL.len()],
             created_relics: BitMask64::EMPTY,
@@ -475,6 +490,12 @@ impl GameState {
 
     pub fn known_exploration_regions(&self, owner: PlayerId) -> &[u16] {
         &self.exploration[owner.index()].known
+    }
+
+    pub fn unit_moments(&self, player: PlayerId) -> impl Iterator<Item = &UnitMoment> {
+        self.unit_moments
+            .iter()
+            .filter_map(move |(owner, item)| (*owner == player).then_some(item))
     }
 
     pub fn first_railroad(&self, player: PlayerId) -> Option<&RailroadConnection> {

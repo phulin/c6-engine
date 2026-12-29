@@ -21,16 +21,25 @@ pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
         record(r, w, actor, Moment::First(MomentKey::UniqueUnit(kind)));
     }
     if let Some(resource) = strategic {
-        record(
+        super::record_event(
             r,
             w,
             actor,
             Moment::First(MomentKey::StrategicUnit(resource)),
+            Some(kind),
         );
     }
     match d.domain {
-        Domain::Sea => record(r, w, actor, Moment::First(MomentKey::FirstShip)),
-        Domain::Air => record(r, w, actor, Moment::First(MomentKey::FirstAircraft)),
+        Domain::Sea => {
+            super::record_event(r, w, actor, Moment::First(MomentKey::FirstShip), Some(kind))
+        }
+        Domain::Air => super::record_event(
+            r,
+            w,
+            actor,
+            Moment::First(MomentKey::FirstAircraft),
+            Some(kind),
+        ),
         Domain::Land => {}
     }
 }
@@ -41,7 +50,7 @@ pub(crate) fn formed(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
         return;
     }
     let naval = r.unit(u.kind).domain == Domain::Sea;
-    record(
+    super::record_event(
         r,
         w,
         u.owner,
@@ -49,6 +58,7 @@ pub(crate) fn formed(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
             naval,
             rank: u.formation,
         }),
+        Some(u.kind),
     );
 }
 

@@ -123,6 +123,16 @@ pub(crate) fn record_with_rules(
     actor: PlayerId,
     moment: Moment,
 ) {
+    record_event(rules, world, actor, moment, None)
+}
+
+fn record_event(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    moment: Moment,
+    unit: Option<c6_core::UnitKind>,
+) {
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
@@ -178,6 +188,7 @@ pub(crate) fn record_with_rules(
         return quests::award(rules, world, actor, source);
     }
     let mut debut = None;
+    let mut unit_first = None;
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
         // launch. Only the four space missions have a world-first variant.
@@ -314,6 +325,7 @@ pub(crate) fn record_with_rules(
             if !world.remember_moment(actor, key) {
                 return;
             }
+            unit_first = unit.map(|kind| (key, kind, first));
             personal + if first { world_bonus } else { 0 }
         }
         // Both earlier and current/later individuals score one. Patronage
@@ -393,6 +405,9 @@ pub(crate) fn record_with_rules(
         0
     };
     world.award_era_score(actor, points + bonus, None);
+    if let Some((key, kind, first)) = unit_first {
+        world.record_unit_moment(actor, key, kind, first, points + bonus);
+    }
     if let Some((unit, plot, world_first)) = debut {
         // The moment takes its own copy of the venue name before the
         // operation removes a retiring band. Gossip retains the city ID.

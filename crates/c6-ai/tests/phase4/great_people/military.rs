@@ -217,6 +217,16 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
             start + 2
         );
         assert_eq!(sim.state().units().get(id).unwrap().formation, rank);
+        let item = sim.state().unit_moments(A).last().unwrap();
+        assert_eq!(
+            item.key,
+            c6_state::MomentKey::Formation {
+                naval: k == ids.galley,
+                rank
+            }
+        );
+        assert_eq!((item.unit, item.era_score, item.player_era), (k, 2, None));
+        assert!(item.world_first);
     }
 }
 
