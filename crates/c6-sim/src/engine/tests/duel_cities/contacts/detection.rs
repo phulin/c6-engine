@@ -290,3 +290,67 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
     }
     assert_eq!(sim.state, cold.state);
 }
+
+#[test]
+fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let target = shift(at, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, BOLOGNA);
+    w.set_met(CHINA, BOLOGNA);
+    w.add_envoys(ROME, BOLOGNA, 3);
+    let guard = super::transitions::camouflaged(&mut w, target);
+    let scout = spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
+    publish(&mut sim);
+    assert!(exposed(&sim, guard));
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        // Closing the ray does not replace the detector's stored sight.
+        w.set_feature(shift(at, 1), Feature::Woods);
+        publish(game);
+        let mut w = game.state.world_mut(&mut game.deltas);
+        crate::lifecycle::delete_unit(r, &mut w, scout);
+        publish(game);
+        assert!(!exposed(game, guard));
+        let paths = &game.runtime.sight_paths[ROME.index()];
+        assert_eq!(paths[at.index()].detected, 0);
+        assert_eq!(paths[target.index()].detected, 1);
+        assert_eq!(paths[target.index()].visible, 0);
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.set_feature(shift(at, 1), Feature::None);
+        let second = spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
+        w.delay_unit_death(second);
+        spawn_unit(r, &mut w, ROME, ids.archer, at, None);
+        publish(game);
+        assert!(exposed(game, guard));
+        assert_eq!(
+            game.runtime.sight_paths[ROME.index()][target.index()].detected,
+            2
+        );
+        oracle(game);
+    }
+    assert_eq!(sim.state, cold.state);
+    cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        for (viewer, amount, active) in [(CHINA, 3, false), (ROME, 1, true)] {
+            diplomacy::influence::grant(
+                r,
+                &mut game.state.world_mut(&mut game.deltas),
+                viewer,
+                BOLOGNA,
+                amount,
+            );
+            publish(game);
+            assert_eq!(exposed(game, guard), active);
+            let path = game.runtime.sight_paths[ROME.index()][target.index()];
+            assert_eq!(
+                (path.visible, path.detected),
+                (1, if active { 2 } else { 0 })
+            );
+            oracle(game);
+        }
+    }
+    assert_eq!(sim.state, cold.state);
+}

@@ -18,6 +18,12 @@ def stationary_sight(core, save, pair, offsets):
                                     (11, 24173118, 24196500, 4), (14, 26272955, 26290500, 3),
                                     (16, 27699204, 27711000, 2)]:
         sight = list(struct.unpack_from("<4536h", core, offsets[seat] + 20))
+        if seat == 0:
+            layer = offsets[seat] + 4 * 9092
+            save.require(struct.unpack_from("<5I", core, layer) ==
+                         (0xc1f3bebd, 4, 4536, 84, 4536), "hidden visibility layer")
+            hidden = list(struct.unpack_from("<4536h", core, layer + 20))
+            detectors = []
         ids = set()
         for m in re.compile(re.escape(struct.pack("<i", 28))).finditer(core, start, end):
             pos = m.start() + 8
@@ -31,13 +37,27 @@ def stationary_sight(core, save, pair, offsets):
                          struct.unpack_from("<ii", core, pos + 358) == (0, origin),
                          "unit sight header")
             ids.add(uid)
+            if seat == 0:
+                see_hidden, = struct.unpack_from("<i", core, pos + 342)
+                save.require(see_hidden in (-1, 0), "hidden visibility type")
+                if see_hidden == 0:
+                    detectors.append([units[key], origin])
             for ring, i in struct.iter_unpack("<ii", core[pos+358:pos+358+8*size]):
                 save.require(0 <= ring <= 5 and 0 <= i < len(sight) and sight[i] > 0,
                              "unit sight contribution")
                 sight[i] -= 1
+                if seat == 0 and (ring < 2 or
+                                  see_hidden == 0 and pair["end"]["plots"][i]["w"] ==
+                                  (units[key] == "UNIT_PRIVATEER")):
+                    hidden[i] -= 1
                 if any(seat == donor and i == plot for donor, plot, _ in pair["survey_shared"]):
                     witnesses.append([seat, origin, units[key], i])
         save.require(len(ids) == count, "complete sight roster")
+        if seat == 0:
+            save.require(detectors == [["UNIT_SCOUT", 3726], ["UNIT_PRIVATEER", 3267]],
+                         "closing land and naval detectors")
+            save.require(Counter(hidden) == {0: 4522, 1: 14}, "unattributed hidden counts")
+            pair["retained_detection"] = [i for i, value in enumerate(hidden) if value]
         result[seat] = [[i, value] for i, value in enumerate(sight) if value]
 
 

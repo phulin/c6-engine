@@ -143,7 +143,7 @@ fn annexation_and_outposts_reveal_departing_occupants_in_order() {
     }
 }
 
-fn camouflaged(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
+pub(super) fn camouflaged(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
     let (r, i) = stock_rules();
     let id = spawn_unit(r, w, CHINA, i.scout, plot, None);
     let camo = r
@@ -488,9 +488,11 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
         ] {
             let p = game.state.players().get(viewer).unwrap();
             assert!(!p.visible.contains(at.index()));
-            assert!(!p.detection.contains(at.index()));
+            // The commander's original scout was destroyed. The city's
+            // replacement merely moved, withdrawing its far detection.
+            assert_eq!(p.detection.contains(at.index()), viewer == ROME);
             assert_eq!(p.remembered[at.index()].owner(), owner);
-            assert_eq!(p.detection.contains(shift(at, 4).index()), viewer != ROME);
+            assert!(p.detection.contains(shift(at, 4).index()));
         }
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }

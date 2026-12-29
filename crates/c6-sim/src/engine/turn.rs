@@ -279,7 +279,10 @@ impl Simulator {
     }
 
     fn publish_sight_batch(&mut self, dirty_vis: BitMask64, memory: BitMask64) {
-        let incremental = !dirty_vis.is_empty()
+        let retained =
+            visibility::units::geometry::detached_detection(&self.rules, &self.state, &self.deltas);
+        let incremental = retained.is_empty()
+            && !dirty_vis.is_empty()
             && visibility::units::plan(
                 &self.rules,
                 &self.state,
@@ -353,6 +356,9 @@ impl Simulator {
         if incremental || ordered {
             visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
         }
+        // Replay placements with the previous counts. Fold the detached
+        // contributions into direct and shared layers during the rebuild.
+        world.retain_detection(&retained);
         if !incremental && !dirty_vis.is_empty() {
             visibility::refresh_changed(
                 &self.rules,

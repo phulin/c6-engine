@@ -775,3 +775,37 @@ fn improvement_sight_survives_annexation_and_border_sight_survives_removal() {
     }
     assert_eq!(sim.state, cold.state);
 }
+
+#[test]
+#[ignore = "requires volcanoes_227.py with explicit hidden visibility counts"]
+fn gotm_227_detection_after_the_last_placement() {
+    let data = pair();
+    let (r, ids) = stock_rules();
+    let s = load_map(&data, "end", Leader::Ambiorix);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(r, &mut w, &mut sim.runtime);
+    let privateer = r.units.iter().find(|d| d.key == "privateer").unwrap().kind;
+    // Supply one placement per domain. The save gives the excess counts
+    // but does not identify any removed unit or date its last placement.
+    let sea = crate::world::spawn_unit(r, &mut w, A, privateer, PlotId::new(3348), None);
+    let land = crate::world::spawn_unit(r, &mut w, A, ids.scout, PlotId::new(3352), None);
+    publish(&mut sim);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    crate::lifecycle::destroy_unit(r, &mut w, sea).unwrap();
+    crate::lifecycle::destroy_unit(r, &mut w, land).unwrap();
+    publish(&mut sim);
+    let mut expected = vec![0; 4536];
+    let mut water = 0;
+    for plot in data["retained_detection"].as_array().unwrap() {
+        let i = num(plot) as usize;
+        expected[i] = 1;
+        water += usize::from(data["end"]["plots"][i]["w"] == true);
+    }
+    assert_eq!((water, expected.iter().sum::<u32>()), (8, 14));
+    for (i, count) in expected.into_iter().enumerate() {
+        let path = sim.runtime.sight_paths[0][i];
+        assert_eq!((path.visible, path.detected), (0, count), "plot {i}");
+    }
+    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
+}

@@ -377,44 +377,17 @@ pub struct Player {
     /// Plots where a normally concealed unit can be identified.
     #[serde(default)]
     pub detection: BitSet,
+    /// Direct hidden-layer counts left when detector abilities detach
+    /// before unit removal. They confer no ordinary sight.
+    pub retained_detection: Vec<(PlotId, u32)>,
     #[serde(with = "crate::sparse")]
     pub remembered: Vec<RememberedPlot>,
     pub score: i32,
     pub score_turn: Option<u32>,
 }
 
-/// Research needed to redact resources when publishing sight.
-#[derive(Clone, Copy)]
-pub struct ResourceKnowledge {
-    techs: BitMask128,
-    civics: BitMask128,
-    revealed: BitMask64,
-}
-
-/// Visibility grants apply separately to each participant's research.
-#[derive(Clone, Copy)]
-pub struct ResourceVisibility {
-    pub(crate) own: ResourceKnowledge,
-    pub(crate) patron: Option<ResourceKnowledge>,
-}
-
-impl ResourceVisibility {
-    pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
-        self.own.sees_resource(res) || self.patron.is_some_and(|p| p.sees_resource(res))
-    }
-}
-
-impl ResourceKnowledge {
-    pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
-        self.revealed.contains(res.kind.index())
-            || (res
-                .reveal_tech
-                .is_none_or(|t| self.techs.contains(t.index()))
-                && res
-                    .reveal_civic
-                    .is_none_or(|k| self.civics.contains(k.index())))
-    }
-}
+mod sight;
+pub use sight::{ResourceKnowledge, ResourceVisibility};
 
 /// Pending government and the former slot assignments used at restoration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -429,14 +402,6 @@ impl Player {
     /// Existing assignments are grandfathered when obsolete.
     pub fn can_recruit_assault(&self, d: &c6_rules::UnitDef) -> bool {
         d.is_combat() && d.class != c6_rules::UnitClass::Recon && !self.unit_obsolete(d)
-    }
-
-    pub fn resource_knowledge(&self) -> ResourceKnowledge {
-        ResourceKnowledge {
-            techs: self.techs,
-            civics: self.civics,
-            revealed: self.revealed_resources,
-        }
     }
 
     pub fn new(
@@ -604,6 +569,7 @@ impl Player {
             visible: BitSet::new(plot_count),
             surveyed_without_resources: BitSet::new(plot_count),
             detection: BitSet::new(plot_count),
+            retained_detection: Vec::new(),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
             score_turn: None,

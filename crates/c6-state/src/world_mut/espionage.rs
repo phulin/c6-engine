@@ -1,7 +1,7 @@
 //! Spy roster changes and displacement on changes of sovereignty.
 use super::{Delta, WorldMut};
 use crate::espionage::{Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station};
-use c6_core::{CityId, PlayerId};
+use c6_core::{CityId, PlayerId, PlotId};
 
 impl WorldMut<'_> {
     pub fn spy_notice(&mut self, player: PlayerId, city: CityId, kind: NoticeKind) {
@@ -212,6 +212,24 @@ impl WorldMut<'_> {
         records.retain(|&name| name != Some(citizen));
         if records.len() != before {
             self.deltas.push(Delta::EspionageChanged { player });
+        }
+    }
+
+    pub fn retain_detection(&mut self, contributions: &[(PlayerId, PlotId)]) {
+        for &(owner, plot) in contributions {
+            let counts = &mut self
+                .state
+                .players
+                .get_mut(owner)
+                .unwrap()
+                .retained_detection;
+            match counts.binary_search_by_key(&plot.index(), |entry| entry.0.index()) {
+                Ok(i) => counts[i].1 += 1,
+                Err(i) => counts.insert(i, (plot, 1)),
+            }
+        }
+        if !contributions.is_empty() {
+            self.deltas.push(Delta::IntelligenceChanged);
         }
     }
 

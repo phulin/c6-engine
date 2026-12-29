@@ -406,7 +406,7 @@ pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Un
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(crate) struct SightCount {
     pub(crate) visible: u32,
-    detected: u32,
+    pub(crate) detected: u32,
 }
 
 /// Detection is an additional layer of sight, not a global visibility grant.
@@ -549,6 +549,7 @@ fn rebuild_paths(
             }
         };
     // Share direct sources only. A friend's allies cannot relay their sight.
+    let mut donors = BitMask64::bit(player.id.index());
     add_sources(rules, state, player, sources, &mut add);
     if player.kind == c6_state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
@@ -560,8 +561,17 @@ fn rebuild_paths(
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
+                donors.insert(id.index());
                 add_sources(rules, state, source, None, &mut add);
             }
+        }
+    }
+    // XP2 copies explicit hidden counts even on plots with zero sight.
+    for donor in donors.iter_ones() {
+        let source = state.players().get(PlayerId::from_index(donor)).unwrap();
+        for &(plot, count) in &source.retained_detection {
+            paths[plot.index()].detected += count;
+            detection.insert(plot.index());
         }
     }
     (discoveries, districts_seen)

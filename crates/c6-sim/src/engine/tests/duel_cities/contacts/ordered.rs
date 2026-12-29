@@ -72,7 +72,8 @@ fn first_envoy_survives_loss_of_the_moving_source_before_publication() {
         let p = game.state.players().get(CHINA).unwrap();
         assert!(p.discovered.contains(at.index()));
         assert!(!p.visible.contains(at.index()));
-        assert!(!p.detection.contains(at.index()));
+        // Destruction retains the moving scout's distant detection.
+        assert!(p.detection.contains(at.index()));
         assert_eq!(p.remembered[at.index()].terrain, Terrain::Grassland);
     }
     assert_eq!(sim.state, cold.state);

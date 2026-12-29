@@ -177,6 +177,50 @@ pub(crate) fn visit(
     )
 }
 
+/// OnUnitDestroyed detaches AdjustUnitSeeHidden before Placement::Remove.
+/// SetSeeHiddenType refreshes both footprints with the new type. The
+/// unconditional inner ring is withdrawn, but distant detection from the
+/// stored placement never receives a decrement.
+pub(crate) fn detached_detection(
+    r: &CompiledRules,
+    s: &GameState,
+    log: &c6_state::DeltaLog,
+) -> Vec<(PlayerId, PlotId)> {
+    let entries = log.pending_sight();
+    let mut retained = Vec::new();
+    for (index, &d) in entries.iter().enumerate() {
+        let Delta::UnitRemoved {
+            id, owner, plot, ..
+        } = d
+        else {
+            continue;
+        };
+        if plot.is_none()
+            || !log
+                .departed_sight(id, owner)
+                .is_some_and(|(kind, _)| r.unit(kind).flags.detects_concealed)
+        {
+            continue;
+        }
+        let src = placement_source(r, s, log, id, owner, plot);
+        visit(
+            r,
+            s,
+            UnitInstance::Unit(id),
+            src,
+            entries,
+            index,
+            |i, detected| {
+                let target = PlotId::from_index(i);
+                if detected && s.board().geometry().distance(plot, target) > 1 {
+                    retained.push((owner, target));
+                }
+            },
+        );
+    }
+    retained
+}
+
 pub(super) fn placement(
     r: &CompiledRules,
     s: &GameState,
