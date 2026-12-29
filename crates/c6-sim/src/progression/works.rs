@@ -442,6 +442,20 @@ pub(crate) fn vacancy(r: &CompiledRules, s: &GameState, c: &City, work: Work) ->
         .find(|&slot| compatible(r, s, c, slot, &work) && !c.works.iter().any(|w| w.slot == slot))
 }
 
+/// Uncreated works in definition order, independent of the current
+/// venue, movement and ownership of previously displayed works.
+pub fn remaining_works(
+    s: &GameState,
+    person: c6_rules::great_people::IndividualId,
+) -> impl Iterator<Item = WorkId> + '_ {
+    (0..person.works().len())
+        .map(move |ordinal| WorkId {
+            person,
+            ordinal: ordinal as u8,
+        })
+        .filter(|id| !s.great_people().created.contains(id))
+}
+
 /// XP2 activates the individual at the current plot. The first free
 /// compatible slot selects the first unused compatible work, which can
 /// skip an earlier artwork when only a religious slot is available.
@@ -452,7 +466,9 @@ pub fn creation(
     creator: UnitId,
 ) -> Option<Work> {
     let unit = s.units().get(creator)?;
-    if unit.owner != actor || unit.movement.is_zero() {
+    // ActivateGreatPerson spends an action charge instead of creating
+    // a work whenever the unit has one.
+    if unit.owner != actor || unit.charges > 0 || unit.movement.is_zero() {
         return None;
     }
     let person = s.great_people().individual(creator)?;
@@ -498,30 +514,25 @@ pub fn creation(
         if c.works.iter().any(|w| w.slot == slot) {
             continue;
         }
-        for (ordinal, &object) in works.iter().enumerate() {
-            let id = WorkId {
-                person,
-                ordinal: ordinal as u8,
-            };
+        for id in remaining_works(s, person) {
+            let object = works[usize::from(id.ordinal)];
             let kind = object.kind();
             let form = if let Object::Art(form) = object {
                 Some(form)
             } else {
                 None
             };
-            if s.great_people().created.contains(&id)
-                || !accepts(
-                    r,
-                    s,
-                    c,
-                    Slot {
-                        index: slot.index % capacity(r, c, slot.venue),
-                        ..slot
-                    },
-                    kind,
-                    form,
-                )
-            {
+            if !accepts(
+                r,
+                s,
+                c,
+                Slot {
+                    index: slot.index % capacity(r, c, slot.venue),
+                    ..slot
+                },
+                kind,
+                form,
+            ) {
                 continue;
             }
             let movable_on = if form.is_some() {
@@ -615,18 +626,8 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
             world.edit_works(slot.city, |v| v.push(work));
             inspire_if_themed(rules, world, slot);
             super::great_people::activated(rules, world, creator);
-            let remaining = id.person.works().len()
-                - world
-                    .state()
-                    .great_people()
-                    .created
-                    .iter()
-                    .filter(|created| created.person == id.person)
-                    .count();
-            if remaining > 0 {
-                world.edit_unit(creator, |u| u.charges = remaining as u8);
-            }
-            super::great_people::finish_activation(rules, world, creator, remaining == 0);
+            let expended = remaining_works(world.state(), id.person).next().is_none();
+            super::great_people::finish_activation(rules, world, creator, expended);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();

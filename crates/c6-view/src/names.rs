@@ -1,6 +1,24 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    pub fn great_person_identity(
+        &self,
+        unit: UnitId,
+    ) -> Option<c6_rules::great_people::IndividualId> {
+        self.own_unit(unit)?;
+        self.state.great_people().individual(unit)
+    }
+
+    /// Remaining works even if the creator currently lacks a suitable slot.
+    pub fn remaining_works(
+        &self,
+        creator: UnitId,
+    ) -> impl Iterator<Item = c6_rules::works::WorkId> + '_ {
+        self.great_person_identity(creator)
+            .into_iter()
+            .flat_map(|id| progression::works::remaining_works(self.state, id))
+    }
+
     pub fn can_name_unit(&self, id: UnitId) -> bool {
         progression::can_name_unit(self.rules, self.state, self.actor, id)
     }

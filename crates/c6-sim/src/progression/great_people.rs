@@ -753,7 +753,9 @@ fn grant(
     let def = rules.unit(kind);
     let mp = crate::movement::initial_movement(rules, world.state(), actor, def);
     let depleted = !matches!(method, Recruitment::Points);
-    let charges = if person.works().is_empty() {
+    // Works are tracked by the global creation list. A writer with two
+    // unpublished works still has zero action charges.
+    let charges = {
         let extra = rules
             .wonders
             .iter()
@@ -767,8 +769,6 @@ fn grant(
             })
             .count();
         individual.action_charges.saturating_add(extra as u8)
-    } else {
-        person.works().len() as u8
     };
     let unit = world.spawn_placed(
         rules,

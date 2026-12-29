@@ -458,6 +458,7 @@ mod archers;
 mod digs;
 mod korea;
 mod republic;
+mod writings;
 
 fn iron_and_luxury(
     pair: &Value,

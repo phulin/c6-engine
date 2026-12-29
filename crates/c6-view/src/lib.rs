@@ -731,14 +731,6 @@ impl<'a> PlayerView<'a> {
         progression::space::speed(self.rules, self.state, self.actor)
     }
 
-    pub fn great_person_identity(
-        &self,
-        unit: UnitId,
-    ) -> Option<c6_rules::great_people::IndividualId> {
-        self.own_unit(unit)?;
-        self.state.great_people().individual(unit)
-    }
-
     /// All public offers, with this player's recruitment, pass and patronage terms.
     pub fn great_people(&self) -> impl Iterator<Item = progression::great_people::Choice> + '_ {
         progression::great_people::choices(self.rules, self.state, self.actor)

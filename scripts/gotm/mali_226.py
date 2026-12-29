@@ -83,11 +83,14 @@ def check_excavations(core, save, ledger):
     r = save.Reader(core, 35340898)
     save.require(r.count() == 161, "global Great Works")
     exhibits = []
+    works = []
     for n in range(161):
         _, key, origin, turn = r.read("iIii")
         name = r.string()
+        works.append((key, origin, turn))
         if key in keys:
             exhibits.append((n, key, origin, turn, name))
+    check_writing_session(core, save, works)
     digs = [m for m in ledger if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
     save.require(len(digs) == len(news) == len(exhibits) == 34, "excavation counts")
     counts = [0] * 25
@@ -145,3 +148,59 @@ def check_excavations(core, save, ledger):
     for suffix, group in (("FEMALE_4", (64, 70, 75)), ("FEMALE_1", (74, 79, 83))):
         save.require(all(finds[i][3] == "LOC_CITIZEN_MALI_MODERN_" + suffix for i in group),
                      "T182–194 excavator")
+
+
+def check_writing_session(core, save, works):
+    # Regular session and retained resolution by type. The prior result
+    # doesn't carry a date. The current three motions replace it.
+    r = save.Reader(core, 35262029)
+    save.require(r.read("6i") == (11, 4, 239, 233, 243, 3), "Congress on T239")
+    for pos, key in zip((35262313, 35263685, 35264993),
+                        ("ESPIONAGE_PACT", "BORDER_CONTROL", "DIPLOVICTORY")):
+        save.require(struct.unpack_from("<I", core, pos) == (save.type_id("WC_RES_" + key),),
+                     "current resolution " + key)
+    r = save.Reader(core, 35273037)
+    heritage = save.type_id("WC_RES_HERITAGE_ORG")
+    save.require(r.read("Ii") == (heritage, 7), "retained Heritage Organization")
+    votes = r.read("64i")
+    key, _, winner = r.read("IIi")
+    options = r.read("64i")
+    save.require(key == heritage and options[winner] == 1 and
+                 r.read("iiI") == (1, 3, save.type_id("GREATWORKOBJECT_WRITING")),
+                 "Heritage Organization outcome")
+    allowed = [r.read("I" * r.count()) for _ in range(64)]
+    choices = r.read("64I")
+    save.require(allowed[:8] == [tuple(range(8))] * 8 and
+                 choices[:8] == (5, 5, 0, 5, 0, 0, 3, 5) and
+                 votes[:8] == (3, 1, 1, 1, 1, 1, 1, 1) and options[:8] == (1,) * 8,
+                 "Heritage Organization voting")
+    for event, key, turn in [("RESEARCH_TECH", "TECH_PRINTING", 139),
+                             ("RESEARCH_TECH", "TECH_COMPUTERS", 209),
+                             ("CULTUREVATE_CIVIC", "CIVIC_ENVIRONMENTALISM", 237)]:
+        tag = save.type_id("GOSSIP_" + event)
+        save.require(struct.pack("<IIiiiI", tag, tag, turn, 0, 6, save.type_id(key)) in core, key)
+    save.require(struct.unpack_from("<IiIi", core, 4260478) ==
+                 (save.type_id("POLICY_HERITAGE_TOURISM"), 4,
+                  save.type_id("POLICY_SATELLITE_BROADCASTS"), 4), "final cards")
+
+    # Each museum is immediately preceded by its Amphitheater.
+    for offset, pair in [(3881716, (156, -1)), (4000582, (12, 18)), (4048554, (89, 90)),
+                         (4120072, (43, 45)), (4143887, (69, 72)), (4191469, (57, 28))]:
+        r = save.Reader(core, offset)
+        save.require(r.read("Ii") == (save.type_id("BUILDING_AMPHITHEATER"), 2)
+                     and [r.read("iii") for _ in pair] == [(10, 6, n) for n in pair],
+                     "Amphitheater display")
+    save.require(struct.unpack_from("<Iiiii", core, 4048630) ==
+                 (save.type_id("BUILDING_BROADCAST_CENTER"), 1, 10, 3, 154), "Joplin display")
+    for n, key, owner, turn in [(12, "CHAUCER_1", 2, 105), (18, "SUN_TZU", 1, 118),
+                                (151, "BABYLON_JOPLIN_1", 0, 235),
+                                (154, "BABYLON_JOPLIN_2", 0, 240), (156, "WELLS_1", 0, 240)]:
+        save.require(works[n] == (save.type_id("GREATWORK_" + key), owner, turn), key)
+    for offset, name, kind, next_work in [(4288160, "SCOTT_JOPLIN", "MUSICIAN", "BABYLON_JOPLIN_3"),
+                                           (4427160, "HG_WELLS", "WRITER", "WELLS_2")]:
+        save.require(struct.unpack_from("<iIIi", core, offset - 4) ==
+                     (1, save.type_id("GREAT_PERSON_INDIVIDUAL_" + name),
+                      save.type_id("GREAT_PERSON_CLASS_" + kind), 0) and
+                     all(k != save.type_id("GREATWORK_" + next_work) for k, _, _ in works),
+                     name + " action charges and unpublished work")
+    print("T239 regular Congress, earlier Writing bonus, T240 Joplin and Wells, zero charges")

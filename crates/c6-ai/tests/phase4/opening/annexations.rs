@@ -172,7 +172,14 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
             (city, creator(w, 11, "rembrandt_van_rijn"))
         });
         create(&mut sim, artist);
-        assert_eq!(sim.state().units().get(artist).unwrap().charges, 2);
+        assert_eq!(sim.state().units().get(artist).unwrap().charges, 0);
+        assert_eq!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .remaining_works(artist)
+                .count(),
+            2
+        );
         assert_eq!(
             sim.state().cities().get(city).unwrap().plots_acquired,
             11 + i32::from(pillaged == Some(false))

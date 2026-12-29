@@ -43,6 +43,7 @@ pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let (id, d) = individuals().find(|(_, d)| d.key == name).unwrap();
     let kind = stock_rules().0.great_people_units[d.class as usize].unwrap();
     let unit = spawn(w, A, kind, x);
+    w.edit_unit(unit, |u| u.charges = d.action_charges);
     let turn = w.state().turn();
     w.edit_great_people(|g| {
         g.past.push(Past {
@@ -117,7 +118,15 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     );
     assert_eq!(info.id.ordinal, 2);
     assert_eq!(info.id.object(), Some(Object::Art(Religious)));
-    assert_eq!(s.state().units().get(artist).unwrap().charges, 2);
+    assert_eq!(s.state().units().get(artist).unwrap().charges, 0);
+    assert_eq!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .remaining_works(artist)
+            .map(|id| id.ordinal)
+            .collect::<Vec<_>>(),
+        [0, 1]
+    );
     s = advance(&s, t + 1, |w| {
         w.edit_works(city, |works| works.clear());
         w.edit_unit(artist, |u| u.movement = u.movement_start);

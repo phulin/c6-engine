@@ -93,7 +93,7 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
         spawn(w, A, ids.knight, 4);
         spawn(w, A, ids.swordsman, 5);
     });
-    assert_eq!(sim.state().units().get(g).unwrap().charges, 1);
+    assert_eq!(sim.state().units().get(g).unwrap().charges, 0);
     assert!(
         sim.validate(
             A,

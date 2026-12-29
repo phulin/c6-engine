@@ -147,7 +147,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
                 fallout_resistance: if $key=="giant_death_robot" {100} else {0},
                 build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"|"portuguese_nau"|"maori_toa"),
-                charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
+                charges: $charges,
                 cost_progression: $progression, population_cost: $pop,
                 progress_target_percent: ($key=="lahore_nihang").then_some(400),
                 city_state_unlock: ($key=="lahore_nihang").then_some(crate::CityState::Lahore),
@@ -199,9 +199,9 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(11, "great_engineer", "Great Engineer", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(12, "great_merchant", "Great Merchant", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(14, "great_scientist", "Great Scientist", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
-    unit!(15, "great_writer", "Great Writer", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
-    unit!(16, "great_artist", "Great Artist", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
-    unit!(17, "great_musician", "Great Musician", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
+    unit!(15, "great_writer", "Great Writer", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
+    unit!(16, "great_artist", "Great Artist", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
+    unit!(17, "great_musician", "Great Musician", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(18, "spy", "Spy", Land, Civilian, Civilian, Start, 225, 1, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 75, 0, "", 0, 0, "", "", [ignores_closed_borders, spy]);
     unit!(19, "naturalist", "Naturalist", Land, Civilian, Civilian, Civic("conservation"), 300, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50, 0, "", 0, 0, "", "", [untrainable, faith_purchase, can_create_park]);
     unit!(23, "barbarian_horseman", "Barbarian Horseman", Land, LandCombat, LightCavalry, Start, 40, 3, 2, 1, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);

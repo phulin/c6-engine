@@ -505,15 +505,22 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         let refresh = |w: &mut WorldMut<'_>| {
             w.edit_unit(creator, |u| u.movement = u.movement_start);
         };
-        assert_eq!(sim.state().units().get(creator).unwrap().charges, 3);
+        let check_works = |sim: &Simulator, count: usize| {
+            assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);
+            let owner = PlayerView::from_simulator(sim, A).unwrap();
+            let other = PlayerView::from_simulator(sim, B).unwrap();
+            assert_eq!(owner.remaining_works(creator).count(), count);
+            assert!(other.remaining_works(creator).next().is_none());
+        };
+        check_works(&sim, 3);
         let first = create(&mut sim, creator);
         assert_eq!(first.authorship.unwrap().id.ordinal, 0);
         sim = advance(&sim, turn + 1, refresh);
-        assert_eq!(sim.state().units().get(creator).unwrap().charges, 2);
+        check_works(&sim, 2);
         let second = create(&mut sim, creator);
         assert_eq!(second.authorship.unwrap().id.ordinal, 1);
         sim = advance(&sim, turn + 2, refresh);
-        assert_eq!(sim.state().units().get(creator).unwrap().charges, 1);
+        check_works(&sim, 1);
         assert!(works::creation(r, sim.state(), A, creator).is_none());
         assert!(
             sim.execute(

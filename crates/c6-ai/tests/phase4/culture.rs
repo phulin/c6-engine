@@ -49,7 +49,14 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
         }),
     )
     .unwrap();
-    assert_eq!(sim.state().units().get(creator).unwrap().charges, 1);
+    assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .remaining_works(creator)
+            .count(),
+        1
+    );
     assert_eq!(player_tourism_per_turn(r, sim.state(), A), tourism + 4);
     let order = Command::GreatWork(Order::Move { from, to });
     // Only visual art has a post-creation lock.
