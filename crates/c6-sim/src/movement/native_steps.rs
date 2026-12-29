@@ -538,3 +538,36 @@ fn projected_enemy_goal(visible: bool) {
     assert_eq!((u.plot, u.movement), (start, Mp::from_whole(2)));
     assert!(!u.has_pending_operation());
 }
+
+// Windows Standard 86952. The scout can voluntarily stop one tile
+// early to keep enough movement to pass through a friendly stack.
+#[test]
+fn exploration_can_wait_before_crossing_an_occupied_tile() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
+    spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(52), None);
+    w.edit_unit(scout, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let path = q
+        .exploration_route(scout, PlotId::new(53), false, false)
+        .unwrap();
+    assert_eq!((path[1].turn, path[1].remaining), (0, Mp::ZERO));
+    assert_eq!((path[2].turn, path[2].remaining), (1, Mp::from_whole(2)));
+    assert!(!path[2].can_stop);
+    assert_eq!(path[3].turn, 1);
+}
