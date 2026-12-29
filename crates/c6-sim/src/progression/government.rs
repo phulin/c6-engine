@@ -36,7 +36,9 @@ pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::Po
 }
 
 mod projects;
-pub(crate) use projects::{pillage_building, remove_building, retract as retract_city_modifiers};
+pub(crate) use projects::{
+    expire_dedications, pillage_building, remove_building, retract as retract_city_modifiers,
+};
 
 /// Unit production, city production and growth accumulate each signed percentage separately.
 /// The active modifier is evaluated from the current loadout. Keep only the

@@ -122,6 +122,48 @@ def trading_posts(save, core, pair):
                      "Indonesian trading post")
 
 
+def construction_tables(save, core, pair):
+    check = save.require
+    for offset, expected in [(3148179, [1, 1, 0, 1]), (3148883, [0, 0, 0, 1])]:
+        reader = save.Reader(core, offset)
+        flags = dict(reader.read("IB") for _ in range(reader.count()))
+        keys = "CORVEE VETERANCY GOTHIC_ARCHITECTURE SKYSCRAPERS".split()
+        check(len(flags) == 140 and [flags[save.type_id("POLICY_" + k)] for k in keys]
+              == expected, "past and active construction policies")
+
+    # BuildQueue v16 stores the Q8 factors in definition order. Validate
+    # each key against its matching investment table in the same queue.
+    def table(offset, size):
+        reader = save.Reader(core, end - offset)
+        rows = dict(reader.read("Ii") for _ in range(reader.count()))
+        check(len(rows) == size, "construction table length")
+        return rows
+
+    groups = []
+    for city in pair["city_entities"]:
+        if city["owner"] or "147" not in city.get("Population", {}):
+            continue
+        end = faith_218.queue_end(save, core, city)
+        buildings = table(5679, 138)
+        districts = table(3415, 36)
+        check(list(buildings) == list(table(9819, 138))
+              and list(districts) == list(table(6723, 36)), "queue keys")
+        row = [list(buildings.values()), list(districts.values())]
+        for previous in groups:
+            if previous[1:] == row:
+                previous[0].append(city["plot"])
+                break
+        else:
+            groups.append([[city["plot"]], *row])
+    check([g[0] for g in groups[:3]] == [[3733, 3653, 3824, 3319], [2817], [2482]]
+          and [len(g[0]) for g in groups] == [4, 1, 1, 11, 10], "construction cohorts")
+    first = groups[0]
+    check([first[1].count(tick) for tick in (253, 256, 288, 294)] == [9, 76, 19, 34]
+          and [first[2].count(tick) for tick in (253, 256)] == [2, 34],
+          "original cities' construction multipliers")
+    pair["construction_q8"] = groups
+
+
 def harbors(save, core, pair, research, ledger, modifiers, actions):
     check = save.require
     check([e["turn"] for e in ledger if e["seat"] == 0 and
@@ -134,6 +176,12 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
               and e["extra"][0][1] == 14 for e in ledger), "suzerainty")
     check(save.Reader(core, 15522342).read("5i") == (51, 65536, 48, 40, 14)
           and save.Reader(core, 15523465).string() == "LOC_CITY_NAME_BOLOGNA", "seat 14")
+    milestones = {"MOMENT_DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_CAMPUS",
+                  "MOMENT_GAME_ERA_STARTED_WITH_HEROIC_AGE",
+                  "MOMENT_BUILDING_CONSTRUCTED_PAST_ERA_WONDER"}
+    check([(e["turn"], e["extra"][0][1], e["score"]) for e in ledger
+           if e["seat"] == 0 and 80 <= e["turn"] <= 89 and e["kind"] in milestones]
+          == [(83, 2, 3), (87, 2, 0), (89, 55, 3)], "Campus, Heroic Age and Colosseum")
     dates = {name: t for t, name in research}
     check([dates[k] for k in ("TECH_CELESTIAL_NAVIGATION", "CIVIC_POLITICAL_PHILOSOPHY",
                               "CIVIC_MILITARY_TRADITION", "CIVIC_GAMES_RECREATION")] ==
@@ -457,6 +505,7 @@ def events(save, core, assets, pair):
     diplomacy(save, core, pair)
     classical(save, assets, pair, ledger, all_research, actions)
     trading_posts(save, core, pair)
+    construction_tables(save, core, pair)
     harbors(save, core, pair, research, ledger, modifiers, actions)
     pair["opening_policies"] = [[e["turn"], e["name"]]
                                 for e in actions

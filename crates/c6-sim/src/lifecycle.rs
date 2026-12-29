@@ -172,6 +172,7 @@ pub(crate) fn create_city(
         power_demand: 0,
         terrestrial_lasers: 0,
         orbital_speed: 0,
+        construction_rounding: Default::default(),
         project_rounding: Default::default(),
         power_supplied: 0,
         free_power_at_dispatch: 0,

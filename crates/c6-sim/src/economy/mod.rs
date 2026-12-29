@@ -31,6 +31,8 @@ pub use placement::{
 };
 pub mod power;
 mod production;
+#[cfg(test)]
+pub(crate) use production::construction_218::compare_construction_tables;
 pub use production::{
     forecast_turns, production_turns, production_turns_q8, production_turns_with_bonus,
 };

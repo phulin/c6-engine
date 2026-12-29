@@ -56,3 +56,29 @@ pub struct ProjectRounding {
     pub all: i32,
     pub space: i32,
 }
+
+/// Signed BuildQueue remainders. Stock era bonuses cover all wonders
+/// in a given era. District production and its buildings have separate rows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ConstructionRounding {
+    pub wonders: [i32; c6_rules::Era::Future as usize + 1],
+    pub districts: Vec<(c6_core::DistrictKind, i32)>,
+    pub buildings: Vec<(c6_core::DistrictKind, i32)>,
+}
+
+impl ConstructionRounding {
+    pub fn for_district(rows: &[(c6_core::DistrictKind, i32)], kind: c6_core::DistrictKind) -> i32 {
+        rows.iter().find(|row| row.0 == kind).map_or(0, |row| row.1)
+    }
+    pub fn record(
+        rows: &mut Vec<(c6_core::DistrictKind, i32)>,
+        kind: c6_core::DistrictKind,
+        ticks: i32,
+    ) {
+        if let Some(row) = rows.iter_mut().find(|row| row.0 == kind) {
+            row.1 += ticks;
+        } else {
+            rows.push((kind, ticks));
+        }
+    }
+}

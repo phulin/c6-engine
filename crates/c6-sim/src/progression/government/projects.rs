@@ -13,6 +13,42 @@ fn remainder(row: &ModifierDef) -> i32 {
     ticks.div_euclid(100) + (-ticks).div_euclid(100)
 }
 
+// AdjustWonderEraProduction covers the inclusive era range. Retract
+// even if a wonder is already built or has yet to be unlocked.
+fn wonder_loss(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    start: c6_rules::Era,
+    end: c6_rules::Era,
+    ticks: i32,
+) {
+    let cities = w.state().players().get(actor).unwrap().cities.clone();
+    for city in cities {
+        w.edit_city(city, |c| {
+            for slot in &mut c.construction_rounding.wonders[start as usize..=end as usize] {
+                *slot += ticks;
+            }
+        });
+    }
+}
+
+pub(crate) fn expire_dedications(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    use c6_rules::Predicate;
+    let ctx = EvalContext::for_player(actor);
+    for row in &r.global_modifiers {
+        if row.channel == Channel::WonderProductionPercent
+            && let Predicate::All(conditions) = &row.predicate
+            && let [
+                age @ Predicate::GoldenDedication(_),
+                Predicate::WonderEraBetween(start, end),
+            ] = conditions.as_slice()
+            && modifiers::predicate_matches(r, w.state(), &ctx, age)
+        {
+            wonder_loss(w, actor, *start, *end, remainder(row));
+        }
+    }
+}
+
 // A modifier changes every matching entry, even in cities that cannot
 // start any of those projects yet. Weapon-only bonuses are exact in Q8.
 pub(crate) fn retract(
@@ -21,18 +57,57 @@ pub(crate) fn retract(
     actor: PlayerId,
     rows: &[ModifierDef],
 ) {
+    use c6_rules::Predicate;
+    use c6_state::entities::ConstructionRounding;
     for row in rows {
-        if !matches!(
-            row.channel,
-            Channel::SpaceProductionPercent
-                | Channel::ProjectProductionPercent
-                | Channel::GrowthPercent
-        ) {
-            continue;
-        }
         let ticks = remainder(row);
         if ticks == 0 {
             continue;
+        }
+        match (&row.channel, &row.predicate) {
+            (Channel::WonderProductionPercent, Predicate::WonderEraAtMost(end)) => {
+                wonder_loss(w, actor, c6_rules::Era::Ancient, *end, ticks);
+                continue;
+            }
+            (Channel::DistrictProductionPercent, Predicate::ProducingDistrict(role))
+            | (Channel::BuildingProductionPercent, Predicate::ProducingBuildingIn(role)) => {
+                // AdjustDistrictProduction resolves the owner's replacement.
+                // AdjustBuildingProduction matches the original prerequisite,
+                // even for buildings that this player cannot produce.
+                let player = w.state().players().get(actor).unwrap();
+                let Some(base) = r
+                    .districts
+                    .iter()
+                    .find(|d| d.role == *role && d.replaces.is_none())
+                else {
+                    continue;
+                };
+                let kind = if row.channel == Channel::DistrictProductionPercent {
+                    r.leader(player.leader)
+                        .map_or(base.kind, |l| l.district(base.kind))
+                } else {
+                    base.kind
+                };
+                for id in player.cities.clone() {
+                    w.edit_city(id, |c| {
+                        let data = &mut c.construction_rounding;
+                        let rows = if row.channel == Channel::DistrictProductionPercent {
+                            &mut data.districts
+                        } else {
+                            &mut data.buildings
+                        };
+                        ConstructionRounding::record(rows, kind, ticks);
+                    });
+                }
+                continue;
+            }
+            (
+                Channel::SpaceProductionPercent
+                | Channel::ProjectProductionPercent
+                | Channel::GrowthPercent,
+                _,
+            ) => {}
+            _ => continue,
         }
         let count = w.state().players().get(actor).unwrap().cities.len();
         for i in 0..count {

@@ -783,6 +783,7 @@ pub struct City {
     pub terrestrial_lasers: u16,
     /// Science VP per activation from this city's expedition and orbital lasers.
     pub orbital_speed: u16,
+    pub construction_rounding: policies::ConstructionRounding,
     pub project_rounding: policies::ProjectRounding,
     /// City garrison HP (`0..=200`).
     pub hp: i16,
@@ -929,6 +930,7 @@ impl City {
 }
 
 mod policies;
+pub use policies::ConstructionRounding;
 mod power;
 mod resource_rates;
 pub use resource_rates::ResourceRate;

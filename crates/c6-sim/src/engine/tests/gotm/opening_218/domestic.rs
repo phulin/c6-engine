@@ -312,7 +312,30 @@ fn branch(
         economy::trade::settle_routes(r, &mut w, a);
     }
     if extra_luxury {
+        // The two extra Marshes survive with these owners. Test their
+        // yields without prescribing a purchase date or an assignment.
+        for (k, site, old) in [(1, 3400, 3569), (3, 3237, 3320)] {
+            assert_eq!(pair["end"]["plots"][site]["oc"], pair["cities"][k]["id"]);
+            let mut trial = w.state().clone();
+            let mut log = DeltaLog::new();
+            let mut alt = trial.world_mut(&mut log);
+            alt.claim_plot_for_city(towns[k], p(site as u32));
+            let y = |q| economy::plot_yields(r, alt.state(), p(q), Some(a));
+            assert_eq!(y(site as u32), Yields::whole(3, 2, 0, 0, 0, 0));
+            assert_eq!(
+                y(old),
+                if k == 1 {
+                    Yields::whole(2, 0, 0, 0, 0, 0)
+                } else {
+                    Yields::whole(1, 0, 1, 0, 0, 0)
+                }
+            );
+            let history = report(pair, &pair["cities"][k]);
+            assert_eq!(history["Food"]["81"], if k == 1 { 24 } else { 20 });
+            assert_eq!(history["Production"]["81"], if k == 1 { 21 } else { 16 });
+        }
         republic(r, i, &mut w, towns[1], pair);
+        economy::compare_construction_tables(r, w.state(), towns[1], &pair["construction_q8"]);
     }
     if improved {
         // Freeze these holdings for the Currency check. The city center

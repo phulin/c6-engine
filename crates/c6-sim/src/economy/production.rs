@@ -155,7 +155,11 @@ fn production_scale(
     // AdjustWonderEraProduction changes each matching building's own
     // multiplier. General and riverside wonder bonuses have independent
     // accumulators in BuildQueue, even when all three affect this item.
-    let mut building = ONE;
+    let mut building = if let ProductionItem::Wonder { kind, .. } = item {
+        ONE + i64::from(city.construction_rounding.wonders[rules.wonder(kind).era as usize])
+    } else {
+        ONE
+    };
     let mut riverside = ONE;
     if channel == Channel::WonderProductionPercent {
         use c6_rules::{ModifierOp, Predicate, TargetKind};
@@ -677,3 +681,6 @@ fn project_conversion(
 
 #[cfg(test)]
 mod oil_training;
+
+#[cfg(test)]
+pub(super) mod construction_218;

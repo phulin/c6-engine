@@ -535,6 +535,7 @@ fn advance_with_rules(
         .filter(|d| d.offered(era))
         .count() as u8;
     for &(id, age) in &ages {
+        super::government::expire_dedications(rules, world, id);
         let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
             // All other per-era shifts (government, amenities and research)
