@@ -883,6 +883,11 @@ impl Game {
                 if name == "finish_moves" {
                     return self.issue(actor, Command::Movement(Move::FinishMoves { unit }));
                 }
+                // Leaving a formation preserves the unit's deferred order.
+                // Standard seed 45, 63912 survives 66833 until EnterFormation.
+                if key == "UNITCOMMAND_EXIT_FORMATION" {
+                    return self.issue(actor, Command::Movement(Move::BreakEscort { unit }));
+                }
                 let previous = self.waiting.remove(&unit);
                 if key == "UNITOPERATION_MAKE_TRADE_ROUTE"
                     && (b["moves"] == 0 || previous == Some(18))
@@ -982,7 +987,6 @@ impl Game {
                         attack
                     }
                     "UNITCOMMAND_UPGRADE" => Command::Unit(UnitOrder::UpgradeUnit { unit }),
-                    "UNITCOMMAND_EXIT_FORMATION" => Command::Movement(Move::BreakEscort { unit }),
                     "UNITCOMMAND_ENTER_FORMATION" => {
                         if p["target_owner"] != raw || p["component"] != 1 {
                             return Err(format!("invalid escort target {p}"));
