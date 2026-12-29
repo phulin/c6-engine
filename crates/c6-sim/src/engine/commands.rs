@@ -313,6 +313,11 @@ pub enum GameEvent {
         resource: c6_core::ResourceKind,
         opportunity: c6_state::delta::EnterpriseOpportunity,
     },
+    /// XP2's advisor compares activation extraction to unit and power demand.
+    NegativeResourceRate {
+        player: PlayerId,
+        resource: c6_core::ResourceKind,
+    },
     ResourceDiscovered {
         player: PlayerId,
         plot: PlotId,

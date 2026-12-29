@@ -292,7 +292,13 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!(before.net_military_supply(i.oil), Some(-1));
     assert_eq!(before.player().strategic_amount(i.oil), 3);
     let rate = before.research_yields().science;
-    sim.execute(B, Command::EndTurn).unwrap();
+    let report = sim.execute(B, Command::EndTurn).unwrap();
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::NegativeResourceRate { player: A, .. }))
+    );
     let after = view(&sim, A);
     assert_eq!(after.player().tech_progress[i.rocketry.index()], rate);
     assert_eq!(after.player().power_fuel, [(i.oil, 2)]);

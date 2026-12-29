@@ -845,6 +845,11 @@ impl Simulator {
                 Some(extracted),
                 |event| events.push(event),
             );
+            economy::stockpile::check_notifications(
+                &self.rules,
+                self.state.players().get(actor).unwrap(),
+                events,
+            );
             self.runtime.scratch.opening = cities;
             if player_kind == PlayerKind::FreeCities {
                 lifecycle::free_cities::activate(

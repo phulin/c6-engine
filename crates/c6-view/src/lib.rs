@@ -147,7 +147,7 @@ impl<'a> PlayerView<'a> {
         economy::stockpile::capacity(self.rules, self.state, self.player)
     }
 
-    /// Amount that can be traded or spent without using reserved stock.
+    /// Spendable amount before the display and trade caps, excluding reserved stock.
     pub fn available_strategic_resource(&self, resource: c6_core::ResourceKind) -> i32 {
         economy::stockpile::available(self.player, resource)
     }

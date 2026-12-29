@@ -156,13 +156,22 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     let stocks = |s: &GameState| [A, B, C].map(|p| stock(s, p, i.iron));
     assert_eq!(imports(w.state(), A, i.diamonds), 1);
     economy::collect_strategic_resources(r, &mut w, C);
+    let reported = |s: &GameState, id| {
+        economy::stockpile::balances(r, s, s.players().get(id).unwrap())
+            .into_iter()
+            .find(|b| b.resource == i.iron)
+            .unwrap()
+            .city_states
+    };
     assert_eq!(stocks(w.state()), [gain, gain, 0]);
+    assert_eq!([A, B].map(|id| reported(w.state(), id)), [0, gain]);
     w.add_envoys(A, C, 2);
     assert_eq!(w.state().suzerain(C), Some(A));
     assert_eq!(imports(w.state(), A, i.diamonds), 2);
     assert_eq!(imports(w.state(), B, i.diamonds), 0);
     economy::collect_strategic_resources(r, &mut w, C);
     assert_eq!(stocks(w.state()), [3 * gain, gain, 0]);
+    assert_eq!([A, B].map(|id| reported(w.state(), id)), [2 * gain, 0]);
     w.unassign_governor(A, host);
     assert_eq!(imports(w.state(), A, i.diamonds), 0);
     economy::collect_strategic_resources(r, &mut w, C);

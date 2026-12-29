@@ -205,6 +205,10 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
             economy::create_building(r, &mut w, city, k);
         }
+        let capacity = |s: &GameState, player| {
+            economy::stockpile::capacity(r, s, s.players().get(player).unwrap())
+        };
+        assert_eq!([owner, defender].map(|p| capacity(w.state(), p)), [50, 80]);
         w.complete_wonder(ids.oracle, city, oracle);
         w.set_war(owner, defender, true);
         let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
@@ -221,6 +225,26 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             settle_great_people(r, ids, w, owner);
             w.state().players().get(owner).unwrap().gp_earned[G::General as usize]
         };
+        assert_eq!([owner, defender].map(|p| capacity(w.state(), p)), [80, 50]);
+        // Controlled damage and repair after transfer. The v10 records
+        // establish only the operating state at submission.
+        let academy = r
+            .buildings
+            .iter()
+            .find(|b| b.key == "military_academy")
+            .unwrap()
+            .kind;
+        w.pillage_building(city, academy);
+        assert_eq!(capacity(w.state(), owner), 70);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::RepairBuilding(academy),
+        );
+        assert_eq!(capacity(w.state(), owner), 80);
         // Each of the three operating buildings contributes one point.
         assert_eq!(points(&mut w), (3 + base + 2) * 100);
         economy::wonders::set_damage(r, &mut w, oracle, true);

@@ -294,6 +294,12 @@ impl<'a> PlayerView<'a> {
         Some(economy::power::free_power(self.rules, self.state, c))
     }
 
+    /// XP2 stockpile display and the rates sampled on each player's activation.
+    pub fn strategic_balances(&self) -> Vec<economy::stockpile::StrategicBalance> {
+        economy::stockpile::balances(self.rules, self.state, self.player)
+    }
+
+    /// Prospective domestic gains on the current map, including grants.
     pub fn strategic_accumulation(&self) -> [i32; 64] {
         economy::stockpile::accumulation(self.rules, self.state, self.player)
     }

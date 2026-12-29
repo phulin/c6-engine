@@ -116,7 +116,53 @@ def strategic_production(core, pair, save):
             return n
         stock[name.lower()] = dict(amount=amount, extracted_q8=field(2323411),
                                    reserved=field(2324235), free=field(2326415),
-                                   cap_bonus=field(2327287))
+                                   cap_bonus=field(2327287), power_q8=field(2328159),
+                                   units=field(2625383))
+
+    # Climate v28 is independent of the demand counters. The first pair
+    # of quantities includes the unit usage factor and the second does not.
+    climate = save.Reader(core, 19536140)
+    save.require(climate.read("ii") == (28, 3), "consumption table")
+    for seat, name in [(0, "coal"), (2, "coal"), (0, "oil")]:
+        version, player, k, total, turn, raw, raw_turn = climate.read("iiI4i")
+        save.require((version, player, k) == (28, seat, save.type_id("RESOURCE_" + name.upper())),
+                     "consumption row")
+        if not seat:
+            stock[name].update(total=total, turn=turn, raw=raw, raw_turn=raw_turn)
+
+    # Construction histories omit inherited buildings. Check the locations
+    # and pillage flags in each city's complete Buildings v10 arrays.
+    sites = []
+    count = 138
+    marker = struct.pack("<iiI", 10, count, save.type_id("BUILDING_MONUMENT"))
+    for c in pair["cities"]:
+        y, x = divmod(c["plot"], pair["end"]["width"])
+        start = core.index(struct.pack("<5i", 51, c["id"], x, y, 0))
+        base = core.index(marker, start + 18000, start + 22000) + 8
+        flags = base + count * 6 + 4
+        save.require(struct.unpack_from("<i", core, flags - 4)[0] == count, "damage vector")
+        locations = dict(struct.iter_unpack("<Ih", core[base:flags-4]))
+        damage = dict(struct.iter_unpack("<IB", core[flags:flags + count * 5]))
+        save.require(len(locations) == count and list(locations) == list(damage), "building order")
+        for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY COAL_POWER_PLANT FACTORY "
+                     "RESEARCH_LAB BROADCAST_CENTER STOCK_EXCHANGE").split():
+            k = save.type_id("BUILDING_" + name)
+            if locations[k] >= 0:
+                save.require(any(d["plot"] == locations[k] and d["complete"] for d in c["districts"]),
+                             "building host")
+                sites.append([c["plot"], locations[k], name.lower(), damage[k]])
+
+        # District v15 ends with four integers, siege and pillage after
+        # the ten Great Person classes. The preceding arrays vary by site.
+        for d in c["districts"]:
+            if d["type"] != "DISTRICT_IKANDA" and d["plot"] not in (1344, 2237, 2249, 2601):
+                continue
+            loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
+            pos = core.index(loc, 2240000, 2313457) - 8
+            save.require(struct.unpack_from("<i", core, pos)[0] == 15, "district version")
+            classes = struct.pack("<iI", 10, save.type_id("GREAT_PERSON_CLASS_GENERAL"))
+            first = core.index(classes, pos, pos + 512) + 4
+            save.require(core[first + 10 * 8 + 17] == 0, "pillaged strategic district")
 
     # Join the v51 city to its v16 queue. Of the unit arrays followed by
     # district arrays, only progress is immediately followed by projects.
@@ -135,7 +181,7 @@ def strategic_production(core, pair, save):
     progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
     save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
                  "unit production accounts")
-    return dict(stock=stock, city=city["plot"], bombard_q8=progress[54][1])
+    return dict(stock=stock, sites=sites, city=city["plot"], bombard_q8=progress[54][1])
 
 
 def policies(core, save, offset, government):

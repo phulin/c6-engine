@@ -298,6 +298,13 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
     assert_eq!(balance(&sim, ids.iron), (82, 82));
     set(&mut sim, city, Train(ids.swordsman));
     assert_eq!(balance(&sim, ids.iron), (82, 62));
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let iron = view
+        .strategic_balances()
+        .into_iter()
+        .find(|b| b.resource == ids.iron)
+        .unwrap();
+    assert_eq!((iron.displayed, iron.capacity, iron.reserved), (60, 60, 20));
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(balance(&sim, ids.iron), (80, 60));
 }

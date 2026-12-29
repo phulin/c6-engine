@@ -366,6 +366,90 @@ fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -
     extracted
 }
 
+/// Resources::CheckNotifications runs after all power conversions. The
+/// advisor excludes direct grants, city-state transfers and existing stock.
+pub(crate) fn check_notifications(
+    rules: &CompiledRules,
+    player: &Player,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    for &resource in &rules.resource_order {
+        if rules.resource(resource).class == ResourceClass::Strategic
+            && player.resource_rate(resource).net() < 0
+        {
+            events.push(crate::GameEvent::NegativeResourceRate {
+                player: player.id,
+                resource,
+            });
+        }
+    }
+}
+
+/// One entry in the XP2 player resource cache. The balances, grants and
+/// suzerain relationships are live. Each player's rates are sampled on its
+/// own activation, even if a resource has changed hands in the meantime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StrategicBalance {
+    pub resource: ResourceKind,
+    pub capacity: i32,
+    /// Unreserved stock capped for display. Purchases can use the excess.
+    pub displayed: i32,
+    pub reserved: i32,
+    pub rate: c6_state::entities::ResourceRate,
+    pub bonus: i32,
+    pub city_states: i32,
+}
+
+pub fn balances(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+) -> Vec<StrategicBalance> {
+    let cap = capacity(rules, state, player);
+    let held = reserved(player);
+    let bonus = with_grants(rules, state, player, [0; 64]);
+    let mut imports = [0; 64];
+    for (id, minor) in state.players().iter() {
+        // GetCityStateResourcesPerTurn only lists copies from subjects.
+        // Collection itself also pays a non-suzerain Foreign Investor.
+        if minor.kind != PlayerKind::CityState
+            || !minor.alive
+            || state.suzerain(id) != Some(player.id)
+        {
+            continue;
+        }
+        let copies = 1 + i32::from(super::luxuries::copies_from(
+            state,
+            player,
+            minor,
+            c6_rules::GovernorPromotion::ForeignInvestor,
+        ));
+        for def in &rules.resources {
+            if def.class == ResourceClass::Strategic {
+                imports[def.kind.index()] += minor.resource_rate(def.kind).extracted * copies;
+            }
+        }
+    }
+    rules
+        .resource_order
+        .iter()
+        .copied()
+        .filter(|&k| rules.resource(k).class == ResourceClass::Strategic)
+        .map(|resource| {
+            let i = resource.index();
+            StrategicBalance {
+                resource,
+                capacity: cap,
+                displayed: (player.strategic_amount(resource) - held[i]).min(cap),
+                reserved: held[i],
+                rate: player.resource_rate(resource),
+                bonus: bonus[i],
+                city_states: imports[i],
+            }
+        })
+        .collect()
+}
+
 pub fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
     with_grants(rules, state, player, extraction(rules, state, player))
 }
