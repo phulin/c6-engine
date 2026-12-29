@@ -17,6 +17,8 @@ pub struct TradeRoute {
     pub owner: PlayerId,
     pub origin: CityId,
     pub destination: CityId,
+    /// Steps through the first eligible return, including the immediate
+    /// first step until dispatch. World era changes can extend this.
     pub turns_remaining: u16,
     pub trader_unit: UnitId,
 }

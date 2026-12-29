@@ -21,7 +21,9 @@ pub(super) fn evidence(pair: &Value) {
             [70, 3570, "BUILDING_LIGHTHOUSE"],
             [73, 3817, "BUILDING_LIGHTHOUSE"],
             [74, 3403, "DISTRICT_HARBOR"],
-            [74, 3741, "DISTRICT_HARBOR"]
+            [74, 3741, "DISTRICT_HARBOR"],
+            [82, 3403, "BUILDING_LIGHTHOUSE"],
+            [84, 3741, "BUILDING_LIGHTHOUSE"]
         ])
     );
     assert_eq!(

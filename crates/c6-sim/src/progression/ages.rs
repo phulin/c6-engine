@@ -559,6 +559,7 @@ fn advance_with_rules(
             crate::traits::golden_age(rules, world, id);
         }
     }
+    crate::economy::trade::extend_routes(world, era);
     world.set_world_era(era);
     crate::diplomacy::quests::refresh(rules, world);
     ages

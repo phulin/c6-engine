@@ -17,6 +17,40 @@ fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
     (speed.adjust(20) + speed.adjust(extension)).max(1) as u32
 }
 
+// Dispatch moves once on the start turn. CheckComplete requires a
+// return home on or after start + minimum, so even an exact multiple
+// of the circuit length needs one further circuit.
+pub(super) fn duration(speed: c6_rules::GameSpeed, era: Era, leg: u32) -> u32 {
+    let cycle = 2 * leg;
+    (minimum(speed, era) + 1).next_multiple_of(cycle)
+}
+
+/// The minimum follows the world era, not the era at dispatch. Refresh
+/// before the next activation, without advancing or re-registering paths.
+pub(crate) fn extend_routes(world: &mut WorldMut<'_>, era: Era) {
+    let s = world.state();
+    let speed = s.game_speed();
+    let previous = s.world_era();
+    if minimum(speed, previous) == minimum(speed, era) {
+        return;
+    }
+    let changes: Vec<_> = s
+        .trade_routes()
+        .iter()
+        .filter_map(|(id, route)| {
+            let leg = route.path.len().saturating_sub(1) as u32;
+            if leg == 0 {
+                return None;
+            }
+            let extra = duration(speed, era, leg) - duration(speed, previous, leg);
+            (extra != 0).then_some((id, route.turns_remaining + extra as u16))
+        })
+        .collect();
+    for (id, remaining) in changes {
+        world.set_trade_route_remaining(id, remaining);
+    }
+}
+
 pub(crate) fn connect_capital(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -241,8 +275,8 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 .players()
                 .get(actor)
                 .is_some_and(|p| super::path::water_allowed(rules, state, p)));
-    let earliest = minimum(state.game_speed(), state.world_era()) + 1;
-    let remaining = step.max(earliest).div_ceil(cycle) * cycle - step;
+    let turns = duration(state.game_speed(), state.world_era(), leg);
+    let remaining = step.next_multiple_of(cycle).max(turns) - step;
     let fortification = crate::movement::placement::fortification(rules, state, to);
     world.move_unit(trader, to);
     world.edit_unit(trader, |u| {

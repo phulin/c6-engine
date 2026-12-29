@@ -777,3 +777,26 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 0);
     assert_eq!(economy::trade::active_route_count(sim.state(), A), 1);
 }
+
+#[test]
+fn route_countdown_changes_at_the_era_boundary_before_the_next_move() {
+    use c6_rules::Era;
+    use c6_sim::progression::ages;
+    let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 7));
+    send(&mut sim, trader, dest);
+    let mut state = sim.snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let at = w.state().units().get(trader).unwrap().plot;
+    for (era, expected) in [
+        (Era::Classical, 29),
+        (Era::Medieval, 39),
+        (Era::Renaissance, 39),
+        (Era::Industrial, 49),
+    ] {
+        ages::advance(&mut w, era);
+        let route = w.state().trade_routes().iter().next().unwrap().1;
+        assert_eq!(route.turns_remaining, expected);
+        assert_eq!(w.state().units().get(trader).unwrap().plot, at);
+    }
+}

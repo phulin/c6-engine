@@ -9,7 +9,7 @@ use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
 pub use travel::settle_routes;
 pub(crate) use travel::{
-    annex, apply_establish_route, connect_capital, refresh_itineraries, settle_route,
+    annex, apply_establish_route, connect_capital, extend_routes, refresh_itineraries, settle_route,
 };
 
 /// Fresh movement test, independent of active itineraries, capacity,
@@ -274,14 +274,16 @@ pub fn prepare_route(
     let origin = origin(rules, state, actor, trader)?;
     let mut search = path::Search::new(rules, state, actor, origin);
     search.find(destination)?;
+    let path = search.path();
+    let turns = travel::duration(state.game_speed(), state.world_era(), path.len() as u32 - 1);
     Ok(TradeRoute {
         owner: actor,
         origin,
         destination,
         trader_unit: trader,
-        path: search.path(),
+        path,
         started_turn: state.turn(),
-        turns_remaining: 0,
+        turns_remaining: turns as u16,
     })
 }
 

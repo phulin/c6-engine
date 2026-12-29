@@ -334,7 +334,7 @@ fn branch(
             assert_eq!(history["Food"]["81"], if k == 1 { 24 } else { 20 });
             assert_eq!(history["Production"]["81"], if k == 1 { 21 } else { 16 });
         }
-        republic(r, i, &mut w, towns[1], pair);
+        republic(r, i, &mut w, towns, pair);
         economy::compare_construction_tables(r, w.state(), towns[1], &pair["construction_q8"]);
     }
     if improved {
@@ -389,40 +389,154 @@ fn branch(
     }
 }
 
-// Hold the T80 jobs and amenities constant. Only the government, Serfdom
+// Hold the second city's T80 jobs and amenities constant. Only the government, Serfdom
 // and Feudalism are dated. Re-enacting Urban Planning is a control.
 fn republic(
     r: &CompiledRules,
     i: StockIds,
     w: &mut c6_state::WorldMut<'_>,
-    city: CityId,
+    towns: &[CityId],
     pair: &Value,
 ) {
-    use c6_state::{PolicyPlacement, PolicyPosition};
+    use c6_rules::Age;
+    use c6_state::{MomentKey, PolicyPlacement, PolicyPosition};
+    use economy::trade;
+    let [capital, city, third, fourth] = [towns[0], towns[1], towns[2], towns[3]];
+    let p = PlotId::new;
+    let links = &pair["linked_routes"];
+    let remaining = |s: &GameState, turn| {
+        s.trade_routes()
+            .iter()
+            .find(|(_, r)| r.started_turn == turn)
+            .map(|(_, r)| r.turns_remaining)
+    };
+    let mut trader = UnitId::NONE;
     use progression::government;
     let a = PlayerId::new(0);
     let history = report(pair, &pair["cities"][1]);
     for t in 81..=88 {
         w.set_turn(t);
         let turn = t.to_string();
+        if t == 87 {
+            // Supply the recorded cumulative score independently of unseen events.
+            w.edit_age(a, |age| age.era_score = num(&pair["classical_score"]));
+            assert_eq!(
+                [74, 83, 71, 72].map(|t| remaining(w.state(), t)),
+                [Some(17), Some(20), Some(20), Some(21)]
+            );
+            assert!(
+                progression::ages::advance(w, c6_rules::Era::Medieval).contains(&(a, Age::Heroic))
+            );
+            assert_eq!(
+                [74, 83, 71, 72].map(|t| remaining(w.state(), t)),
+                [Some(27), Some(28), Some(20), Some(21)]
+            );
+        }
         let before = t <= 86;
         assert_eq!(history["Production"][&turn], if before { 21 } else { 19 });
         assert_eq!(history["Population"][&turn], if t == 81 { 7 } else { 8 });
         let income = economy::trade::city_trade_route_yields(r, w.state(), city);
         assert_eq!(
             income,
-            if before {
+            if t <= 83 {
                 Yields::whole(4, 5, 0, 0, 0, 0)
+            } else if before {
+                Yields::whole(5, 5, 0, 0, 0, 0)
             } else {
-                Yields::whole(2, 3, 0, 0, 0, 0)
+                Yields::whole(3, 3, 0, 0, 0, 0)
             }
         );
         let [food, production, ..] = economy::city_output_whole(r, w.state(), city);
         assert_eq!(
             (food, production),
-            if before { (23, 18) } else { (21, 15) },
+            if t <= 83 {
+                (23, 18)
+            } else if before {
+                (24, 18)
+            } else {
+                (22, 15)
+            },
             "T{t}"
         );
+        let third_history = report(pair, &pair["cities"][2]);
+        let c = w.state().cities().get(third).unwrap();
+        assert_eq!(third_history["Population"][&turn], c.population, "T{t}");
+        let [food, prod, ..] = economy::city_output_whole(r, w.state(), third);
+        assert_eq!(third_history["Food"][&turn], food, "T{t}");
+        assert_eq!(third_history["Production"][&turn], prod, "T{t}");
+        let rt = SimRuntime::rebuild(w.state());
+        economy::settle_city_activation(r, w, &rt, third);
+        if t == 82 || t == 84 {
+            let host = if t == 82 { fourth } else { third };
+            economy::complete_item(
+                r,
+                w,
+                &SimRuntime::rebuild(w.state()),
+                host,
+                ProductionItem::Building(i.lighthouse),
+            );
+            assert_eq!(
+                trade::trade_capacity(r, w.state(), a),
+                if t == 82 { 4 } else { 5 }
+            );
+        }
+        if t == 83 {
+            let plot = p(3649);
+            let before = w.state().players().get(a).unwrap().ages.era_score;
+            economy::complete_item(
+                r,
+                w,
+                &SimRuntime::rebuild(w.state()),
+                capital,
+                ProductionItem::District {
+                    kind: i.campus,
+                    plot,
+                },
+            );
+            assert_eq!(
+                economy::district_adjacency_yields(r, w.state(), i.campus, plot).science,
+                400
+            );
+            assert!(
+                w.state()
+                    .history()
+                    .contains(&(a, MomentKey::HighAdjacency(i.campus)))
+            );
+            assert_eq!(
+                w.state().players().get(a).unwrap().ages.era_score,
+                before + 3
+            );
+            assert_eq!(
+                trade::city_trade_route_yields(r, w.state(), third),
+                Yields::whole(5, 5, 0, 0, 0, 0)
+            );
+            // Supply the idle Trader. Its acquisition isn't dated.
+            trader = world::spawn_unit(r, w, a, i.trader, p(3824), None);
+            let route = trade::prepare_route(r, w.state(), a, trader, city).unwrap();
+            assert_eq!(
+                route.path,
+                links[0][8]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| p(num(x)))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(route.turns_remaining, 24);
+            trade::apply_establish_route(r, i, w, route);
+            assert_eq!(
+                trade::city_trade_route_yields(r, w.state(), third),
+                Yields::whole(9, 9, 0, 0, 0, 0)
+            );
+            assert!(
+                w.state()
+                    .players()
+                    .get(a)
+                    .unwrap()
+                    .civic_boosts
+                    .contains(i.c_medieval_faires.index())
+            );
+        }
         if t == 86 {
             let card = r.policies.iter().find(|d| d.key == "serfdom").unwrap();
             progression::grant_civic(r, w, a, card.prereq_civic.unwrap());
@@ -450,7 +564,22 @@ fn republic(
             .unwrap()
             .apply(r, w, a);
         }
+        trade::settle_routes(r, w, a);
     }
+    // No intervening cancellations. The second dispatch survives on a
+    // different edge with the same full unit identifier.
+    assert_eq!(links[0][1], links[1][1]);
+    let mut later = w.state().clone();
+    let mut log = DeltaLog::new();
+    let w = &mut later.world_mut(&mut log);
+    let next = num(&links[1][2]);
+    for t in 89..next {
+        w.set_turn(t);
+        assert_eq!(remaining(w.state(), 83), Some((next - t) as u16));
+        trade::settle_routes(r, w, a);
+    }
+    assert_eq!(remaining(w.state(), 83), None);
+    assert_eq!(w.state().units().get(trader).unwrap().plot, p(3824));
 }
 
 #[test]
@@ -509,4 +638,75 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     }
     sim.execute(a, Command::ForceEndTurn).unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, to);
+}
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING from opening_218.py"]
+fn gotm_218_route_52_cannot_complete_before_war() {
+    use economy::trade;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let edge = &pair["linked_routes"][1];
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(num(&edge[3]));
+    let path = edge[8]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| PlotId::new(num(q)))
+        .collect::<Vec<_>>();
+    let turn = num(&edge[2]);
+    w.set_turn(turn);
+    w.set_active_player(a);
+    w.set_world_era(c6_rules::Era::Medieval);
+    let [origin, destination] = [(a, path[0]), (b, *path.last().unwrap())].map(|(actor, q)| {
+        crate::lifecycle::apply_found_city(r, i, &mut w, actor, UnitId::NONE, q, String::new())
+    });
+    w.set_met(a, b);
+    w.player_mut(a).unwrap().set_trade_capacity(1);
+    w.update_player_sight(a, |s, _, _| {
+        for q in &path {
+            s.discovered.insert(q.index());
+        }
+    });
+    // Supply the surviving itinerary, independent of earlier exploration.
+    w.remember_itinerary(origin, destination, path.clone());
+    let trader = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
+    let route = trade::prepare_route(r, w.state(), a, trader, destination).unwrap();
+    assert_eq!(route.turns_remaining, 66);
+    trade::apply_establish_route(r, i, &mut w, route);
+    for t in turn + 1..136 {
+        w.set_turn(t);
+        trade::settle_routes(r, &mut w, a);
+    }
+    w.set_turn(136);
+    assert_eq!(w.state().units().get(trader).unwrap().plot, path[21]);
+    assert_eq!(
+        w.state()
+            .trade_routes()
+            .iter()
+            .next()
+            .unwrap()
+            .1
+            .turns_remaining,
+        45
+    );
+    w.set_war(a, b, true);
+    trade::cancel_routes_between(&mut w, a, b);
+    assert_eq!(w.state().units().get(trader).unwrap().plot, path[0]);
+    assert!(w.state().trade_routes().is_empty());
+    assert!(
+        !w.state()
+            .cities()
+            .get(destination)
+            .unwrap()
+            .trading_posts
+            .contains(a.index())
+    );
 }

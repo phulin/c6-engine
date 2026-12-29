@@ -85,21 +85,35 @@ def trading_posts(save, core, pair):
     # A removed edge retains the latest dispatch and the lifetime counters.
     marker = re.escape(struct.pack("<iI", 6, save.type_id("YIELD_FOOD")))
     rows = []
+    linked = []
+    to_capital = {(0, c["id"], 0, pair["cities"][0]["id"]) for c in pair["cities"][1:4]}
     for hit in re.finditer(marker, core):
         r = save.Reader(core, hit.start() - 52)
         edge, _, version, uid, turn = r.read("5i")
         if (edge, version) != (3, 4):
             continue
-        r.read("4i")
-        if r.read("h2xih2xi") not in {(0, c["id"], 0, pair["cities"][0]["id"])
-                                       for c in pair["cities"][1:4]}:
+        _, trader, _, _ = r.read("4i")
+        endpoints = r.read("h2xih2xi")
+        if endpoints not in to_capital and not (
+                endpoints[:2] == (0, pair["cities"][2]["id"]) and uid in (25, 52)):
             continue
         for _ in range(2):
             save.require(r.count() == 6, "domestic yields")
             r.read("Ii" * 6)
         active, starts, removed = r.read("Bii")
         path = r.read("i" * r.count(256))
-        rows.append((uid, turn, active, starts, removed, path))
+        if uid in (25, 52):
+            linked.append((uid, trader, turn, *endpoints[2:], active, starts, removed, path))
+        else:
+            rows.append((uid, turn, active, starts, removed, path))
+    linked.sort()
+    save.require(len(linked) == 2 and linked[0] ==
+                 (25, 1376264, 83, 0, pair["cities"][1]["id"], 0, 1, 1,
+                  (3824, 3740, 3739, 3654, 3653))
+                 and linked[1][:-1] == (52, 1376264, 115, 2, 65536, 0, 1, 1)
+                 and linked[1][-1][0] == 3824 and linked[1][-1][-1] == 2543,
+                 "same Trader on the fourth domestic route and next dispatch")
+    pair["linked_routes"] = linked
     rows.sort()
     tail = (3653, 3737, 3736, 3735, 3734, 3733)
     save.require(rows == [(23, 74, 0, 2, 2, tail),
@@ -182,7 +196,22 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check([(e["turn"], e["extra"][0][1], e["score"]) for e in ledger
            if e["seat"] == 0 and 80 <= e["turn"] <= 89 and e["kind"] in milestones]
           == [(83, 2, 3), (87, 2, 0), (89, 55, 3)], "Campus, Heroic Age and Colosseum")
+    check([(e["turn"], e["x"] + 84 * e["y"]) for e in ledger if not e["seat"]
+           and e["kind"] == "MOMENT_DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_CAMPUS"] ==
+          [(83, 3649)], "capital Campus")
+    # Military Engineering comes after the transition. The T87 sample
+    # includes its point, while T86 excludes the first Medieval civic.
+    before = [(e["turn"], e["kind"], e["score"]) for e in ledger if not e["seat"]
+              and 86 <= e["turn"] <= 87]
+    check(before == [(86, "MOMENT_CIVIC_CULTURVATED_IN_ERA_FIRST", 1),
+                     (87, "MOMENT_GAME_ERA_STARTED_WITH_HEROIC_AGE", 0),
+                     (87, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST", 1)],
+          "Medieval score boundary")
+    pair["classical_score"] = pair["turns"][85]["era"] + before[0][2]
+    check(pair["classical_score"] == pair["turns"][86]["era"] - before[2][2],
+          "civic and tech straddle transition")
     dates = {name: t for t, name in research}
+    check(dates["TECH_MILITARY_ENGINEERING"] == 87, "Medieval technology")
     check([dates[k] for k in ("TECH_CELESTIAL_NAVIGATION", "CIVIC_POLITICAL_PHILOSOPHY",
                               "CIVIC_MILITARY_TRADITION", "CIVIC_GAMES_RECREATION")] ==
           [48, 57, 62, 64], "opening unlocks")
@@ -212,7 +241,7 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
         marker = struct.pack("<I", save.type_id("GOSSIP_CONSTRUCT_" + kind)) * 2
         for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232):
             turn, seat, version, city, value = struct.unpack_from("<4iI", core, hit.end())
-            if not seat and turn <= 74 and value == save.type_id(item):
+            if not seat and turn <= 84 and value == save.type_id(item):
                 check(version == 6, "construction gossip")
                 events.append((turn, sites[city], item))
     pair["harbors"] = sorted(events)
@@ -395,6 +424,8 @@ def diplomacy(save, core, pair):
           "Bologna survey")
     dates[7] = (*dates[7][:3], None)
     pair["war_reports"] = dates
+    check([t for t, name, a, b in wars if name == "MAKE_DOW" and a == 0 and b == 2]
+          == [136], "war with route 52 recipient")
 
     # Match the monotonically assigned enacted IDs against all eight
     # Treasury v10 reference lists, including items destroyed by cleanup.
