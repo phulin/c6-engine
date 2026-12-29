@@ -57,6 +57,14 @@ def governor_titles(save, core, pair, research, modifiers):
               and ref(obj, owner, (1, seat, uid, 0)) == governor
               and modifiers[serial] == (owner, "MESSENGER_GRANT_FREE_ENVOYS", (owner,)),
               "established Amani")
+    # Seat 5 is moving from Samarkand to Bologna. Only the previous
+    # site has decayed and neither city is receiving virtual envoys.
+    r = save.Reader(core, 9577574)
+    check(r.read("iiI") == (16, 65536, save.type_id("GOVERNOR_THE_AMBASSADOR"))
+          and r.string() == "LOC_GOVERNOR_THE_AMBASSADOR_NAME"
+          and r.read("ii70x") == (131086, 65536) and r.count() == 2, "travelling Amani")
+    pair["travelling_ambassador"] = [r.read("iii"), r.read("iii")]
+    check(r.count() == 48, "travelling Amani promotions")
     dates = {name: t for t, name in research}
     check(dates["CIVIC_CRAFTSMANSHIP"] == 43 and dates["TECH_SAILING"] == 34,
           "opening research dates")
@@ -91,6 +99,29 @@ def governor_titles(save, core, pair, research, modifiers):
                          (1872, "CONNOISSEUR_CULTURE_CITIZEN"),
                          (1944, "RESEARCHER_SCIENCE_CITIZEN")]:
         check(modifiers[serial] == (1391, name, (1391,)), "governor modifier")
+    # Messenger 4303 predates Indonesia's Nationalism title. Seat 3
+    # disappears after turn 127 and returns with two new city IDs.
+    check(dates["CIVIC_NATIONALISM"] == 127 and
+          not any(128 <= int(t) <= 135 for c in pair["city_entities"]
+                  if c["owner"] == 3 for t in c["Population"]), "seat 3 absence")
+    for obj, offset, local, plot in [(6561, 18759769, 327682, 1882), (6585, 18759895, 393216, 2332)]:
+        check(ref(offset, obj, (2, 3, local, 0)) == ref(18717121, 611, (2, 0, 65536, 0))
+              and any(c["owner"] == 3 and c["id"] == local and c["plot"] == plot
+                      and "136" in c["Population"] for c in pair["city_entities"]), "restored city")
+    for serial, target, cities in [(5402, "CAPITAL", (6561,)), (5403, "MARKET", (6561, 6585)),
+                                   (5404, "LIGHTHOUSE", (6561, 6585))]:
+        check(modifiers[serial] ==
+              (337, "MINOR_CIV_TRADE_YIELD_FOR_" + target + "_ETHIOPIA", cities),
+              "restored Trade recipients")
+    check([serial for serial, (owner, name, _) in modifiers.items()
+           if owner == 337 and name.startswith("MINOR_CIV_TRADE_YIELD_")] == [5402, 5403, 5404],
+          "single restored Trade tier")
+    check(save.Reader(core, 12634728).read("5i") == (51, 65536, 70, 44, 8) and
+          save.Reader(core, 12635851).string() == "LOC_CITY_NAME_GRANADA", "Granada")
+    check(modifiers[5217] == (334, "MINOR_CIV_GRANADA_UNLOCK_ALCAZAR_BONUS", (334,))
+          and modifiers[5218] == (334, "MINOR_CIV_MILITARISTIC_PRODUCTION_FOR_ARMORY_ETHIOPIA", (6279,))
+          and modifiers[5219] == (334, "MINOR_CIV_MILITARISTIC_PRODUCTION_FOR_CONSULATE", (611,)),
+          "Granada benefits after Messenger")
     pair["title_sources"] = sorted(grants.items())
 
 
@@ -585,6 +616,13 @@ def diplomacy(save, core, pair):
     check(struct.unpack_from("<8i", core, 12737427 + 4) == (3, 0, 0, 0, 2, 3, 3, 0)
           and struct.unpack_from("<ii", core, 12737427 + 640) == (0, 3),
           "seat 8 real delegations, patron and changes")
+
+    pair["granada_reports"] = [[a, b] for t, name, a, b in ordered if t == 132 and
+                               name in ("MAKE_DOW", "CITY_STATE_INFLUENCE") and 8 in (a, b)]
+    pair["zanzibar_delegation"] = [struct.unpack_from("<i", core, 14255635 + 4 + 3 * 4)[0],
+                                   virtual[3, 11]]
+    check(all(struct.unpack_from("<i", core, offset + 4 + 3 * 4)[0] == 0
+              for offset in (13779256, 14255635)), "no real Trade envoys after revival")
 
     def relation(a, b):
         index = 2016 - b * (b + 1) // 2 + a

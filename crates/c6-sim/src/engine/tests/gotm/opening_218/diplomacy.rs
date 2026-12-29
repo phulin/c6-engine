@@ -414,3 +414,5 @@ fn gotm_218_opening_blocks_survive_defeat_and_reverse_declarations() {
     w.end_war(two, preslav, true);
     assert!(crate::diplomacy::can_send_envoy(w.state(), two, preslav).is_ok());
 }
+
+mod ambassadors;

@@ -134,3 +134,30 @@ fn liberation_peace_checks_the_reset_clock_once_and_a_later_declaration_refreshe
     w.set_war(ZANZIBAR, A, false);
     assert_eq!(benefits(w.state()), (1600, [1, 1]));
 }
+
+#[test]
+fn messenger_outlives_sender_defeat_but_only_living_envoys_compete() {
+    use c6_rules::GovernorKind::Amani;
+    let (r, _) = stock_rules();
+    let mut s = restored(114);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let host = w.state().players().get(ZANZIBAR).unwrap().capital;
+    let home = w.state().players().get(B).unwrap().capital;
+    // Isolate the visitor by removing the competing delegation.
+    w.remove_envoys(A, ZANZIBAR, 4);
+    w.player_mut(B).unwrap().set_governor_titles(1);
+    w.assign_governor(B, Amani, host);
+    for _ in 0..5 {
+        w.advance_governors(B);
+    }
+    assert_eq!(w.state().most_envoys(ZANZIBAR), 3);
+    ownership::transfer(r, &mut w, home, A, 50);
+    assert_eq!(w.state().most_envoys(ZANZIBAR), 0);
+    assert_eq!(w.state().effective_envoys(B, ZANZIBAR), 2);
+    ownership::resolve(r, &mut w, home, CaptureDisposition::Liberate);
+    assert_eq!(w.state().most_envoys(ZANZIBAR), 2);
+    assert_eq!(w.state().suzerain(ZANZIBAR), None);
+    ownership::transfer(r, &mut w, host, A, 50);
+    assert!(w.state().players().get(B).unwrap().ambassador().is_none());
+}

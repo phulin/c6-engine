@@ -200,18 +200,11 @@ pub(crate) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     false
 }
 
-/// XP2 clears current tokens in both directions on defeat. The historical
-/// maximum remains available to city-state emergency eligibility checks.
+/// OnPlayerDestroyed clears real tokens in both directions. The historical
+/// maximum survives, as does a governor serving in a surviving foreign city.
+/// Messenger detaches on removal from that city. Defeat of the sender only
+/// excludes them from the living roster used for influence comparisons.
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, defeated: PlayerId) {
-    let post = w
-        .state()
-        .players()
-        .get(defeated)
-        .unwrap()
-        .governor_assignments[GovernorKind::Amani as usize];
-    if post.is_some() {
-        w.unassign_governor(defeated, post);
-    }
     for slot in 0..w.state().players().slot_count() {
         let other = PlayerId::from_index(slot);
         for (sender, host) in [(defeated, other), (other, defeated)] {

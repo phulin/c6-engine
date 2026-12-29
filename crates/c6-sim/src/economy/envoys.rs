@@ -19,10 +19,12 @@ pub(crate) use kilwa::{lost_patronage, retract_wonder};
 impl Schedule {
     pub(crate) fn new(r: &CompiledRules, s: &GameState, owner: PlayerId) -> Self {
         let mut schedule = Self::default();
+        // AllPlayers drops a defeated recipient even if Messenger is still
+        // established. Revival tests the retained tokens immediately.
         let Some(p) = s
             .players()
             .get(owner)
-            .filter(|p| p.kind == PlayerKind::Major)
+            .filter(|p| p.alive && p.kind == PlayerKind::Major)
         else {
             return schedule;
         };
