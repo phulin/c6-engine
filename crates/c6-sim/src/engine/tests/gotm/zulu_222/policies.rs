@@ -413,7 +413,7 @@ fn gotm_222_recorded_chiefdom() {
         assert_eq!(
             actual
                 .into_iter()
-                .take_while(|&(t, _)| t <= 93)
+                .take_while(|&(t, _)| t <= 99)
                 .collect::<Vec<_>>(),
             expected
         );
@@ -421,6 +421,14 @@ fn gotm_222_recorded_chiefdom() {
     assert_eq!(
         records["settlers"],
         serde_json::json!([25, 52, 87, 91, 111, 196])
+    );
+    assert_eq!(
+        records["wonder_starts"],
+        serde_json::json!([
+            [52, 1578, "etemenanki"],
+            [65, 1578, "hanging_gardens"],
+            [87, 1510, "temple_artemis"]
+        ])
     );
     assert_eq!(records["influence"][0], serde_json::json!([51, 11]));
     assert_eq!(ratings["minor_slots"]["leaders"][5], "CAGUANA");
@@ -499,7 +507,7 @@ pub(super) fn apply_enactments(
 // Collection indices from the two sets of research vectors. Keep the
 // opening independently runnable with just the pair. The dated test
 // below cross-checks every entry against the occurrence stream.
-const TECHS: [(u32, u16); 16] = [
+const TECHS: [(u32, u16); 17] = [
     (10, 2),
     (17, 0),
     (31, 1),
@@ -516,8 +524,9 @@ const TECHS: [(u32, u16); 16] = [
     (88, 17),
     (90, 16),
     (91, 23),
+    (96, 22),
 ];
-const CIVICS: [(u32, u16); 13] = [
+const CIVICS: [(u32, u16); 14] = [
     (13, 0),
     (19, 2),
     (37, 5),
@@ -531,6 +540,7 @@ const CIVICS: [(u32, u16); 13] = [
     (78, 15),
     (83, 9),
     (86, 12),
+    (97, 10),
 ];
 
 pub(super) fn discoveries(w: &mut c6_state::WorldMut<'_>, actor: PlayerId, turn: u32) {

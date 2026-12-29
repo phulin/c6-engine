@@ -1,5 +1,7 @@
 //! Production bounds from the T88–99 records at 1510.
 use super::*;
+use crate::engine::dispatch::clear_unassigned_overflow;
+use crate::modifiers::YieldBatch;
 use c6_core::CityId;
 use c6_state::WorldMut;
 
@@ -47,29 +49,37 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
         kind,
         plot: PlotId::new(1509),
     };
-    // Keep the natural carry, then isolate a fresh queue with no
-    // investment. The recorded Production values omit fractions.
-    for (carry, chop, finish) in [
-        (true, true, Some(98)),
-        (false, true, Some(99)),
-        (false, false, None),
+    // Bound the missing low eight bits. With a nine-point carry, the
+    // T91–98 fractions must sum to four to finish before the T99 moment.
+    for (carry, chop, fraction, finish) in [
+        (19, true, 0, Some(98)),
+        (19, true, 255, Some(98)),
+        (9, true, 127, Some(99)),
+        (9, true, 128, Some(98)),
+        (9, false, 255, None),
     ] {
         let mut s = state.clone();
         let mut log = DeltaLog::new();
         let mut w = s.world_mut(&mut log);
+        let overflow = |s: &GameState| {
+            let c = s.cities().get(city).unwrap();
+            (c.production_overflow, c.overflow_fraction)
+        };
+        // The partial opening stops before T87 activation. Compare its
+        // unchecked idle carry with a forced human end to T86.
+        assert_eq!(overflow(w.state()), (1000, 0));
+        if carry != 19 {
+            clear_unassigned_overflow(&mut w, actor);
+        }
         let rt = SimRuntime::rebuild(w.state());
         assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
-        assert_eq!(
-            w.state().cities().get(city).unwrap().production_overflow,
-            1900
-        );
-        if !carry {
-            w.edit_city(city, |c| {
-                c.production_overflow = 0;
-                c.overflow_fraction = 0;
-            });
-        }
+        let plot = PlotId::new(1509);
+        assert_eq!(w.state().board().feature(plot), Feature::Rainforest);
         order(&mut w, city, item);
+        assert_eq!(w.state().board().feature(plot), Feature::None);
+        // The T87 start precedes turn completion. This queue is assigned.
+        clear_unassigned_overflow(&mut w, actor);
+        assert_eq!(overflow(w.state()), (100 * carry, 0));
         let mut completed = None;
         for turn in 88..=99 {
             w.set_turn(turn);
@@ -77,11 +87,16 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
                 w.set_world_era(c6_rules::Era::Medieval);
                 crate::progression::activate_era(r, &mut w, actor);
             }
-            let prior = w.state().players().get(actor).unwrap().ages.era_score;
+            let p = w.state().players().get(actor).unwrap();
+            let stats = &pair["turns"][turn as usize - 1]["stats"];
+            assert_eq!(stats["TechsAcquired"], p.techs.count());
+            assert_eq!(stats["CivicsAcquired"], p.civics.count());
+            let prior = p.ages.era_score;
             let rt = SimRuntime::rebuild(w.state());
-            let result = if turn <= 90 {
+            let mut opening = economy::opening_yields(&mut YieldBatch::new(r, w.state()), city);
+            let t = turn.to_string();
+            if turn <= 90 {
                 let c = w.state().cities().get(city).unwrap();
-                let t = turn.to_string();
                 assert_eq!(record["Population"][&t], c.population);
                 assert_eq!(
                     record["DistrictsConstructed"][&t],
@@ -93,17 +108,22 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
                 {
                     assert_eq!(record[key][&t], value, "T{turn} {key}");
                 }
-                economy::settle_city_activation(r, &mut w, &rt, city)
+                assert_eq!(opening.production_q8, 9 * 256);
             } else {
-                let amount = num(&record["Production"][turn.to_string()]) as i32;
-                economy::credit_production(r, &mut w, &rt, city, 100 * amount)
-            };
+                let amount = i64::from(num(&record["Production"][&t])) * 256 + fraction;
+                opening.production_q8 = amount;
+                opening.overflow_cap_q8 = amount;
+                opening.yields.production = (amount * 100 / 256) as i32;
+            }
+            let result = economy::settle_opening(r, &mut w, &rt, city, opening)
+                .unwrap()
+                .completed;
+            policies::discoveries(&mut w, actor, turn);
             if turn == 90 {
-                let mut p = w.player_mut(actor).unwrap();
-                p.insert_tech(i.engineering);
-                let stats = &pair["turns"][89]["stats"];
-                assert_eq!(stats["TechsAcquired"], p.techs.count());
-                assert_eq!(stats["CivicsAcquired"], p.civics.count());
+                let p = w.state().players().get(actor).unwrap();
+                assert!(p.has_tech(i.construction) && p.has_tech(i.mathematics));
+                assert!(!p.has_tech(i.engineering));
+                assert_eq!(economy::actions::progress_percent(r, w.state(), actor), 21);
                 if chop {
                     assert_eq!(pair["start"]["plots"][1436]["f"], "FEATURE_JUNGLE");
                     assert_eq!(pair["end"]["plots"][1436]["im"], "IMPROVEMENT_MINE");
@@ -130,9 +150,10 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
         }
         assert_eq!(completed, finish);
         if finish.is_none() {
+            let q = w.state().cities().get(city).unwrap().queue[0];
             assert_eq!(
-                w.state().cities().get(city).unwrap().queue[0].progress,
-                15400
+                i64::from(q.progress) * 64 + i64::from(q.fraction),
+                (163 * 256 + 9 * fraction) * 25
             );
         }
     }

@@ -717,3 +717,63 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         );
     }
 }
+
+#[test]
+fn artemis_district_samples_rationalism_before_clearing_rainforest() {
+    let (r, i) = stock_rules();
+    let artemis = kind("temple_artemis");
+    let card = r
+        .policies
+        .iter()
+        .find(|p| p.key == "rationalism")
+        .unwrap()
+        .kind;
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 4);
+        found(w, B, 17);
+        unlock(w, A, artemis);
+        w.player_mut(A).unwrap().insert_tech(i.bronze_working);
+        w.player_mut(A).unwrap().insert_tech(i.writing);
+        w.claim_plot_for_city(city, plot(6));
+        w.claim_plot_for_city(city, plot(7));
+        w.set_improvement(plot(7), i.camp);
+        w.set_terrain(plot(6), Terrain::Plains, false);
+        w.set_feature(plot(6), Feature::Rainforest);
+        let ring = w.state().board().geometry().neighbors_raw(plot(5));
+        let mut rest = ring.into_iter().filter(|&p| p != plot(4) && p != plot(6));
+        let second = rest.next().unwrap();
+        w.set_terrain(second, Terrain::Plains, false);
+        w.set_feature(second, Feature::Rainforest);
+        for p in rest {
+            w.set_terrain(p, Terrain::Mountain, false);
+        }
+        build(
+            w,
+            city,
+            District {
+                kind: i.campus,
+                plot: plot(5),
+            },
+        );
+        w.add_city_building(city, i.library);
+        w.player_mut(A).unwrap().active_policies_mut().push(card);
+        city
+    });
+    let science =
+        |s: &GameState| economy::district_adjacency_yields(r, s, i.campus, plot(5)).science;
+    assert_eq!(science(sim.state()), 400);
+    set(&mut sim, city, site(artemis, 6));
+    let s = sim.state();
+    assert_eq!(s.board().feature(plot(6)), Feature::None);
+    assert_eq!(science(s), 300);
+    assert_eq!(
+        s.players().get(A).unwrap().policy_adjacency(city, card),
+        Some(4)
+    );
+    assert_eq!(
+        economy::building_output(r, s, city, i.library)
+            .unwrap()
+            .science,
+        300
+    );
+}

@@ -71,9 +71,7 @@ pub(super) fn start(
             Some(id)
         });
     }
-    gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
     super::placement::clear_improvement(rules, w, plot);
-    super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
     // SetWonderType completes the internal wonder district immediately.
     // Its road survives suspension and losing the race. Panama's adjacent
     // districts are still reservations until OnConstructionComplete.
@@ -84,7 +82,12 @@ pub(super) fn start(
         plot,
         connections,
     });
+    // PreCreateBuilding clears terrain and resources only after SetWonderType
+    // has completed the internal district. Construction listeners (including
+    // Rationalism) still see the original features, but no improvement.
     super::building_policies::refresh(rules, w, city);
+    super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
+    gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
     reassign_citizens(rules, w, city);
 }
 

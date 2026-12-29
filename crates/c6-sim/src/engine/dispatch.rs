@@ -4,6 +4,26 @@ use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
 
+// Cities::DoSetTurnComplete clears unassigned overflow on forced human
+// turn completion, before deactivation. Paused builds keep their investment.
+pub(super) fn clear_unassigned_overflow(world: &mut c6_state::WorldMut<'_>, actor: PlayerId) {
+    let player = world.state().players().get(actor).unwrap();
+    if player.human_difficulty.is_none() {
+        return;
+    }
+    for i in 0..player.cities.len() {
+        let id = world.state().players().get(actor).unwrap().cities[i];
+        if world.state().cities().get(id).is_some_and(|city| {
+            city.queue.is_empty() && (city.production_overflow != 0 || city.overflow_fraction != 0)
+        }) {
+            world.edit_city(id, |city| {
+                city.production_overflow = 0;
+                city.overflow_fraction = 0;
+            });
+        }
+    }
+}
+
 impl Simulator {
     pub(super) fn launch_or_hold(
         &mut self,
@@ -245,23 +265,8 @@ impl Simulator {
                 }
             }
             Plan::EndTurn { forced } => {
-                // Cities::DoSetTurnComplete clears only unassigned overflow,
-                // before deactivation. Paused builds keep their investment.
-                let player = self.state.players().get(actor).unwrap();
-                if forced && player.human_difficulty.is_some() {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    for i in 0..world.state().players().get(actor).unwrap().cities.len() {
-                        let id = world.state().players().get(actor).unwrap().cities[i];
-                        if world.state().cities().get(id).is_some_and(|city| {
-                            city.queue.is_empty()
-                                && (city.production_overflow != 0 || city.overflow_fraction != 0)
-                        }) {
-                            world.edit_city(id, |city| {
-                                city.production_overflow = 0;
-                                city.overflow_fraction = 0;
-                            });
-                        }
-                    }
+                if forced {
+                    clear_unassigned_overflow(&mut self.state.world_mut(&mut self.deltas), actor);
                 }
                 if pending {
                     self.resume_barbarians(actor, &mut events);

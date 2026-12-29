@@ -55,6 +55,17 @@ def actions(core, save, pair, policies):
         settlers.append(turn)
     check(len(settlers) == 6, "settler occurrences")
 
+    # CityBuildingData stores the owner-local city ID before the building hash.
+    cities = {city["id"]: city["plot"] for city in pair["cities"]}
+    buildings = {save.type_id("BUILDING_" + key): key.lower()
+                 for key in ("ETEMENANKI", "HANGING_GARDENS", "TEMPLE_ARTEMIS")}
+    starts = []
+    for turn, city, pos in occurrences("WONDER_STARTED"):
+        building, = struct.unpack_from("<I", core, pos)
+        check(city in cities and building in buildings, "wonder start")
+        starts.append([turn, cities[city], buildings[building]])
+    check(len(starts) == 3, "wonder starts")
+
     # Use the same collection indices as the validated research vectors.
     # Gossip omits obsolete research. Only require complete coverage in
     # the opening where the next sample confirms each individual increase.
@@ -69,7 +80,7 @@ def actions(core, save, pair, policies):
         ids = {struct.unpack_from("<I", core, pos + 4 + n * 5)[0]: n for n in range(size)}
         rows = [[turn, ids[key]] for turn, key, _ in occurrences(kind)]
         check(len(rows) == total and len({n for _, n in rows}) == total, kind)
-        for row in pair["turns"][:88]:
+        for row in pair["turns"][:100]:
             check(sum(turn < row["turn"] for turn, _ in rows) == row["stats"][field],
                   "opening " + field)
         discoveries[field] = rows
@@ -96,7 +107,7 @@ def actions(core, save, pair, policies):
     check(len(centers) == 7, "converted capitals")
     return dict(eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
                 hires=hires(core, save, pair), influence=influence, settlers=settlers,
-                discoveries=discoveries)
+                discoveries=discoveries, wonder_starts=starts)
 
 
 def hires(core, save, pair):
