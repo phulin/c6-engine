@@ -1841,7 +1841,15 @@ impl Game {
                     {
                         return Ok(());
                     }
-                    "UNITOPERATION_FORTIFY" => Command::Movement(Move::FortifyUnit { unit }),
+                    "UNITOPERATION_FORTIFY" => {
+                        // The AI also asks noncombat units to fortify (Standard
+                        // 336805). A fresh Great General stays awake.
+                        let u = self.sim.state().units().get(unit).unwrap();
+                        if !self.sim.rules().unit(u.kind).is_combat() {
+                            return self.replace_unavailable(actor, unit, a);
+                        }
+                        Command::Movement(Move::FortifyUnit { unit })
+                    }
                     _ => return Err(format!("untranslated {key}")),
                 }
             }
@@ -2158,7 +2166,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 97);
+    check_opening("standard", 99);
 }
 
 #[test]
@@ -2826,6 +2834,47 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
     game.step(&request).unwrap();
     reply["after"]["queue"] = json!(1);
     reply["after"]["front"] = json!(16);
+    assert!(game.step(&reply).is_err());
+}
+
+#[test]
+fn a_fresh_general_cannot_fortify_and_stays_awake() {
+    use c6_core::MovementPoints;
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let ids = sim.stock_ids();
+    let mut state = sim.snapshot();
+    let (id, u) = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+        .unwrap();
+    let c = state.board().geometry().coord(u.plot);
+    state
+        .world_mut(&mut c6_state::DeltaLog::new())
+        .edit_unit(id, |u| {
+            u.kind = ids.great_general;
+            u.movement_start = MovementPoints::from_whole(4);
+            u.movement = u.movement_start;
+        });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.units.insert((seat(0), 1), id);
+    let before = json!({
+        "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 1024,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    let request = json!({
+        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+        "unit_key": "UNIT_GREAT_GENERAL", "type_key": "UNITOPERATION_FORTIFY",
+        "handler": 12, "before": before,
+    });
+    let mut reply = json!({"kind": "result", "action": 1, "after": before});
+    game.step(&request).unwrap();
+    game.step(&reply).unwrap();
+    assert_eq!((game.orders, game.results), (0, 1));
+    game.step(&request).unwrap();
+    reply["after"]["fortify"] = json!(1);
     assert!(game.step(&reply).is_err());
 }
 

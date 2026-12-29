@@ -265,7 +265,7 @@ The Standard opening test reads `full-standard/seed-42/game.jsonl` under
 `artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
 then `draws-standard`. Older recordings may lack the Diplomatic Favor
 amount needed on turn 86. To check Standard through the start of
-turn 97, run
+turn 99, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -278,7 +278,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 97, event 335620 | 15,612 | At 336805 Windows left a Great General unchanged after a fortify order. The simulator stopped with a rule error. |
+| Standard | Turn 99, event 345279 | 16,042 | At 346396 the simulator rejected a city bombardment as out of range. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
