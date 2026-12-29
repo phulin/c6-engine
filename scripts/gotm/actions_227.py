@@ -196,7 +196,12 @@ def actions(core, save, data, pair, moments):
     research(core, save, pair, names)
     # FreeCities Manager v3 retains each period of independence, even
     # after a location changes hands and rebels again.
+    pair["pressure_ages"] = [
+        [m["turn"], m["seat"], m["kind"].split("_")[-2]] for m in moments
+        if str(m["kind"]).startswith("MOMENT_GAME_ERA_STARTED_WITH_")]
+    save.require(len(pair["pressure_ages"]) == 40, "major age moments")
     records = pair["independent_cities"] = []
+    options = pair["independent_units"] = []
     r = save.Reader(core, 32608581)
     save.require(r.read("3i") == (3, 62, 4), "Free Cities manager")
     for index in range(r.count()):
@@ -206,7 +211,22 @@ def actions(core, save, data, pair, moments):
         records.append([84*y+x, live, ticks, defenses])
         for size in (144, 138):
             save.require(r.count() == size, "inherited production vector")
-            r.read(f"{5*size}x")
+            entries = dict(r.read("IB") for _ in range(size))
+            save.require(len(entries) == size and set(entries.values()) <= {0, 1},
+                         "inherited production flags")
+            if size == 144:
+                options.append([names[key] for key, can in entries.items() if can])
+    # Stats v27 precedes the last reinforcement. In Unit v28 the tribe
+    # index links both survivors to independence instance 5 at 2181.
+    save.require(save.Reader(core, 30565785).read("9i") == (27, 0, 0, 0, 75, 0, 0, 75, 0),
+                 "Free Cities military snapshot")
+    for pos, unit in [(30571298, "UNIT_MACHINE_GUN"), (30577023, "UNIT_INFANTRY")]:
+        version, uid, key, x, y, owner, original, index = (
+            save.Reader(core, pos).read("iiI16xii4xii58xi"))
+        save.require(version == 28 and uid > 0 and key == save.type_id(unit) and
+                     owner == original == 62 and index == 5 and records[index][0] == 2181 and
+                     unit in options[index] and y == 24 and x in (80, 81),
+                     "closing Free Cities defender")
     closing_claimants(core, save, pair)
     free_eras = pair["independent_eras"] = []
     counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,

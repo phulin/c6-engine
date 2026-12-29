@@ -500,6 +500,13 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
             .as_ref()
             .unwrap();
         assert_eq!(f.roster.len(), expected);
+        // RestoreMovement has already run when the controller adds the builder.
+        for (index, &id) in f.roster.iter().enumerate() {
+            assert_eq!(
+                s.units().get(id).unwrap().eligible_to_heal,
+                index < idle as usize
+            );
+        }
         if expected == 3 {
             assert_eq!(
                 s.units().get(*f.roster.last().unwrap()).unwrap().kind,

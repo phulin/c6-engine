@@ -179,3 +179,207 @@ fn gotm_227_five_free_city_activations() {
         );
     }
 }
+
+fn pressure_sample(w: &mut WorldMut<'_>, pair: &Value, plot: u32, turn: u32) {
+    w.set_turn(turn);
+    for row in pair["pressure_ages"].as_array().unwrap() {
+        if (num(&row[0])..num(&row[0]) + 40).contains(&turn) {
+            w.edit_age(PlayerId::new(num(&row[1])), |a| {
+                a.age = match row[2].as_str().unwrap() {
+                    "NORMAL" => Age::Normal,
+                    "GOLDEN" => Age::Golden,
+                    "HEROIC" => Age::Heroic,
+                    "DARK" => Age::Dark,
+                    _ => unreachable!(),
+                };
+            });
+        }
+    }
+    let sample = (turn + 1).to_string();
+    for row in pair["city_entities"].as_array().unwrap() {
+        let q = num(&row["plot"]);
+        let Some(pop) = row["Population"][&sample].as_u64() else {
+            continue;
+        };
+        if q == plot
+            || w.state()
+                .board()
+                .geometry()
+                .distance(PlotId::new(plot), PlotId::new(q))
+                > 9
+        {
+            continue;
+        }
+        let id = match w.state().city_at_plot(PlotId::new(q)) {
+            Some((id, _)) => id,
+            None => center(w, num(&row["owner"]), q),
+        };
+        // The next opening includes casualties from the round boundary.
+        // Here each affected volcano has just one city among its plots,
+        // and its death count exactly explains that city's population drop.
+        let mut before = pop as u16;
+        for site in pair["hazard_sites"].as_array().unwrap() {
+            if site["active"].is_null()
+                || !site["plots"].as_array().unwrap().iter().any(|p| *p == q)
+            {
+                continue;
+            }
+            for event in site["events"].as_array().unwrap() {
+                if event[0] == turn + 1 && event[3] != 0 {
+                    let lost = num(&event[3]) as u16;
+                    assert!(matches!(
+                        (turn + 1, q, lost),
+                        (115, 2810, 1) | (144, 2299, 3)
+                    ));
+                    before += lost;
+                    assert_eq!(row["Population"][turn.to_string()], before);
+                }
+            }
+        }
+        w.edit_city(id, |c| c.population = before);
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_independence_before_eruption_casualties() {
+    let pair = pair();
+    let (r, _) = stock_rules();
+    for plot in [2308, 1958] {
+        let mut s = capitals(&pair);
+        let mut log = DeltaLog::new();
+        let city = center(
+            &mut s.world_mut(&mut log),
+            num(&pair["closing_claimants"][plot.to_string()]["founder"]),
+            plot,
+        );
+        let rows = pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["plot"] == plot)
+            .collect::<Vec<_>>();
+        let records = pair["independent_cities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(_, record)| record[0] == plot);
+        assert_eq!(records.clone().count(), rows.len() - 1);
+        for (sites, (index, record)) in rows.windows(2).zip(records) {
+            let old = PlayerId::new(num(&sites[0]["owner"]));
+            let next = PlayerId::new(num(&sites[1]["owner"]));
+            let turns = |row: &Value| {
+                row["Population"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .map(|k| k.parse::<u32>().unwrap())
+                    .collect::<Vec<_>>()
+            };
+            let start = *turns(sites[0]).iter().max().unwrap();
+            let stop = *turns(sites[1]).iter().min().unwrap();
+            assert_eq!(stop - start, 10);
+            let mut w = s.world_mut(&mut log);
+            assert_eq!(w.state().cities().get(city).unwrap().owner, old);
+            w.set_turn(start);
+            w.edit_city(city, |c| {
+                c.population = num(&sites[0]["Population"][start.to_string()]) as u16
+            });
+            // Supply only the unlocks represented in the old city's saved
+            // training options. No strategic stock or major orders are inferred.
+            let pool = pair["independent_units"][index].as_array().unwrap();
+            let expected = [
+                &["line_infantry", "musketman", "man_at_arms"][..],
+                &["field_cannon", "crossbowman"],
+                &["cavalry", "courser"],
+                &["builder"],
+            ]
+            .map(|options| {
+                let key = options
+                    .iter()
+                    .find(|key| {
+                        pool.iter()
+                            .any(|k| k == &format!("UNIT_{}", key.to_ascii_uppercase()))
+                    })
+                    .unwrap();
+                let def = r.units.iter().find(|d| d.key == *key).unwrap();
+                if let Some(t) = def.prereq_tech {
+                    w.player_mut(old).unwrap().insert_tech(t);
+                }
+                Some(def.kind)
+            });
+            let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+            w.set_active_player(free);
+            let f = w
+                .state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .identity
+                .independent
+                .as_ref()
+                .unwrap();
+            assert_eq!(f.recruits, expected);
+            assert_eq!(f.roster.len(), 2);
+            assert!(
+                f.roster
+                    .iter()
+                    .all(|&id| Some(w.state().units().get(id).unwrap().kind) == expected[0])
+            );
+            for t in start..stop {
+                let mut w = s.world_mut(&mut log);
+                pressure_sample(&mut w, &pair, plot, t);
+                let rt = SimRuntime::rebuild(w.state());
+                let opening = economy::opening_yields(
+                    &mut crate::modifiers::YieldBatch::new(r, w.state()),
+                    city,
+                );
+                let target = loyalty::settle(r, &mut w, &rt, city, opening);
+                if t + 1 == stop {
+                    assert_eq!(target, Some(Rebellion::Join(next)));
+                    let f = w
+                        .state()
+                        .cities()
+                        .get(city)
+                        .unwrap()
+                        .identity
+                        .independent
+                        .as_ref()
+                        .unwrap();
+                    assert_eq!(record[2], f.turns_since_unit);
+                    let force = f.roster.clone();
+                    ownership::rebel(r, &mut w, city, target.unwrap()).unwrap();
+                    assert!(force.iter().all(|&id| w.state().units().get(id).is_none()));
+                    continue;
+                }
+                assert_eq!(target, None);
+                let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+                sim.continue_activation(free, &mut vec![]);
+                s = sim.snapshot();
+                let f = s
+                    .cities()
+                    .get(city)
+                    .unwrap()
+                    .identity
+                    .independent
+                    .as_ref()
+                    .unwrap();
+                assert_eq!(f.roster.len(), if t < start + 4 { 2 } else { 3 });
+                for (i, &id) in f.roster.iter().enumerate() {
+                    let u = s.units().get(id).unwrap();
+                    assert_eq!(u.eligible_to_heal, i < 2 || t > start + 4);
+                }
+            }
+        }
+        let ledger = &s.cities().get(city).unwrap().identity.accumulated;
+        let saved = pair["closing_claimants"][plot.to_string()]["claims"]
+            .as_array()
+            .unwrap();
+        assert_eq!(ledger.len(), saved.len());
+        for ((player, ticks), row) in ledger.iter().zip(saved) {
+            assert_eq!(*player, PlayerId::new(num(&row[0])));
+            assert_eq!(*ticks, i64::from(num(&row[1])));
+        }
+    }
+}

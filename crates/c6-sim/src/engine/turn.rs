@@ -838,15 +838,6 @@ impl Simulator {
                 events,
             );
             self.runtime.scratch.opening = cities;
-            if player_kind == PlayerKind::FreeCities {
-                lifecycle::free_cities::activate(
-                    &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
-                    &self.runtime,
-                    actor,
-                );
-                self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            }
         } else {
             crate::world::barbarians::activate_research(
                 &self.rules,
@@ -866,7 +857,17 @@ impl Simulator {
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.
         self.activate_units(actor, events);
-        if player_kind == PlayerKind::Barbarian {
+        // Free Cities' priority-four controller recruits after RestoreMovement.
+        // Only defenders present at the start receive healing eligibility.
+        if player_kind == PlayerKind::FreeCities {
+            lifecycle::free_cities::activate(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                &self.runtime,
+                actor,
+            );
+            self.publish_unit_arrivals();
+        } else if player_kind == PlayerKind::Barbarian {
             crate::world::barbarians::activate(
                 &self.rules,
                 self.stock_ids,
