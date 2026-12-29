@@ -1564,15 +1564,18 @@ impl Game {
                                 c6_sim::BuilderAction::HarvestResource
                             },
                         });
-                        if matches!(self.sim.validate(actor,&cmd),Err(c6_sim::CommandError::Rule(reason)) if reason=="missing harvest technology")
+                        // A fresh builder can attempt a harvest in its city
+                        // center (Standard 46, 159883). Only a spent builder
+                        // keeps an unavailable request pending.
+                        let state = self.sim.state();
+                        let site = state.units().get(unit).unwrap().plot;
+                        if let Err(c6_sim::CommandError::Rule(reason)) =
+                            self.sim.validate(actor, &cmd)
+                            && (reason == "missing harvest technology"
+                                || (reason == "requires a city-owned plot outside the city center"
+                                    && state.city_at_plot(site).is_some()))
                         {
-                            // A builder which already moved can leave the
-                            // operation pending. A fresh attempt replaces it.
-                            if b["moves"].as_i64().unwrap() < b["max_moves"].as_i64().unwrap() * 256
-                            {
-                                self.waiting.insert(unit, Waiting::request(a));
-                            }
-                            return Ok(());
+                            return self.replace_unavailable(actor, unit, a);
                         }
                         cmd
                     }
@@ -2303,6 +2306,63 @@ fn envoy_return_checks_the_replacements_movement_and_draws() {
     assert!(game.returned_unit(0, bad, &reply).is_err());
     game.returned_unit(0, request, &reply).unwrap();
     assert_eq!((game.orders, game.results), (1, 1));
+}
+
+#[test]
+fn city_center_harvest_leaves_a_fresh_builder_idle() {
+    use serde_json::json;
+    let mut sim = Simulator::new_stock(Default::default());
+    let actor = sim.state().active_player();
+    let ids = sim.stock_ids();
+    let find = |kind| {
+        sim.state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == actor && u.kind == kind)
+            .unwrap()
+            .0
+    };
+    let settler = find(ids.settler);
+    let builder = find(ids.warrior);
+    let site = sim.state().units().get(settler).unwrap().plot;
+    sim.execute(
+        actor,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.move_unit(builder, site);
+    w.edit_unit(builder, |u| {
+        u.kind = ids.builder;
+        u.charges = 3;
+    });
+    let c = state.board().geometry().coord(site);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.units.insert((actor, 1), builder);
+    let before = json!({
+        "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    let request = json!({
+        "kind":"action", "name":"unit_operation", "event_index":1, "owner":0,
+        "unit_key":"UNIT_BUILDER", "type_key":"UNITOPERATION_HARVEST_RESOURCE",
+        "handler":16, "before":before,
+    });
+    let mut reply = json!({"kind":"result","action":1,"after":before});
+    game.step(&request).unwrap();
+    game.step(&reply).unwrap();
+    assert_eq!(game.sim.state().units().get(builder).unwrap().charges, 3);
+    assert_eq!((game.orders, game.results), (0, 1));
+    game.step(&request).unwrap();
+    reply["after"]["queue"] = json!(1);
+    reply["after"]["front"] = json!(16);
+    assert!(game.step(&reply).is_err());
 }
 
 #[test]
