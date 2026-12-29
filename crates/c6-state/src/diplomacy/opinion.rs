@@ -32,6 +32,9 @@ pub(crate) struct Incursion {
 /// through Relation (in particular the other leader's warning timer).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairRequirements {
+    /// Player Stats signals observed since meeting, independent of agenda assignment.
+    pub feature_removals: i32,
+    pub parks_constructed: i32,
     /// An alliance can outlive the original friendship. Renewal changes
     /// only the alliance date. The relation determines which remain active.
     pub friendship_on: Option<u32>,

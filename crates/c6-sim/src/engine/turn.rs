@@ -702,6 +702,7 @@ impl Simulator {
             let mut world = self.state.world_mut(&mut self.deltas);
             diplomacy::borders::start(&self.rules, &mut world, actor, events);
             diplomacy::agendas::districts::start(&self.rules, &mut world, actor);
+            diplomacy::agendas::environment::start(&self.rules, &mut world, actor);
             diplomacy::opinion::start(&mut world, actor);
         }
         diplomacy::congress::emergency::review(&mut self.state.world_mut(&mut self.deltas), actor);

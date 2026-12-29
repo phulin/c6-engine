@@ -2,6 +2,8 @@ use super::*;
 use crate::diplomacy::{agendas, opinion};
 use c6_rules::{OpeningAgenda::*, modifier::opinion::Opinion::*};
 
+mod land;
+
 fn seats() -> GameState {
     let (r, i) = stock_rules();
     let mut s = GameState::new(
@@ -494,9 +496,7 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     assert_eq!(scores(&w), [-15, 0, -6, 0, -8]);
 }
 
-#[test]
-#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
-fn gotm_226_district_opinions() {
+fn submitted_districts() -> (Value, GameState) {
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -579,6 +579,17 @@ fn gotm_226_district_opinions() {
         (counts.cities, counts.specialty_districts, counts.wonders),
         (17, 76, 6)
     );
+    (pair, s)
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_district_opinions() {
+    let (_, mut s) = submitted_districts();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let r = stock_rules().0;
+    let [m, b, n] = [0, 1, 7].map(PlayerId::new);
     // End-state sensitivity check, supplying contact and the last
     // structure event without asserting the original activation dates.
     w.set_turn(243);

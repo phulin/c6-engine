@@ -123,6 +123,8 @@ pub(crate) fn nationalism(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Player
         }
         match agenda {
             RandomAgenda::Sycophant | RandomAgenda::Sympathizer => w.age_opinion(owner, other),
+            RandomAgenda::Exploitative => environment::sample(r, w, owner, other, Exploitation),
+            RandomAgenda::Environmentalist => environment::sample(r, w, owner, other, Environment),
             RandomAgenda::Turtler => {
                 let s = w.state();
                 if s.turn()

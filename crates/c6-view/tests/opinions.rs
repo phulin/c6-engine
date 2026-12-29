@@ -215,3 +215,40 @@ fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
         ])
     );
 }
+
+#[test]
+fn maat_is_public_even_without_access_to_random_agendas() {
+    use Opinion::*;
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(A, B);
+    w.player_mut(B)
+        .unwrap()
+        .set_leader(Some(c6_rules::Leader::Ramses));
+    w.player_mut(B)
+        .unwrap()
+        .set_opening_agenda(Some(c6_rules::RandomAgenda::StandingArmy));
+    for (kind, value) in [(Maat, 10), (LowStandingArmy, -6)] {
+        w.set_opinion(
+            B,
+            A,
+            kind,
+            c6_state::diplomacy::OpinionScore {
+                active: true,
+                value,
+                recovery_turns: 0,
+            },
+        );
+    }
+    let sim = Simulator::from_snapshot(s);
+    let scores = view(&sim, A).opinion_of_me(B).unwrap();
+    assert!(scores.contains(&OpinionModifier {
+        reason: Some(Maat),
+        value: 10
+    }));
+    assert!(scores.contains(&OpinionModifier {
+        reason: None,
+        value: -6
+    }));
+}

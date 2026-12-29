@@ -58,21 +58,45 @@ impl WorldMut<'_> {
         self.change_feature(plot, Feature::None, 2);
     }
 
+    pub(super) fn observe_land_use(&mut self, owner: c6_core::PlayerId, removals: i32, parks: i32) {
+        for i in 0..self.state.players.slot_count() {
+            let observer = c6_core::PlayerId::from_index(i);
+            if observer == owner || !self.state.diplomacy.has_met(observer, owner) {
+                continue;
+            }
+            let Some(p) = self.state.players.get(observer) else {
+                continue;
+            };
+            match p.kind {
+                crate::PlayerKind::Barbarian if p.alive && removals != 0 => {
+                    self.edit_climate(|c| c.removed_features += removals);
+                }
+                crate::PlayerKind::Major
+                    if self
+                        .state
+                        .players
+                        .get(owner)
+                        .is_some_and(|o| o.kind == crate::PlayerKind::Major) =>
+                {
+                    let mut req = self.state.diplomacy.requirements(observer, owner);
+                    req.feature_removals += removals;
+                    req.parks_constructed += parks;
+                    self.set_requirements(observer, owner, req);
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn change_feature(&mut self, plot: PlotId, feature: Feature, removals: i32) {
         self.track_volcano(plot, feature);
         if self.state.board.feature(plot) != feature
             && let Some(owner) = self.state.board.owner(plot)
-            && self.state.players.iter().any(|(id, p)| {
-                p.alive
-                    && p.kind == crate::PlayerKind::Barbarian
-                    && id != owner
-                    && self.state.diplomacy.has_met(id, owner)
-            })
         {
             // Terrain dispatches the feature index. EventManager checks the
             // forest hash before Stats checks the index, so the stock index
             // never reaches the planted-forest counter.
-            self.edit_climate(|c| c.removed_features += removals);
+            self.observe_land_use(owner, removals, 0);
         }
         let before = crate::delta::SightTerrain::read(&self.state.board, plot);
         let old = self.state.board.feature(plot);

@@ -335,6 +335,7 @@ impl<'a> WorldMut<'a> {
 
     #[inline]
     pub fn create_park(&mut self, park: crate::works::Park) {
+        self.observe_land_use(park.founder, 0, 1);
         self.state.parks.push(park);
         for plot in park.plots {
             self.deltas.push(Delta::PlotChanged { plot });

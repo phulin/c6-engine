@@ -23,7 +23,7 @@ pub enum Opinion {
     DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
     HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
     SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
-    GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest,
+    GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest, Exploitation, Environment, Maat,
 }
 }
 
@@ -112,6 +112,8 @@ impl Opinion {
             HighStandingArmy | LowStandingArmy => StandingArmy,
             GreatPeopleLeading | GreatPeopleLagging => GreatPersonAdvocate,
             TurtlerPeaceful | TurtlerConquest => Turtler,
+            Exploitation => Exploitative,
+            Environment => Environmentalist,
             _ => return None,
         })
     }
@@ -210,6 +212,9 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(DistrictsLagging, -8, 0),
     row(TurtlerPeaceful, 4, 0),
     row(TurtlerConquest, -6, 0),
+    row(Exploitation, 10, 0),
+    row(Environment, 6, 0),
+    row(Maat, 10, 0),
 ];
 
 const _: () = {

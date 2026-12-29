@@ -6,11 +6,13 @@ use serde::{Deserialize, Serialize};
 pub enum HistoricalAgenda {
     OptimusPrinceps,
     WonderObsessed,
+    Maat,
 }
 
 impl Leader {
     pub const fn historical_agenda(self) -> Option<HistoricalAgenda> {
         match self {
+            Self::Ramses => Some(HistoricalAgenda::Maat),
             Self::Trajan => Some(HistoricalAgenda::OptimusPrinceps),
             Self::QinShiHuang => Some(HistoricalAgenda::WonderObsessed),
             _ => None,
@@ -87,6 +89,10 @@ impl RandomAgenda {
         !matches!(
             (history, self),
             (HistoricalAgenda::OptimusPrinceps, Self::Expansionist)
+                | (
+                    HistoricalAgenda::Maat,
+                    Self::Exploitative | Self::Environmentalist
+                )
                 | (HistoricalAgenda::WonderObsessed, Self::WonderAdvocate)
         )
     }
@@ -154,6 +160,7 @@ impl RandomAgenda {
             (leader, self),
             (Some(Trajan), Expansionist)
                 | (Some(QinShiHuang), WonderAdvocate)
+                | (Some(Ramses), Exploitative | Environmentalist)
                 | (Some(Pericles), CityStateAlly)
                 | (Some(Cleopatra), StandingArmy | Paranoid)
                 | (Some(Gilgamesh | Gandhi | JohnCurtin), Darwinist)
