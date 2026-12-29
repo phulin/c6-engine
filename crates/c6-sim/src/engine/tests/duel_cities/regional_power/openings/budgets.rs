@@ -332,3 +332,59 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
         (gold, faith + 276 * c6_state::income::TICK)
     );
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let origin = w.state().cities().get(home).unwrap().plot;
+    let other = found(&mut w, origin, 5);
+    let cost = crate::progression::civic_cost(w.state(), r.civic(i.c_state_workforce));
+    let mut p = w.player_mut(CHINA).unwrap();
+    p.insert_tech(r.district(i.campus).prereq_tech.unwrap());
+    p.insert_civic(i.c_code_of_laws);
+    p.set_government(i.chiefdom);
+    p.set_current_civic(Some(i.c_state_workforce));
+    p.set_civic_progress_precise(i.c_state_workforce.index(), i64::from(cost) * 48);
+    p.set_policy_unlocked_this_turn(false);
+    policy(&mut w, "discipline");
+    policy(&mut w, "urban_planning");
+    let city = w.state().cities().get(home).unwrap();
+    let campus =
+        economy::district_sites(r, w.state(), city, w.state().players().get(CHINA).unwrap())
+            .find(|item| matches!(item,District{kind,..} if *kind==i.campus))
+            .unwrap();
+    let mut s = orders(s, &[(home, campus), (other, Unit(i.builder))]);
+    s.world_mut(&mut log)
+        .edit_city(other, |c| c.queue[0].progress = 0);
+    assert!(crate::progression::policy_unlock_cost(r, &s, CHINA) > 0);
+    let activate = |change| {
+        let mut sim = Simulator::from_snapshot(s.clone());
+        if change {
+            sim.request_opening_policies(CHINA, vec![i.discipline, i.god_king]);
+        }
+        sim.finish_activation(ROME, &mut vec![]);
+        sim.check_opening_policies().unwrap();
+        let p = sim.state().players().get(CHINA).unwrap();
+        assert!(p.has_civic(i.c_state_workforce));
+        assert_eq!(p.has_policy(i.god_king), change);
+        let cities = sim.state().cities();
+        (
+            p.gold_precise(),
+            p.faith_precise(),
+            cities.get(home).unwrap().production_overflow,
+            cities.get(other).unwrap().queue[0].progress,
+        )
+    };
+    let (gold, faith, overflow, progress) = activate(false);
+    let (after_gold, after_faith, after_overflow, after_progress) = activate(true);
+    assert_eq!(
+        (after_gold, after_faith, after_overflow),
+        (gold, faith, overflow)
+    );
+    assert!(after_progress < progress);
+}

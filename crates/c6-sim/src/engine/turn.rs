@@ -692,6 +692,24 @@ impl Simulator {
         }
     }
 
+    // The opening AI edit belongs to a civic unlock. A legal paid edit
+    // earlier in the turn would spend gold and change city yields too soon.
+    #[cfg(feature = "native-replay")]
+    fn apply_opening_policies(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) -> bool {
+        if let Some((seat, policies)) = &self.opening_policies
+            && *seat == actor
+            && let Some(player) = self.state.players().get(actor)
+            && player.policy_unlocked_this_turn
+            && let Ok(plan) = self.prepare_progression(actor, policies, player)
+        {
+            self.opening_policies = None;
+            self.apply_progression(actor, plan, events);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
@@ -762,15 +780,7 @@ impl Simulator {
             // before Religion samples the capital's God King yield.
             let faith = opening.gross.faith;
             #[cfg(feature = "native-replay")]
-            let faith = if let Some((seat, policies)) = &self.opening_policies
-                && *seat == actor
-                && let Ok(plan) = self.prepare_progression(
-                    actor,
-                    policies,
-                    self.state.players().get(actor).unwrap(),
-                ) {
-                self.opening_policies = None;
-                self.apply_progression(actor, plan, events);
+            let faith = if self.apply_opening_policies(actor, events) {
                 economy::treasury::budget(
                     &self.rules,
                     self.stock_ids,
@@ -852,6 +862,11 @@ impl Simulator {
                 if let Some(item) = step.completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                     self.publish_unit_arrivals();
+                    // A district can inspire and finish a civic. Standard 45,
+                    // 152382 replaces Urban Planning after the capital's
+                    // production, before the other cities take their turns.
+                    #[cfg(feature = "native-replay")]
+                    self.apply_opening_policies(actor, events);
                     // Arrivals can change amenities and plot yields before loyalty.
                     step.output = economy::opening_yields(
                         &mut modifiers::YieldBatch::new(&self.rules, &self.state),

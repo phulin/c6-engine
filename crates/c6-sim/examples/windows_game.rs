@@ -1605,6 +1605,35 @@ impl Game {
         self.issue(actor, cmd)
     }
 }
+
+// Research and civic choices can precede the opening policy edit (Standard
+// 45, 152363–152382). Pass those slots into activation before cities settle,
+// then process the selections in order. Never cross another seat or a draw.
+fn opening_slots(rows: impl Iterator<Item = Value>) -> impl Iterator<Item = Value> {
+    let mut rows = rows.peekable();
+    let mut pending = std::collections::VecDeque::new();
+    std::iter::from_fn(move || {
+        if let Some(row) = pending.pop_front() {
+            return Some(row);
+        }
+        let row = rows.next()?;
+        if row["name"] == "activate" {
+            let same_seat = |r: &Value| r["owner"] == row["owner"] && r["choices"].is_null();
+            let mut selections = Vec::new();
+            while let Some(next) =
+                rows.next_if(|r| same_seat(r) && (r["name"] == "research" || r["name"] == "civic"))
+            {
+                selections.push(next);
+            }
+            while let Some(next) = rows.next_if(|r| same_seat(r) && r["name"] == "slot_policy") {
+                pending.push_back(next);
+            }
+            pending.extend(selections);
+        }
+        Some(row)
+    })
+}
+
 fn main() -> Check<()> {
     let path = std::env::args_os()
         .nth(1)
@@ -1656,7 +1685,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
     let sim = opening::load(&header, &frame);
     let mut game = Game::new(sim);
     game.check(&frame)?;
-    let mut rows = raids::camp_orders(rows).peekable();
+    let mut rows = opening_slots(raids::camp_orders(rows)).peekable();
     while let Some(row) = rows.next() {
         if stop_after_save == Some(game.frames) && game.last.is_none() {
             return Ok(());
@@ -2457,4 +2486,34 @@ fn founding_pairs_the_prophet_with_the_same_players_beliefs() {
             founder_belief: rules.belief_by_collection_index(31).unwrap(),
         })
     );
+}
+
+#[test]
+fn opening_policy_slots_can_follow_research_and_civic_choices() {
+    use serde_json::json;
+    let activation = json!({"name":"activate","owner":0});
+    let research = json!({"name":"research","owner":0});
+    let civic = json!({"name":"civic","owner":0});
+    let first = json!({"name":"slot_policy","owner":0,"arg":0});
+    let second = json!({"name":"slot_policy","owner":0,"arg":1});
+    let input = [
+        activation.clone(),
+        research.clone(),
+        civic.clone(),
+        first.clone(),
+        second.clone(),
+    ];
+    assert_eq!(
+        opening_slots(input.into_iter()).collect::<Vec<_>>(),
+        [activation.clone(), first.clone(), second, research, civic]
+    );
+
+    for barrier in [
+        json!({"name":"research","owner":1}),
+        json!({"name":"civic","owner":0,"choices":[[1,2,3,4]]}),
+        json!({"name":"unit_operation","owner":0}),
+    ] {
+        let rows = [activation.clone(), barrier, first.clone()];
+        assert!(opening_slots(rows.clone().into_iter()).eq(rows));
+    }
 }
