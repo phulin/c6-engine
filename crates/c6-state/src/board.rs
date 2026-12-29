@@ -317,11 +317,9 @@ impl Board {
         self.improvement_owner[plot.index()].into_option()
     }
 
-    /// A plot contributes one first-ring footprint per distinct owner.
+    /// SetOwner and SetImprovementOwner each supply a ring, even for the same player.
     pub(crate) fn sight_owners(&self, p: PlotId) -> [PlayerId; 2] {
-        let land = self.owner[p.index()];
-        let site = self.improvement_owner[p.index()];
-        [land, if land == site { PlayerId::NONE } else { site }]
+        [self.owner[p.index()], self.improvement_owner[p.index()]]
     }
 
     pub fn improvement_order(&self) -> &[PlotId] {

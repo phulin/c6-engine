@@ -83,6 +83,14 @@ def attach_coast(core, save, pair, phase):
     save.require(len(starts) == len(plots) + 1 and all(
         struct.unpack_from("<I", core, a + 12)[0] == save.type_id(plot["t"])
         for a, plot in zip(starts, plots)), "unexpected plot vector")
+    # Plot v6 stores improvement control separately just before the route.
+    # In these five seats no builder owns a site outside their territory.
+    seats = {0, 9, 11, 14, 16}
+    for plot, start in zip(plots, starts):
+        builder, = struct.unpack_from("<b", core, start + 37)
+        owner = plot.get("saved_owner", -1)
+        if builder in seats or owner in seats:
+            save.require(builder == (owner if "im" in plot else -1), "domestic sight source")
     # Plot v6 stores a signed route type and era, independently of the
     # observer's explicit route layer. Verify the tunnel and the full join.
     routes = [struct.unpack_from("<b", core, a + 38)[0] for a in starts[:-1]]

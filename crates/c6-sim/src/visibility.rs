@@ -405,7 +405,7 @@ pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Un
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(crate) struct SightCount {
-    visible: u32,
+    pub(crate) visible: u32,
     detected: u32,
 }
 
@@ -616,8 +616,14 @@ fn add_rings(
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {
+                // Foreign-controlled sites are already in outside_improvements.
+                // Domestic ones supply a second count, even when pillaged.
+                let domestic = state.board().improvement_owner(plot) == Some(player.id);
                 visit_sight(state.board(), plot, 1, |i, _| {
-                    add(i, false, None, player.id, PlotId::from_index(i))
+                    add(i, false, None, player.id, PlotId::from_index(i));
+                    if domestic {
+                        add(i, false, None, player.id, PlotId::from_index(i));
+                    }
                 });
             }
         }

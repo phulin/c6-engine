@@ -297,22 +297,9 @@ fn gotm_227_shared_sight_after_satellite() {
         ])
     );
     let (r, ids) = stock_rules();
-    let mut state = load_map(&data, "end", Leader::Ambiorix);
+    let mut state = donor_map(&data);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    for _ in 8..=16 {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::CityState,
-            w.state().board().plot_count(),
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            ids.chiefdom,
-        ));
-    }
     let mut sites = Vec::new();
     for row in data["survey_shared"].as_array().unwrap() {
         let donor = PlayerId::new(num(&row[0]));
@@ -333,8 +320,8 @@ fn gotm_227_shared_sight_after_satellite() {
             }
         }
         w.set_met(A, donor);
-        // Supply a source to reproduce positive counts, not the unknown
-        // combination of units and borders behind each closing count.
+        // Isolate a movable source for the interruption control. The
+        // separate count test uses the recorded sites and witnesses.
         let unit = crate::world::spawn_unit(r, &mut w, donor, ids.scout, site, None);
         sites.push((donor, site, def.kind, unit));
     }
@@ -546,4 +533,245 @@ fn shared_resource_report_depends_on_prior_survey_and_subsequent_research() {
         check(&sim, ids.iron);
         sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     }
+}
+
+fn donor_map(data: &Value) -> GameState {
+    let (r, ids) = stock_rules();
+    let mut state = load_map(data, "end", Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for _ in 8..=16 {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    state
+}
+
+#[test]
+#[ignore = "requires volcanoes_227.py with the closing unit sight arrays"]
+fn gotm_227_domestic_and_shared_improvement_counts() {
+    let data = pair();
+    let (r, ids) = stock_rules();
+    let mut state = donor_map(&data);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let plots = data["end"]["plots"].as_array().unwrap();
+    let donors = [9, 11, 14, 16];
+    for seat in [0, 9, 11, 14, 16] {
+        let owner = PlayerId::new(seat);
+        let mut centers = Vec::new();
+        if seat == 0 {
+            for c in data["city_entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|c| c["owner"] == 0)
+            {
+                centers.push((num(&c["id"]), num(&c["plot"])));
+            }
+        } else {
+            w.set_met(A, owner);
+            centers.push((0, num(&data["minor_imports"][seat as usize - 8]["center"])));
+        }
+        for (local, at) in centers {
+            let city = crate::lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                owner,
+                UnitId::NONE,
+                PlotId::new(at),
+                String::new(),
+            );
+            for (index, p) in plots.iter().enumerate() {
+                if p["saved_owner"] != seat || seat == 0 && p["oc"] != local {
+                    continue;
+                }
+                let plot = PlotId::new(index as u32);
+                w.transfer_territory(city, plot);
+                if let Some(name) = p["im"].as_str() {
+                    let key = name.strip_prefix("IMPROVEMENT_").unwrap();
+                    let kind = r
+                        .improvements
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(key))
+                        .unwrap_or_else(|| panic!("{name}"))
+                        .kind;
+                    w.set_improvement(plot, kind);
+                    if p["p"] == true {
+                        w.set_improvement_pillaged(plot, true);
+                    }
+                }
+            }
+        }
+    }
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(r, &mut w, &mut sim.runtime);
+    for (seat, total) in [(0, 5595), (9, 154), (11, 112), (14, 140), (16, 140)] {
+        let mut expected = vec![0; plots.len()];
+        for row in data["stationary_sight"][seat.to_string()]
+            .as_array()
+            .unwrap()
+        {
+            expected[num(&row[0]) as usize] = num(&row[1]);
+        }
+        assert_eq!(expected.iter().sum::<u32>(), total);
+        for (i, count) in expected.into_iter().enumerate() {
+            assert_eq!(
+                sim.runtime.sight_paths[seat][i].visible, count,
+                "seat {seat} plot {i}"
+            );
+        }
+    }
+    // Only four saved unit footprints touch the seven deposits. Supply
+    // their closing placements, then grant the four links after a survey.
+    for row in data["survey_witnesses"].as_array().unwrap() {
+        let key = row[2].as_str().unwrap().strip_prefix("UNIT_").unwrap();
+        let kind = r
+            .units
+            .iter()
+            .find(|d| d.key.eq_ignore_ascii_case(key))
+            .unwrap()
+            .kind;
+        crate::world::spawn_unit(
+            r,
+            &mut w,
+            PlayerId::new(num(&row[0])),
+            kind,
+            PlotId::new(num(&row[1])),
+            None,
+        );
+    }
+    publish(&mut sim);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::survey_world(r, &mut w, A);
+    for seat in donors {
+        crate::diplomacy::influence::grant(r, &mut w, A, PlayerId::new(seat), 3);
+    }
+    publish(&mut sim);
+    for row in data["survey_shared"].as_array().unwrap() {
+        let i = num(&row[1]) as usize;
+        for seat in [0, num(&row[0]) as usize] {
+            assert_eq!(
+                sim.runtime.sight_paths[seat][i].visible,
+                num(&row[2]),
+                "seat {seat} plot {i}"
+            );
+        }
+    }
+    // Cardiff's sole border at 699 and its Lumber Mill both see 700.
+    // Removing only the Mill keeps the shared tile in view.
+    let mill = PlotId::new(699);
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_improvement(mill, c6_core::ImprovementKind::NONE);
+    publish(&mut sim);
+    for seat in [0, 9] {
+        assert_eq!(sim.runtime.sight_paths[seat][700].visible, 1);
+    }
+}
+
+#[test]
+fn improvement_sight_survives_annexation_and_border_sight_survives_removal() {
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(11, 11, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        121,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    let donor = minor(&mut w, CityState::Cardiff);
+    let [center, site, edge] = [57, 60, 61].map(PlotId::new);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        donor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    // Satisfy the three-envoy territory entitlement away from the test site.
+    w.claim_plot_for_city(city, PlotId::new(55));
+    w.claim_plot_for_city(city, PlotId::new(46));
+    w.claim_plot_for_city(city, PlotId::new(44));
+    w.set_resource(edge, ids.wheat);
+    w.set_improvement_by(site, ids.mine, Some(donor));
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(r, &mut w, &mut sim.runtime);
+    visibility::survey_world(r, &mut w, A);
+    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        crate::diplomacy::influence::grant(r, &mut w, A, donor, 3);
+        w.claim_plot_for_city(city, site);
+        w.set_improvement_pillaged(site, true);
+        publish(game);
+        for actor in [donor, A] {
+            assert_eq!(
+                game.runtime.sight_paths[actor.index()][edge.index()].visible,
+                2
+            );
+        }
+        game.state
+            .world_mut(&mut game.deltas)
+            .set_improvement(site, c6_core::ImprovementKind::NONE);
+        publish(game);
+        for actor in [donor, A] {
+            assert_eq!(
+                game.runtime.sight_paths[actor.index()][edge.index()].visible,
+                1
+            );
+            assert!(
+                game.state
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .visible
+                    .contains(edge.index())
+            );
+        }
+        assert!(
+            game.state.players().get(A).unwrap().remembered[edge.index()]
+                .resource
+                .is_none()
+        );
+        game.state.world_mut(&mut game.deltas).remove_city(city);
+        publish(game);
+        assert!(
+            !game
+                .state
+                .players()
+                .get(A)
+                .unwrap()
+                .visible
+                .contains(edge.index())
+        );
+    }
+    assert_eq!(sim.state, cold.state);
 }

@@ -5,6 +5,42 @@ import re
 import struct
 
 
+def stationary_sight(core, save, pair, offsets):
+    # Remove the saved Unit v28 sight arrays from the explicit counts.
+    # This leaves the two Plot v6 sources without assuming any unit paths
+    # or recomputing footprints against potentially changed terrain.
+    result = pair["stationary_sight"] = {}
+    witnesses = pair["survey_witnesses"] = []
+    units = {save.type_id(name): name for name in pair["totals"]["UnitsTrainedByType"]}
+    for name in ("HEAVY_CHARIOT", "PIKE_AND_SHOT", "INFANTRY", "AT_CREW"):
+        units[save.type_id("UNIT_" + name)] = "UNIT_" + name
+    for seat, start, end, count in [(0, 3909859, 4149434, 40), (9, 22768584, 22786000, 3),
+                                    (11, 24173118, 24196500, 4), (14, 26272955, 26290500, 3),
+                                    (16, 27699204, 27711000, 2)]:
+        sight = list(struct.unpack_from("<4536h", core, offsets[seat] + 20))
+        ids = set()
+        for m in re.compile(re.escape(struct.pack("<i", 28))).finditer(core, start, end):
+            pos = m.start() + 8
+            uid, key = struct.unpack_from("<iI", core, pos - 4)
+            if key not in units:
+                continue
+            x, y, _, owner = struct.unpack_from("<4i", core, pos + 20)
+            size, = struct.unpack_from("<i", core, pos + 354)
+            origin = 84 * y + x
+            save.require(owner == seat and uid not in ids and 0 < size <= 91 and
+                         struct.unpack_from("<ii", core, pos + 358) == (0, origin),
+                         "unit sight header")
+            ids.add(uid)
+            for ring, i in struct.iter_unpack("<ii", core[pos+358:pos+358+8*size]):
+                save.require(0 <= ring <= 5 and 0 <= i < len(sight) and sight[i] > 0,
+                             "unit sight contribution")
+                sight[i] -= 1
+                if any(seat == donor and i == plot for donor, plot, _ in pair["survey_shared"]):
+                    witnesses.append([seat, origin, units[key], i])
+        save.require(len(ids) == count, "complete sight roster")
+        result[seat] = [[i, value] for i, value in enumerate(sight) if value]
+
+
 def surveyed_resources(core, save, pair, moments):
     # Seat zero Visibility v6. Revealed plots and the signed, explicit
     # resource layer are independent of the map's actual resource types.
@@ -78,6 +114,7 @@ def surveyed_resources(core, save, pair, moments):
                                  "donor resource")
                     shared.append([seat, i, counts[i]])
     save.require(len(shared) == 7, "visible without Gaul resource reports")
+    stationary_sight(core, save, pair, offsets)
     improvements = explicit(16455, 1, 0xf7a356cf)
     routes = explicit(34639, 3, 0xa8a6f95c)
     kinds = {}

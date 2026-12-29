@@ -94,11 +94,20 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
+    // An annexed camp or village can already have an improvement owner.
+    // Releasing that site leaves the territory's own sight intact.
+    fn clear_tribal_site(&mut self, plot: PlotId) {
+        let b = &mut self.state.board;
+        let before = b.sight_owners(plot);
+        b.clear_improvement(plot);
+        self.deltas.plot_sight(plot, before, b.sight_owners(plot));
+    }
+
     pub fn take_goody(&mut self, plot: PlotId) -> bool {
         let site = SightImprovement::read(&self.state.board, plot);
         if self.state.board.villages.remove(plot.index()) {
             self.state.board.meteor_sites.retain(|&p| p != plot);
-            self.state.board.clear_improvement(plot);
+            self.clear_tribal_site(plot);
             self.deltas
                 .improvement_change(&self.state.board, plot, site);
             self.deltas.push(Delta::PlotChanged { plot });
@@ -129,7 +138,7 @@ impl WorldMut<'_> {
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }
-        self.state.board.clear_improvement(plot);
+        self.clear_tribal_site(plot);
         self.deltas
             .improvement_change(&self.state.board, plot, site);
         // XP2 OnImprovementDestroyed checks the primary layer even for annexation.

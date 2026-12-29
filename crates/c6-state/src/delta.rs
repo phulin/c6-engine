@@ -715,8 +715,8 @@ impl DeltaLog {
                     after: after[0],
                 });
             }
-            for owner in old {
-                if owner.is_some() && !new.contains(&owner) {
+            for (owner, replacement) in old.into_iter().zip(new) {
+                if owner.is_some() && owner != replacement {
                     self.push(Delta::PlotSightChanged { plot, owner, added });
                 }
             }
