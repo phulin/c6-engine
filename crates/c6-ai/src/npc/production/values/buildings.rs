@@ -68,7 +68,7 @@ impl BuildingBids {
 }
 
 impl Evaluation<'_> {
-    fn host(&self, district: DistrictKind) -> impl Iterator<Item = &c6_state::District> {
+    fn host(&self, district: DistrictKind) -> impl Iterator<Item = c6_state::District> {
         self.c
             .districts
             .iter()

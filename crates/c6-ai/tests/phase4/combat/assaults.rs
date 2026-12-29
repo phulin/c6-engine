@@ -46,6 +46,9 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
     });
     for n in [1, 0] {
         sim.execute(A, city_shot.clone()).unwrap();
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.own_district_at(plot(5)).unwrap().strikes_remaining, n);
+        assert_eq!(v.own_district(fort).unwrap().strikes_remaining, n + 1);
         assert_eq!(sim.state().cities().get(city).unwrap().strikes_remaining, n);
         assert_eq!(
             sim.state().districts().get(fort).unwrap().strikes_remaining,

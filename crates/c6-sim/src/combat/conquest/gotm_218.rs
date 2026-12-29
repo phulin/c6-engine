@@ -296,5 +296,20 @@ fn gotm_218_final_coastal_transfers() {
             captured.buildings.count()
         );
         assert_eq!(center_faith(w.state(), center), 200);
+
+        // The two new District v15 centers have 80 damage and no
+        // recorded damage turn after world-turn healing.
+        let id = w.state().board().district(center).unwrap();
+        assert_eq!(w.state().district_snapshot(id).unwrap().hp, 100);
+        w.set_active_player(owner);
+        lifecycle::ownership::resolve(r, &mut w, city, crate::CaptureDisposition::Keep);
+        let mut sim = crate::Simulator::from_snapshot(s).with_runtime_verification(true);
+        for seat in [owner, defender] {
+            sim.execute(seat, crate::Command::ForceEndTurn).unwrap();
+        }
+        assert_eq!(sim.state().turn(), 147);
+        let site = sim.state().district_snapshot(id).unwrap();
+        assert_eq!((site.max_hp - site.hp, site.last_damage_turn), (80, None));
+        assert_eq!((site.outer_max_hp, site.strikes_remaining), (0, 0));
     }
 }

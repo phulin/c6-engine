@@ -646,6 +646,21 @@ impl GameState {
         &self.districts
     }
 
+    /// Center defense and attacks live on City. Damage timing and all
+    /// other district fields still belong to the individual site.
+    pub fn district_snapshot(&self, id: DistrictId) -> Option<District> {
+        let mut site = *self.districts.get(id)?;
+        let city = self.cities.get(site.city)?;
+        if city.plot == site.plot {
+            site.hp = city.hp;
+            site.max_hp = city.max_hp;
+            site.outer_hp = city.outer_hp;
+            site.outer_max_hp = city.outer_max_hp;
+            site.strikes_remaining = city.strikes_remaining;
+        }
+        Some(site)
+    }
+
     #[inline]
     pub fn flights(&self) -> &[crate::air::Flight] {
         &self.flights

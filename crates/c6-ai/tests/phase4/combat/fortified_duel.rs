@@ -334,6 +334,17 @@ fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
     assert_eq!((d.outer_hp, d.outer_max_hp), (275, 400));
     let c = sim.state().cities().get(f.city).unwrap();
     assert_eq!((c.outer_hp, c.outer_max_hp), (360, 400));
+    let center = PlayerView::from_simulator(&sim, B)
+        .unwrap()
+        .own_district_at(c.plot)
+        .unwrap();
+    assert_eq!((center.outer_hp, center.outer_max_hp), (360, 400));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .own_district(center.id)
+            .is_none()
+    );
     let hit = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .iter_legal_attacks(unit)

@@ -555,15 +555,15 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Includes suspended sites and pillaged districts owned by this seat.
-    pub fn own_district_at(&self, plot: PlotId) -> Option<&'a c6_state::District> {
+    pub fn own_district_at(&self, plot: PlotId) -> Option<c6_state::District> {
         if plot.index() >= self.plot_count() {
             return None;
         }
         self.own_district(self.state.board().district(plot)?)
     }
 
-    pub fn own_district(&self, id: c6_core::DistrictId) -> Option<&'a c6_state::District> {
-        let d = self.state.districts().get(id)?;
+    pub fn own_district(&self, id: c6_core::DistrictId) -> Option<c6_state::District> {
+        let d = self.state.district_snapshot(id)?;
         self.state
             .cities()
             .get(d.city)

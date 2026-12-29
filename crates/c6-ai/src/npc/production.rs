@@ -243,7 +243,7 @@ impl<'a> DistrictScoring<'a> {
 // Pillaged districts compete for the same site reservation as new builds.
 // Derive the repair ID from the current city after capture or restoration.
 fn district_item(
-    site: Option<&c6_state::District>,
+    site: Option<c6_state::District>,
     kind: DistrictKind,
     plot: PlotId,
 ) -> ProductionItem {

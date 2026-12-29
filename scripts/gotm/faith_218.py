@@ -346,12 +346,15 @@ def submitted_upkeep(save, core, pair, buildings):
     free = {"CITY_CENTER", "HARBOR", "COMMERCIAL_HUB", "AQUEDUCT", "WONDER"}
     districts = 0
     damaged = []
+    centers = {}
     for site in pair["end"]["sites"]:
         x = site["plot"]
         key = struct.pack("<IIII", x % 84, x // 84, site["city"], save.type_id(site["type"]))
         pos = core.index(key)
         check(core.count(key) == 1 and struct.unpack_from("<I", core, pos - 8)[0] == 15
               and core[pos + 36] == site["complete"], "district v15")
+        if site["type"] == "DISTRICT_CITY_CENTER":
+            centers[x] = struct.unpack_from("<4i", core, pos + 16)
         if x in (1103, 1272, 2796):
             price, = struct.unpack_from("<i", core, pos + 32)
             check(price == {1103: 107, 1272: 176, 2796: 131}[x], f"district price at {x}")
@@ -359,6 +362,14 @@ def submitted_upkeep(save, core, pair, buildings):
             damaged.append(x)
         elif site["complete"] and site["type"].removeprefix("DISTRICT_") not in free:
             districts += 1
+    # Garrison and outer damage, last turn damaged and remaining attacks.
+    check(len(centers) == 27 and {x: row for x, row in centers.items()
+                                 if row != (0, 0, -100, 0)} == {
+        3733: (0, 0, -100, 1), 2317: (0, 0, -100, 1),
+        2817: (0, 0, 104, 0), 2057: (0, 0, 103, 0),
+        1105: (12, 0, 144, 0), 3464: (44, 0, 145, 0),
+        2880: (80, 0, -100, 0), 2214: (80, 0, -100, 0),
+    }, "center defenses")
     check(sorted(damaged) == [1103, 2796] and districts == 50, "district inventory")
     check(buildings == 86, "building inventory")
     check(pair["turns"][-1]["stats"]["DistrictsConstructed"] == 1, "district credit")
