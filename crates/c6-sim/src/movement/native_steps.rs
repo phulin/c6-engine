@@ -1265,7 +1265,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 // Standard 46, 163510–163584. The warrior leaves its post and an
 // archer kills the adjacent threat before the builder chooses a route.
 #[test]
-fn a_vacated_guard_position_still_has_the_opening_capture_threat() {
+fn a_vacated_post_protects_only_the_requested_destination() {
     let (r, ids) = stock_rules();
     let mut state = tactical_board();
     let mut log = DeltaLog::new();
@@ -1279,6 +1279,7 @@ fn a_vacated_guard_position_still_has_the_opening_capture_threat() {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
         }
     }
+    w.set_terrain(post, Terrain::Grassland, true);
     let builder = spawn_unit(r, &mut w, actor, ids.builder, start, None);
     let guard = spawn_unit(r, &mut w, actor, ids.warrior, post, None);
     let enemy = spawn_unit(r, &mut w, PlayerId::new(1), ids.warrior, attacker, None);
@@ -1292,10 +1293,14 @@ fn a_vacated_guard_position_still_has_the_opening_capture_threat() {
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w, &mut rt);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
-    assert!(q.projected_safe_move_to(builder, post, &initial).is_none());
+    assert!(q.projected_safe_move_to(builder, post, &initial).is_some());
+    assert!(
+        q.projected_safe_move_to(builder, attacker, &initial)
+            .is_none()
+    );
     let refreshed = q.civilian_danger();
     assert!(
-        q.projected_safe_move_to(builder, post, &refreshed)
+        q.projected_safe_move_to(builder, attacker, &refreshed)
             .is_some()
     );
 }
@@ -1502,6 +1507,12 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         assert_eq!(
             q.projected_safe_move_to(builder, hill, &risk).is_some(),
             guarded
+        );
+        // Standard 46, 174598. Even a guarded hill exposed to archer
+        // fire is unsafe as an overnight stop on a longer route.
+        assert!(
+            q.projected_safe_move_to(builder, PlotId::new(53), &risk)
+                .is_none()
         );
     }
 }

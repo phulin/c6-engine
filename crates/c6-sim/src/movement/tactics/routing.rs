@@ -353,15 +353,11 @@ impl<'a> SpatialQueries<'a> {
         risk: &CivilianDanger,
     ) -> Option<&[Arrival]> {
         let mut danger = risk.levels.clone();
-        // Standard 46, 163584. The warrior protecting the builder's route
-        // has left. The threat map still reflects the start of the turn.
+        // Standard 45, 93369 and 43, 105351 allow a guarded destination
+        // even after the defender leaves. Standard 46, 163584 and 174598
+        // avoid threatened intermediate stops after a move or swap.
         for &plot in &risk.guarded {
-            if !self.runtime.units_at(plot).any(|id| {
-                self.state
-                    .units()
-                    .get(id)
-                    .is_some_and(|u| u.owner == self.actor && self.rules.unit(u.kind).is_combat())
-            }) {
+            if plot != goal {
                 danger[plot.index()] = 1;
             }
         }

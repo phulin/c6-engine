@@ -44,13 +44,14 @@ impl SpatialQueries<'_> {
     // 124589) add ranged exposure to the activation's capture map.
     pub(crate) fn civilian_danger(&mut self) -> CivilianDanger {
         let mut levels = Vec::new();
-        let guarded = self.project_influence(&mut levels, Influence::Capture);
-        self.project_influence(&mut levels, Influence::RangedExposure);
+        let mut guarded = self.project_influence(&mut levels, Influence::Capture);
+        guarded.extend(self.project_influence(&mut levels, Influence::RangedExposure));
         CivilianDanger { levels, guarded }
     }
 
     fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) -> Vec<PlotId> {
         let mut guarded = Vec::new();
+        let mut ranged_guards = Vec::new();
         let capture = mode == Influence::Capture;
         let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
@@ -137,13 +138,18 @@ impl SpatialQueries<'_> {
             let mut add = |p: PlotId| {
                 let i = p.index();
                 if exposure {
-                    if !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
-                        && !rt.units_at(p).any(|id| {
-                            s.units().get(id).is_some_and(|unit| {
-                                unit.owner == actor && r.unit(unit.kind).is_combat()
-                            })
+                    if s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor) {
+                        return;
+                    }
+                    if rt.units_at(p).any(|id| {
+                        s.units().get(id).is_some_and(|unit| {
+                            unit.owner == actor && r.unit(unit.kind).is_combat()
                         })
-                    {
+                    }) {
+                        if !ranged_guards.contains(&p) {
+                            ranged_guards.push(p);
+                        }
+                    } else {
                         out[i] = 1;
                     }
                     return;
@@ -268,7 +274,7 @@ impl SpatialQueries<'_> {
         } else if !exposure {
             self.site_influence(out);
         }
-        guarded
+        if exposure { ranged_guards } else { guarded }
     }
     fn site_influence(&self, out: &mut [u16]) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
