@@ -63,6 +63,11 @@ pub struct ProjectRounding {
 pub struct ConstructionRounding {
     /// AdjustCityAllMilitaryUnitsProduction includes support units.
     pub military: i32,
+    /// Kilwa's production-kind adjustments belong to the city yield,
+    /// separately from prices and individual order modifiers. Buildings
+    /// and districts always gain and lose identical layers.
+    pub kilwa_units: i32,
+    pub kilwa_infrastructure: i32,
     pub wonders: [i32; c6_rules::Era::Future as usize + 1],
     pub districts: Vec<(c6_core::DistrictKind, i32)>,
     pub buildings: Vec<(c6_core::DistrictKind, i32)>,

@@ -13,6 +13,9 @@ pub(crate) struct Schedule {
     suzerainties: [i32; 6],
 }
 
+mod kilwa;
+pub(crate) use kilwa::{lost_patronage, retract_wonder};
+
 impl Schedule {
     pub(crate) fn new(r: &CompiledRules, s: &GameState, owner: PlayerId) -> Self {
         let mut schedule = Self::default();
@@ -137,16 +140,20 @@ impl Schedule {
         }
     }
 
-    /// Return base yield (hundredths) and additive yield percentage points.
+    /// Base yield (hundredths), additive percentages and production-kind Q8 ticks.
     pub(crate) fn yields(
         &self,
         r: &CompiledRules,
         c: &City,
         order: Option<ProductionItem>,
-    ) -> (Yields, Yields) {
+    ) -> (Yields, Yields, i32) {
         // Losing the last envoy can leave a negative ordinary grant.
         if self.capital.is_none() && c.erased_consulate_faith == 0 {
-            return (Yields::ZERO, Yields::ZERO);
+            return (
+                Yields::ZERO,
+                Yields::ZERO,
+                self.production_q8(c, Self::production_category(order)),
+            );
         }
         let production = Self::production_category(order);
         let mut flat = Yields::ZERO;
@@ -163,16 +170,16 @@ impl Schedule {
             let def = &r.buildings[bi];
             flat += self.building(r, c, def, production);
         }
-        (flat, self.percent(c, production))
+        (flat, self.percent(c), self.production_q8(c, production))
     }
 
-    pub(super) fn percent(&self, c: &City, production: Option<Category>) -> Yields {
+    pub(super) fn percent(&self, c: &City) -> Yields {
         let mut percent = Yields::ZERO;
         if let Some(host) = self.kilwa {
             for category in Category::ALL {
                 let n = self.suzerainties[category as usize];
                 let layers = i32::from(n >= 1 && c.id == host) + i32::from(n >= 2);
-                add(&mut percent, category, production, 15 * layers);
+                add(&mut percent, category, None, 15 * layers);
             }
         }
         percent

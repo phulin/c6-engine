@@ -272,8 +272,9 @@ pub fn building_output(
     let order = c.active_order().map(|o| o.item);
     let production = Schedule::production_category(order);
     y += schedule.building(r, c, b, production);
-    let mut local = local + schedule.percent(c, production);
-    local.production += super::unit_production_percent(r, s, &ctx, order);
+    let mut local = local + schedule.percent(c);
+    local.production +=
+        super::production_kind_percent(r, s, &ctx, order, schedule.production_q8(c, production));
     let mut income = super::IncomeQ8::flat(y);
     income.modify(local, pct);
     y.food = (super::rate(super::ticks(y.food), local.food) * 100 / 256) as i32;

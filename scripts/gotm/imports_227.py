@@ -70,7 +70,7 @@ def growth(core, save, start, center, pair, *, foreign=False):
 
 def check_sources(core, save):
     """Check the player and wildcard/economic policy objects used by the control."""
-    for seat in (9, 12):
+    for seat in (8, 9, 12):
         row = save.Reader(core, 33881696 + 38 * seat)
         save.require(row.read("iBB16x4i") == (334 + seat, 1, 1, 2, seat, 0, 0),
                      "city-state player reference")

@@ -43,6 +43,7 @@ def attach_meteors(core, save, pair):
         check("effects" not in row, "duplicate governor object")
         governors[instance] = row["effects"] = {}
     production = []
+    kilwa = {}
     from imports_227 import check_sources
     sources = check_sources(core, save)
     from governors_227 import check_power_chronology
@@ -56,6 +57,13 @@ def attach_meteors(core, save, pair):
         active, was, serial = r.read("BBi")
         tracked = r.read("i" * r.count())
         ignored = r.read("i" * r.count())
+        if names[key].startswith("KILWA_") and "ADDPRODUCTION" in names[key]:
+            check(owner == 6367 and active == was == 1, "Kilwa production")
+            kilwa[names[key]] = subjects
+        if names[key] == "MINOR_CIV_GRANADA_UNIQUE_INFLUENCE_BONUS":
+            check(owner == 342 and subjects == (334,) and active == was == 1,
+                  "Granada patron")
+            pair["granada"] = owner - 334
         if (owner, names[key]) in sources:
             check(active == was == 1 and subjects == sources.pop((owner, names[key])),
                   "unexpected amenity source")
@@ -81,6 +89,10 @@ def attach_meteors(core, save, pair):
             check(active == was == 1 and len(subjects) == 1 and subjects == tracked
                   and not ignored and names[key] not in mods, "unexpected meteor modifier")
             mods[names[key]] = (owner, subjects[0], serial)
+    for category in ("BUILDINGS", "DISTRICTS", "UNITS"):
+        check(kilwa["KILWA_SINGLE_ADDPRODUCTION" + category] == (6367,)
+              and len(kilwa["KILWA_PLAYERCITIES_ADDPRODUCTION" + category])
+              == (0 if category == "UNITS" else len(pair["cities"])), "Kilwa layers")
     check(not power, "missing power and posting evidence")
     for index, start, end in [(3, 9348, 9351), (4, 9351, 9359)]:
         check(sorted(pair["governors"][index]["effects"].values()) == list(range(start, end)),

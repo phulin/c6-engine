@@ -299,6 +299,15 @@ fn transfer_with_identity(
         c.production_salvage = 0;
     });
     super::structures::transfer(rules, world, city, old, lost_capital);
+
+    // Rebuilding a damaged wonder briefly attaches the recipient's
+    // effects before replaying pillage on the new BuildQueue.
+    if let Some(kind) = rules.suzerainty_wonder
+        && world.state().wonder_city(kind) == Some(city)
+        && world.state().board().wonder_pillaged(kind)
+    {
+        economy::envoys::retract_wonder(world, recipient, city);
+    }
     // Construction replays the wonder's slot grant after CopyBuildings.
     // Clearing the recipient's cards now can leave signed building changes.
     if let Some(layout) = acquired_slots {

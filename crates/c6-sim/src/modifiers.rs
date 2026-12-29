@@ -497,7 +497,7 @@ impl<'a> YieldBatch<'a> {
         &mut self,
         c: &c6_state::City,
         order: Option<c6_state::ProductionItem>,
-    ) -> (c6_core::Yields, c6_core::Yields) {
+    ) -> (c6_core::Yields, c6_core::Yields, i32) {
         if self
             .envoys
             .as_ref()

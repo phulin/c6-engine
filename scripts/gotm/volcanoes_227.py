@@ -65,6 +65,13 @@ def placement(core, save, pair, moments, reader):
             locations[center] = rows
             city_power(core, save, start, center, pair)
             growth(core, save, start, center, pair)
+            # Building, non-wonder, unit and district factors precede
+            # the river entries and the keyed district table.
+            queue = save.Reader(core, start - 10211)
+            building, ordinary, unit, district, river_b, river_d, count = queue.read("7i")
+            save.require((ordinary, river_b, river_d, count) == (256, 256, 256, 50),
+                         "production-kind factors")
+            pair.setdefault("kilwa_rates", {})[center] = [building, unit, district]
             # The BuildQueue multiplier vector precedes the location vector.
             pair.setdefault("project_rates", {})[center] = rates(core, save, start - 329)
     pair["pressure_neighbors"] = neighbors["religion"]

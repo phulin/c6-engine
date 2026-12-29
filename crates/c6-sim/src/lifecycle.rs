@@ -452,7 +452,11 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
             }
         }
     }
+    let patron = world.state().suzerain(pid);
     world.mark_defeated(pid);
+    if let Some(old) = patron {
+        crate::economy::envoys::lost_patronage(rules, world, old, pid);
+    }
     crate::diplomacy::opinion::religious_contact_changed(world, pid);
     world.update_player_sight(pid, |p, _, _| {
         p.visible.clear();

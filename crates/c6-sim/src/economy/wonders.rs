@@ -232,6 +232,11 @@ pub(crate) fn change_existing(
     use c6_rules::Channel;
     let d = r.wonder(kind);
     if !gained {
+        if r.suzerainty_wonder == Some(kind)
+            && let Some(host) = w.state().wonder_city(kind)
+        {
+            super::envoys::retract_wonder(w, owner, host);
+        }
         progression::government::retract_city_modifiers(r, w, owner, &d.modifiers);
     }
     if let Some(class) = d.extra_person_charge {

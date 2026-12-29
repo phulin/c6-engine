@@ -134,6 +134,11 @@ impl Influence {
                 crate::economy::allocate_luxuries(r, w, id);
             }
         }
+        if let Some(old) = previous
+            && patron != previous
+        {
+            crate::economy::envoys::lost_patronage(r, w, old, minor);
+        }
         if real_change {
             crate::progression::religion::benefits::on_envoy(r, w, actor, minor);
         }
