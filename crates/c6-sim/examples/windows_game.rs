@@ -922,6 +922,7 @@ impl Game {
                     "UNITOPERATION_FOUND_CITY"
                         | "UNITOPERATION_PILLAGE"
                         | "UNITOPERATION_BUILD_IMPROVEMENT"
+                        | "UNITOPERATION_REMOVE_IMPROVEMENT"
                         | "UNITOPERATION_REPAIR"
                         | "UNITOPERATION_REMOVE_FEATURE"
                         | "UNITOPERATION_HARVEST_RESOURCE"
@@ -1264,6 +1265,10 @@ impl Game {
                             improvement,
                         })
                     }
+                    "UNITOPERATION_REMOVE_IMPROVEMENT" => Command::Unit(UnitOrder::BuilderAction {
+                        builder: unit,
+                        action: c6_sim::BuilderAction::RemoveImprovement,
+                    }),
                     "UNITOPERATION_REPAIR" => Command::Unit(UnitOrder::BuilderAction {
                         builder: unit,
                         action: c6_sim::BuilderAction::RepairImprovement,
