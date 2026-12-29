@@ -101,6 +101,8 @@ pub(crate) fn met_with_events(
     }
     w.set_met(a, b);
     crate::diplomacy::opinion::governments(r, w, a, b);
+    crate::diplomacy::opinion::accepted_conversion(w, a, b);
+    crate::diplomacy::opinion::accepted_conversion(w, b, a);
     // Player::Manager::Meet returns before OnPlayersMet for barbarians.
     if [a, b].into_iter().any(|id| {
         w.state()

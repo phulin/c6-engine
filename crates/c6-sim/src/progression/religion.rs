@@ -595,6 +595,7 @@ pub(crate) fn define_religion(
     }
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     gossip::notify(world, Gossip::ReligionFounded(id), actor, None);
+    crate::diplomacy::opinion::religion_founded(world, actor);
     if let Some(b) = &rules.boosts {
         super::boost_civic(rules, world, actor, b.religion);
     }

@@ -450,6 +450,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
         }
     }
     world.mark_defeated(pid);
+    crate::diplomacy::opinion::religious_contact_changed(world, pid);
     world.update_player_sight(pid, |p, _, _| {
         p.visible.clear();
         p.detection.clear();

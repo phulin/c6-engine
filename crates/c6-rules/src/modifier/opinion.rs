@@ -12,7 +12,7 @@ pub enum Opinion {
     Occupation, Conversion, FriendlyMeeting, Demand, Peace,
     SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
     SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
-    SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy,
+    SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
 }
 }
 
@@ -112,6 +112,7 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(DenouncedEnemy, 6, 0),
     row(FriendOfEnemy, -6, 0),
     row(AlliedWithEnemy, -8, 0),
+    row(AcceptedConversion, 5, 0),
 ];
 
 const _: () = {

@@ -444,6 +444,7 @@ pub(crate) fn resolve(
             });
             if !world.state().players().get(recipient).unwrap().alive {
                 world.revive(recipient);
+                crate::diplomacy::opinion::religious_contact_changed(world, recipient);
                 if let Some(palace) = rules.buildings.iter().find(|b| b.palace) {
                     economy::create_building(rules, world, city, palace.kind);
                 }

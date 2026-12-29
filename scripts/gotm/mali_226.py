@@ -112,6 +112,8 @@ def check_excavations(core, save, ledger):
                  == [(170, 0, 6), (174, 0, 3), (174, 0, 2)], "Mali trades around T173")
     save.require([(t, b) for t, a, _, b in deals if 239 <= t and a == 0]
                  == [(239, 4), (239, 6), (239, 5), (239, 7), (240, 6)], "late Mali deals")
+    save.require([max(t for t, a, _, b in deals if {a, b} == {0, seat}) for seat in range(1, 8)]
+                 == [231, 236, 236, 239, 239, 240, 239], "last Mali deals")
     check_relics(core, save, ledger, works, relics, deals)
     check_writing_session(core, save, works)
     check_displays_2387(core, save, works)
@@ -648,6 +650,7 @@ def check_incidents(core, save):
                   if actor == 4 and reason == "DENOUNCED" and turn >= 230] ==
                  [(230, 5), (235, 3), (237, 7), (238, 6)], "Norwegian denouncements")
     check_maya_opinions(core, save)
+    check_final_opinions(core, save)
     wars = [row for row in ledger if "WAR_DECLARED" in row[4] and row[0] >= 79]
     france = "LOC_CIVILIZATION_FRANCE_NAME"
     venta = "LOC_CIVILIZATION_LA_VENTA_NAME"
@@ -711,3 +714,71 @@ def check_maya_opinions(core, save):
                               (0, 0, -8), (6, 8, 0), (0, 0, 0), (8, 7, 0)],
                  "Maya third-party effects")
     print("Maya shared friendships, alliances and denounced friends by seat", observed)
+
+
+def check_final_opinions(core, save):
+    # v13 groups modifiers by subject, then stores three warmonger fields
+    # and the 64 directed trade values. Keep absence distinct from zero.
+    offsets = (4196690, 7385132, 10065487, 11930805, 14185336, 16158501, 18764976, 21710103)
+    observed = []
+    shared = []
+    for owner, offset in enumerate(offsets):
+        r = save.Reader(core, offset)
+        save.require(r.count() == 64, "opinion seats")
+        scores = {}
+        for seat in range(64):
+            for _ in range(r.count()):
+                _, version, active, *fields = r.read("iiB8i")
+                key = r.string()
+                r.read("i")
+                save.require(version == 13, "opinion version")
+                if key == "LOC_DIPLO_MODIFIER_SHARED_RELIGION":
+                    save.require(fields[:3] == [active * 1280, 1280, 1280] and fields[5] == 0,
+                                 "accepted conversion score")
+                    shared.append((owner, seat, active))
+                if key == "LOC_TOOLTIP_SAMPLE_DIPLOMACY_ONE_SIDED_TRADES":
+                    save.require(not active and fields[5] == 2, "trade recovery")
+                    scores[seat] = (fields[0], fields[1], fields[6])
+        save.require(r.read("3i") == (-1, 0, 256), "warmonger scratch")
+        ledger = r.read("64i")
+        if owner == 0:
+            save.require(ledger[:8] == (0, 0, 0, 0, 0, 0, 0, 15), "Mali credits")
+            save.require([scores[i] for i in range(1, 8)] ==
+                         [(v * 256, 10 * 256, t) for v, t in
+                          [(4, 0), (7, 1), (7, 1), (8, 0), (8, 0), (8, 0), (8, 0)]],
+                         "Mali one-sided opinions")
+        else:
+            observed.append((ledger[0], scores.get(0)))
+    save.require(observed == [(100, None)] * 6 + [(100, (0, 256, 2))], "counterpart credits")
+    print("Mali trade values and counterpart opinion entries", observed)
+    save.require(shared == [(0, 2, 0), (0, 6, 1), (3, 6, 1), (5, 4, 1), (5, 7, 0)],
+                 "accepted conversions")
+    founders = {0xffffffff: 0}
+    for pos, name, seat, turn in [(3784048, "ORTHODOXY", 4, 25), (3784119, "SHINTO", 1, 36),
+                                   (3784190, "BUDDHISM", 6, 42), (3784265, "CATHOLICISM", 2, 48),
+                                   (3784336, "ISLAM", 7, 49)]:
+        key = save.type_id("RELIGION_" + name)
+        save.require(struct.unpack_from("<Iii", core, pos) == (key, seat, turn), name)
+        founders[key] = seat
+    # Each city v5 religion block stores the majority before the follower list.
+    # Check local city IDs in both copies before comparing in slot order.
+    for start, end, expected in [
+        (3784500, 4196690, [6, 6, 6, 6, 6, 6, 1, 0, 6, 2, 6, 2, 6, 0, 1, 2, 6]),
+        (11670000, 11930805, [6, 6, 6, 6, 6, 6, 2, 6, 6, 6, 6]),
+        (15884000, 16158501, [4, 4, 4, 7, 7, 4, 7, 4, 7, 7, 4]),
+    ]:
+        rows = []
+        for m in re.finditer(b"LOC_CITY_NAME_", core[start:end]):
+            name = start + m.start()
+            gap = {3784500: 1401, 11670000: 1123, 15884000: 2515 if len(rows) < 7 else 2315}[start]
+            city, copy = struct.unpack_from("<i24xi", core, name - gap)
+            save.require(city == copy and city % 65536 == len(rows), "city slot")
+            matches = []
+            for pos in range(name + 5000, name + 7200):
+                version, key, count, first = struct.unpack_from("<iIii", core, pos)
+                if version == first == 5 and key in founders and 0 < count <= 6:
+                    matches.append(founders[key])
+            save.require(len(matches) == 1, "city religion")
+            rows.append(matches[0])
+        save.require(rows == expected, "majority founders")
+    print("Accepted conversion opinions by owner, founder and active flag", shared)

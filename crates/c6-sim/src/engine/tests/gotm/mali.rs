@@ -535,6 +535,7 @@ fn iron_and_luxury(
     let imported = economy::city_output_whole(r, w.state(), city);
     assert_eq!(&planted[3..], &imported[3..]);
 }
+mod accepted_conversion;
 mod babylon;
 mod egypt;
 mod maya;

@@ -248,6 +248,7 @@ impl Majority {
         }
         gossip::majority(w, city);
         super::city_converted(w, owner);
+        crate::diplomacy::opinion::city_religion(w, owner, before, after);
         if before != after {
             crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
         }

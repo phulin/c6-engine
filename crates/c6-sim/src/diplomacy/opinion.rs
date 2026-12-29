@@ -243,3 +243,71 @@ pub(crate) fn governments(
         );
     }
 }
+
+/// PLAYER_ACCEPT_CONVERSION is directed. A non-founder appreciates the
+/// founder of the faith followed by a strict majority of its cities.
+pub(crate) fn accepted_conversion(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let Some(player) = s.players().get(owner) else {
+        return;
+    };
+    let Some(founder) = s.players().get(other) else {
+        return;
+    };
+    if owner == other
+        || player.kind != PlayerKind::Major
+        || founder.kind != PlayerKind::Major
+        || !s.diplomacy().has_met(owner, other)
+        || founder.religion.is_none()
+    {
+        return;
+    }
+    let active = player.religion.is_none()
+        && player.alive
+        && founder.alive
+        && crate::progression::culture::majority_religion(s, player) == founder.religion;
+    w.set_opinion(
+        owner,
+        other,
+        AcceptedConversion,
+        OpinionScore {
+            value: i32::from(active) * AcceptedConversion.def().amount,
+            active,
+            recovery_turns: 0,
+        },
+    );
+}
+
+/// PlayerFoundedOurReligion invalidates only the old and new founders
+/// when one of the owner's cities signals a religion or follower change.
+pub(crate) fn city_religion(
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    before: Option<c6_core::ReligionId>,
+    after: Option<c6_core::ReligionId>,
+) {
+    for faith in [before, after.filter(|_| before != after)]
+        .into_iter()
+        .flatten()
+    {
+        if let Some(religion) = w.state().religions().get(faith) {
+            accepted_conversion(w, owner, religion.founder);
+        }
+    }
+}
+
+/// Founding removes the owner's bonus even if no city changed faith.
+pub(crate) fn religion_founded(w: &mut WorldMut<'_>, owner: PlayerId) {
+    for i in 0..w.state().players().slot_count() {
+        accepted_conversion(w, owner, PlayerId::from_index(i));
+    }
+}
+
+/// MajorPlayers removes a defeated subject and adds it back on revival.
+pub(crate) fn religious_contact_changed(w: &mut WorldMut<'_>, player: PlayerId) {
+    for i in 0..w.state().players().slot_count() {
+        let other = PlayerId::from_index(i);
+        accepted_conversion(w, player, other);
+        accepted_conversion(w, other, player);
+    }
+}
