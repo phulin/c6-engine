@@ -8,15 +8,26 @@ impl City {
 
     /// Buildings can be completed or pillaged after the last fuel dispatch.
     pub fn required_power(&self, rules: &c6_rules::CompiledRules) -> u16 {
-        let lasers = self
-            .terrestrial_lasers
-            .saturating_mul(c6_rules::SpaceProject::LASER_POWER);
+        self.power_consumers(rules)
+            .fold(self.modifier_power(), |load, b| {
+                load.saturating_add(b.power_demand)
+            })
+    }
+
+    pub fn modifier_power(&self) -> u16 {
+        self.terrestrial_lasers
+            .saturating_mul(c6_rules::SpaceProject::LASER_POWER)
+    }
+
+    pub fn power_consumers<'a>(
+        &'a self,
+        rules: &'a c6_rules::CompiledRules,
+    ) -> impl Iterator<Item = &'a c6_rules::BuildingDef> + 'a {
         self.buildings
             .iter_ones()
             .filter(|&i| !self.pillaged_buildings.contains(i))
-            .fold(lasers, |load, i| {
-                load.saturating_add(rules.buildings[i].power_demand)
-            })
+            .map(|i| &rules.buildings[i])
+            .filter(|b| b.power_demand > 0)
     }
 
     pub fn temporary_power(&self) -> u16 {

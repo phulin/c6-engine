@@ -220,8 +220,12 @@ impl PlayerView<'_> {
             amenities_needed,
             net_amenities,
             loyalty: c.loyalty,
-            power_demand: c.power_demand,
-            power_supplied: c.power_supplied,
+            // The banner reads current requirements and all available
+            // supply. Dispatch stored only the part used at that time.
+            power_demand: c.required_power(self.rules),
+            power_supplied: (economy::power::free_power(self.rules, self.state, c)
+                + i32::from(c.temporary_power()))
+            .clamp(0, i32::from(u16::MAX)) as u16,
             districts: self.district_icons(c),
             buildings: self
                 .rules

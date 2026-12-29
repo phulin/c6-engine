@@ -80,6 +80,21 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
         w.assign_governor(B, G::Magnus, host);
         w.advance_governors(B);
         w.add_city_building(host, ids.monument);
+        // The last dispatch used two local and one temporary Power.
+        // A new source and new consumers are already visible in the banner.
+        w.edit_city(second, |c| {
+            c.free_power_at_dispatch = 2;
+            c.power_supplied = 3;
+            c.power_demand = 3;
+            c.terrestrial_lasers = 1;
+        });
+        let hydro = stock_rules()
+            .0
+            .buildings
+            .iter()
+            .find(|b| b.key == "hydroelectric_dam")
+            .unwrap();
+        w.add_city_building(second, hydro.kind);
         w.edit_spies(A, |spies| {
             for (city, rank) in [(host, 0), (second, 2), (host, 2)] {
                 spies.push(Some(Spy {
@@ -109,7 +124,8 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
     sim.execute(A, listen(1)).unwrap();
     let v = view(&sim, A);
     assert_eq!(v.diplomatic_visibility(B), Some(4));
-    assert!(v.city_intelligence(second).is_some());
+    let power = v.city_intelligence(second).unwrap();
+    assert_eq!((power.power_demand, power.power_supplied), (5, 7));
     assert!(v.city_intelligence(hidden).is_none());
     sim.execute(A, listen(0)).unwrap();
     assert!(sim.execute(A, listen(2)).is_err());

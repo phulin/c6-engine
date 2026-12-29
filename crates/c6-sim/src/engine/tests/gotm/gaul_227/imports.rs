@@ -203,6 +203,26 @@ fn gotm_227_imported_resources() {
             economy::power::free_power(r, w.state(), city) * 256 / 3,
             "{center}"
         );
+        let status = economy::power::CityPower::current(r, w.state(), *id).unwrap();
+        let load = &pair["city_power"][&center];
+        assert_eq!(u32::from(status.required) * 256, num(&load[2]));
+        assert_eq!(num(&load[1]), u32::from(status.temporary) * 256);
+        assert!(status.free > status.required);
+        assert_eq!(status.missing, 0);
+        let rows: Vec<_> = status
+            .requirements
+            .iter()
+            .map(|(k, amount)| {
+                let name =
+                    k.map(|kind| format!("BUILDING_{}", r.building(kind).key.to_ascii_uppercase()));
+                serde_json::json!([name, u32::from(*amount) * 256])
+            })
+            .collect();
+        assert_eq!(
+            &rows,
+            pair["power_consumers"][&center].as_array().unwrap(),
+            "{center}"
+        );
         assert_eq!(
             a.regional,
             [8, 8, 8, 8, 4, 4, 4, 4, 8, 0, 0, 0, 4, 0, 0][(local & 65535) as usize],
@@ -382,6 +402,13 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
         &cities.iter().map(|&(_, id)| id).collect::<Vec<_>>(),
     );
     for (&(_, id), c) in cities.iter().zip(pair["cities"].as_array().unwrap()) {
+        let lasers = pair["lasers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row[1] == c["plot"] && row[2] == false)
+            .count();
+        w.edit_city(id, |city| city.terrestrial_lasers = lasers as u16);
         for d in c["districts"].as_array().unwrap() {
             let key = d["type"].as_str().unwrap().trim_start_matches("DISTRICT_");
             if d["complete"] == true
@@ -418,6 +445,10 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
                     | "FERRIS_WHEEL"
                     | "AQUARIUM"
                     | "AQUATICS_CENTER"
+                    | "RESEARCH_LAB"
+                    | "FACTORY"
+                    | "BROADCAST_CENTER"
+                    | "AIRPORT"
                     | "LIGHTHOUSE"
                     | "SHIPYARD"
                     | "SEAPORT"

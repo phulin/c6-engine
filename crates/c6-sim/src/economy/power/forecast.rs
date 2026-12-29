@@ -20,6 +20,9 @@ pub struct CityPower {
     pub luxury_amenities: i16,
     pub park_amenities: u16,
     pub required: u16,
+    /// Demand in the power panel's order. A final None combines modifiers.
+    /// This order does not give any consumer priority during a shortage.
+    pub requirements: Vec<(Option<c6_core::BuildingKind>, u16)>,
     pub free: u16,
     pub temporary: u16,
     pub by_project: bool,
@@ -39,11 +42,22 @@ impl CityPower {
         output: economy::OpeningYields,
     ) -> Self {
         let by_project = c.powered_by_project(r);
-        let required = c.required_power(r);
+        let mut requirements: Vec<_> = c
+            .power_consumers(r)
+            .map(|b| (Some(b.kind), b.power_demand))
+            .collect();
+        requirements.sort_unstable_by_key(|(k, _)| r.building(k.unwrap()).power_order);
+        if c.modifier_power() > 0 {
+            requirements.push((None, c.modifier_power()));
+        }
+        let required = requirements
+            .iter()
+            .fold(0u16, |n, (_, amount)| n.saturating_add(*amount));
         let temporary = c.temporary_power();
         Self {
             city: c.id,
             required,
+            requirements,
             free,
             temporary,
             by_project,

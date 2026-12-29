@@ -502,6 +502,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 alternative_prereqs:Vec::new(),excludes:Vec::new(),unique:$unique,worship:$worship,
                 cost:$cost,maintenance:$maintenance,housing:$housing,amenities:$amenities,defense:$defense,
                 outer_defense_hp:$walls, yields:$yields, power_demand:$power, plant:None,
+                power_order: match $key {
+                    "factory"=>0, "electronics_factory"=>1, "stock_exchange"=>2,
+                    "research_lab"=>3, "stadium"=>4, "aquatics_center"=>5,
+                    "broadcast_center"=>6, "film_studio"=>7, "food_market"=>8,
+                    "shopping_mall"=>9, "airport"=>10, _=>u8::MAX,
+                },
                 palace:$key == "palace",tourism:if $key=="shopping_mall" {4} else {0},
                 enhanced_tourism:($key=="film_studio").then_some((Era::Modern,100)),
                 grants_trade_route:matches!($key,"market"|"sukiennice"|"lighthouse"),modifiers,

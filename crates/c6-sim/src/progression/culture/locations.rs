@@ -358,3 +358,32 @@ fn gotm_228_attraction_visitors() {
     observed.sort_unstable();
     assert_eq!(actual, observed);
 }
+
+#[test]
+#[ignore = "requires GOTM 227 C6_GOTM_JSON"]
+fn gotm_227_attraction_visitors() {
+    let path = std::env::var("C6_GOTM_JSON").unwrap();
+    let d: serde_json::Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let sites = d["attractions"].as_object().unwrap();
+    let mut rows: Vec<_> = sites
+        .iter()
+        .map(|(plot, row)| TourismLocation {
+            plot: PlotId::new(plot.parse().unwrap()),
+            lifetime: row[0].as_i64().unwrap() as i32,
+            visitors: 0,
+        })
+        .collect();
+    assert_eq!(rows.len(), 230);
+    assert_eq!(rows.iter().map(|r| r.lifetime).sum::<i32>(), 12840);
+    // The source vector independently gives 87. The preceding sort
+    // order is unavailable, so compare tied attractions as a group.
+    distribute(&mut rows, 87);
+    let mut actual: Vec<_> = rows.iter().map(|r| (r.lifetime, r.visitors)).collect();
+    let mut expected: Vec<_> = sites
+        .values()
+        .map(|v| (v[0].as_i64().unwrap() as i32, v[1].as_i64().unwrap() as i32))
+        .collect();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}

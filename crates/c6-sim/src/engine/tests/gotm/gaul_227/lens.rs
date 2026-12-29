@@ -131,6 +131,26 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     let government = date("GOVERNMENT_SYNTHETIC_TECHNOCRACY");
     let environment = date("CIVIC_ENVIRONMENTALISM");
     assert_eq!((computers, government, environment), (200, 208, 214));
+    let (lake, host) = cities[1];
+    let reports = report(pair, host);
+    let buildings = &reports["BuildingsConstructed"];
+    let sports = date("CIVIC_PROFESSIONAL_SPORTS");
+    let first = (sports + 1..=221)
+        .find(|t| buildings[t.to_string()] != buildings[sports.to_string()])
+        .unwrap();
+    assert_eq!((sports, first), (196, 205));
+    assert_eq!(buildings[sports.to_string()], 17);
+    assert_eq!(buildings["205"], 18);
+    assert_eq!(host["live_buildings"].as_object().unwrap().len(), 18);
+    assert_eq!(reports["Tourism"]["204"], 55);
+    assert_eq!(reports["Tourism"]["205"], 60);
+    let pool = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "aquatics_center")
+        .unwrap();
+    let park = num(&host["live_buildings"]["BUILDING_AQUATICS_CENTER"]);
+    districts::complete(&mut w, lake, host, pool.district, park);
     let credit = |s: &GameState, q: PlotId| {
         s.players()
             .get(A)
@@ -155,6 +175,36 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
                 .kind;
             w.player_mut(A).unwrap().insert_civic(k);
         }
+        // Ferris Wheel is the 14th building, with a matching +2 report.
+        if t == 176 {
+            assert_eq!(buildings["175"], 13);
+            assert_eq!(buildings["176"], 14);
+            assert_eq!(
+                num(&reports["Tourism"]["176"]) - num(&reports["Tourism"]["175"]),
+                2
+            );
+            let wheel = r
+                .buildings
+                .iter()
+                .find(|b| b.key == "ferris_wheel")
+                .unwrap()
+                .kind;
+            w.add_city_building(lake, wheel);
+            w.edit_city(lake, |c| c.building_plots.push((wheel, PlotId::new(park))));
+        }
+        if t == first {
+            let income = |s: &GameState| culture::city_tourism_per_turn(r, s, lake).unwrap();
+            let before = income(w.state());
+            w.add_city_building(lake, pool.kind);
+            w.edit_city(lake, |c| {
+                c.building_plots.push((pool.kind, PlotId::new(park)))
+            });
+            // Deliberately omit supply. The district Tourism modifier
+            // has no power requirement, unlike its regional amenities.
+            let city = w.state().cities().get(lake).unwrap();
+            assert!(!economy::power::fully_powered(r, w.state(), city));
+            assert_eq!(income(w.state()) - before, 5);
+        }
         culture::settle_tourism(r, &mut w, A);
         if let Some(&(_, era)) = transitions.iter().find(|(turn, _)| *turn == t) {
             w.player_mut(A).unwrap().set_era(era);
@@ -178,20 +228,12 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
             }
         }
     }
-    let mut residuals = vec![];
     for q in wonders
         .iter()
         .map(|row| row.2)
-        .chain([3173, 3006].map(PlotId::new))
+        .chain([3173, 3006, park].map(PlotId::new))
     {
         let saved = num(&pair["attractions"][q.raw().to_string()][0]) as i32;
-        let difference = saved - credit(w.state(), q);
-        if difference != 0 {
-            residuals.push((q.raw(), difference));
-        }
+        assert_eq!(credit(w.state(), q), saved, "{q:?}");
     }
-    // Leave the undated Aquatics Center out of the historical inputs.
-    // Each of its qualifying wonders has 17 two-point credits left.
-    residuals.sort_unstable();
-    assert_eq!(residuals, [(3255, 34), (3339, 34)]);
 }

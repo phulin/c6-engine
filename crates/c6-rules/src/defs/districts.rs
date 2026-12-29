@@ -207,6 +207,8 @@ pub struct BuildingDef {
     pub alternative_prereqs: Vec<BuildingKind>,
     pub excludes: Vec<BuildingKind>,
     pub power_demand: u16,
+    /// Order of consumers in Buildings_XP2, separate from Buildings.
+    pub power_order: u8,
     pub plant: Option<PowerPlant>,
     pub grants_trade_route: bool,
     #[serde(default)]

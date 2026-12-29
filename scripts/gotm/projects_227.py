@@ -120,6 +120,18 @@ def city_power(core, save, start, center, pair):
         save.require(v == 10, "power requirement version")
         required.append((amount, building, project))
     save.require(sum(row[0] for row in required) == total, "power demand")
+    # Power v10 serializes hashes in Buildings_XP2 order, followed by
+    # a single modifier row for all Terrestrial Laser Stations.
+    city = next(c for c in pair["cities"] if c["plot"] == center)
+    names = {save.type_id(k): k for k in city["building_keys"]}
+    demand = pair.setdefault("power_consumers", {})[center] = []
+    for amount, building, project in required:
+        save.require(project == -1 and amount > 0, "power consumers")
+        if building == -1:
+            save.require(amount == extra, "modifier demand")
+            demand.append([None, amount])
+        else:
+            demand.append([names[building & 0xffffffff], amount])
     for _ in range(r.count()):
         v, amount, _, consumed, *_ = r.read("8i")
         save.require(v == 10 and amount == consumed == 0, "generated source")
