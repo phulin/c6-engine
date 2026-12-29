@@ -515,6 +515,24 @@ impl Simulator {
                     .last()
                     .is_some_and(|p| p.plot == destination && !p.tunnel && !p.unseen)
             {
+                // A ranged approach ends at the last legal stop, even
+                // when control would normally hold the order open.
+                let def = self.rules.unit(cursor.kind);
+                if !def.supports_attack_mode(self.attack_mode(&cursor))
+                    && def.supports_attack_mode(AttackMode::Ranged)
+                    && crate::combat::resolve_target_on_plot(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                        AttackMode::Ranged,
+                        destination,
+                    )
+                    .is_some()
+                {
+                    complete = true;
+                    break;
+                }
                 let attack = super::CombatOrder::Attack {
                     attacker: unit,
                     plot: destination,

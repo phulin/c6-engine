@@ -1096,3 +1096,89 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     assert_eq!(risk[guarded.index()], 0);
     assert!(risk[exposed.index()] > 0);
 }
+
+// Standard 43, event 65738. The issued attack order can approach a
+// distant defender, but a ranged unit cannot claim a melee attack.
+#[test]
+fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
+    let (r, ids) = stock_rules();
+    for origin in [50, 51] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        for (owner, plot) in [(actor, 48), (PlayerId::new(2), 11)] {
+            spawn_unit(r, &mut w, owner, ids.settler, PlotId::new(plot), None);
+        }
+        let [start, stop, destination] = [origin, 51, 52].map(PlotId::new);
+        w.set_feature(stop, Feature::Marsh);
+        let unit = spawn_unit(r, &mut w, actor, ids.slinger, start, None);
+        let defender = spawn_unit(r, &mut w, PlayerId::new(1), ids.spearman, destination, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        assert!(
+            w.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(destination.index())
+        );
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert!(q.attack_route(unit, destination).is_none());
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.execute(
+            actor,
+            Command::Movement(MovementOrder::AttackMove { unit, destination }),
+        )
+        .unwrap();
+        let slinger = sim.state().units().get(unit).unwrap();
+        assert_eq!(slinger.plot, stop);
+        assert_eq!(slinger.movement.is_zero(), start != stop);
+        assert_eq!(slinger.attacks_remaining, 1);
+        assert_eq!(sim.state().units().get(defender).unwrap().hp, 100);
+    }
+}
+
+// Standard seed 45, 95156 and 95189. The slinger approaches the
+// warrior, then repeats the order while adjacent before firing.
+#[test]
+fn ranged_attack_move_approaches_without_spending_the_shot() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let destination = PlotId::new(53);
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(48), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(11),
+        None,
+    );
+    let unit = spawn_unit(r, &mut w, actor, ids.slinger, PlotId::new(51), None);
+    w.edit_unit(unit, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+        u.attacks_remaining = 1;
+    });
+    let enemy = spawn_unit(r, &mut w, PlayerId::new(1), ids.warrior, destination, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = Simulator::from_snapshot(state);
+    for _ in 0..2 {
+        sim.execute(
+            actor,
+            Command::Movement(MovementOrder::AttackMove { unit, destination }),
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        assert_eq!((u.plot, u.movement), (PlotId::new(52), Mp::from_whole(1)));
+        assert_eq!(u.attacks_remaining, 1);
+        assert!(!u.has_pending_operation());
+        assert_eq!(sim.state().units().get(enemy).unwrap().hp, 100);
+    }
+}

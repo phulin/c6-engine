@@ -13,6 +13,7 @@ pub(super) struct Projection<'a> {
 }
 #[derive(Clone, Copy)]
 pub(super) struct Attack<'a> {
+    pub issued: bool,
     pub r: &'a CompiledRules,
     pub state: &'a GameState,
     pub runtime: &'a SimRuntime,
@@ -34,8 +35,18 @@ impl Attack<'_> {
         if refill.is_some() || from.turn > 0 {
             preview.attacks_remaining = crate::combat::attacks_per_turn(self.r, self.state, self.u);
         }
-        let mode = if self.r.unit(preview.kind).religious_strength > 0 {
+        let def = self.r.unit(preview.kind);
+        // An issued ALLOW_ATTACK can approach a defender. A preview
+        // must not advertise this as an available melee attack. The
+        // actual shot still requires a separate ranged attack order
+        // (Standard seed 45, actions 95156 and 95212).
+        let mode = if def.religious_strength > 0 {
             c6_rules::AttackMode::Theological
+        } else if self.issued
+            && !def.supports_attack_mode(c6_rules::AttackMode::Melee)
+            && def.supports_attack_mode(c6_rules::AttackMode::Ranged)
+        {
+            c6_rules::AttackMode::Ranged
         } else {
             c6_rules::AttackMode::Melee
         };

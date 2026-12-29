@@ -525,7 +525,8 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             };
             projection = Some(Projection {
                 attack: match target {
-                    Target::Attack(_, runtime, _) => Some(projection::Attack {
+                    Target::Attack(_, runtime, issued) => Some(projection::Attack {
+                        issued,
                         r,
                         state,
                         runtime,

@@ -1160,13 +1160,6 @@ impl Game {
                             .unwrap()
                             .visible
                             .contains(destination.index());
-                        let defender = self.sim.runtime().units_at(destination).any(|id| {
-                            state.units().get(id).is_some_and(|v| {
-                                state.is_at_war(actor, v.owner)
-                                    && self.sim.rules().unit(v.kind).on_primary_layer()
-                                    && self.sim.rules().unit(v.kind).is_combat()
-                            })
-                        });
                         if std::env::var("C6_INSPECT_ACTION")
                             .is_ok_and(|v| v == a["event_index"].to_string())
                         {
@@ -1208,11 +1201,6 @@ impl Game {
                                 );
                             }
                         }
-                        let ranged_approach = flags & 0x10 != 0
-                            && self.sim.rules().unit(u.kind).ranged > 0
-                            && state.board().geometry().distance(u.plot, destination) > 1
-                            && visible
-                            && defender;
                         let mut q = c6_sim::movement::SpatialQueries::new(
                             self.sim.rules(),
                             state,
@@ -1255,19 +1243,19 @@ impl Game {
                             }
                             return Ok(());
                         }
-                        if flags & 0x10 != 0 && !ranged_approach {
+                        if flags & 0x10 != 0 {
                             return self.issue(
                                 actor,
                                 Command::Movement(Move::AttackMove { unit, destination }),
                             );
                         }
-                        if flags & 0x40 != 0 || ranged_approach {
+                        if flags & 0x40 != 0 {
                             return self.issue(
                                 actor,
                                 Command::Movement(Move::ExploreTo {
                                     unit,
                                     destination,
-                                    ignore_future_blockers: ranged_approach || flags & 0x1000 != 0,
+                                    ignore_future_blockers: flags & 0x1000 != 0,
                                 }),
                             );
                         }
