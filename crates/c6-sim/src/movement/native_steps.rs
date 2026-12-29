@@ -946,3 +946,36 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
         }
     }
 }
+
+// Standard seed 43, 42961. A settler and slinger can plan through
+// their capital despite the threat to a builder on that city tile.
+#[test]
+fn city_center_protects_civilians_without_erasing_attack_danger() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let city = PlotId::new(52);
+    let field = PlotId::new(53);
+    let settler = spawn_unit(r, &mut w, actor, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, actor, settler, city, String::new());
+    for plot in [city, field] {
+        spawn_unit(r, &mut w, actor, ids.builder, plot, None);
+    }
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.warrior,
+        PlotId::new(64),
+        None,
+    );
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.next_turn_danger()[city.index()] > 0);
+    let risk = q.capture_risk();
+    assert_eq!(risk[city.index()], 0);
+    assert!(risk[field.index()] > 0);
+}

@@ -144,7 +144,16 @@ impl SpatialQueries<'_> {
                 }
             }
         }
-        if !capture {
+        if capture {
+            // A melee attack on a city targets its defenses. A civilian
+            // inside cannot be captured by entering the tile as on open
+            // ground (Standard seed 43, action 42961).
+            for &id in &player.cities {
+                if let Some(city) = s.cities().get(id) {
+                    out[city.plot.index()] = 0;
+                }
+            }
+        } else {
             self.site_influence(out);
         }
     }
