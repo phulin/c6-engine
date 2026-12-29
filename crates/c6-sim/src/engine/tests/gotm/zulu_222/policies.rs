@@ -404,13 +404,16 @@ fn gotm_222_recorded_chiefdom() {
         records["changes"][0],
         serde_json::json!([50, "classical_republic"])
     );
-    for (name, expected) in [("TechsAcquired", TECHS), ("CivicsAcquired", CIVICS)] {
+    for (name, expected) in [
+        ("TechsAcquired", TECHS.as_slice()),
+        ("CivicsAcquired", CIVICS.as_slice()),
+    ] {
         let actual: Vec<(u32, u16)> =
             serde_json::from_value(records["discoveries"][name].clone()).unwrap();
         assert_eq!(
             actual
                 .into_iter()
-                .take_while(|&(t, _)| t <= 87)
+                .take_while(|&(t, _)| t <= 93)
                 .collect::<Vec<_>>(),
             expected
         );
@@ -496,7 +499,7 @@ pub(super) fn apply_enactments(
 // Collection indices from the two sets of research vectors. Keep the
 // opening independently runnable with just the pair. The dated test
 // below cross-checks every entry against the occurrence stream.
-const TECHS: [(u32, u16); 13] = [
+const TECHS: [(u32, u16); 16] = [
     (10, 2),
     (17, 0),
     (31, 1),
@@ -510,6 +513,9 @@ const TECHS: [(u32, u16); 13] = [
     (66, 9),
     (76, 10),
     (79, 20),
+    (88, 17),
+    (90, 16),
+    (91, 23),
 ];
 const CIVICS: [(u32, u16); 13] = [
     (13, 0),

@@ -3,6 +3,7 @@ use super::*;
 mod artemis;
 mod barbarian_eras;
 mod builders;
+mod campus;
 mod church;
 mod controls;
 mod formations;
@@ -130,11 +131,6 @@ fn check_opening(cards: Option<&Value>) {
                 continue;
             }
             let c = w.state().cities().get(id).unwrap();
-            if id == *cities.last().unwrap() && turn >= 86 {
-                assert_eq!(record["Population"]["86"], 4);
-                assert_eq!(c.population, 5);
-                continue;
-            }
             let t = turn.to_string();
             let mut matched = true;
             assert_eq!(
@@ -243,6 +239,7 @@ fn check_opening(cards: Option<&Value>) {
         }
         if turn == 87 {
             artemis::compare(&pair, w.state(), cities[1]);
+            campus::library(&records[2], &mut w, cities[2]);
             break;
         }
         gp::settle_great_people(r, i, &mut w, actor);
@@ -420,6 +417,7 @@ fn check_opening(cards: Option<&Value>) {
                 } else {
                     match turn {
                         67 => Some(monument),
+                        72 => Some(scout),
                         82 => Some(ProductionItem::District {
                             kind: i.campus,
                             plot: PlotId::new(1648),
@@ -755,6 +753,7 @@ fn check_opening(cards: Option<&Value>) {
                     economy::citizens::lock(r, &mut w, cities[1], PlotId::new(n), 1);
                 }
             }
+            67 => order(&mut w, cities[2], scout),
             68 => {
                 let rival = PlayerId::new(2);
                 w.set_active_player(rival);
@@ -868,33 +867,13 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(r, &mut w, cities[2], PlotId::new(1797), 1);
             }
             81 => {
-                // A counterfactual harvest can close the Campus gap, but
-                // its Food also forces a population mismatch on T86.
                 w.player_mut(actor).unwrap().free_luxuries_mut().pop();
                 economy::reconcile_luxury_amenities(r, &mut w);
-                let city = cities[2];
-                economy::citizens::lock(r, &mut w, city, PlotId::new(1797), 0);
-                economy::citizens::lock(r, &mut w, city, PlotId::new(1796), 1);
-                let site = PlotId::new(1869);
-                assert_eq!(pair["start"]["plots"][1869]["f"], "FEATURE_JUNGLE");
-                assert_eq!(pair["end"]["plots"][1869]["im"], "IMPROVEMENT_FARM");
-                crate::climate::coast::claim(r, &mut w, city, site);
-                let mut baseline = w.state().clone();
-                let mut scratch = DeltaLog::new();
-                let mut trial = baseline.world_mut(&mut scratch);
-                trial.set_turn(82);
-                let rt = SimRuntime::rebuild(trial.state());
-                assert_eq!(
-                    economy::settle_city_activation(r, &mut trial, &rt, city),
-                    None
-                );
-                let q = trial.state().cities().get(city).unwrap().queue[0];
-                assert_eq!((q.progress, q.fraction, q.cost), (10966, 26, 13100));
-                artemis::harvest(&mut w, city, site, 26);
+                campus::clear(&pair, &mut w, cities[2]);
             }
             82 => {
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
-                improve(&mut w, cities[2], 1649, i.camp);
+                campus::camp(&mut w, cities[2]);
                 // Accumulated idle production tests the completion only.
                 order(&mut w, cities[0], ProductionItem::Building(i.water_mill));
             }
@@ -952,7 +931,7 @@ fn check_opening(cards: Option<&Value>) {
             policies::caguana(&mut w, actor, cards.is_some(), 0);
         }
     }
-    assert_eq!((city_matches, rate_matches), (162, 231));
+    assert_eq!((city_matches, rate_matches), (164, 231));
     eprintln!(
         "{city_matches} whole city samples and {rate_matches} rates matched, differences {differences:?}"
     );
