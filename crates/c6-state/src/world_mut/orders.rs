@@ -82,21 +82,7 @@ impl WorldMut<'_> {
     /// Changes to the map or access rights may open a better route as well
     /// as close the old one. Keep the destination and replan on activation.
     pub fn invalidate_waypoints(&mut self) {
-        if self.state.waypoints.is_empty() {
-            return;
-        }
-        if self.deltas.entries().iter().any(|d| {
-            matches!(
-                d,
-                Delta::PlotChanged { .. }
-                    | Delta::DistrictChanged { .. }
-                    | Delta::CityFounded { .. }
-                    | Delta::CityOwnerChanged { .. }
-                    | Delta::CityRemoved { .. }
-                    | Delta::DiplomacyChanged { .. }
-                    | Delta::FullRebuild
-            )
-        }) {
+        if self.deltas.dirty().has(crate::delta::DirtyMask::ROUTES) {
             for (unit, _) in self.state.waypoints.drain(..) {
                 self.deltas.push(Delta::OrderChanged { unit });
             }

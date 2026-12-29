@@ -628,6 +628,48 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     );
 }
 
+// Standard 46, 143617. The settler waits for a hill. A scout removes
+// a village elsewhere at 143643 before the turn closes.
+#[test]
+fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let destination = shift(start, 1);
+    let village = shift(start, -3);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_terrain(destination, Terrain::Grassland, true);
+    w.place_village(village);
+    let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    let order = Command::Movement(MovementOrder::MoveTo { unit, destination });
+    assert!(leg(&mut sim, order).is_empty());
+    for terrain_change in [false, true] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        assert!(w.take_goody(village));
+        if terrain_change {
+            w.set_feature(village, Feature::Woods);
+        }
+        w.invalidate_waypoints();
+        let steps = w.take_waypoints(unit);
+        if terrain_change {
+            assert!(steps.is_empty());
+        } else {
+            assert_eq!(steps.len(), 1);
+            assert_eq!(
+                (steps[0].plot, steps[0].turn),
+                (destination, sim.state.turn() + 1)
+            );
+        }
+    }
+}
+
 // Standard 43, 116434. After a flat step the settler waits before
 // woods. Closing automation must not discard this known-terrain plan.
 #[test]

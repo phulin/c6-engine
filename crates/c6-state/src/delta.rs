@@ -555,13 +555,14 @@ pub enum Delta {
     QuestsChanged,
 }
 
-/// Batch-level gates for sight, luxury distribution and command reports.
+/// Batch-level gates for sight, routes, luxury distribution and command reports.
 /// Spatial and arrival consumers advance directly through the delta stream.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DirtyMask(u32);
 
 impl DirtyMask {
     pub const EMPTY: Self = Self(0);
+    pub(crate) const ROUTES: u32 = 1 << 2;
     pub const VISIBILITY: u32 = 1 << 1;
     pub const AMENITIES: u32 = 1 << 3;
     pub const BUILDER: u32 = 1 << 7;
@@ -608,6 +609,18 @@ impl DeltaLog {
 
     #[inline]
     pub fn push(&mut self, delta: Delta) {
+        self.record(delta, true);
+    }
+
+    /// A village removal changes the plot without changing movement.
+    /// Keep a settler's planned wait while a scout takes a distant village
+    /// (Standard 46, 143617–143677). Other edits still dirty the route.
+    pub(crate) fn village_removed(&mut self, plot: PlotId) {
+        self.record(Delta::PlotChanged { plot }, false);
+    }
+
+    #[inline]
+    fn record(&mut self, delta: Delta, affects_routes: bool) {
         match delta {
             Delta::Government { .. }
             | Delta::ResearchBoosted { .. }
@@ -691,11 +704,17 @@ impl DeltaLog {
             | Delta::CityFounded { .. }
             | Delta::CityOwnerChanged { .. }
             | Delta::CityRemoved { .. }
-            | Delta::CityTerritoryChanged { .. }
-            | Delta::CityBuildingsChanged { .. }
             | Delta::DistrictChanged { .. }
             | Delta::PlotChanged { .. }
-            | Delta::FullRebuild => self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES),
+            | Delta::FullRebuild => {
+                self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES);
+                if affects_routes {
+                    self.dirty.set(DirtyMask::ROUTES);
+                }
+            }
+            Delta::CityTerritoryChanged { .. } | Delta::CityBuildingsChanged { .. } => {
+                self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES);
+            }
         }
         self.entries.push(delta);
     }
@@ -893,10 +912,19 @@ mod tests {
         }));
         assert_eq!(log.dirty(), DirtyMask(DirtyMask::CITY_PLOT));
         log.clear();
-        log.push(Delta::FullRebuild);
+        log.village_removed(plot);
+        assert_eq!(log.entries(), &[Delta::PlotChanged { plot }]);
         assert_eq!(
             log.dirty(),
             DirtyMask(DirtyMask::VISIBILITY | DirtyMask::AMENITIES)
+        );
+        log.push(Delta::PlotChanged { plot });
+        assert!(log.dirty().has(DirtyMask::ROUTES));
+        log.clear();
+        log.push(Delta::FullRebuild);
+        assert_eq!(
+            log.dirty(),
+            DirtyMask(DirtyMask::VISIBILITY | DirtyMask::AMENITIES | DirtyMask::ROUTES)
         );
     }
 }

@@ -123,7 +123,7 @@ impl WorldMut<'_> {
             self.clear_tribal_site(plot);
             self.deltas
                 .improvement_change(&self.state.board, plot, site);
-            self.deltas.push(Delta::PlotChanged { plot });
+            self.deltas.village_removed(plot);
             true
         } else {
             false
