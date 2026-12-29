@@ -261,11 +261,17 @@ same unit outside a request. Rebuild an older index with `game.py` if it
 omits swap cancellations. Standard seed 46 event 235681 clears the horse
 archer's swap before its next move.
 
+A city bombardment names a city and a target plot. The replay checks
+whether the city center can fire, then tries the city's districts in
+order. At Standard event 346396 Pokrovka's center was four tiles from
+the target, but its Encampment was two tiles away. The shot spent the
+Encampment's attack and left the center's attack available.
+
 The Standard opening test reads `full-standard/seed-42/game.jsonl` under
 `artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
 then `draws-standard`. Older recordings may lack the Diplomatic Favor
 amount needed on turn 86. To check Standard through the start of
-turn 99, run
+turn 100, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -278,7 +284,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 99, event 345279 | 16,042 | At 346396 the simulator rejected a city bombardment as out of range. |
+| Standard | Turn 100, event 349724 | 16,399 | At 354300 Windows reported a Missionary on a mission at (61, 26). The simulator left it awake. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

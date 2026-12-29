@@ -1190,7 +1190,20 @@ impl Game {
                 ) else {
                     return Err(format!("no city strike defender at {goal:?}"));
                 };
-                Command::Combat(c6_sim::CombatOrder::CityStrike { city, target })
+                // The request names the city and target plot, even when
+                // the shot comes from its Encampment (Standard 346396).
+                use c6_sim::CombatOrder::{CityStrike, DistrictStrike};
+                let center = Command::Combat(CityStrike { city, target });
+                if self.sim.validate(actor, &center).is_err() {
+                    let c = self.sim.state().cities().get(city).ok_or("missing city")?;
+                    for &district in &c.districts {
+                        let shot = Command::Combat(DistrictStrike { district, target });
+                        if self.sim.validate(actor, &shot).is_ok() {
+                            return self.issue(actor, shot);
+                        }
+                    }
+                }
+                center
             }
             "CITYCOMMAND_SET_FOCUS" => {
                 let city = city.ok_or("missing city")?;
@@ -2166,7 +2179,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 99);
+    check_opening("standard", 100);
 }
 
 #[test]
@@ -3064,8 +3077,8 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
     let mut log = c6_state::DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     // Plot indices agree across map sizes on the first row.
-    let [site, target] = [3, 4].map(PlotId::new);
-    for p in [site, target] {
+    let [site, target, fort, far] = [3, 4, 5, 6].map(PlotId::new);
+    for p in [site, target, fort, far] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
         w.set_feature(p, c6_rules::Feature::None);
     }
@@ -3089,7 +3102,21 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
     });
     w.set_met(actor, enemy);
     w.set_war(actor, enemy, true);
+    c6_sim::economy::complete_item(
+        sim.rules(),
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind: ids.encampment,
+            plot: fort,
+        },
+    );
+    let district = w.state().board().district(fort).unwrap();
     w.move_unit(defender, target);
+    let mut remote = w.state().units().get(defender).unwrap().clone();
+    remote.plot = far;
+    let other = w.spawn_unit(remote);
     let mut game = Game::new(Simulator::from_snapshot(state));
     let strike = |x| {
         json!({
@@ -3098,6 +3125,13 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
         })
     };
     assert!(game.step(&strike(2)).is_err());
+    game.step(&strike(6)).unwrap();
+    let s = game.sim.state();
+    assert!(s.units().get(other).unwrap().hp < 100);
+    assert_eq!(s.units().get(defender).unwrap().hp, 100);
+    assert_eq!(s.cities().get(city).unwrap().strikes_remaining, 1);
+    assert_eq!(s.districts().get(district).unwrap().strikes_remaining, 0);
+    assert!(game.step(&strike(6)).is_err());
     game.step(&strike(4)).unwrap();
     assert!(game.sim.state().units().get(defender).unwrap().hp < 100);
     assert_eq!(
