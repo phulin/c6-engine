@@ -565,7 +565,13 @@ impl Simulator {
                     // A newly visible stop gets the first attempt (Standard
                     // 19624). If a lake blocks it, retry the original goal
                     // on known terrain (Standard 13035).
-                    if steps.is_empty() && order == RouteOrder::Projected(false) && stop_visible {
+                    // In transit the preview would allow a wait on the
+                    // stack. Replan below with live occupancy instead.
+                    if steps.is_empty()
+                        && order == RouteOrder::Projected(false)
+                        && stop_visible
+                        && fallback.is_none()
+                    {
                         let mut query = movement::SpatialQueries::new(
                             &self.rules,
                             &self.state,

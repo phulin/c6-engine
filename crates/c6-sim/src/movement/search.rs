@@ -750,7 +750,11 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         exit_cost: Mp::ZERO,
         embarked: u.embarked,
         tunnel: false,
-        can_stop: true,
+        // A new search can start partway through a friendly stack. The
+        // formation must leave it before refilling (Standard 46, 265946).
+        can_stop: !mode
+            .and_then(|m| m.live_stacks)
+            .is_some_and(|(rules, state, rt)| super::orders::crowded(rules, state, rt, u)),
         land_remaining,
     };
     let capacity = maximum

@@ -402,6 +402,51 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
     }
 }
 
+// Standard 46, 265946. Replanning from a stack cannot defer the
+// rough step to tomorrow without finding a legal stop first.
+#[test]
+fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
+    let (r, ids) = stock_rules();
+    for stacked in [false, true] {
+        let (mut sim, transit) = field();
+        let (back, hill, destination) = (shift(transit, -1), shift(transit, 1), shift(transit, 2));
+        let neighbors = sim.state.board().geometry().neighbors_raw(transit);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        for p in neighbors {
+            if p != back && p != hill {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        for p in [back, transit] {
+            w.set_route(p, RouteTier::Classical);
+        }
+        w.set_terrain(hill, Terrain::Grassland, true);
+        w.set_met(ROME, CHINA);
+        let unit = spawn_unit(r, &mut w, ROME, ids.warrior, transit, None);
+        w.edit_unit(unit, |u| {
+            u.movement = MovementPoints::ONE;
+            u.has_moved = true;
+        });
+        if stacked {
+            spawn_unit(r, &mut w, CHINA, ids.archer, transit, None);
+        }
+        publish(&mut sim);
+        let order = Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination,
+            known_only: false,
+            avoid_land_danger: false,
+        });
+        assert_eq!(
+            leg(&mut sim, order),
+            if stacked { vec![back] } else { vec![] }
+        );
+        let u = sim.state.units().get(unit).unwrap();
+        assert_eq!(u.movement.is_zero(), stacked);
+        assert!(u.has_pending_operation());
+    }
+}
+
 // Standard 44, 278727. The scout can see the first two units, but
 // only discovers that it cannot stop beyond them while in transit.
 #[test]
