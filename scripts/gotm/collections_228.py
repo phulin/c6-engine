@@ -33,6 +33,36 @@ def attach_culture(save, core, pair):
     require(queue == 1 and next_civic == code("CIVIC_ENVIRONMENTALISM")
             and completed == code("CIVIC_DIGITAL_DEMOCRACY") and overflow == 290031,
             "unexpected last civic or overflow")
+    pair["culture_overflow"] = overflow
+    rival = save.Reader(core, 31399593)
+    require(rival.read("iIiiiiiBI") ==
+            (8, code("MOMENT_GOVERNMENT_ENACTED_TIER_1_FIRST_IN_WORLD"),
+             34, -9999, -9999, 3, 140, 0, code("ERA_ANCIENT"))
+            and rival.read("iIi") == (1, code("MOMENT_DATA_GOVERNMENT"), 1)
+            and rival.string() == "" and rival.read("iii") == (0, 0, 3),
+            "unexpected earlier Autocracy")
+    governments = pair["government_moments"] = []
+    used = pair["totals"]["GovernmentInUseByType"]
+    elapsed = used["GOVERNMENT_CHIEFDOM"]
+    for tier, (offset, serial, key, index, era) in enumerate([
+            (31407867, 255, "AUTOCRACY", 1, "CLASSICAL"),
+            (31456690, 887, "MERCHANT_REPUBLIC", 6, "MEDIEVAL"),
+            (31509434, 1574, "DEMOCRACY", 9, "INDUSTRIAL"),
+            (31523354, 1755, "DIGITAL_DEMOCRACY", 11, "INDUSTRIAL")], 1):
+        r = save.Reader(core, offset)
+        kind = f"MOMENT_GOVERNMENT_ENACTED_TIER_{tier}_FIRST"
+        if tier > 1:
+            kind += "_IN_WORLD"
+        require(r.read("iIiiiiiBI") == (8, code(kind), elapsed, -9999, -9999, 0, serial,
+                                        0, code("ERA_" + era)), "unexpected government moment")
+        require(r.read("iIi") == (1, code("MOMENT_DATA_GOVERNMENT"), index)
+                and r.string() == "", "unexpected government data")
+        other, extra, points = r.read("iii")
+        require(other == extra == 0, "unexpected government context")
+        governments.append(dict(turn=elapsed, government=key.lower(), index=index,
+                                points=points, serial=serial, era=era.lower()))
+        elapsed += used["GOVERNMENT_" + key]
+    require(elapsed == adopted + 1, "government tenure mismatch")
     keys = (
         "levee_en_masse ecommerce collective_activism online_communities "
         "satellite_broadcasts market_economy colonial_taxes heritage_tourism "
@@ -474,6 +504,15 @@ def attach_progress(save, core, pair):
         if kind == "TECH":
             for key in ["TECH_APPRENTICESHIP", "TECH_SAILING", "TECH_RADIO", "TECH_INDUSTRIALIZATION"]:
                 save.require((code(key), 1) in boosts, f"missing boost for {key}")
+        else:
+            save.require(r.count() == count, "bad civic progress count")
+            progress = [r.read("Ii") for _ in range(count)]
+            save.require([h for h, _ in progress] == keys_in_order, "bad civic order")
+            future = code("CIVIC_NEAR_FUTURE_GOVERNANCE")
+            save.require((future, 1) in boosts and (code("CIVIC_DIGITAL_DEMOCRACY"), 1) in boosts
+                         and (code("CIVIC_ENVIRONMENTALISM"), 0) in progress,
+                         "unexpected closing civic balances")
+            pair["future_progress"] = dict(progress)[future]
         target = "TECH_MATHEMATICS" if kind == "TECH" else "CIVIC_RECORDED_HISTORY"
         save.require((code(target), 1) in boosts, f"missing boost for {target}")
 

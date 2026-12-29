@@ -94,6 +94,15 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
             let mut choices = r.governments.iter().filter(|g| g.tier == tier);
             let first = choices.next().unwrap().kind;
             let second = choices.next().unwrap().kind;
+            // Announcing the next tier before enactment cannot claim its first.
+            let mut preview = sim.snapshot();
+            ages::record(
+                &mut preview.world_mut(&mut DeltaLog::new()),
+                id,
+                Moment::GovernmentTier(tier),
+            );
+            assert_eq!(score(&preview, id), score(sim.state(), id));
+            assert_eq!(preview.history(), sim.state().history());
             for government in [first, second] {
                 let mut state = sim.snapshot();
                 let mut log = DeltaLog::new();
@@ -119,6 +128,14 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
                     u32::from(tier) * if id == A { 3 } else { 2 }
                 );
             }
+            let mut entries = sim.state().government_moments(id);
+            let item = entries.nth(usize::from(tier - 1)).unwrap();
+            assert_eq!(item.government, first);
+            assert_eq!(item.tier, tier);
+            assert_eq!(item.world_first, id == A);
+            assert_eq!(item.world_era, Future);
+            assert_eq!(item.era_score, if id == A { 3 } else { 2 });
+            assert!(entries.next().is_none());
             assert!(
                 sim.state()
                     .history()

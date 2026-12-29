@@ -34,7 +34,18 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 364;
+pub const SNAPSHOT_VERSION: u32 = 366;
+
+/// The first government enacted at a tier, even after changing within it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GovernmentMoment {
+    pub government: c6_core::GovernmentKind,
+    pub tier: u8,
+    pub turn: u32,
+    pub world_era: Era,
+    pub world_first: bool,
+    pub era_score: u32,
+}
 
 /// The type that earned a strategic, domain or formation first survives
 /// upgrades and losses. Only domain moments carry the player's own era.
@@ -221,6 +232,7 @@ pub struct GameState {
     pub(crate) exploration: Vec<ExplorationRegions>,
     pub(crate) free_city_research: FreeCityResearch,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
+    pub(crate) government_moments: Vec<(PlayerId, GovernmentMoment)>,
     pub(crate) unit_moments: Vec<(PlayerId, UnitMoment)>,
     pub(crate) railroads: Vec<(PlayerId, RailroadConnection)>,
     pub(crate) active_player: PlayerId,
@@ -361,6 +373,7 @@ impl GameState {
             exploration: Vec::new(),
             free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
+            government_moments: Vec::new(),
             unit_moments: Vec::new(),
             railroads: Vec::new(),
             created_products: [0; c6_rules::works::Product::ALL.len()],
@@ -490,6 +503,12 @@ impl GameState {
 
     pub fn known_exploration_regions(&self, owner: PlayerId) -> &[u16] {
         &self.exploration[owner.index()].known
+    }
+
+    pub fn government_moments(&self, player: PlayerId) -> impl Iterator<Item = &GovernmentMoment> {
+        self.government_moments
+            .iter()
+            .filter_map(move |(owner, item)| (*owner == player).then_some(item))
     }
 
     pub fn unit_moments(&self, player: PlayerId) -> impl Iterator<Item = &UnitMoment> {

@@ -193,6 +193,7 @@ fn record_event(
     }
     let mut recruitment = None;
     let mut debut = None;
+    let mut government_first = None;
     let mut unit_first = None;
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
@@ -381,11 +382,15 @@ fn record_event(
         // ObsoleteEra filters by configured start era, never the current
         // world era. All four tiers and both governor moments allow Ancient starts.
         Moment::GovernmentTier(tier @ 1..=4) => {
+            if p.government.is_none() || rules.government(p.government).tier != tier {
+                return;
+            }
             let key = MomentKey::GovernmentTier(tier);
             let first = !world.state().history().iter().any(|&(_, k)| k == key);
             if !world.remember_moment(actor, key) {
                 return;
             }
+            government_first = Some((tier, first));
             2 + u32::from(first)
         }
         Moment::GovernorAppointed => {
@@ -427,6 +432,9 @@ fn record_event(
         0
     };
     world.award_era_score(actor, points + bonus, None);
+    if let Some((tier, first)) = government_first {
+        world.record_government_moment(actor, tier, first, points + bonus);
+    }
     if let Some((key, kind, first)) = unit_first {
         world.record_unit_moment(actor, key, kind, first, points + bonus);
     }

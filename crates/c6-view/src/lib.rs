@@ -178,6 +178,10 @@ impl<'a> PlayerView<'a> {
     pub fn first_railroad(&self) -> Option<&'a c6_state::game::RailroadConnection> {
         self.state.first_railroad(self.actor)
     }
+    /// First enactment of each government tier in chronological order.
+    pub fn government_moments(&self) -> impl Iterator<Item = &'a c6_state::game::GovernmentMoment> {
+        self.state.government_moments(self.actor)
+    }
     /// Our first units by strategic resource, domain and formation rank.
     pub fn unit_moments(&self) -> impl Iterator<Item = &'a c6_state::game::UnitMoment> {
         self.state.unit_moments(self.actor)

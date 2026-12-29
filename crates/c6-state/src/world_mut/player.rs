@@ -17,41 +17,11 @@ pub struct PlayerEdit<'a> {
     log: &'a mut DeltaLog,
 }
 
+mod moments;
 mod promotion;
 mod research;
 
 impl WorldMut<'_> {
-    /// Attach the payload to the first just accepted by remember_moment.
-    pub fn record_unit_moment(
-        &mut self,
-        player: PlayerId,
-        key: crate::MomentKey,
-        unit: c6_core::UnitKind,
-        world_first: bool,
-        era_score: u32,
-    ) {
-        debug_assert_eq!(self.state.history.last(), Some(&(player, key)));
-        let player_era = match key {
-            crate::MomentKey::FirstShip | crate::MomentKey::FirstAircraft => {
-                Some(self.state.players.get(player).unwrap().era)
-            }
-            _ => None,
-        };
-        self.state.unit_moments.push((
-            player,
-            crate::game::UnitMoment {
-                key,
-                unit,
-                turn: self.state.turn,
-                world_era: self.state.world_era,
-                player_era,
-                world_first,
-                era_score,
-            },
-        ));
-        self.deltas.push(Delta::AgeChanged { player });
-    }
-
     pub fn report_enterprise_opportunity(
         &mut self,
         player: PlayerId,
