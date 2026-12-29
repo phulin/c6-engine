@@ -667,3 +667,35 @@ fn opinion_samples_a_route_in_both_directions_only_on_owner_activation() {
     assert_eq!(scores(&w), [0, 2]);
 }
 mod cultural_victory;
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn recorded_trader_arrival_precedes_the_rest_of_deactivation() {
+    use c6_core::MovementPoints;
+
+    let (mut state, _, port, _, trader) = crossing();
+    unlock(&mut state.world_mut(&mut DeltaLog::new()));
+    let mut sim = checkpoint(&state);
+    send(&mut sim, trader, port);
+    let mut state = sim.snapshot();
+    let turn = state.turn();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(turn + 1);
+    let balance = MovementPoints::from_whole(2);
+    w.edit_unit(trader, |u| u.movement = balance);
+
+    let mut recorded = checkpoint(&state);
+    recorded.external_ai = true;
+    let mut uninterrupted = checkpoint(&state);
+    uninterrupted.external_ai = true;
+    assert_eq!(recorded.next_recorded_trader(), Some((trader, balance)));
+    let u = recorded.state().units().get(trader).unwrap();
+    assert_eq!((u.plot, u.movement), (row(39), MovementPoints::ZERO));
+    recorded.finish_recorded_orders();
+    uninterrupted.finish_recorded_orders();
+    assert_eq!(recorded.state(), uninterrupted.state());
+    recorded.finish_activation(ROME, &mut Vec::new());
+    uninterrupted.finish_activation(ROME, &mut Vec::new());
+    assert_eq!(recorded.state(), uninterrupted.state());
+}

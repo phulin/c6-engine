@@ -48,7 +48,6 @@ struct Game {
     boosts_before_activation: c6_core::BitMask128,
     last: Option<(UnitId, Value)>,
     promoted_in_motion: BTreeSet<UnitId>,
-    closing_traders: Vec<(UnitId, Value)>,
 }
 impl Game {
     // Windows identifiers are local to the owner. An order can precede
@@ -431,19 +430,11 @@ impl Game {
             .map(|d| d.kind)
             .ok_or_else(|| format!("unknown civic {key}"))
     }
-    fn check_traders(&mut self) -> Check<()> {
-        for (id, after) in std::mem::take(&mut self.closing_traders) {
-            self.check_unit(id, &after)?;
-            self.results += 1;
-        }
-        Ok(())
-    }
     fn step(&mut self, a: &Value) -> Check<()> {
         match a["kind"].as_str().unwrap() {
             "frame" => {
                 if self.ended {
                     self.sim.finish_recorded_orders();
-                    self.check_traders()?;
                 }
                 return self.check(a);
             }
@@ -451,13 +442,6 @@ impl Game {
                 let (id, order) = self.last.take().ok_or("orphan result")?;
                 if order["event_index"] != a["action"] {
                     return Err("mismatched unit result".into());
-                }
-                if self.ended
-                    && order["name"] == "finish_moves"
-                    && order["unit_key"] == "UNIT_TRADER"
-                {
-                    self.closing_traders.push((id, a["after"].clone()));
-                    return Ok(());
                 }
                 self.check_unit(id, &a["after"]).map_err(|e| {
                     format!(
@@ -502,7 +486,6 @@ impl Game {
                     Command::EndTurn
                 };
                 self.issue(active, end)?;
-                self.check_traders()?;
             }
             // The simulator completes an empty Free Cities turn internally.
             if raw == 62
@@ -863,20 +846,6 @@ impl Game {
             _ if !a["before"].is_null() => {
                 let b = &a["before"];
                 let unit = self.unit(b, a["unit_key"].as_str().unwrap())?;
-                // The automatic trade step is part of EndTurn. Windows
-                // calls FinishMoves after changing tiles (Online 50797).
-                // Check movement here and the full result after EndTurn.
-                if self.ended && name == "finish_moves" && a["unit_key"] == "UNIT_TRADER" {
-                    let s = self.sim.state();
-                    if self.last.is_some()
-                        || !s.trade_routes().iter().any(|(_, r)| r.trader_unit == unit)
-                        || b["moves"] != s.units().get(unit).unwrap().movement.q8()
-                    {
-                        return Err(format!("unexpected trader at {:?}", a["event_index"]));
-                    }
-                    self.last = Some((unit, a.clone()));
-                    return Ok(());
-                }
                 // Online 61932. The AI drops the route before calling
                 // Promote, but the activity remains "mission" until the
                 // next operation (65858), even through a new turn.
@@ -1383,7 +1352,6 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         orders: 0,
         last: None,
         promoted_in_motion: BTreeSet::new(),
-        closing_traders: Vec::new(),
         ai: 0,
         waiting: HashMap::new(),
         previous_camps: Value::Null,
@@ -1402,7 +1370,6 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         }
         if row["kind"] == "footer" {
             if rows.next().is_some()
-                || !game.closing_traders.is_empty()
                 || !game.terminal
                 || game.last.is_some()
                 || game.frames != num(&row["frames"])
@@ -1456,6 +1423,27 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                 game.ai += 1;
             }
         }
+        // DoAutomation reveals terrain before FinishMoves. The discovery
+        // can consume random draws (Standard 104998), so pause at the
+        // trader before checking either the call count or the result.
+        let trader =
+            if game.ended && row["name"] == "finish_moves" && row["unit_key"] == "UNIT_TRADER" {
+                let (unit, movement) = game
+                    .sim
+                    .next_recorded_trader()
+                    .ok_or("missing automatic trader")?;
+                let before = &row["before"];
+                if game.last.is_some()
+                    || game.unit(before, "UNIT_TRADER")? != unit
+                    || before["moves"] != movement.q8()
+                    || game.sim.state().units().get(unit).unwrap().plot != plot(before)
+                {
+                    return Err(format!("unexpected trader at {:?}", row["event_index"]));
+                }
+                Some(unit)
+            } else {
+                None
+            };
         if let Some(calls) = row["calls"].as_u64() {
             let got = game.sim.state().rng().gameplay.call_count();
             if u64::from(got) != calls {
@@ -1464,6 +1452,10 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                     row["turn"], row["event_index"], game.orders
                 ));
             }
+        }
+        if let Some(unit) = trader {
+            game.last = Some((unit, row));
+            continue;
         }
         let opening = row["name"] == "activate"
             && rows.peek().is_some_and(|a| {

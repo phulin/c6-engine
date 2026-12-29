@@ -162,6 +162,23 @@ impl Simulator {
         actor: PlayerId,
         events: &mut Vec<GameEvent>,
     ) {
+        self.run_automation(actor, events, false);
+    }
+
+    /// Windows records FinishMoves after the trader arrives and reveals
+    /// tiles, before later units act. Return its balance before the debit.
+    #[cfg(feature = "native-replay")]
+    pub fn next_recorded_trader(&mut self) -> Option<(UnitId, c6_core::MovementPoints)> {
+        assert!(self.external_ai && self.finished_orders.is_none());
+        self.run_automation(self.state.active_player(), &mut Vec::new(), true)
+    }
+
+    fn run_automation(
+        &mut self,
+        actor: PlayerId,
+        events: &mut Vec<GameEvent>,
+        pause_at_trader: bool,
+    ) -> Option<(UnitId, c6_core::MovementPoints)> {
         let human = self
             .state
             .players()
@@ -169,6 +186,9 @@ impl Simulator {
             .unwrap()
             .human_difficulty
             .is_some();
+        #[cfg(feature = "native-replay")]
+        let mut cursor = std::mem::take(&mut self.automation_cursor);
+        #[cfg(not(feature = "native-replay"))]
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
@@ -198,7 +218,8 @@ impl Simulator {
                     .then_some(key)
                 });
                 if let Some(key) = route {
-                    let can_move = !u.movement.is_zero();
+                    let movement = u.movement;
+                    let can_move = !movement.is_zero();
                     crate::economy::trade::settle_route(
                         &self.rules,
                         &mut self.state.world_mut(&mut self.deltas),
@@ -206,6 +227,13 @@ impl Simulator {
                         can_move,
                     );
                     self.publish_unit_arrivals();
+                    if pause_at_trader && can_move {
+                        #[cfg(feature = "native-replay")]
+                        {
+                            self.automation_cursor = cursor;
+                        }
+                        return Some((id, movement));
+                    }
                     continue;
                 }
             }
@@ -315,6 +343,7 @@ impl Simulator {
                 }
             }
         }
+        None
     }
 
     // Activate continues an operation directly. A sentry or a prior HOLD
