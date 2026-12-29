@@ -1124,9 +1124,16 @@ impl Game {
                             attacker: unit,
                             plot: plot(p),
                         });
-                        // A distant target may already be out of sight.
-                        // Validate rejection before handling the queue.
-                        if matches!(self.sim.validate(actor,&attack), Err(c6_sim::CommandError::Combat(reason)) if reason=="NotVisible" || reason=="OutOfRange")
+                        // Shared sight can reveal a target the archer
+                        // cannot fire on. After moving, a blocked shot
+                        // replaces the current operation and stays queued
+                        // (Standard 46, 110182 and Standard 43, 99217).
+                        if let Err(c6_sim::CommandError::Combat(reason)) =
+                            self.sim.validate(actor, &attack)
+                            && matches!(
+                                reason.as_str(),
+                                "NotVisible" | "OutOfRange" | "CannotAttack"
+                            )
                         {
                             return self.replace_unavailable(actor, unit, a);
                         }
@@ -1704,6 +1711,84 @@ fn swap_clears_only_the_participating_formations_requests() {
     assert!(!game.mission_without_order.contains(&first));
     assert!(!game.waiting.contains_key(&second));
     assert!(game.waiting.contains_key(&other));
+}
+
+#[test]
+fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
+    use c6_core::MovementPoints;
+    use c6_rules::{Feature, Terrain};
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let actor = seat(0);
+    let ids = sim.stock_ids();
+    let mut state = sim.snapshot();
+    let warrior = |owner| {
+        state
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == owner && u.kind == ids.warrior)
+            .unwrap()
+            .0
+    };
+    let archer = warrior(actor);
+    let target = warrior(seat(1));
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [start, ridge, goal] = [3, 4, 5].map(PlotId::new);
+    for plot in [start, ridge, goal] {
+        w.set_terrain(plot, Terrain::Grassland, plot == ridge);
+        w.set_feature(plot, Feature::None);
+    }
+    w.set_war(actor, seat(1), true);
+    w.move_unit(archer, start);
+    w.move_unit(target, goal);
+    w.edit_unit(archer, |u| {
+        u.kind = ids.archer;
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+        u.standing_order = c6_state::StandingOrder::MoveTo {
+            destination: ridge,
+            allow_attack: false,
+        };
+    });
+    w.update_player_sight(actor, |p, _, _| {
+        for plot in [start, ridge, goal] {
+            p.discovered.insert(plot.index());
+            p.visible.insert(plot.index());
+        }
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let cmd = Command::Combat(c6_sim::CombatOrder::RangeAttack {
+        attacker: archer,
+        plot: goal,
+    });
+    assert!(
+        matches!(game.sim.validate(actor, &cmd), Err(c6_sim::CommandError::Combat(reason)) if reason == "CannotAttack")
+    );
+    let mut unit = json!({
+        "owner": 0, "id": 1, "x": 3, "y": 0, "damage": 0, "moves": 256,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "490cc8e1",
+        "queue": 1, "front": 19,
+    });
+    game.step(&json!({
+        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+        "type_key": "UNITOPERATION_RANGE_ATTACK", "unit_key": "UNIT_ARCHER",
+        "handler": 26, "parameters": {"x": 5, "y": 0}, "before": unit,
+    }))
+    .unwrap();
+    unit["activity"] = json!("6b25012e");
+    unit["front"] = json!(26);
+    game.step(&json!({"kind": "result", "action": 1, "after": unit}))
+        .unwrap();
+    game.step(&json!({
+        "kind": "action", "name": "finish_moves", "event_index": 2,
+        "owner": 0, "unit_key": "UNIT_ARCHER", "before": unit,
+    }))
+    .unwrap();
+    unit["moves"] = json!(0);
+    game.step(&json!({"kind": "result", "action": 2, "after": unit}))
+        .unwrap();
+    assert_eq!(game.sim.state().units().get(target).unwrap().hp, 100);
 }
 
 #[test]
