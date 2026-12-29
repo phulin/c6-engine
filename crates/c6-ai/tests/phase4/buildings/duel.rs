@@ -576,3 +576,52 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
     assert_eq!(rates(&restored, A, other), (0, 0));
     assert_eq!(rates(&restored, B, home), (0, 0));
 }
+
+#[test]
+fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
+    let (r, i) = stock_rules();
+    let (sim, (old, new)) = scenario(&[Major, Major], |w| {
+        let old = found(w, A, 4);
+        found(w, B, 19);
+        for legacy in [
+            Legacy::Libraries,
+            Legacy::WorkshopCulture,
+            Legacy::FactoryProduction,
+        ] {
+            w.retire_person(A, legacy);
+        }
+        let new = found(w, A, 11);
+        w.retire_person(B, Legacy::Universities);
+        let output = |w: &WorldMut<'_>, city, k| {
+            economy::building_output(r, w.state(), city, k).unwrap() - r.building(k).yields
+        };
+        for city in [old, new] {
+            w.edit_city(city, |c| c.luxury_amenities = 1);
+            assert_eq!(output(w, city, i.library).science, 100);
+            assert_eq!(output(w, city, i.workshop).culture, 300);
+            assert_eq!(output(w, city, i.factory).production, 200);
+        }
+        w.transfer_city(old, B);
+        assert_eq!(output(w, old, i.library).science, 0);
+        assert_eq!(output(w, old, i.university).science, 0);
+        w.transfer_city(old, A);
+        assert_eq!(output(w, old, i.library).science, 0);
+        assert_eq!(output(w, old, i.workshop).culture, 0);
+        assert_eq!(output(w, old, i.factory).production, 0);
+        // A second Mausoleum activation adds one new copy to both cities.
+        w.retire_person(A, Legacy::AdditionalWorkshopCulture);
+        w.retire_person(A, Legacy::AdditionalFactoryProduction);
+        (old, new)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for (city, n) in [(old, 1), (new, 2)] {
+        assert_eq!(
+            view.building_output(city, i.workshop).unwrap().culture,
+            300 * n
+        );
+        assert_eq!(
+            view.building_output(city, i.factory).unwrap().production,
+            r.building(i.factory).yields.production + 200 * n
+        );
+    }
+}

@@ -15,6 +15,10 @@ pub fn predicate_matches(
             .map_or(ctx.foreign_player, |p| state.board().owner(p))
     };
     match pred {
+        Predicate::Retired(k) if k.changes_building_yield() => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| c.owner == ctx.player && c.building_legacies.contains(*k as usize)),
         Predicate::Retired(k) => state
             .players()
             .get(ctx.player)

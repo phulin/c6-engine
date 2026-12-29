@@ -82,6 +82,14 @@ impl WorldMut<'_> {
             .gp_bonuses
             .insert(bonus as usize);
         self.deltas.push(Delta::PlayerChanged { player: owner });
+        if bonus.changes_building_yield() {
+            // Apply to every existing city, including those with no host building yet.
+            for city in self.state.players.get(owner).unwrap().cities.clone() {
+                self.edit_city(city, |c| {
+                    c.building_legacies.insert(bonus as usize);
+                });
+            }
+        }
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
             self.deltas.push(Delta::SightChanged { owner });
         }

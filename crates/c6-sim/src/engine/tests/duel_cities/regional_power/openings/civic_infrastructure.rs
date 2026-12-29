@@ -222,11 +222,38 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
         assert_eq!(a.completed, Some(RepairBuilding(market)));
         assert_eq!(b.completed, Some(RepairBuilding(mall)));
         let food = economy::growth_forecast(r, s, home).unwrap().surplus_q8;
-        assert_eq!(a.food_change_q8, food + (4 + 2 * power) * 256);
+        // TurnManager credits growth before refreshing demand. Repair
+        // restores the building while the pillaged load list is in use.
+        assert_eq!(a.food_change_q8, food + 6 * 256);
+        let mut immediate = s.clone();
+        let rt = SimRuntime::rebuild(s);
+        let mut w = immediate.world_mut(&mut log);
+        for (city, k) in [(home, market), (away, mall)] {
+            economy::complete_item(r, &mut w, &rt, city, RepairBuilding(k));
+            assert_eq!(w.state().cities().get(city).unwrap().required_power(r), 0);
+        }
+        let check = |state: &GameState, powered: i32| {
+            assert_eq!(
+                economy::building_output(r, state, home, market)
+                    .unwrap()
+                    .food,
+                400 + 200 * powered
+            );
+            assert_eq!(
+                economy::city_net_amenities(r, state, away) - b.before_production.amenities,
+                1 + powered
+            );
+        };
+        check(w.state(), 1);
+        power::settle(r, &mut w, CHINA);
+        check(w.state(), power);
         assert_eq!(
-            i64::from(f.cities[1].amenities - b.before_production.amenities),
+            f.cities[1].amenities - b.before_production.amenities,
             1 + power
         );
+        for panel in &f.cities {
+            assert_eq!((panel.required, panel.missing), (1, (1 - power) as u16));
+        }
     }
 }
 

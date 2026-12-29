@@ -185,6 +185,10 @@ pub(crate) fn create_city(
         districts: Vec::new(),
         wonder_districts: Vec::new(),
         zoning: Vec::new(),
+        // PlayerCities receives OnCityBuilt. Only building yield effects
+        // consult this snapshot. On transfer CopyBuildings then overwrites
+        // the new component from a temporary copy with empty yield arrays.
+        building_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
         buildings: c6_core::BitMask128::EMPTY,
         pillaged_buildings: c6_core::BitMask128::EMPTY,
         full_cost_repairs: c6_core::BitMask128::EMPTY,

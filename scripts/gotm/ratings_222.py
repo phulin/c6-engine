@@ -161,7 +161,7 @@ def strategic_production(core, pair, save):
 
     # Construction histories omit inherited buildings. Check the locations
     # and pillage flags in each city's complete Buildings v10 arrays.
-    sites, power = [], {}
+    sites, power, science = [], {}, {}
     count = 138
     marker = struct.pack("<iiI", 10, count, save.type_id("BUILDING_MONUMENT"))
     for c in pair["cities"]:
@@ -173,6 +173,38 @@ def strategic_production(core, pair, save):
         locations = dict(struct.iter_unpack("<Ih", core[base:flags-4]))
         damage = dict(struct.iter_unpack("<IB", core[flags:flags + count * 5]))
         save.require(len(locations) == count and list(locations) == list(damage), "building order")
+        # Buildings v10 has separate percentage, flat and envoy arrays.
+        # Flat changes can precede construction of the target building.
+        r = save.Reader(core, base + 3186)
+        percent, flat, envoys = [[r.read("IIi") for _ in range(r.count())] for _ in range(3)]
+        y = save.type_id("YIELD_SCIENCE")
+        campus = [save.type_id("BUILDING_" + b) for b in ("LIBRARY", "UNIVERSITY", "RESEARCH_LAB")]
+        save.require(len(envoys) == 26 and all(k in locations for k, _, _ in percent + flat + envoys),
+                     "building yield arrays")
+        def bonuses(rows):
+            return [sum(n for k, t, n in rows if k == b and t == y) for b in campus]
+        original, previous, liberator = struct.unpack_from("<3i", core, start + 20)
+        science[c["plot"]] = dict(original=original, occupied=core[start + 58],
+                                 percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
+        if c["plot"] == 2180:
+            from faith_218 import job_plots
+            save.require((original, previous, liberator) == (1, 1, -1), "2180 ownership")
+            save.require([locations[b] for b in campus] == [2033]*3 and not any(damage[b] for b in campus),
+                         "2180 Campus buildings")
+            save.require(all(locations[save.type_id("BUILDING_" + b)] < 0 for b in
+                             ("MILITARY_ACADEMY", "SEAPORT", "STAR_FORT", "PALACE")),
+                         "2180 other Science sources")
+            # Citizens v2 has two 37-entry vectors followed by the yield focus.
+            pos = core.index(struct.pack("<3i", 2, 37, 1), start + 2200, start + 2500)
+            _, count1, *jobs = struct.unpack_from("<78i", core, pos)
+            save.require(count1 == jobs[37] == 37 and jobs[-1] == 6 and sum(jobs[:37]) == 1,
+                         "2180 assignments")
+            worked = [q for q, n in zip(job_plots(c["plot"], pair["end"]["width"]), jobs[38:-1],
+                                        strict=True) for _ in range(n)]
+            save.require(len(worked) == c["pop"] and all(pair["end"]["plots"][q]["oc"] == c["id"]
+                                                        for q in worked), "2180 jobs")
+            science[c["plot"]]["worked"] = worked
+
         names = {}
         for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY COAL_POWER_PLANT FACTORY "
                      "RESEARCH_LAB BROADCAST_CENTER STOCK_EXCHANGE").split():
@@ -213,7 +245,7 @@ def strategic_production(core, pair, save):
     progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
     save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
                  "unit production accounts")
-    return dict(stock=stock, sites=sites, power=power, city=city["plot"], bombard_q8=progress[54][1])
+    return dict(stock=stock, sites=sites, power=power, science=science, city=city["plot"], bombard_q8=progress[54][1])
 
 
 def policies(core, save, offset, government):
@@ -564,8 +596,9 @@ if __name__ == "__main__":
     result["military_counts"], result["civilian_costs"] = construction_counts(
         raw, pair["turns"][-1]["stats"], save, result)
     from great_people import timeline
-    result["newton"], = [turn for turn, seat_id, key, _ in timeline(raw, save)
-                         if seat_id == 0 and key == "isaac_newton"]
+    people = timeline(raw, save)
+    for name, person in [("newton", "isaac_newton"), ("einstein", "albert_einstein")]:
+        result[name], = [turn for turn, seat_id, key, _ in people if seat_id == 0 and key == person]
     if args.start:
         first, first_seat = save.game_core(args.start)
         save.require(first_seat == seat, "opening seat mismatch")

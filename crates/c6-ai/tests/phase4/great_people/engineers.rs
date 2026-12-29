@@ -240,14 +240,24 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     activate(&mut sim, unit);
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(ids.workshop) && c.has_building(ids.factory));
-    assert_eq!(
-        economy::city_yields(r, sim.state(), city).production - source_before.production,
-        500 + r.building(ids.workshop).yields.production
-    );
-    assert_eq!(
-        economy::city_yields(r, sim.state(), recipient).production - recipient_before.production,
-        300
-    );
+    // The host's previous demand list is still empty. Both cities
+    // receive powered Factory output. Only the host adds Watt's +2.
+    let check = |s: &GameState, factory| {
+        assert_eq!(
+            economy::city_yields(r, s, city).production - source_before.production,
+            factory + 200 + r.building(ids.workshop).yields.production
+        );
+        assert_eq!(
+            economy::city_yields(r, s, recipient).production - recipient_before.production,
+            factory
+        );
+    };
+    assert_eq!(c.required_power(r), 0);
+    check(sim.state(), 600);
+    let mut s = sim.snapshot();
+    economy::power::settle(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+    assert_eq!(s.cities().get(city).unwrap().required_power(r), 2);
+    check(&s, 300);
 }
 
 #[test]

@@ -224,15 +224,34 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 assert_eq!(change.culture, output.culture);
                 assert_eq!(v.city_yields(other), nearby);
             } else {
-                assert_eq!(output.production, 300 + 200 * n);
+                // Activation one creates the Factory before its first
+                // power refresh. Activation two only adds a local grant.
+                let regional = if n == 1 { 600 } else { 300 };
+                assert_eq!(output.production, regional + 200 * n);
                 assert_eq!(
                     change.production,
                     output.production + r.building(i.workshop).yields.production
                 );
-                assert_eq!(v.city_yields(other).production, nearby.production + 300);
+                assert_eq!(
+                    v.city_yields(other).production,
+                    nearby.production + regional
+                );
             }
             if n == 1 {
                 let mut s = sim.snapshot();
+                if building == i.factory {
+                    economy::power::settle(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+                    assert_eq!(
+                        economy::city_yields(r, &s, other).production,
+                        nearby.production + 300
+                    );
+                    assert_eq!(
+                        economy::building_output(r, &s, city, building)
+                            .unwrap()
+                            .production,
+                        500
+                    );
+                }
                 s.world_mut(&mut DeltaLog::new())
                     .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
                 sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -257,6 +276,23 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             city,
             ProductionItem::RepairBuilding(building),
         );
+        if building == i.factory {
+            // The pillaged snapshot had no Factory demand. As with a
+            // new grant, repair gets powered output until recalculation.
+            assert_eq!(
+                economy::city_yields(r, w.state(), city).production,
+                expected.production + 300
+            );
+            assert_eq!(
+                economy::city_yields(r, w.state(), other).production,
+                nearby.production + 600
+            );
+            economy::power::settle(r, &mut w, A);
+            assert_eq!(
+                economy::city_yields(r, w.state(), other).production,
+                nearby.production + 300
+            );
+        }
         assert_eq!(expected, economy::city_yields(r, w.state(), city));
     }
 }

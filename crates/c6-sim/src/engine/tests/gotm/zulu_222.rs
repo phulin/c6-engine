@@ -14,6 +14,7 @@ mod inspirations;
 mod payments;
 mod policies;
 mod research;
+mod scientists;
 mod scores;
 mod settler;
 mod stock;

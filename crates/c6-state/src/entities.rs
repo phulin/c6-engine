@@ -797,6 +797,8 @@ pub struct City {
     pub wonder_districts: Vec<(usize, PlotId)>,
     /// Zoning sites for repeatable districts and center repairs, even at zero progress.
     pub zoning: Vec<DistrictId>,
+    /// Great Person effects attached to this incarnation's Buildings component.
+    pub building_legacies: BitMask64,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
     /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.

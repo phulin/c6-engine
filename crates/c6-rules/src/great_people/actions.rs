@@ -45,6 +45,23 @@ pub enum Legacy {
     AdditionalFactoryProduction,
 }
 
+impl Legacy {
+    /// Permanent player-city AdjustBuildingYieldChange effects.
+    pub const fn changes_building_yield(self) -> bool {
+        use Legacy::*;
+        matches!(
+            self,
+            Libraries
+                | Universities
+                | Laboratories
+                | WorkshopCulture
+                | AdditionalWorkshopCulture
+                | FactoryProduction
+                | AdditionalFactoryProduction
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surrounding {
     Mountain,
