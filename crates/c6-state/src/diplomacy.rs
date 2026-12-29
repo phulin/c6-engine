@@ -358,9 +358,14 @@ impl DiplomacyMatrix {
         self.cells[i].occupies_original_city = value;
     }
 
-    pub(crate) fn block_influence(&mut self, sender: PlayerId, minor: PlayerId) {
+    pub(crate) fn set_influence_blocked(
+        &mut self,
+        sender: PlayerId,
+        minor: PlayerId,
+        blocked: bool,
+    ) {
         let i = self.idx(sender, minor);
-        self.cells[i].influence_blocked = true;
+        self.cells[i].influence_blocked = blocked;
     }
 
     pub(crate) fn set_history(&mut self, a: PlayerId, b: PlayerId, history: DiplomaticHistory) {
@@ -682,7 +687,6 @@ impl DiplomacyMatrix {
         } else {
             self.deals
                 .retain(|deal| !deal.between(a, b) || deal.terms.peace.is_none());
-            self.cells[ab].influence_blocked = false;
             let until = if treaty_turns == 0 {
                 0
             } else {

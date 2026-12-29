@@ -36,7 +36,27 @@ def governor_titles(save, core, pair, research, modifiers):
         return tag
 
     player = ref(18716235, 334, (2, 0, 0, 0))
-    check(ref(18724011, 1391, (1, 0, 65536, 0)) != player, "governor object")
+    governor = ref(18724011, 1391, (1, 0, 65536, 0))
+    check(governor != player, "governor object")
+    # Each established Messenger attaches to its own governor. Match the
+    # posted city to the host in the Influence vectors below. Seat 6 is
+    # established at home and seat 5 is still travelling.
+    for seat, offset, uid, host, city, obj, owner, serial in [
+            (0, 3630845, 458758, 8, 65536, 18756619, 6109, 5216),
+            (1, 6681927, 65536, 9, 65536, 18744943, 4287, 4087),
+            (2, 7384139, 65536, 9, 65536, 18722631, 1196, 1513),
+            (3, 8140766, 65536, 11, 131072, 18746691, 4553, 4303),
+            (4, 8856627, 65536, 9, 65536, 18759101, 6501, 5376),
+            (6, 10454566, 131073, 6, 458757, 18770353, 7516, 5947),
+            (7, 11650508, 262147, 10, 65536, 18751963, 5460, 4734)]:
+        r = save.Reader(core, offset - 8)
+        post = (131072 + host, city)
+        check(r.read("iiI") == (16, uid, save.type_id("GOVERNOR_THE_AMBASSADOR"))
+              and r.string() == "LOC_GOVERNOR_THE_AMBASSADOR_NAME"
+              and r.read("ii70x") == post and r.read("4i") == (1, *post, 5)
+              and ref(obj, owner, (1, seat, uid, 0)) == governor
+              and modifiers[serial] == (owner, "MESSENGER_GRANT_FREE_ENVOYS", (owner,)),
+              "established Amani")
     dates = {name: t for t, name in research}
     check(dates["CIVIC_CRAFTSMANSHIP"] == 43 and dates["TECH_SAILING"] == 34,
           "opening research dates")
@@ -544,12 +564,55 @@ def diplomacy(save, core, pair):
     # The per-sender block flags follow the virtual delegation vector.
     # Compare both directions even where the last declarer changed.
     flags = {}
+    virtual = {}
     for seat, offset in [(8, 12737427), (9, 13248933), (10, 13779256),
-                         (11, 14255635), (12, 14747832), (14, 15625938), (15, 16123342)]:
+                         (11, 14255635), (12, 14747832), (13, 15226514),
+                         (14, 15625938), (15, 16123342)]:
         check(all(struct.unpack_from("<i", core, offset + n)[0] == 64
                   for n in (0, 260, 520)), "influence vectors")
+        for sender, n in enumerate(struct.unpack_from("<64i", core, offset + 264)):
+            if n:
+                virtual[sender, seat] = n
         flags[seat] = struct.unpack_from("<64B", core, offset + 524)
         check(set(flags[seat]) <= {0, 1}, "influence blocks")
+    asymmetric = {(host, sender) for host in flags for sender in flags
+                  if flags[host][sender] and not flags[sender][host]}
+    check(asymmetric == {(host, sender) for host in (8, 10) for sender in (11, 12, 14)}
+          and {(host, sender) for host in flags for sender in range(8) if flags[host][sender]}
+          == {(12, 1), (15, 2)}, "all asymmetric influence blocks")
+    check(virtual == {(0, 8): 2, (1, 9): 2, (2, 9): 2, (3, 11): 2, (4, 9): 2, (7, 10): 2},
+          "virtual envoys from Messenger")
+    check(struct.unpack_from("<8i", core, 12737427 + 4) == (3, 0, 0, 0, 2, 3, 3, 0)
+          and struct.unpack_from("<ii", core, 12737427 + 640) == (0, 3),
+          "seat 8 real delegations, patron and changes")
+
+    def relation(a, b):
+        index = 2016 - b * (b + 1) // 2 + a
+        return struct.unpack_from("<ii", core, start + 56480 + 8*index)
+
+    def declarations(a, b):
+        return [[t, x, y] for t, name, x, y in wars if name == "MAKE_DOW"
+                and {a, b} == {x, y}]
+
+    marker = struct.pack("<I", save.type_id("GOSSIP_CONQUER_CITY")) * 2
+    captures = [struct.unpack_from("<5i", core, hit.end())
+                for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232)]
+    check((65, 2, 6, 15, 393221) in captures and (121, 0, 6, 13, 1376274) in captures,
+          "captures on both reset dates")
+    check(declarations(2, 15) == [[52, 2, 15], [140, 15, 2]]
+          and relation(2, 15) == (0x5064ce64, 140)
+          and all(relation(a, 15) == (-1, 65) for a in (1, 5, 7)), "Preslav reset")
+    check(declarations(1, 12) == [[84, 1, 12], [102, 12, 1]]
+          and relation(1, 12) == (-1, 131), "seat 12 peace")
+    pair["former_attackers"] = [flags[15][2], flags[12][1]]
+    pair["seat_thirteen_blocks"] = []
+    for other in (11, 12, 14):
+        a, b = sorted((other, 13))
+        edges = declarations(a, b)
+        check(len(edges) == 4 and all(t == 115 for t, _, _ in edges)
+              and {x for _, x, _ in edges} == {a, b}
+              and relation(a, b) == (-1, 121), "seat 13 reset")
+        pair["seat_thirteen_blocks"].append([flags[13][other], flags[other][13]])
     check(struct.unpack_from("<8i", core, 13248933 + 4) == (1, 4, 4, 0, 5, 1, 0, 0)
           and struct.unpack_from("<8i", core, 13248933 + 264) == (0, 2, 2, 0, 2, 0, 0, 0)
           and struct.unpack_from("<ii", core, 13248933 + 640) == (4, 7),

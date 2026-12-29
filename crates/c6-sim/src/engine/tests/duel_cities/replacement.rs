@@ -340,6 +340,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     for (x, y) in [(ROME, CHINA), (CHINA, minor), (ROME, minor)] {
         w.set_met(x, y);
     }
+    w.player_mut(CHINA).unwrap().set_envoys_available(1);
     w.set_war(CHINA, minor, true);
     w.complete_wonder(i.pyramids, city, monument);
     economy::wonders::set_damage(r, &mut w, monument, true);
@@ -405,6 +406,12 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     assert_eq!(capital(s, minor), city);
     assert!(c.has_building(i.palace));
     assert_eq!(s.effective_envoys(ROME, minor), 2);
+    assert!(!s.is_at_war(CHINA, minor));
+    assert_eq!(
+        crate::diplomacy::can_send_envoy(s, CHINA, minor),
+        Err("influence blocked by declaration of war")
+    );
+    assert!(!s.diplomacy().get(ROME, minor).influence_blocked);
     assert_ne!(s.units().get(attacker).unwrap().plot, plot);
     assert!(!s.diplomacy().get(ROME, CHINA).occupies_original_city);
     end(&mut sim);

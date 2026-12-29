@@ -281,6 +281,16 @@ impl WorldMut<'_> {
         self.state
             .diplomacy
             .set_war(a, b, None, self.state.turn, turns);
+        // IndividualMakePeaceWith lifts the caller's block at the recipient.
+        // The direct war reset on defeat never runs this step.
+        if self
+            .state
+            .players
+            .get(b)
+            .is_some_and(|p| p.alive && p.kind == crate::PlayerKind::CityState)
+        {
+            self.state.diplomacy.set_influence_blocked(a, b, false);
+        }
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
 
@@ -331,7 +341,7 @@ impl WorldMut<'_> {
             .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
         {
             self.state.diplomacy.remove_envoys(a, b, u16::MAX);
-            self.state.diplomacy.block_influence(a, b);
+            self.state.diplomacy.set_influence_blocked(a, b, true);
         }
         self.state
             .diplomacy

@@ -349,3 +349,68 @@ fn gotm_218_opening_seat_nine_breaks_the_tie_and_declares_last() {
         .collect();
     assert_eq!(serde_json::json!(actual), pair["seat_nine_reports"]);
 }
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with the defeat and peace records"]
+fn gotm_218_opening_blocks_survive_defeat_and_reverse_declarations() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add_minors(&mut w, 15);
+    let [a, one, two, seven, m, dead, preslav] = [0, 1, 2, 7, 12, 13, 15].map(PlayerId::new);
+    // Isolate the direct reset and the later reverse declaration. The
+    // original major war types don't affect the recipient's block.
+    w.set_turn(52);
+    w.set_war(two, preslav, true);
+    w.set_turn(65);
+    w.mark_defeated(preslav);
+    w.reset_wars_on_defeat(preslav);
+    assert!(!w.state().is_at_war(two, preslav));
+    w.set_turn(84);
+    w.set_war(one, m, true);
+    w.set_turn(102);
+    w.begin_war(m, one, WarCause::Suzerain(a));
+
+    // One declaration each way suffices to install both blocks.
+    let followers = [11, 12, 14].map(PlayerId::new);
+    w.set_turn(115);
+    for host in followers {
+        w.begin_war(host, dead, WarCause::Suzerain(a));
+        w.begin_war(dead, host, WarCause::Suzerain(seven));
+    }
+    w.set_turn(121);
+    w.mark_defeated(dead);
+    w.reset_wars_on_defeat(dead);
+    let d = w.state().diplomacy();
+    let blocks = followers.map(|host| {
+        assert!(!d.at_war(host, dead));
+        assert_eq!(d.get(host, dead).peace_until, 131);
+        [
+            d.get(host, dead).influence_blocked as u8,
+            d.get(dead, host).influence_blocked as u8,
+        ]
+    });
+    assert_eq!(serde_json::json!(blocks), pair["seat_thirteen_blocks"]);
+
+    w.set_turn(131);
+    w.end_war(m, one, true);
+    w.set_turn(140);
+    w.revive(preslav);
+    w.begin_war(preslav, two, WarCause::Suzerain(a));
+    let blocks = [(two, preslav), (one, m)].map(|(attacker, host)| {
+        w.player_mut(attacker).unwrap().set_envoys_available(1);
+        assert_eq!(
+            crate::diplomacy::can_send_envoy(w.state(), attacker, host),
+            Err("influence blocked by declaration of war")
+        );
+        w.state().diplomacy().get(attacker, host).influence_blocked as u8
+    });
+    assert_eq!(serde_json::json!(blocks), pair["former_attackers"]);
+    // Counterfactual control for the direction of explicit peace.
+    w.end_war(two, preslav, true);
+    assert!(crate::diplomacy::can_send_envoy(w.state(), two, preslav).is_ok());
+}
