@@ -118,6 +118,22 @@ pub struct GrowthReport {
     pub warning: GrowthWarning,
 }
 
+/// City cache reports. An added belief refreshes cities even when
+/// their current majority differs from the religion in the message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CityReligionChange {
+    Pantheon,
+    Religion(Option<c6_core::ReligionId>),
+    Followers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityReligionReport {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub change: CityReligionChange,
+}
+
 /// Snapshot after one ChangePopulation call. A completed unit can
 /// trigger several reports before the city's growth step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -503,6 +519,7 @@ pub enum Delta {
     },
     CityPlot(CityPlotReport),
     CityPopulation(CityPopulationReport),
+    CityReligion(CityReligionReport),
     CityGrowth(GrowthReport),
     WonderNotice(WonderReport),
     Builder(BuilderReport),
@@ -583,6 +600,7 @@ impl DeltaLog {
             Delta::Builder(_) => self.dirty.set(DirtyMask::BUILDER),
             Delta::CityPlot(_)
             | Delta::CityPopulation(_)
+            | Delta::CityReligion(_)
             | Delta::CityGrowth(_)
             | Delta::WonderNotice(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }

@@ -153,6 +153,7 @@ impl Simulator {
             GameEvent::Builder(report) => report.player == actor,
             GameEvent::CityPopulation(report) => report.player == actor,
             GameEvent::TradingPostCreated(report) => report.player == actor,
+            GameEvent::CityReligion(report) => report.player == actor,
             GameEvent::CityGrowth(report) => report.player == actor,
             GameEvent::WonderNotice(report) => report.player == actor,
             _ => true,

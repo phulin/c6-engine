@@ -251,27 +251,15 @@ impl Majority {
         if before != after {
             crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
         }
-        super::forecast::invalidate_nearby(w, plot);
-        let religion = after?;
+        let Some(religion) = after else {
+            report_followers(w, city, None);
+            return None;
+        };
         let actor = w.state().religions().get(religion)?.founder;
-        if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
-            crate::diplomacy::quests::for_minor(
-                rules,
-                w,
-                actor,
-                owner,
-                c6_state::quests::Quest::ConvertCapital(religion),
-            );
-        }
-        if let Some(b) = &rules.boosts
-            && w.state()
-                .cities()
-                .iter()
-                .filter(|(_, c)| c.majority_religion() == Some(religion))
-                .nth(5)
-                .is_some()
-        {
-            crate::progression::boost_civic(rules, w, actor, b.conversion);
+        // Eras, History and Quests listen before Boost. Completing the Inspiration
+        // can change policies or award further era score on this same signal.
+        if first {
+            record_with_rules(rules, w, actor, Moment::Conversion);
         }
         if before != Some(religion) {
             if kind != PlayerKind::FreeCities
@@ -296,15 +284,45 @@ impl Majority {
                 record_with_rules(rules, w, actor, Moment::HolyCityConversion);
             }
         }
-        if !first {
-            return None;
+        if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
+            crate::diplomacy::quests::for_minor(
+                rules,
+                w,
+                actor,
+                owner,
+                c6_state::quests::Quest::ConvertCapital(religion),
+            );
         }
-        record_with_rules(rules, w, actor, Moment::Conversion);
-        w.edit_city(city, |c| {
-            c.initiate_majority();
-        });
-        Some(religion)
+        if let Some(b) = &rules.boosts
+            && w.state()
+                .cities()
+                .iter()
+                .filter(|(_, c)| c.majority_religion() == Some(religion))
+                .nth(5)
+                .is_some()
+        {
+            crate::progression::boost_civic(rules, w, actor, b.conversion);
+        }
+        report_followers(w, city, after);
+        first.then_some(religion)
     }
+}
+
+/// Finish RecomputeFollowers after the city-change subscribers. Even
+/// NO_RELIGION has an initiation bit and sends both cache updates.
+pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Option<ReligionId>) {
+    use c6_state::delta::CityReligionChange;
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    let plot = c.plot;
+    let row = majority.unwrap_or(ReligionId::NONE);
+    if !c.initiated(row) {
+        w.edit_city(city, |c| c.set_initiated(row));
+    }
+    w.report_city_religion(city, CityReligionChange::Religion(majority));
+    super::forecast::invalidate_nearby(w, plot);
+    w.report_city_religion(city, CityReligionChange::Followers);
 }
 
 pub fn building_cost(

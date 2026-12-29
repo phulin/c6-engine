@@ -31,13 +31,30 @@ def placement(core, save, pair, moments, reader):
             # Foreign Buddhist neighbors with a Monument at the center.
             save.require(center not in pair.get("religion", {}), "duplicate neighbor")
             growth(core, save, start, center, pair, foreign=True)
-        if center in (2546, 2791, 3583) or rows.get(save.type_id("BUILDING_GRANARY")) == 2288:
-            source = 2288 if center == -1 else center
+        source = center
+        if center == 2992:
+            # A separate, earlier construction vector lists the Monument.
+            continue
+        if center == -1:
+            # Four foreign cities have no Monument. The Market is on the
+            # Commercial Hub of city 524293, the other buildings on centers.
+            for name, plot, home in (("GRANARY", 2288, 2288), ("GRANARY", 1921, 1921),
+                                     ("WALLS", 2514, 2514), ("MARKET", 3077, 2992)):
+                if rows.get(save.type_id("BUILDING_" + name)) == plot:
+                    source = home
+        if source in (2288, 2546, 2791, 3583, 2329, 1992, 2417, 2337, 1921,
+                      2514, 2851, 2992, 2656, 1675, 2763):
+            entity = [c for c in pair["city_entities"] if c["plot"] == source and "221" in c["Population"]]
+            owner, city = (entity[0]["owner"], entity[0]["id"]) if entity else (None, 65536)
+            if source == 2992:
+                hub = struct.pack("<4I", 3077 % 84, 3077 // 84, city, save.type_id("DISTRICT_COMMERCIAL_HUB"))
+                save.require(core.count(hub) == 1, "foreign Market")
             save.require(source not in neighbors.get("religion", {}) and len(rows) == 138, "pressure source")
             growth(core, save, start, source, neighbors, foreign=True)
+            neighbors["religion"][source]["owner"] = owner
             site = rows[save.type_id("BUILDING_SHRINE")]
             if site >= 0:
-                marker_site = struct.pack("<4I", site % 84, site // 84, 65536,
+                marker_site = struct.pack("<4I", site % 84, site // 84, city,
                                           save.type_id("DISTRICT_HOLY_SITE"))
                 pos, = [hit.start() for hit in re.finditer(re.escape(marker_site), core)]
                 save.require(struct.unpack_from("<i", core, pos-8)[0] == 15
@@ -51,6 +68,11 @@ def placement(core, save, pair, moments, reader):
             # The BuildQueue multiplier vector precedes the location vector.
             pair.setdefault("project_rates", {})[center] = rates(core, save, start - 329)
     pair["pressure_neighbors"] = neighbors["religion"]
+    save.require(len(pair["pressure_neighbors"]) == 15, "foreign pressure neighbors")
+    founded = struct.pack("<4I", 7, save.type_id("RELIGION_CATHOLICISM"), 3, 55)
+    record, = re.finditer(re.escape(founded), core)
+    x, y = struct.unpack_from("<2i", core, record.end())
+    pair["catholic_holy_city"] = x + 84*y
     for city in pair["cities"]:
         rows = locations[city["plot"]]
         city["live_buildings"] = {k: rows[save.type_id(k)] for k in city["building_keys"]
@@ -172,11 +194,19 @@ def main(reader, finish, data):
     # refreshed by an idle Trader after its one completed trip.
     marker = struct.pack("<II", 6, save.type_id("YIELD_FOOD"))
     paths = []
+    routes = pair["pressure_routes"] = []
     for m in re.finditer(re.escape(marker), core):
         i = m.start()
         if core[i+52:i+60] != marker:
             continue
         version, _, route_version, route, turn = struct.unpack_from("<5i", core, i-52)
+        if (version, route_version) == (3, 4) and route >= 0:
+            active, starts, finishes, count = struct.unpack_from("<Biii", core, i+104)
+            if active and starts and count >= 2:
+                path = struct.unpack_from(f"<{count}i", core, i+117)
+                if {path[0], path[-1]} & {2924, 2675, 3670, 3471, 3131, 4335}:
+                    save.require(starts == finishes + 1, "active pressure route")
+                    routes.append(dict(id=route, turn=turn, path=path))
         if (version, route_version, route, turn) == (3, 4, 19, 68):
             active, starts, finishes, count = struct.unpack_from("<Biii", core, i+104)
             save.require((active, starts, finishes, count) == (0, 1, 1, 6), "route 19")

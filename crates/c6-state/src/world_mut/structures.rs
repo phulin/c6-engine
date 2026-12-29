@@ -109,6 +109,17 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn report_city_religion(&mut self, city: CityId, change: crate::delta::CityReligionChange) {
+        if let Some(c) = self.state.cities.get(city) {
+            self.deltas
+                .push(Delta::CityReligion(crate::delta::CityReligionReport {
+                    player: c.owner,
+                    city,
+                    change,
+                }));
+        }
+    }
+
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             self.deltas

@@ -55,7 +55,7 @@ def growth(core, save, start, center, pair, *, foreign=False):
         v = struct.unpack_from("<11iB22i", core, pos)
         if v[0] == 23 and all(x == -(1 << 31) or 0 < x <= 221 for x in v[20:24]):
             records.append((pos, v))
-    save.require(len(records) == 1, "ambiguous Growth component")
+    save.require(len(records) == 1, f"ambiguous Growth component {start} {center}")
     (pos, v), = records
     faith(core, save, pos, center, pair)
     if foreign:
@@ -102,8 +102,9 @@ def faith(core, save, pos, center, pair):
         v, key, followers, pressure, initiated = r.read("iIiiB")
         save.require(v == 5 and followers >= 0 and pressure >= 0 and initiated <= 1,
                      "follower record")
-        rows.append([keys[key], followers, pressure])
+        rows.append([keys[key], followers, pressure, bool(initiated)])
     upcoming, turns = r.read("Ii")
     save.require((keys[upcoming] is None) == (turns == 0), "next religion")
     pair.setdefault("religion", {})[center] = dict(
-        majority=keys[majority], rows=rows, upcoming=keys[upcoming], turns=turns)
+        majority=keys[majority], rows=rows, upcoming=keys[upcoming], turns=turns,
+        pressure_modifier=r.read("i")[0])

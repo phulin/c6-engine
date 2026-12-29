@@ -39,7 +39,7 @@ pub fn religious_healing(
     })
 }
 mod forecast;
-pub(crate) use forecast::{invalidate_nearby, update_forecasts};
+pub(crate) use forecast::update_forecasts;
 mod pressure;
 pub(crate) use pressure::project_pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};
@@ -161,6 +161,28 @@ pub(crate) fn found_pantheon(
         super::boost_civic(rules, world, actor, b.pantheon);
     }
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Pantheon);
+    refresh_cities(
+        world,
+        Some(actor),
+        c6_state::delta::CityReligionChange::Pantheon,
+    );
+}
+
+fn refresh_cities(
+    world: &mut WorldMut<'_>,
+    owner: Option<PlayerId>,
+    change: c6_state::delta::CityReligionChange,
+) {
+    let cities = world
+        .state()
+        .players()
+        .iter()
+        .filter(|(id, p)| owner.map_or(p.alive, |actor| *id == actor))
+        .flat_map(|(_, p)| p.cities_in_slot_order())
+        .collect::<Vec<_>>();
+    for city in cities {
+        world.report_city_religion(city, change);
+    }
 }
 
 /// The run-once modifier requires a capital. An unsettled player receives
@@ -351,6 +373,11 @@ pub(crate) fn add_belief(
             super::ages::Moment::CompleteBeliefs { world_first },
         );
     }
+    refresh_cities(
+        world,
+        None,
+        c6_state::delta::CityReligionChange::Religion(Some(id)),
+    );
 }
 
 pub fn can_found_religion(

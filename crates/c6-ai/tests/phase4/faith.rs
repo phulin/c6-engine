@@ -38,11 +38,19 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             w.player_mut(A).unwrap().set_faith(5000);
             city
         });
-        sim.execute(
-            A,
-            Command::Religion(ReligionOrder::FoundPantheon { belief }),
-        )
-        .unwrap();
+        let report = sim
+            .execute(
+                A,
+                Command::Religion(ReligionOrder::FoundPantheon { belief }),
+            )
+            .unwrap();
+        assert!(
+            report
+                .events
+                .iter()
+                .any(|e| matches!(e, c6_sim::GameEvent::CityReligion(row)
+            if row.city == home && row.change == c6_state::delta::CityReligionChange::Pantheon))
+        );
         assert_eq!(sim.state().cities().get(home).unwrap().population, 3);
         assert_eq!(
             sim.state()
@@ -89,16 +97,36 @@ fn evangelization_controls_worship_and_faith_purchases() {
         (home, spawn(w, A, ids.great_prophet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);
-    sim.execute(
-        A,
-        Command::Religion(ReligionOrder::FoundReligion {
-            prophet,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
-        }),
-    )
-    .unwrap();
+    let report = sim
+        .execute(
+            A,
+            Command::Religion(ReligionOrder::FoundReligion {
+                prophet,
+                founder_belief: ids.belief_tithe,
+                follower_belief: ids.belief_work_ethic,
+            }),
+        )
+        .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 3);
+    use c6_state::delta::CityReligionChange::{Followers, Religion};
+    let faith = sim.state().players().get(A).unwrap().religion;
+    let updates = report
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            c6_sim::GameEvent::CityReligion(row) => {
+                assert_eq!(row.city, home);
+                Some(row.change)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    // Founding changes followers. Each belief then refreshes all cities,
+    // but the issuer receives only the reports for their own city.
+    assert_eq!(
+        updates,
+        [Religion(faith), Followers, Religion(faith), Religion(faith)]
+    );
     let after = economy::city_yields(r, sim.state(), home);
     assert!(after.production > before.production);
     let mosque = ProductionItem::Building(r.belief(belief("mosque")).worship_building.unwrap());

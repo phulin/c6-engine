@@ -131,12 +131,17 @@ impl City {
     /// leaves the flag intact while complete removal drops it with the row.
     pub fn initiate_majority(&mut self) -> Option<ReligionId> {
         let religion = self.majority_religion()?;
-        let entry = self.faiths.iter_mut().find(|e| e.religion == religion)?;
-        if entry.initiated {
-            return None;
+        let first = !self.initiated(religion);
+        self.set_initiated(religion);
+        first.then_some(religion)
+    }
+
+    /// The city-change signal can cause a second conversion. Mark the row
+    /// that triggered this callback, provided it is still present.
+    pub fn set_initiated(&mut self, religion: ReligionId) {
+        if let Some(row) = self.faiths.iter_mut().find(|e| e.religion == religion) {
+            row.initiated = true;
         }
-        entry.initiated = true;
-        Some(religion)
     }
 
     pub fn pressure_q8(&self, religion: ReligionId) -> i32 {

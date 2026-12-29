@@ -470,6 +470,7 @@ pub enum GameEvent {
     VillageReward(c6_state::delta::VillageReward),
     CityPlot(c6_state::delta::CityPlotReport),
     CityPopulation(c6_state::delta::CityPopulationReport),
+    CityReligion(c6_state::delta::CityReligionReport),
     CityGrowth(c6_state::delta::GrowthReport),
     TradingPostCreated(c6_state::delta::TradingPostReport),
     WonderNotice(c6_state::delta::WonderReport),
