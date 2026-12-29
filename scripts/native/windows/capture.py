@@ -73,6 +73,12 @@ def capture():
     parser.add_argument(
         "--seed", type=int, default=42, help="gameplay seed on the pinned map"
     )
+    parser.add_argument(
+        "--worker",
+        type=int,
+        choices=range(1, 6),
+        help="use an isolated build and Wine prefix",
+    )
     args = parser.parse_args()
     if args.routes_through is not None and not 1 <= args.routes_through <= 500:
         parser.error("expected a turn from 1 to 500")
@@ -81,7 +87,7 @@ def capture():
     dest.mkdir(parents=True, exist_ok=False)
     (dest / "six.bin").write_bytes(data)
     (dest / "seed.txt").write_text(f"{args.seed}\n")
-    launch(dest, args.speed, routes_through=args.routes_through)
+    launch(dest, args.speed, routes_through=args.routes_through, worker=args.worker)
     if args.routes_through is not None:
         return
     subprocess.run(
@@ -89,16 +95,31 @@ def capture():
     )
 
 
-def launch(dest, speed, reload=False, routes_through=None):
-    with (RE / "target/linux/mod-activation/probe.lock").open("r") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        run_host(dest, speed, reload, routes_through)
+def launch(dest, speed, reload=False, routes_through=None, worker=None):
+    # Inventory reads the installation. The host writes only to its own
+    # build, Wine prefix and recording. Exclude tools that modify shared
+    # assets, and serialize writers within each worktree and worker.
+    build = BUILD if worker is None else BUILD / f"worker-{worker}"
+    build.mkdir(parents=True, exist_ok=True)
+    with (
+        (RE / "target/linux/mod-activation/probe.lock").open("r") as assets,
+        (build / "capture.lock").open("a") as local,
+    ):
+        fcntl.flock(local, fcntl.LOCK_EX)
+        fcntl.flock(assets, fcntl.LOCK_SH)
+        run_host(dest, speed, reload, routes_through, build)
 
 
-def run_host(dest, speed, reload, routes_through):
-    BUILD.mkdir(parents=True, exist_ok=True)
+def run_host(dest, speed, reload, routes_through, build):
     subprocess.run(
-        ["make", "-s", "-j4", "-f", "scripts/native/windows/Makefile"],
+        [
+            "make",
+            "-s",
+            "-j4",
+            "-f",
+            "scripts/native/windows/Makefile",
+            f"OUT={build.relative_to(ROOT)}",
+        ],
         cwd=ROOT,
         check=True,
     )
@@ -120,15 +141,15 @@ def run_host(dest, speed, reload, routes_through):
     if config["target_sha256"] != XP2:
         raise ValueError("unsupported DLL")
     for runtime in config["runtime_providers"]:
-        shutil.copyfile(ASSETS / runtime, BUILD / Path(runtime).name)
-    loc = BUILD / "localization.tsv"
+        shutil.copyfile(ASSETS / runtime, build / Path(runtime).name)
+    loc = build / "localization.tsv"
     loc.write_text(
         "".join(
             f"{Path(s['path']).suffix[1:]}\t{s['sha256']}\t{win(ASSETS / s['path'])}\n"
             for s in config["localization"]["sources"]
         )
     )
-    content = BUILD / "content.tsv"
+    content = build / "content.tsv"
     content.write_text(
         "".join(
             "\t".join(
@@ -143,7 +164,7 @@ def run_host(dest, speed, reload, routes_through):
     env = dict(
         os.environ,
         C6_SPEED=speed,
-        WINEPREFIX=str(BUILD / "prefix"),
+        WINEPREFIX=str(build / "prefix"),
         WINEARCH="win64",
         WINEDEBUG="-all",
         WINEDLLOVERRIDES="msvcp140,vcruntime140,ucrtbase=n",
@@ -157,7 +178,7 @@ def run_host(dest, speed, reload, routes_through):
     if reload:
         env["C6_RELOAD"] = "1"
     wine = shutil.which("wine64") or "/usr/lib/wine/wine64"
-    if not (BUILD / "prefix/drive_c/windows/system32/kernel32.dll").exists():
+    if not (build / "prefix/drive_c/windows/system32/kernel32.dll").exists():
         subprocess.run(
             [wine, "wineboot.exe", "-i"],
             env=dict(env, WINEDLLOVERRIDES=""),
@@ -167,7 +188,7 @@ def run_host(dest, speed, reload, routes_through):
     deps = ASSETS / "Base/Binaries/Win64Steam"
     cmd = [
         wine,
-        BUILD / "host.exe",
+        build / "host.exe",
         win(ASSETS / config["dependencies"][0]["path"]),
         win(deps),
         win(deps / "CivilizationVI.exe"),

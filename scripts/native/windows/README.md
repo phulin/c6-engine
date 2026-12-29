@@ -24,7 +24,10 @@ Run from the repository root. Use Python 3.11+, Make, x86_64-w64-mingw32-gcc,
 Wine64, the Windows installation under `../c6-assets`, and the sibling
 `../c6-re` bootstrap (tested at `cd6565e7e76cabbff0ec59181887d14b00794e95`).
 The launcher shares its existing `target/linux/mod-activation/probe.lock`
-with other native runners. The offline audit reads the pinned Windows DLL
+with other native runners. Windows readers can run together. To collect
+several games concurrently in one worktree, use a distinct `--worker`
+from 1 through 5 and a distinct output directory for each game. Each
+worker has its own executable, Wine prefix and lock. The offline audit reads the pinned Windows DLL
 and `../c6-re/artifacts/rules/run-1/gameplay.sqlite` to resolve names.
 The SHA-256 pins are in `capture.py` and `audit.py`. Use fresh output paths
 and allow several GB per game. Keep game data, logs and saves private.
