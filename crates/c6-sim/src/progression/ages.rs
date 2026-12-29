@@ -260,7 +260,18 @@ pub(crate) fn record_with_rules(
                 | MomentKey::MountainTunnel => (2, 1),
                 _ => return,
             };
-            let first = world_bonus != 0 && !world.state().history().iter().any(|&(_, k)| k == key);
+            // OnFindWonder consults the revealed features of ever-alive
+            // majors only. Minor observers also remember the feature.
+            let first = world_bonus != 0
+                && !world.state().history().iter().any(|&(other, k)| {
+                    k == key
+                        && (!matches!(key, MomentKey::DiscoveredWonder(_))
+                            || world
+                                .state()
+                                .players()
+                                .get(other)
+                                .is_some_and(|p| p.kind == PlayerKind::Major))
+                });
             if !world.remember_moment(actor, key) {
                 return;
             }

@@ -88,3 +88,29 @@ def opening_sites(save, core, pair):
                  pair["end"]["plots"][mine[1]]["im"] == "IMPROVEMENT_MINE",
                  "bad Cincinnati timeline")
     pair["cincinnati"] = dict(golden=golden, volcano=volcano, mine=mine)
+
+    # Multiple major players found the same four-tile feature. The
+    # moments identify the feature, not the revealing tile or unit.
+    discoveries = []
+    for offset, serial, seat in [(31397236, 107, 7), (31398622, 127, 3),
+                                 (31436400, 625, 1), (31437263, 637, 0)]:
+        kind = "FIND_NATURAL_WONDER" + ("_FIRST_IN_WORLD" if not discoveries else "")
+        turn, _, points = moment(offset, serial, kind, dict(FEATURE=13), player=seat)
+        discoveries.append([turn, seat, points])
+    merchant = moment(31437094, 635, "GREAT_PERSON_CREATED_GAME_ERA",
+                      dict(GREAT_PERSON_INDIVIDUAL=78), "LOC_CITY_NAME_BALTIMORE")
+    for offset, turn, kind, skip, payload in [
+        (31800078, 91, "FIND_NATURAL_WONDER", 0, "FEATURE_PANTANAL"),
+        (31799918, 91, "GREATPERSON_CREATED", 8, "GREAT_PERSON_INDIVIDUAL_MARCO_POLO"),
+        (31801547, 93, "CONSTRUCT_DISTRICT", 4, "DISTRICT_INDUSTRIAL_ZONE"),
+    ]:
+        key = save.type_id("GOSSIP_" + kind)
+        head = save.Reader(core, offset).read("5I")
+        save.require(head == (key, key, turn, 0, 6), "bad American gossip")
+        save.require(struct.unpack_from("<I", core, offset + 20 + skip)[0] == save.type_id(payload),
+                     "bad American gossip payload")
+    save.require(merchant[1] == rows[1][2] and
+                 struct.unpack_from("<I", core, 31801547 + 20)[0] == pair["cities"][1]["id"],
+                 "bad Baltimore location")
+    pair["pantanal"] = discoveries
+    pair["marco_polo"] = merchant

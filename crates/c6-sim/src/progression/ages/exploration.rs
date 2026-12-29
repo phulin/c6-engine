@@ -128,30 +128,34 @@ impl Discovery {
             }
         }
         if let Some(wonder) = self.wonder {
-            // OnFindWonder also fires for city-states. Their Eureka is
-            // independent of major-only gossip and world-first history.
-            if !major(w.state(), actor) {
-                if let Some(b) = &r.boosts {
-                    crate::progression::boost_tech(r, w, actor, b.natural_wonder);
-                }
+            // ViewPlotContents latches the feature for every observer, even
+            // on a map reveal. Later tiles of the same wonder do not fire
+            // OnFindWonder or grant a second unit experience.
+            let key = MomentKey::DiscoveredWonder(wonder);
+            if w.state().history().contains(&(actor, key)) {
                 return;
             }
-            let key = MomentKey::DiscoveredWonder(wonder);
-            if !w.state().history().contains(&(actor, key)) {
+            let is_major = major(w.state(), actor);
+            if is_major {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
                 record(r, w, actor, Moment::First(key));
                 quest(w);
-                if let Some(b) = &r.boosts {
-                    crate::progression::boost_tech(r, w, actor, b.natural_wonder);
-                }
-                if w.state()
+            } else {
+                w.remember_moment(actor, key);
+            }
+            if let Some(b) = &r.boosts {
+                crate::progression::boost_tech(r, w, actor, b.natural_wonder);
+            }
+            if is_major
+                && w.state()
                     .has_city_state_bonus(actor, c6_rules::CityState::Kandy)
-                {
-                    crate::progression::works::relic(r, w, actor, UnitId::NONE);
-                }
-                if let Some(unit) = self.witness {
-                    crate::progression::experience::recon(r, w, unit, 10);
-                }
+            {
+                crate::progression::works::relic(r, w, actor, UnitId::NONE);
+            }
+            // Unit sight checks the feature transition after visibility
+            // changes return, independently of major-only history rewards.
+            if let Some(unit) = self.witness {
+                crate::progression::experience::recon(r, w, unit, 10);
             }
         }
     }

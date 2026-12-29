@@ -448,3 +448,143 @@ fn gotm_228_mauna_loa_and_cincinnati() {
     );
     assert_eq!(d["opening_sites"][17], serde_json::json!([90, 3330, 170]));
 }
+
+#[test]
+fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
+    use crate::progression::ages::exploration::Discoveries;
+    let (r, i) = stock_rules();
+    let (mut state, major, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let minor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::CityState,
+        81,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let scout = crate::world::spawn_unit(r, &mut w, minor, i.scout, PlotId::new(1), None);
+    for plot in [2, 3, 4, 5] {
+        w.set_natural_wonder(
+            PlotId::new(plot),
+            NaturalWonderKind::new(if plot < 4 { 0 } else { 1 }),
+        );
+    }
+    for (owner, index, visible, witness) in [
+        (minor, 2, true, Some(scout)),
+        (minor, 3, true, Some(scout)),
+        (minor, 4, false, None),
+        (minor, 5, true, Some(scout)),
+        (major, 2, true, None),
+    ] {
+        let p = w.state().players().get(owner).unwrap();
+        let mut seen = Discoveries::start(w.state(), owner).unwrap();
+        seen.observe(&p.discovered, w.state().board(), index, visible, witness)
+            .unwrap()
+            .apply(r, &mut w, owner);
+        assert_eq!(w.state().units().get(scout).unwrap().xp, 10);
+    }
+    assert_eq!(w.state().players().get(minor).unwrap().ages.era_score, 0);
+    assert_eq!(w.state().players().get(major).unwrap().ages.era_score, 3);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with Pantanal history"]
+fn gotm_228_pantanal_and_baltimore() {
+    use crate::progression::ages::exploration::Discoveries;
+    let d: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, _) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for row in d["pantanal"].as_array().unwrap() {
+        w.set_turn(num(&row[0]));
+        let owner = PlayerId::new(num(&row[1]));
+        // No witness or path assigned. Separate sight updates test the
+        // feature latch across all four possible first-reveal tiles.
+        for plot in [963, 964, 1047, 1048] {
+            assert_eq!(d["start"]["plots"][plot]["f"], "FEATURE_PANTANAL");
+            let p = w.state().players().get(owner).unwrap();
+            let mut seen = Discoveries::start(w.state(), owner).unwrap();
+            seen.visit(&p.discovered, w.state().board(), plot, true);
+            seen.finish(r, &mut w, owner);
+            assert_eq!(
+                w.state().players().get(owner).unwrap().ages.era_score,
+                row[2]
+            );
+        }
+    }
+    let merchant = &d["marco_polo"];
+    assert_eq!(merchant[0], 91);
+    assert_eq!(merchant[1], d["cities"][1]["plot"]);
+    assert_eq!(
+        num(&d["turns"][90]["era"])
+            + num(&merchant[2])
+            + num(&d["cincinnati"]["mine"][2])
+            + num(&d["pantanal"][3][2]),
+        d["turns"][91]["era"]
+    );
+    let prod = &report(&d, &d["cities"][1])["Production"];
+    assert_eq!(num(&prod["94"]) - num(&prod["93"]), 3);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with Cincinnati"]
+fn gotm_228_cincinnati_marsh_growth_control() {
+    use economy::actions::{BuilderAction, apply_builder_action, prepare_builder_action};
+    let d: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = PlotId::new(num(&d["cities"][5]["plot"]));
+    let site = PlotId::new(num(&d["opening_sites"][17][1]));
+    w.set_turn(88);
+    let city =
+        crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
+    // Isolate a possible T89 removal before placement. Only the counts
+    // enter price escalation. Irrigation supplies the removal technology.
+    w.set_turn(89);
+    let mut p = w.player_mut(A).unwrap();
+    p.insert_tech(i.irrigation);
+    for t in r
+        .techs
+        .iter()
+        .filter(|t| t.kind != i.irrigation)
+        .take(num(&d["turns"][88]["techs"]) as usize - 1)
+    {
+        p.insert_tech(t.kind);
+    }
+    for c in r
+        .civics
+        .iter()
+        .take(num(&d["turns"][88]["civics"]) as usize)
+    {
+        p.insert_civic(c.kind);
+    }
+    assert_eq!(w.state().board().feature(site), Feature::Marsh);
+    let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
+    let rt = crate::SimRuntime::rebuild(w.state());
+    let plan =
+        prepare_builder_action(r, w.state(), A, builder, BuilderAction::RemoveFeature).unwrap();
+    assert_eq!(plan.yields.food, 6300);
+    let pop = &report(&d, &d["cities"][5])["Population"];
+    assert_eq!(w.state().cities().get(city).unwrap().population, pop["89"]);
+    apply_builder_action(r, &mut w, &rt, A, plan);
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(c.population, pop["90"]);
+    assert_eq!(c.food_stored, 2300);
+    // The next food credit needs only one Food to cross the 24 threshold.
+    assert!(economy::credit_food(&mut w, city, 100));
+    assert_eq!(w.state().cities().get(city).unwrap().population, pop["91"]);
+}
