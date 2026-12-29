@@ -1248,11 +1248,14 @@ impl Game {
                         // cannot fire on. After moving, a blocked shot
                         // replaces the current operation and stays queued
                         // (Standard 46, 110182 and Standard 43, 99217).
+                        // The prior archer may already have killed the
+                        // target. XP2 rejects the second request without
+                        // spending an attack (Standard 44, 195892/195921).
                         if let Err(c6_sim::CommandError::Combat(reason)) =
                             self.sim.validate(actor, &attack)
                             && matches!(
                                 reason.as_str(),
-                                "NotVisible" | "OutOfRange" | "CannotAttack"
+                                "NotVisible" | "OutOfRange" | "CannotAttack" | "NoValidTarget"
                             )
                         {
                             return self.replace_unavailable(actor, unit, a);
@@ -1943,6 +1946,62 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
             .has_pending_operation()
     );
     assert!(game.waiting.get(&id) == Some(&Waiting::Other(19)));
+}
+
+#[test]
+fn empty_ranged_target_preserves_an_unspent_archer_and_checks_the_result() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let ids = sim.stock_ids();
+    let mut state = sim.snapshot();
+    let actor = seat(0);
+    let archer = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .unwrap()
+        .0;
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Row zero has identical plot indices on Duel and Small maps.
+    let [start, empty] = [3, 4].map(PlotId::new);
+    for p in [start, empty] {
+        w.set_terrain(p, c6_rules::Terrain::Grassland, false);
+        w.set_feature(p, c6_rules::Feature::None);
+    }
+    w.move_unit(archer, start);
+    w.edit_unit(archer, |u| u.kind = ids.archer);
+    w.update_player_sight(actor, |p, _, _| {
+        for plot in [start, empty] {
+            p.discovered.insert(plot.index());
+            p.visible.insert(plot.index());
+        }
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let cmd = Command::Combat(c6_sim::CombatOrder::RangeAttack {
+        attacker: archer,
+        plot: empty,
+    });
+    assert!(
+        matches!(game.sim.validate(actor, &cmd), Err(c6_sim::CommandError::Combat(reason)) if reason == "NoValidTarget")
+    );
+    let unit = json!({
+        "owner": 0, "id": 1, "x": 3, "y": 0, "damage": 0, "moves": 512,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    let request = json!({
+        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+        "type_key": "UNITOPERATION_RANGE_ATTACK", "unit_key": "UNIT_ARCHER",
+        "handler": 26, "parameters": {"x": 4, "y": 0}, "before": unit,
+    });
+    let mut result = json!({"kind":"result", "action":1, "after":unit});
+    game.step(&request).unwrap();
+    game.step(&result).unwrap();
+    assert_eq!(game.orders, 0);
+    game.step(&request).unwrap();
+    result["after"]["attacks"] = json!(0);
+    assert!(game.step(&result).is_err());
 }
 
 #[test]
