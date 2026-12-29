@@ -130,7 +130,39 @@ def power_table(core, save, base, width, names):
     return dict(received=received, loads=loads, generated=generated, ever=bool(ever), last=last)
 
 
+def check_marsh_routes(core, save, pair):
+    # Active Trade v3 edges carry a v4 itinerary. Only the submitted
+    # snapshot can rule out a route. Earlier paths are unknown.
+    ids = {c["plot"]: c["id"] for c in pair["cities"]}
+    marker = struct.pack("<iI", 6, save.type_id("YIELD_FOOD"))
+    routes = set()
+    for hit in re.finditer(re.escape(marker), core):
+        r = save.Reader(core, hit.start() - 52)
+        edge, _, version, uid, turn = r.read("5i")
+        if (edge, version) != (3, 4) or not core[hit.start() + 104]:
+            continue
+        r.read("4i")
+        src, origin, dst, dest = r.read("h2xih2xi")
+        if src and dst:
+            continue
+        for _ in range(2):
+            save.require(r.count() == 6, "trade yields")
+            r.read("Ii" * 6)
+        active, starts, ends = r.read("Bii")
+        path = r.read("i" * r.count(256))
+        save.require(active == 1 and starts == ends + 1 and 2238 not in path, "2238 trade")
+        for owner, city, plot in [(src, origin, path[0]), (dst, dest, path[-1])]:
+            if owner == 0:
+                save.require(ids[plot] == city, "trade endpoint")
+        routes.add(uid)
+    save.require(len(routes) == 15, "active routes")
+
+
 def strategic_production(core, pair, save):
+    from faith_218 import job_plots
+    import fertility
+    check_marsh_routes(core, save, pair)
+    extra = fertility.read(save, core, pair["end"]["plots"])
     # Player::Resources v16. The accumulated rates are Q8. Reservations,
     # free extraction and cap modifiers follow the luxury assignments.
     names = "ALUMINUM COAL HORSES IRON NITER OIL URANIUM".split()
@@ -202,23 +234,34 @@ def strategic_production(core, pair, save):
             save.require([locations[b] for b in campus] == [2237, 2237, -1]
                          and not any(damage[b] for b in campus), "2238 Campus")
         if c["plot"] == 2180:
-            from faith_218 import job_plots
             save.require((original, previous, liberator) == (1, 1, -1), "2180 ownership")
             save.require([locations[b] for b in campus] == [2033]*3 and not any(damage[b] for b in campus),
                          "2180 Campus buildings")
             save.require(all(locations[save.type_id("BUILDING_" + b)] < 0 for b in
                              ("MILITARY_ACADEMY", "SEAPORT", "STAR_FORT", "PALACE")),
                          "2180 other Science sources")
-            # Citizens v2 has two 37-entry vectors followed by the yield focus.
-            pos = core.index(struct.pack("<3i", 2, 37, 1), start + 2200, start + 2500)
-            _, count1, *jobs = struct.unpack_from("<78i", core, pos)
-            save.require(count1 == jobs[37] == 37 and jobs[-1] == 6 and sum(jobs[:37]) == 1,
-                         "2180 assignments")
-            worked = [q for q, n in zip(job_plots(c["plot"], pair["end"]["width"]), jobs[38:-1],
-                                        strict=True) for _ in range(n)]
-            save.require(len(worked) == c["pop"] and all(pair["end"]["plots"][q]["oc"] == c["id"]
-                                                        for q in worked), "2180 jobs")
-            science[c["plot"]]["worked"] = worked
+        # Citizens v2 stores forced workers (including the free center)
+        # and ordinary workers separately. The last conquest has a graph
+        # sample before its actual population is restored.
+        pos = core.index(struct.pack("<3i", 2, 37, 1), start + 2200, start + 2500)
+        _, count1, *jobs = struct.unpack_from("<78i", core, pos)
+        save.require(count1 == jobs[37] == 37 and jobs[-1] == 6, "city assignments")
+        worked = [q for q, forced, regular in zip(job_plots(c["plot"], pair["end"]["width"]),
+                  jobs[:37], jobs[38:-1], strict=True) if q != c["plot"]
+                  for _ in range(forced + regular)]
+        population, = struct.unpack_from("<i", core, start + 36)
+        save.require(len(worked) == population and all(pair["end"]["plots"][q]["oc"] == c["id"]
+                      for q in worked), "working citizens")
+        science[c["plot"]]["worked"] = worked
+        if c["plot"] == 2238:
+            save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [2238]), "fertility")
+            levels = []
+            for hit in re.finditer(struct.pack("<I", 14), core[start+22000:start+26000]):
+                row = struct.unpack_from("<15iIi", core, start + 22000 + hit.start())
+                if row[3] == 0 and row[15] == save.type_id("LOYALTY_LEVEL_3"):
+                    levels.append(row[1])
+            save.require(levels == [100 * 256], "2238 loyalty")
+            science[2238]["loyalty_q8"] = levels[0]
 
         names = {}
         for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY COAL_POWER_PLANT FACTORY "
@@ -234,6 +277,14 @@ def strategic_production(core, pair, save):
         # District v15 ends with four integers, siege and pillage after
         # the ten Great Person classes. The preceding arrays vary by site.
         for d in c["districts"]:
+            if d["type"] == "DISTRICT_CAMPUS":
+                loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
+                pos = core.index(loc, 2240000, 2313457) - 8
+                # District v15 follows flat and base changes with the adjacency vector.
+                save.require(struct.unpack_from("<i", core, pos)[0] == 15, "Campus version")
+                key, value = struct.unpack_from("<Ii", core, pos + 153 + 4 + 3*8)
+                save.require(key == y, "Campus Science")
+                science[c["plot"]]["adjacency_percent"] = value
             if d["plot"] not in (1344, 2237, 2249, 2601) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))

@@ -425,3 +425,30 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
 }
 
 mod effects;
+
+#[test]
+fn inherited_marsh_bonus_waits_for_building_restoration() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let sites = ring(w.state(), city);
+    for &q in &sites {
+        w.set_terrain(q, c6_rules::Terrain::Grassland, false);
+        w.set_resource(q, c6_core::ResourceKind::NONE);
+        w.set_feature(q, c6_rules::Feature::None);
+    }
+    let [hill, marsh, wonder] = [sites[0], sites[1], sites[2]];
+    w.set_terrain(hill, c6_rules::Terrain::Grassland, true);
+    w.set_feature(hill, c6_rules::Feature::Woods);
+    for q in [marsh, wonder] {
+        w.set_feature(q, c6_rules::Feature::Marsh);
+    }
+    w.complete_wonder(kind("etemenanki"), city, wonder);
+    w.edit_city(city, |c| c.population = 1);
+    crate::lifecycle::ownership::transfer(r, &mut w, city, ROME, 50);
+    assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [hill]);
+    economy::reassign_citizens(r, &mut w, city);
+    assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [marsh]);
+}

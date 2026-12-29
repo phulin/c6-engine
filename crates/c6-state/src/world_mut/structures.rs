@@ -662,6 +662,12 @@ impl WorldMut<'_> {
             b.owner[i] = PlayerId::NONE;
             b.city_owner[i] = CityId::NONE;
             b.district[i] = DistrictId::NONE;
+            // Placement assigns the first citizens before CopyBuildings
+            // restores inherited wonders. Hide their effects along with
+            // the markers, keeping the world construction lock intact.
+            if let Some(kind) = b.wonder(p) {
+                self.state.wonders_built[kind.index()] = WonderStatus::Destroyed;
+            }
             b.wonder[i] = WonderKind::NONE;
             let site = SightImprovement::read(b, p);
             b.improvement[i] = ImprovementKind::NONE;
@@ -682,6 +688,9 @@ impl WorldMut<'_> {
             }
             b.district[i] = district;
             b.wonder[i] = wonder;
+            if let Some(kind) = b.wonder(p) {
+                self.state.wonders_built[kind.index()] = WonderStatus::Standing(id);
+            }
             let site = SightImprovement::read(b, p);
             b.improvement[i] = improvement;
             b.improvement_owner[i] = builder;

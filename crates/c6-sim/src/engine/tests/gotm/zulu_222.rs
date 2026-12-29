@@ -18,6 +18,7 @@ mod scientists;
 mod scores;
 mod settler;
 mod stock;
+mod wetlands;
 use crate::progression::great_people as gp;
 use crate::{SimRuntime, economy};
 use c6_rules::GreatPersonClass::{Merchant, Scientist};
