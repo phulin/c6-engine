@@ -550,6 +550,18 @@ impl Game {
                     Command::Progression(ProgressionOrder::ChooseCivic { civic }),
                 )?;
             }
+            // The AI disperses crowded formations before deactivation,
+            // outside the recorded unit operation calls.
+            if active == actor
+                && c6_sim::movement::orders::needs_dispersion(
+                    self.sim.rules(),
+                    self.sim.state(),
+                    self.sim.runtime(),
+                    actor,
+                )
+            {
+                self.issue(actor, Command::Movement(Move::DisperseStacks))?;
+            }
             self.ended = true;
             return Ok(());
         }

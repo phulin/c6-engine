@@ -267,16 +267,8 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         open: true,
                     };
                     if slot.0 == s.generation {
-                        // A detour cannot replace an earlier blocked stop (Standard
-                        // 86935). Waiting on the same approach can improve the
-                        // crossing by leaving moves to exit the stack (86952).
                         let prior = queue.nodes[slot.1 as usize];
-                        if known < prior.known
-                            && (!mode.explore
-                                || prior.at.can_stop
-                                || at.turn <= prior.at.turn
-                                || queue.nodes[prior.parent as usize].at.plot == p)
-                        {
+                        if known < prior.known {
                             queue.improve(slot.1, child);
                         }
                         return;

@@ -96,7 +96,7 @@ pub enum MovementOrder {
         unit: UnitId,
         to: PlotId,
     },
-    /// Resolve non-major stacking conflicts as one placement pass.
+    /// Resolve AI stacking conflicts as one placement pass.
     DisperseStacks,
     /// XP2 tactical controller completes one unit's move without a hold.
     FinishMoves {
@@ -202,7 +202,7 @@ impl Simulator {
             MovementOrder::DisperseStacks => {
                 movement::orders::needs_dispersion(&self.rules, &self.state, &self.runtime, actor)
                     .then_some(Plan::DisperseStacks)
-                    .ok_or_else(|| CommandError::Rule("no non-major stacking conflict".into()))
+                    .ok_or_else(|| CommandError::Rule("no AI stacking conflict".into()))
             }
             MovementOrder::Escort { guard, charge } => {
                 if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {

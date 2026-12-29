@@ -92,12 +92,6 @@ fn human(s: &GameState, owner: PlayerId) -> bool {
         .is_some_and(|p| p.human_difficulty.is_some())
 }
 
-fn npc(s: &GameState, owner: PlayerId) -> bool {
-    s.players()
-        .get(owner)
-        .is_some_and(|p| p.kind != c6_state::PlayerKind::Major && p.human_difficulty.is_none())
-}
-
 pub fn can_finish_moves(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     // Major AI players use the same tactical call as city-states, e.g.
     // China's warrior after entering a village (Online, turn 4).
@@ -261,12 +255,12 @@ pub fn needs_dispersion(
     rt: &crate::SimRuntime,
     actor: PlayerId,
 ) -> bool {
-    npc(s, actor)
-        && s.players().get(actor).is_some_and(|p| {
-            p.units_in_slot_order()
+    s.players().get(actor).is_some_and(|p| {
+        p.human_difficulty.is_none()
+            && p.units_in_slot_order()
                 .filter_map(|id| s.units().get(id))
                 .any(|u| must_disperse(r, s, rt, u))
-        })
+    })
 }
 
 fn available(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {

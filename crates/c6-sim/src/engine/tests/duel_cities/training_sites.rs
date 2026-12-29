@@ -581,3 +581,29 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
     assert!(c.pillaged_buildings.contains(hangar.kind.index()));
     assert_eq!(slots(sim.state()), (0, 3));
 }
+
+#[test]
+fn major_ai_can_disperse_a_stack_but_human_players_cannot() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_active_player(ROME);
+    let first = spawn_unit(r, &mut w, ROME, i.scout, center, None);
+    let second = spawn_unit(r, &mut w, ROME, i.scout, center, None);
+    let disperse = Command::Movement(MovementOrder::DisperseStacks);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    assert!(
+        checkpoint(w.state().clone())
+            .validate(ROME, &disperse)
+            .is_err()
+    );
+    w.player_mut(ROME).unwrap().set_human_difficulty(None);
+    let mut sim = checkpoint(s);
+    sim.execute(ROME, disperse).unwrap();
+    assert_ne!(sim.state().units().get(first).unwrap().plot, center);
+    assert_eq!(sim.state().units().get(second).unwrap().plot, center);
+}
