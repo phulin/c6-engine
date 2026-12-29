@@ -420,6 +420,7 @@ impl Game {
             .ok_or("missing civic")?;
         let key = match key {
             "GAMES_RECREATION" => "games_and_recreation",
+            "DRAMA_POETRY" => "drama_and_poetry",
             key => key,
         };
         self.sim
@@ -1568,7 +1569,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 40);
+    check_opening("standard", 41);
 }
 
 #[test]

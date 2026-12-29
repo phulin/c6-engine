@@ -443,3 +443,46 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
     recorded.finish_activation(ROME, &mut Vec::new());
     assert_eq!(recorded.state(), uninterrupted.state());
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn recorded_government_review_requires_an_immediate_civic_completion() {
+    use crate::{Command, CommandError, ProgressionOrder, progression};
+
+    let (r, ids) = stock_rules();
+    let mut sim = Simulator::from_snapshot(duel());
+    sim.state.world_mut(&mut sim.deltas).set_turn(2);
+    progression::grant_civic(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        CHINA,
+        ids.c_political_philosophy,
+    );
+    let adopt = |government| Command::Progression(ProgressionOrder::SetGovernment { government });
+    assert_eq!(
+        sim.validate(CHINA, &adopt(ids.autocracy)),
+        Err(CommandError::NotActivePlayer)
+    );
+    sim.external_ai = true;
+    assert_eq!(
+        sim.validate(CHINA, &adopt(ids.autocracy)),
+        Err(CommandError::NotActivePlayer)
+    );
+    let mut events = Vec::new();
+    crate::engine::report_progress(&mut sim.state.world_mut(&mut sim.deltas), &mut events);
+    sim.record_civic_responses(&events);
+    assert_eq!(
+        sim.validate(CHINA, &Command::EndTurn),
+        Err(CommandError::NotActivePlayer)
+    );
+    assert!(matches!(
+        sim.validate(CHINA, &adopt(ids.monarchy)),
+        Err(CommandError::Rule(_))
+    ));
+    sim.execute(CHINA, adopt(ids.autocracy)).unwrap();
+    assert_eq!(sim.state().active_player(), ROME);
+    assert_eq!(
+        sim.validate(CHINA, &adopt(ids.oligarchy)),
+        Err(CommandError::NotActivePlayer)
+    );
+}

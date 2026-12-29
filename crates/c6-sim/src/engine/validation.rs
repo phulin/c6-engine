@@ -5,7 +5,63 @@ use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
 use c6_state::Phase;
 
+#[cfg(feature = "native-replay")]
+#[derive(PartialEq)]
+pub(super) enum CivicResponse {
+    Government(PlayerId),
+    Policies(PlayerId),
+}
+
 impl Simulator {
+    // An inspiration during another seat's move can complete a civic.
+    // XP2 reviews the government immediately, then fills its new slots
+    // (Standard 102333). Only the preceding order can open a response.
+    #[cfg(feature = "native-replay")]
+    pub(super) fn record_civic_responses(&mut self, events: &[super::GameEvent]) {
+        use super::GameEvent;
+        use c6_state::delta::GovernmentEvent;
+        self.civic_responses.clear();
+        for event in events {
+            match *event {
+                GameEvent::CivicCompleted { player, .. } => {
+                    self.civic_responses.push(CivicResponse::Government(player))
+                }
+                GameEvent::Government {
+                    player,
+                    event: GovernmentEvent::GovernmentChanged(_),
+                } => self.civic_responses.push(CivicResponse::Policies(player)),
+                _ => {}
+            }
+        }
+    }
+
+    fn may_interrupt(&self, actor: PlayerId, command: &Command) -> bool {
+        #[cfg(feature = "native-replay")]
+        if self.external_ai
+            && let Command::Progression(order) = command
+            && let Some(p) = self.state.players().get(actor)
+            && p.human_difficulty.is_none()
+        {
+            use super::ProgressionOrder;
+            return match order {
+                ProgressionOrder::SetGovernment { .. } => {
+                    progression::government::needs_review(&self.state, p)
+                        && self
+                            .civic_responses
+                            .contains(&CivicResponse::Government(actor))
+                }
+                ProgressionOrder::SetPolicies { .. } => {
+                    p.policy_unlocked_this_turn
+                        && self
+                            .civic_responses
+                            .contains(&CivicResponse::Policies(actor))
+                }
+                _ => false,
+            };
+        }
+        diplomacy::sessions::reply(&self.state, actor, command)
+    }
+
     pub(super) fn prepare(&self, actor: PlayerId, command: &Command) -> Result<Plan, CommandError> {
         if self.state.phase() == Phase::Finished {
             if matches!(command, Command::OneMoreTurn) && self.state.can_extend_game(actor) {
@@ -13,11 +69,7 @@ impl Simulator {
             }
             return Err(CommandError::GameFinished);
         }
-        // A statement can interrupt the other seat. Only a reply to an
-        // outstanding request may be sent without the active turn.
-        if self.state.active_player() != actor
-            && !diplomacy::sessions::reply(&self.state, actor, command)
-        {
+        if self.state.active_player() != actor && !self.may_interrupt(actor, command) {
             return Err(CommandError::NotActivePlayer);
         }
         let player = self

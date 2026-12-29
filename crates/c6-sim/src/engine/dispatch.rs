@@ -152,6 +152,10 @@ impl Simulator {
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
         let mut report = self.execute_order(actor, command, cursor)?;
+        #[cfg(feature = "native-replay")]
+        if self.external_ai {
+            self.record_civic_responses(&report.events);
+        }
         // A transfer or turn advance can update cities and villages of other seats.
         report.events.retain(|event| match event {
             GameEvent::VillageReward(reward) => reward.player == actor,

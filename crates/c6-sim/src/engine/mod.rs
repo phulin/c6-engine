@@ -47,6 +47,8 @@ pub struct Simulator {
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
+    civic_responses: Vec<validation::CivicResponse>,
+    #[cfg(feature = "native-replay")]
     finished_orders: Option<PlayerId>,
     #[cfg(feature = "native-replay")]
     initial_danger: Option<(PlayerId, Vec<u16>)>,
@@ -294,6 +296,8 @@ impl Simulator {
             opening_policies: None,
             #[cfg(feature = "native-replay")]
             external_ai: false,
+            #[cfg(feature = "native-replay")]
+            civic_responses: Vec::new(),
             #[cfg(feature = "native-replay")]
             finished_orders: None,
             #[cfg(feature = "native-replay")]
