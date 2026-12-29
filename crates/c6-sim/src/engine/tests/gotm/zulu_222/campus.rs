@@ -55,18 +55,7 @@ pub(super) fn camp(w: &mut WorldMut<'_>, city: CityId) {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let plot = PlotId::new(1649);
-    let (id, u) = w
-        .state()
-        .units()
-        .iter()
-        .find(|(_, u)| u.plot == plot && u.kind == i.builder)
-        .unwrap();
-    assert!(u.movement.is_zero());
-    let mp = crate::movement::allowance(r, w.state(), u, plot, false);
-    w.edit_unit(id, |u| {
-        u.movement = mp;
-        u.acted_this_turn = false;
-    });
+    let id = super::refresh_builder(w, plot);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), actor, id, i.camp),
         Ok(plot)

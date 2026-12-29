@@ -238,7 +238,7 @@ fn check_opening(cards: Option<&Value>) {
             assert_eq!((city_matches, rate_matches), (145, 228));
         }
         if turn == 87 {
-            artemis::compare(&pair, w.state(), cities[1]);
+            artemis::compare(&pair, w.state(), cities[1], improve);
             campus::library(&records[2], &mut w, cities[2]);
             break;
         }
@@ -935,4 +935,21 @@ fn check_opening(cards: Option<&Value>) {
     eprintln!(
         "{city_matches} whole city samples and {rate_matches} rates matched, differences {differences:?}"
     );
+}
+
+fn refresh_builder(w: &mut c6_state::WorldMut<'_>, plot: PlotId) -> UnitId {
+    let (r, i) = stock_rules();
+    let (id, u) = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.plot == plot && u.kind == i.builder)
+        .unwrap();
+    assert!(u.movement.is_zero());
+    let mp = crate::movement::allowance(r, w.state(), u, plot, false);
+    w.edit_unit(id, |u| {
+        u.movement = mp;
+        u.acted_this_turn = false;
+    });
+    id
 }
