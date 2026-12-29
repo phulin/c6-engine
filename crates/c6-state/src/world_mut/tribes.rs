@@ -123,7 +123,7 @@ impl WorldMut<'_> {
             self.clear_tribal_site(plot);
             self.deltas
                 .improvement_change(&self.state.board, plot, site);
-            self.deltas.village_removed(plot);
+            self.deltas.plot_changed_preserving_paths(plot);
             true
         } else {
             false

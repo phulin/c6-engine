@@ -677,7 +677,18 @@ impl<'a> WorldMut<'a> {
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
         self.state.board.route[plot.index()] = tier;
         self.state.board.route_pillaged.remove(plot.index());
-        self.deltas.push(Delta::PlotChanged { plot });
+        // Standard 44, 296484. A trader laying a distant road does
+        // not cancel the scout's wait for tomorrow's rainforest step.
+        self.state.waypoints.retain(|(unit, steps)| {
+            if self.state.units.get(*unit).is_some_and(|u| u.plot == plot)
+                || steps.iter().any(|p| p.plot == plot)
+            {
+                self.deltas.push(Delta::OrderChanged { unit: *unit });
+                return false;
+            }
+            true
+        });
+        self.deltas.plot_changed_preserving_paths(plot);
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {

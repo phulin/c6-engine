@@ -612,10 +612,10 @@ impl DeltaLog {
         self.record(delta, true);
     }
 
-    /// A village removal changes the plot without changing movement.
-    /// Keep a settler's planned wait while a scout takes a distant village
-    /// (Standard 46, 143617–143677). Other edits still dirty the route.
-    pub(crate) fn village_removed(&mut self, plot: PlotId) {
+    /// The plot changed without requiring all cached paths to be discarded.
+    /// Used for village removal (Standard 46, 143617–143677) and roads
+    /// whose affected paths have already been invalidated locally.
+    pub(crate) fn plot_changed_preserving_paths(&mut self, plot: PlotId) {
         self.record(Delta::PlotChanged { plot }, false);
     }
 
@@ -912,7 +912,7 @@ mod tests {
         }));
         assert_eq!(log.dirty(), DirtyMask(DirtyMask::CITY_PLOT));
         log.clear();
-        log.village_removed(plot);
+        log.plot_changed_preserving_paths(plot);
         assert_eq!(log.entries(), &[Delta::PlotChanged { plot }]);
         assert_eq!(
             log.dirty(),

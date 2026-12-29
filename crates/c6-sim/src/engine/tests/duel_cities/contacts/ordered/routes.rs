@@ -816,6 +816,42 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
     }
 }
 
+// Standard 44, 296463–296506. An off-path road built by a trader
+// does not invalidate a scout's planned wait for rainforest.
+#[test]
+fn a_road_only_reprices_orders_that_use_its_plot() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let next = shift(start, 1);
+    let distant = shift(start, -3);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_feature(next, Feature::Rainforest);
+    let unit = spawn_unit(r, &mut w, ROME, ids.scout, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    let order = Command::Movement(MovementOrder::MoveTo {
+        unit,
+        destination: next,
+    });
+    assert!(leg(&mut sim, order).is_empty());
+    for changed in [distant, start, next] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_route(changed, RouteTier::Classical);
+        w.invalidate_waypoints();
+        let steps = w.take_waypoints(unit);
+        assert_eq!(steps.len(), usize::from(changed == distant));
+        if changed == distant {
+            assert_eq!((steps[0].plot, steps[0].turn), (next, sim.state.turn() + 1));
+        }
+    }
+}
+
 // Standard 45, 222728. A peaceful foreign archer occupies the requested
 // destination on the primary layer. A missionary shares the tile.
 #[test]
