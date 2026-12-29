@@ -403,6 +403,82 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
 }
 
 #[test]
+fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
+    use c6_state::ProductionOrder;
+    let (r, i) = stock_rules();
+    for (queued, invested, erased) in [
+        (true, 0, false),
+        (true, 200, false),
+        (true, 200, true),
+        (false, 200, false),
+    ] {
+        let (mut state, _, host) = grassland_city();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let hub = PlotId::new(41);
+        complete_site(&mut w, host, hub, DistrictRole::CommercialHub);
+        for kind in [i.market, i.bank] {
+            economy::create_building(r, &mut w, host, kind);
+        }
+        let minor = add_seat(&mut w, PlayerKind::CityState);
+        w.player_mut(minor)
+            .unwrap()
+            .set_city_state(Some(c6_rules::CityState::Ayutthaya));
+        w.add_envoys(A, minor, 3);
+        w.pillage_building(host, i.bank);
+        w.set_world_era(c6_rules::Era::Renaissance);
+        let item = ProductionItem::RepairBuilding(i.bank);
+        let order = ProductionOrder {
+            item,
+            progress: invested,
+            fraction: if invested > 0 { 25 } else { 0 },
+            cost: if erased { 29000 } else { 7300 },
+        };
+        w.edit_city(host, |c| {
+            c.repair_plots.push((i.bank, hub));
+            if erased {
+                c.full_cost_repairs.insert(i.bank.index());
+            }
+            if queued {
+                c.queue = vec![order];
+            } else {
+                c.suspended.push(order);
+            }
+        });
+        let unit = recruit(&mut w, "giovanni_de_medici", 310, false);
+        w.move_unit(unit, hub);
+        let rt = SimRuntime::rebuild(w.state());
+        let player = w.state().players().get(A).unwrap();
+        let (culture, built) = (player.culture_overflow, player.buildings_constructed);
+        let gold = economy::city_yields(r, w.state(), host).gold;
+        gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+            .unwrap()
+            .apply(r, i, &mut w, &rt, A, &mut vec![]);
+        let s = w.state();
+        let c = s.cities().get(host).unwrap();
+        assert!(!c.has_operating_building(i.bank));
+        assert_eq!(economy::city_yields(r, s, host).gold, gold);
+        assert_eq!(crate::progression::works::slots(r, c, i.bank), 2);
+        assert_eq!(c.building_eras, [(i.bank, c6_rules::Era::Renaissance)]);
+        assert!(c.repair_plots.is_empty() && c.queue.is_empty());
+        let player = s.players().get(A).unwrap();
+        assert_eq!(player.buildings_constructed, built + 1);
+        assert_eq!(player.culture_overflow - culture, 2900);
+        let balance = if queued {
+            (invested + if erased { 0 } else { 21700 }, order.fraction)
+        } else {
+            (0, 0)
+        };
+        assert_eq!((c.production_overflow, c.overflow_fraction), balance);
+        assert_eq!(c.suspended.contains(&order), !queued);
+        assert_eq!(
+            economy::city_production_cost_hundredths(r, s, c, item),
+            if queued { 29000 } else { 7300 }
+        );
+    }
+}
+
+#[test]
 #[ignore = "requires the prepared 228 pair with collections"]
 fn gotm_228_medici_bank_and_market() {
     use crate::progression::works;
@@ -413,12 +489,31 @@ fn gotm_228_medici_bank_and_market() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
+    continents_228(&mut state);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let row = &d["cities"][7];
     let counts = &report(&d, row)["BuildingsConstructed"];
     assert_eq!((num(&counts["147"]), num(&counts["148"])), (1, 3));
-    for city in [&d["cities"][0], row] {
+    let gold = &report(&d, row)["Gold"];
+    assert_eq!(
+        ["146", "147", "148", "151", "152", "153"].map(|t| num(&gold[t])),
+        [7, 6, 40, 40, 36, 40]
+    );
+    assert_eq!(
+        d["mogadishu_contest"],
+        serde_json::json!([
+            [146, 7],
+            [146, 7],
+            [147, 0],
+            [147, 0],
+            [151, 7],
+            [151, 7],
+            [152, 0],
+            [152, 0]
+        ])
+    );
+    for city in [&d["cities"][0], &d["cities"][4], row] {
         w.set_turn(num(&city["founded"]));
         crate::lifecycle::apply_found_city(
             r,
@@ -462,6 +557,42 @@ fn gotm_228_medici_bank_and_market() {
     );
     assert_eq!(trade::trade_capacity(r, w.state(), A), cap + 1);
     assert_eq!(works::slots(r, c, i.bank), 2);
+    // Isolate the trade thresholds with neutral happiness and no
+    // itinerary. Final token counts are a control, not a T147 estimate.
+    w.edit_city(host, |c| c.luxury_amenities = 1);
+    let output = |s: &GameState| {
+        [i.market, i.bank].map(|k| economy::building_output(r, s, host, k).unwrap().gold)
+    };
+    assert_eq!(output(w.state()), [200, 500]);
+    let mut trade_states = Vec::new();
+    for (index, kind) in [
+        (0, c6_rules::CityState::BandarBrunei),
+        (3, c6_rules::CityState::Muscat),
+        (11, c6_rules::CityState::Mogadishu),
+    ] {
+        let minor = add_seat(&mut w, PlayerKind::CityState);
+        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.add_envoys(A, minor, num(&d["envoys"][index][0]) as _);
+        trade_states.push(minor);
+    }
+    assert_eq!(output(w.state()), [800, 1700]);
+    let taxes = r
+        .policies
+        .iter()
+        .find(|p| p.key == "colonial_taxes")
+        .unwrap()
+        .kind;
+    w.player_mut(A).unwrap().active_policies_mut().push(taxes);
+    assert_eq!(output(w.state()), [1000, 2125]);
+    let kilwa = w.state().city_at_plot(PlotId::new(2578)).unwrap().0;
+    w.complete_wonder(r.suzerainty_wonder.unwrap(), kilwa, PlotId::new(2580));
+    // Keep Muscat tied. Vary only the lead at Mogadishu.
+    let rival = PlayerId::new(7);
+    w.add_envoys(rival, trade_states[1], 3);
+    w.add_envoys(rival, trade_states[2], 14);
+    assert_eq!(output(w.state()), [1000, 2125]);
+    w.remove_envoys(rival, trade_states[2], 1);
+    assert_eq!(output(w.state()), [1119, 2379]);
     for key in &row["venue_order"].as_array().unwrap()[1..] {
         let kind = r.buildings.iter().find(|b| key == &b.key).unwrap().kind;
         economy::create_building(r, &mut w, host, kind);

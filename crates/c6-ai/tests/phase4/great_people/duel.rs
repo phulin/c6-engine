@@ -267,14 +267,17 @@ fn newton_refunds_a_queued_repair_without_clearing_pillage() {
                 item: ProductionItem::RepairBuilding(i.library),
                 progress: 200,
                 fraction: 25,
-                cost: 4500,
+                cost: 2300,
             }]
         });
     });
     activate(&mut sim, u);
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.queue.is_empty());
-    assert_eq!((c.production_overflow, c.overflow_fraction), (200, 25));
+    // The Library's 67 whole points of pillage credit and the two
+    // invested points share a single XP2 production balance.
+    assert_eq!((c.production_overflow, c.overflow_fraction), (6900, 25));
+    assert!(c.full_cost_repairs.contains(i.library.index()));
     assert!(!c.has_operating_building(i.library));
     assert!(c.has_building(i.university));
 }

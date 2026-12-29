@@ -362,9 +362,21 @@ pub(super) fn finish_building_grant(
     refund_existing: bool,
 ) {
     let c = w.state().cities().get(city).unwrap();
-    let refund = c.queue.iter().find(|o| o.item == item).copied();
-    let changed = queue::retain_orders(w, city, |o| o.item != item);
-    if let Some(order) = refund.filter(|o| refund_existing && o.has_progress()) {
+    let queued = c.queue.iter().find(|o| o.item == item).copied();
+    // SetPillaged seeds the building account with 75% of its full cost.
+    // Our repair orders store only subsequent investment. JustRemoveBuilding
+    // clears both parts, even when a queued repair has not yet started.
+    let mut refund = queued.filter(|_| refund_existing);
+    if let (Some(order), ProductionItem::RepairBuilding(kind)) = (&mut refund, item) {
+        let cost = |item| city_production_cost_hundredths(rules, w.state(), c, item);
+        order.progress += cost(ProductionItem::Building(kind)) - cost(item);
+    }
+    // Without a queued node CreateBuilding never calls JustRemoveBuilding.
+    // A suspended repair still needs its balance since the grant leaves the
+    // building pillaged.
+    let changed = (queued.is_some() || matches!(item, ProductionItem::Building(_)))
+        && queue::retain_orders(w, city, |o| o.item != item);
+    if let Some(order) = refund.filter(ProductionOrder::has_progress) {
         w.edit_city(city, |c| {
             let fraction = c.overflow_fraction + order.fraction;
             c.production_overflow = c
@@ -374,7 +386,14 @@ pub(super) fn finish_building_grant(
             c.overflow_fraction = fraction % 64;
         });
     }
-    if matches!(item, ProductionItem::Building(_)) {
+    if let ProductionItem::RepairBuilding(kind) = item {
+        if queued.is_some() {
+            w.edit_city(city, |c| {
+                c.full_cost_repairs.insert(kind.index());
+            });
+        }
+        post_create_building(rules, w, city, kind, true);
+    } else {
         finish_funded(rules, w, rt, city, item);
     }
     if changed {
@@ -444,12 +463,23 @@ pub(crate) fn create_building(
     city: CityId,
     kind: c6_core::BuildingKind,
 ) {
+    post_create_building(rules, world, city, kind, false);
+}
+
+fn post_create_building(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    kind: c6_core::BuildingKind,
+    pillaged_grant: bool,
+) {
     let changed = buildings::place(rules, world, city, kind);
     let c = world.state().cities().get(city).unwrap();
     let owner = c.owner;
     let d = rules.building(kind);
     let new = !c.has_building(kind);
-    if new && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic) {
+    let constructed = new || pillaged_grant;
+    if constructed && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic) {
         gossip::notify(
             world,
             Gossip::Building(city, c6_state::works::Venue::Building(kind)),
@@ -457,13 +487,26 @@ pub(crate) fn create_building(
             None,
         );
     }
-    if new {
+    if constructed {
         completion_yields(rules, world, city, d.cost, false);
     }
-    commission(rules, world, city, kind);
+    if pillaged_grant {
+        // PostCreateBuilding stamps the era and clears the construction
+        // site. Only CheckIfBuildingFinished would clear pillage.
+        let era = world.state().world_era();
+        world.edit_city(city, |c| {
+            c.repair_plots.retain(|&(k, _)| k != kind);
+            c.building_eras.retain(|&(k, _)| k != kind);
+            if era != c6_rules::Era::Ancient {
+                c.building_eras.push((kind, era));
+            }
+        });
+    } else {
+        commission(rules, world, city, kind);
+    }
     // PostCreateBuilding also fires for grants, including the new Palace
-    // when a capital falls. Repairs bypass this signal.
-    if new {
+    // when a capital falls. Ordinary repairs bypass this signal.
+    if constructed {
         world
             .player_mut(owner)
             .unwrap()
@@ -503,7 +546,7 @@ pub(crate) fn create_building(
     }
     // OnBuildingConstructed follows defense restoration even for free
     // buildings such as city-state walls. Repairs only recommission.
-    if new {
+    if constructed {
         crate::progression::boosts::building(rules, world, city, kind);
     }
 }

@@ -777,13 +777,20 @@ def opening_occurrences(save, core, pair):
     check(31814328, 128, "CITY_STATE_INFLUENCE", 15)
     marker = struct.pack("<I", code("GOSSIP_CITY_STATE_INFLUENCE")) * 2
     signals = []
+    contest = []
     for hit in re.finditer(re.escape(marker), core):
         turn, seat, version, minor = save.Reader(core, hit.end()).read("4i")
+        if minor == 19 and 146 <= turn <= 152:
+            save.require(version == 6, "bad Mogadishu influence record")
+            contest.append([turn, seat])
         if seat == 0 and minor == 13:
             save.require(version == 6, "bad Taruga influence record")
             signals.append(turn)
     save.require(signals == [91, 100, 121, 125, 125, 125, 176], "Taruga influence timeline")
     pair["taruga_signals"] = signals
+    save.require(contest == [[146, 7]] * 2 + [[147, 0]] * 2 + [[151, 7]] * 2 + [[152, 0]] * 2,
+                 "Mogadishu influence timeline")
+    pair["mogadishu_contest"] = contest
     marker = struct.pack("<I", code("GOSSIP_ALLIED")) * 2
     declarations = []
     for hit in re.finditer(re.escape(marker), core):
