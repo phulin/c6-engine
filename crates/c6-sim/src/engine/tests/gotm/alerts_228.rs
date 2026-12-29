@@ -1,0 +1,248 @@
+//! Four persistent Alert nodes on the closing map. Only the aircraft
+//! retains a running operation after several rounds without a sighting.
+use super::*;
+use crate::{MovementOrder, combat::air, economy, movement::orders};
+use c6_rules::MilitaryFormation::{Army, Corps, Single};
+use c6_state::{MomentKey, air::Base};
+
+const A: PlayerId = PlayerId::new(0);
+
+#[test]
+#[ignore = "requires GOTM 228 collections with operation queues"]
+fn gotm_228_alerts_and_first_aircraft() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, i) = stock_rules();
+    let (mut state, _) = before_parks(&d);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = w.state().city_at_plot(PlotId::new(2916)).unwrap().0;
+    let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
+    w.add_city_building(city, hangar);
+    let mut p = w.player_mut(A).unwrap();
+    p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    p.insert_tech(i.flight);
+    // Supply one construction payment and two subsequent activations.
+    // Seat 6 already holds the world first for Oil on turn 193.
+    p.strategic_stock_mut()[i.oil.index()] = 3;
+    let rows = d["alerts"].as_array().unwrap();
+    let mut roster = Vec::new();
+    for row in &rows[..3] {
+        let name = &row["name"];
+        let kind = r.units.iter().find(|k| name == &k.key).unwrap().kind;
+        let id = spawn_unit(r, &mut w, A, kind, PlotId::new(num(&row["plot"])), None);
+        let inventory = d["treasury"]["units"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u[0] == *name)
+            .unwrap();
+        w.edit_unit(id, |u| {
+            u.formation = [Single, Corps, Army][num(&inventory[2]) as usize]
+        });
+        roster.push(id);
+    }
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut events = Vec::new();
+    let alert = |sim: &mut Simulator, unit| {
+        sim.execute(A, Command::Movement(MovementOrder::Alert { unit }))
+            .unwrap();
+    };
+    // Isolate the two automation passes needed to reach sentry for
+    // each ground unit. Supply closing ranks and locations throughout.
+    for (&unit, row) in roster.iter().zip(rows) {
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .set_turn(num(&row["turn"]));
+        alert(&mut sim, unit);
+        assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
+        sim.finish_unit_orders(A, &mut events);
+        let u = sim.state.units().get(unit).unwrap();
+        assert_eq!(
+            (u.fortified_turns, u.standing_order),
+            (2, StandingOrder::Alert)
+        );
+    }
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_turn(num(&rows[3]["turn"]));
+    w.remember_moment(PlayerId::new(6), MomentKey::StrategicUnit(i.oil));
+    let before = w.state().players().get(A).unwrap().ages.era_score;
+    let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
+    let item = ProductionItem::Unit(kind);
+    economy::can_produce(r, w.state(), city, item).unwrap();
+    economy::complete_item(r, &mut w, &sim.runtime, city, item);
+    let plane = w.state().flights()[0].unit;
+    roster.push(plane);
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!(p.ages.era_score - before, 6);
+    assert_eq!(p.strategic_amount(i.oil), 2);
+    assert_eq!(air::aerodrome_capacity(r, w.state(), city), Some((1, 3)));
+    let origin = PlotId::new(num(&rows[3]["plot"]));
+    let base = Base::Aerodrome(w.state().board().district(origin).unwrap());
+    // Publish the independently completed order before entering the command loop.
+    sim.continue_activation(A, &mut events);
+    alert(&mut sim, plane);
+    for turn in [202, 203] {
+        sim.finish_unit_orders(A, &mut events);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_turn(turn);
+        economy::power::military_upkeep(r, &mut w, A);
+        combat::history::snapshot(r, &mut w, A);
+        sim.continue_activation(A, &mut events);
+    }
+    let s = sim.state();
+    let p = s.players().get(A).unwrap();
+    assert_eq!(p.strategic_amount(i.oil), 0);
+    let f = &d["flight"];
+    assert_eq!(p.air_military_strength, f["power"]);
+    for (id, row) in roster.into_iter().zip(rows) {
+        let u = s.units().get(id).unwrap();
+        assert!(
+            u.is_on_alert() && orders::can_cancel(s, A, id) && !orders::ready_to_move(s, A, id)
+        );
+        assert_eq!(orders::can_wake(s, A, id), row["sentry"]);
+        assert_eq!(u.fortified_turns, row["defense"]);
+        assert_eq!(u.movement.q8(), row["moves"]);
+        assert_eq!(u.attacks_remaining, row["attacks"]);
+    }
+    let flight = s.flight(plane).unwrap();
+    assert_eq!((flight.base, flight.patrol), (base, None));
+    let u = s.units().get(plane).unwrap();
+    assert_eq!(u.plot, origin);
+    assert_eq!(u.xp, f["xp"]);
+    assert_eq!(
+        crate::progression::experience::multiplier_q8(r, s, u, false),
+        f["multiplier"]
+    );
+    assert_eq!(
+        combat::attack_range(r, s, sim.runtime(), u, AttackMode::Ranged),
+        f["reach"]
+    );
+    let mut seen = Vec::new();
+    visibility::projected_sight(r, s, A, plane, origin, |plot| {
+        seen.push([
+            s.board().geometry().distance(origin, plot),
+            plot.index() as u32,
+        ]);
+    });
+    assert_eq!(serde_json::to_value(seen).unwrap(), f["seen"]);
+    let sites = air::patrol_targets(r, s, A, plane).collect::<Vec<_>>();
+    assert_eq!(
+        sites,
+        s.board()
+            .geometry()
+            .neighborhood(origin, 6)
+            .filter(|p| sites.contains(p))
+            .collect::<Vec<_>>()
+    );
+    assert!(sites.contains(&origin));
+    assert!(!orders::can_move_to(r, s, A, plane, PlotId::new(2749)));
+    assert!(air::rebase_targets(r, s, A, plane).any(|b| b == Base::Center(city)));
+    sim.runtime().verify_matches_rebuild(s).unwrap();
+}
+
+#[test]
+fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
+    let (r, i) = stock_rules();
+    let (mut state, actor, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    human_and_rival(&mut w, actor);
+    let unit = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(41), None);
+    let held = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(43), None);
+    w.edit_unit(held, |u| u.movement = MovementPoints::ZERO);
+    let mut rt = crate::SimRuntime::rebuild(&state);
+    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    // Isolate order processing from victory checks on the tiny map.
+    for id in [unit, held] {
+        assert!(orders::can_alert(r, &state, &rt, actor, id));
+        state
+            .world_mut(&mut log)
+            .edit_unit(id, |u| orders::alert(r, u));
+    }
+    let mut sim = Simulator::from_snapshot(state);
+    let mut events = vec![];
+    sim.finish_unit_orders(actor, &mut events);
+    assert_eq!(sim.state().units().get(unit).unwrap().fortified_turns, 2);
+    assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
+    sim.continue_activation(actor, &mut events);
+    assert!(!orders::can_wake(sim.state(), actor, unit));
+    assert!(!orders::can_wake(sim.state(), actor, held));
+    assert!(orders::can_cancel(sim.state(), actor, held));
+    assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
+    let mut state = sim.snapshot();
+    spawn_unit(
+        r,
+        &mut state.world_mut(&mut log),
+        actor,
+        i.warrior,
+        PlotId::new(43),
+        None,
+    );
+    let mut rt = crate::SimRuntime::rebuild(&state);
+    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.finish_unit_orders(actor, &mut events);
+    assert!(orders::can_wake(sim.state(), actor, unit));
+    assert!(orders::ready_to_move(sim.state(), actor, held));
+    assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
+}
+
+#[test]
+fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
+    let (r, i) = stock_rules();
+    let (mut state, actor, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let rival = human_and_rival(&mut w, actor);
+    let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
+    let plane = spawn_unit(r, &mut w, actor, kind, PlotId::new(40), None);
+    w.base_aircraft(plane, Base::Center(city));
+    let target = PlotId::new(44);
+    spawn_unit(r, &mut w, rival, i.warrior, target, None);
+    w.set_terrain(PlotId::new(42), Terrain::Mountain, false);
+    let mut rt = crate::SimRuntime::rebuild(&state);
+    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::Alert { unit: plane }),
+    )
+    .unwrap();
+    assert!(combat::air_order(r, sim.state(), sim.runtime(), actor, plane, target).is_err());
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_war(actor, rival, true);
+    assert!(
+        combat::air_order(r, sim.state(), sim.runtime(), actor, plane, target)
+            .unwrap()
+            .is_some()
+    );
+    sim.finish_unit_orders(actor, &mut vec![]);
+    assert!(orders::ready_to_move(sim.state(), actor, plane));
+    let u = sim.state().units().get(plane).unwrap();
+    assert_eq!(
+        (u.attacks_remaining, u.movement.q8(), u.fortified_turns),
+        (1, 1536, 0)
+    );
+}
+
+fn human_and_rival(w: &mut c6_state::WorldMut<'_>, actor: PlayerId) -> PlayerId {
+    let (r, i) = stock_rules();
+    let rival = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        81,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(actor)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    crate::lifecycle::apply_found_city(r, i, w, rival, UnitId::NONE, PlotId::new(0), String::new());
+    rival
+}

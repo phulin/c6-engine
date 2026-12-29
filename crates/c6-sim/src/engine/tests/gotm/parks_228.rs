@@ -339,6 +339,8 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     }
 }
 
+#[path = "alerts_228.rs"]
+mod alerts_228;
 #[path = "collections_228.rs"]
 mod collections_228;
 

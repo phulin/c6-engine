@@ -140,7 +140,11 @@ impl Simulator {
     // seat. Fortify leaves an operation pending after its first segment.
     // Continue updates it again only while movement remains. A held request
     // still waits for restored movement, and completed sentries have no queue.
-    pub(super) fn finish_unit_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(in crate::engine) fn finish_unit_orders(
+        &mut self,
+        actor: PlayerId,
+        events: &mut Vec<GameEvent>,
+    ) {
         let human = self
             .state
             .players()
@@ -193,6 +197,10 @@ impl Simulator {
                     self.continue_move_order(actor, id, events);
                     continue;
                 }
+                if human && u.is_on_alert() {
+                    self.continue_alert(id);
+                    continue;
+                }
                 if !matches!(
                     u.standing_order,
                     StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
@@ -218,6 +226,26 @@ impl Simulator {
         }
     }
 
+    // Activate continues an operation directly. A sentry or a prior HOLD
+    // instead goes through CanStart, so even a new stack can prevent a start.
+    fn continue_alert(&mut self, id: UnitId) {
+        let u = self.state.units().get(id).unwrap();
+        let wake = if u.standing_order == StandingOrder::Alert {
+            movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
+        } else {
+            !movement::orders::can_alert(&self.rules, &self.state, &self.runtime, u.owner, id)
+        };
+        self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+            // Update adds defense before CheckComplete sees a new enemy.
+            if !wake || u.standing_order == StandingOrder::Alert {
+                movement::orders::alert(&self.rules, u);
+            }
+            if wake {
+                u.standing_order = StandingOrder::None;
+            }
+        });
+    }
+
     fn continue_move_order(&mut self, actor: PlayerId, id: UnitId, events: &mut Vec<GameEvent>) {
         self.advance_unit_move_to(actor, id, true, events);
         // An attack can finish the route without taking a normal step.
@@ -239,6 +267,19 @@ impl Simulator {
             else {
                 continue;
             };
+            // Human alerts only check for enemies on restoration. The
+            // next Update waits for the closing DoAutomation roster pass.
+            if u.is_on_alert()
+                && self
+                    .state
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .human_difficulty
+                    .is_some()
+            {
+                continue;
+            }
             // A prior-turn HOLD wakes before the queued operation starts.
             // Manager::Activate rechecks CanStart here. A new recruit on
             // the same plot may now prevent a human from fortifying.
@@ -247,7 +288,6 @@ impl Simulator {
                 order,
                 StandingOrder::HeldFortify
                     | StandingOrder::HeldHeal
-                    | StandingOrder::HeldAlert
                     | StandingOrder::HeldRestRepair
             ) {
                 self.state
@@ -256,7 +296,6 @@ impl Simulator {
                 let can_start = match order {
                     StandingOrder::HeldFortify => movement::orders::can_fortify,
                     StandingOrder::HeldHeal => movement::orders::can_heal,
-                    StandingOrder::HeldAlert => movement::orders::can_alert,
                     StandingOrder::HeldRestRepair => movement::orders::can_rest_repair,
                     _ => unreachable!(),
                 };
@@ -358,21 +397,7 @@ impl Simulator {
                 }
                 StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
-                    // A later mission can reveal an enemy after TurnStartCheck.
-                    // Alert::Update earns defense before CheckComplete wakes it.
-                    let u = self.state.units().get(id).unwrap();
-                    let wake = movement::orders::enemy_in_sight(
-                        &self.rules,
-                        &self.state,
-                        &self.runtime,
-                        u,
-                    );
-                    self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
-                        movement::orders::alert(&self.rules, u);
-                        if wake {
-                            u.standing_order = StandingOrder::None;
-                        }
-                    });
+                    self.continue_alert(id);
                 }
                 StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
                     self.state

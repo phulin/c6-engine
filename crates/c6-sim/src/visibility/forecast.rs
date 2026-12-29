@@ -27,12 +27,6 @@ pub fn projected_sight(
     if range == 0 {
         return;
     }
-    if r.unit(u.kind).flags.unobstructed_view {
-        for (tile, _) in b.geometry().in_radius(origin, range) {
-            visit(tile);
-        }
-        return;
-    }
     visit(origin);
     for n in b
         .geometry()
@@ -45,6 +39,7 @@ pub fn projected_sight(
     if range == 1 {
         return;
     }
+    let unobstructed = r.unit(u.kind).flags.unobstructed_view;
     let high = remembered_elevation(r, &p.remembered[origin.index()]);
     let through = through_features(r, s, u);
     rays::scan::<true>(
@@ -53,7 +48,7 @@ pub fn projected_sight(
         range,
         high,
         |tile| {
-            if !p.discovered.contains(tile.index()) {
+            if unobstructed || !p.discovered.contains(tile.index()) {
                 return 0;
             }
             let m = p.remembered[tile.index()];

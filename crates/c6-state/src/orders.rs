@@ -111,8 +111,10 @@ impl Unit {
             | HeldMoveTo { .. }
             | HeldFortify
             | HeldHeal
-            | HeldAlert
             | AlertSentry => true,
+            // The hold expires before the next human automation pass.
+            // Movement has been restored but the Alert has yet to start.
+            HeldAlert => self.movement.is_zero(),
             Fortify => self.fortified_turns >= Self::MAX_FORTIFY_TURNS,
             _ => false,
         }

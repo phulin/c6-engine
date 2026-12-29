@@ -859,6 +859,8 @@ def attach(save, core, pair):
     opening_sites(save, core, pair)
     opening_occurrences(save, core, pair)
     attach_treasury(save, core, pair)
+    import alerts_228
+    alerts_228.attach(save, core, pair, code)
     attach_religions(save, core, pair)
     attach_progress(save, core, pair)
     attach_workshops(save, core, pair)

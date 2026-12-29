@@ -309,8 +309,8 @@ pub fn patrol_targets<'a>(
             state
                 .board()
                 .geometry()
-                .in_radius(u.plot, range)
-                .filter_map(move |(plot, _)| {
+                .neighborhood(u.plot, range as u16)
+                .filter_map(move |plot| {
                     plan(rules, state, actor, Order::Patrol { unit, plot }, true)
                         .ok()
                         .map(|_| plot)
