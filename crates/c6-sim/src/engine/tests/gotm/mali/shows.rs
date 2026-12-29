@@ -508,3 +508,182 @@ fn gotm_226_concert_moments_belong_to_performers() {
     let restored: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(restored, *w.state());
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_concert_live_visitors_between_settlements() {
+    use crate::progression::culture::*;
+    use c6_rules::great_people::actions::Legacy;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let (r, i) = stock_rules();
+    let [mali, babylon] = [0, 1].map(PlayerId::new);
+    w.set_turn(242);
+    let home = found(&mut w, mali, 3059);
+    let site = PlotId::new(3142);
+    w.set_feature(site, Feature::None);
+    w.transfer_territory(home, site);
+    republic::district(
+        &pair,
+        &mut w,
+        home,
+        3142,
+        i.theater_square,
+        "DISTRICT_THEATER",
+    );
+    for name in ["amphitheater", "museum_art", "broadcast_center"] {
+        let kind = r.buildings.iter().find(|b| b.key == name).unwrap().kind;
+        economy::create_building(r, &mut w, home, kind);
+    }
+    // Isolate the last show from ordinary yield. The submission gives the
+    // final influence, not a pre-show balance. Remove the conditional award.
+    let influence = [
+        23967997i64,
+        0,
+        2343628,
+        538560,
+        2083468,
+        481536,
+        3309862,
+        2082254,
+    ];
+    for (seat, raw) in influence.into_iter().enumerate() {
+        let id = PlayerId::new(seat as u32);
+        if id == babylon {
+            continue;
+        }
+        w.set_met(babylon, id);
+        w.player_mut(id).unwrap().set_lifetime_culture(1_000_000);
+        let before = raw - if id == mali { 11750 * 256 } else { 0 };
+        let mut p = w.player_mut(babylon).unwrap();
+        p.cumulative_tourism_mut()[seat] = before / 256;
+        p.tourism_mut().from.resize(8, Default::default());
+        p.tourism_mut().from[seat].fraction_q8 = before as u8;
+    }
+    settle_tourism(r, &mut w, babylon);
+    let before = international_tourism(r, w.state(), babylon);
+    assert_eq!(before[0].visitors, 51);
+    assert_eq!(visiting_tourists(w.state(), babylon), 76);
+    let unit = performer(&mut w, babylon, site, "Political Improvement", 4, 1100);
+    let plan = concerts::prepare(r, w.state(), babylon, unit).unwrap();
+    assert_eq!(plan.base_tourism, 1000);
+    let result = c6_rules::ConcertResult::STOCK[3];
+    assert_eq!(result.stars, 3);
+    assert!(matches!(
+        concerts::resolve(r, &mut w, plan, result),
+        GameEvent::ConcertPerformed { tourism: 11750, .. }
+    ));
+    let live = international_tourism(r, w.state(), babylon);
+    assert_eq!(live[0].cumulative_q8, influence[0]);
+    assert_eq!(live[0].visitors, 58);
+    assert_eq!(live[0].rate_q8, before[0].rate_q8);
+    assert_eq!(live[1..], before[1..]);
+    assert_eq!(visiting_tourists(w.state(), babylon), 83);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(babylon)
+            .unwrap()
+            .tourism
+            .last_visitors,
+        76
+    );
+
+    // Bilateral routes 135 and 158. Use their endpoints only. No
+    // assumption about either route's path or earlier policy timing.
+    let other = found(&mut w, mali, 2708);
+    let dest = found(&mut w, babylon, 858);
+    let origin = found(&mut w, babylon, 849);
+    for (owner, origin, destination, started_turn) in
+        [(mali, home, dest, 203), (babylon, origin, other, 224)]
+    {
+        w.add_trade_route(c6_state::TradeRoute {
+            owner,
+            origin,
+            destination,
+            started_turn,
+            trader_unit: UnitId::NONE,
+            path: vec![],
+            turns_remaining: 0,
+        });
+    }
+    recorded_policy(&mut w, "online_communities", None);
+    for legacy in [Legacy::TradeTourism, Legacy::AdditionalTradeTourism] {
+        w.retire_person(mali, legacy);
+    }
+    w.complete_wonder(
+        r.wonders.iter().find(|d| d.key == "petra").unwrap().kind,
+        home,
+        PlotId::new(3143),
+    );
+    assert_eq!(extra_trade_route_tourism_modifier(r, w.state(), mali), 100);
+    let base = player_tourism_per_turn(r, w.state(), mali);
+    assert!(base > 0);
+    assert_eq!(
+        trade_tourism_q8(r, w.state(), mali),
+        [i64::from(base) * 225 * 256 / 100]
+    );
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_concert_goes_to_eleven_credits_maya_once() {
+    use crate::progression::culture::*;
+    let mut s = load();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let (r, _) = stock_rules();
+    let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
+    w.set_turn(236);
+    let plot = PlotId::new(1779);
+    let city = found(&mut w, babylon, 1612);
+    w.transfer_territory(city, plot);
+    w.complete_wonder(
+        r.wonders
+            .iter()
+            .find(|d| d.collection_index == 55)
+            .unwrap()
+            .kind,
+        city,
+        plot,
+    );
+    for (site, distance) in [(2450, 8), (2361, 10), (2615, 10)] {
+        found(&mut w, maya, site);
+        assert_eq!(
+            w.state()
+                .board()
+                .geometry()
+                .distance(plot, PlotId::new(site)),
+            distance
+        );
+    }
+    for id in [babylon, maya] {
+        w.set_met(mali, id);
+    }
+    let unit = band(&mut w, plot, "Political Jacket", 1, 0);
+    // The save fixes the final promotion, but not its selection turn.
+    let promotion = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "goes_to")
+        .unwrap()
+        .kind;
+    w.edit_unit(unit, |u| {
+        u.promotions.insert(promotion.index());
+    });
+    let plan = concerts::prepare(r, w.state(), mali, unit).unwrap();
+    concerts::resolve(r, &mut w, plan, c6_rules::ConcertResult::STOCK[3]);
+    let ledger = international_tourism(r, w.state(), mali);
+    assert_eq!(
+        ledger
+            .iter()
+            .map(|l| (l.source, l.cumulative_q8))
+            .collect::<Vec<_>>(),
+        [(babylon, 750 * 256), (maya, 375 * 256)]
+    );
+}

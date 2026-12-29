@@ -201,6 +201,16 @@ impl PlayerView<'_> {
         progression::religion::city_pressure_q8(self.rules, self.state, from, target.id)
     }
 
+    /// Current balances and rates against living, contacted majors.
+    pub fn international_tourism(&self) -> Vec<progression::culture::InternationalTourism> {
+        progression::culture::international_tourism(self.rules, self.state, self.actor)
+    }
+
+    /// Additional percentage points from the player's policies and merchants.
+    pub fn extra_trade_route_tourism_modifier(&self) -> i32 {
+        progression::culture::extra_trade_route_tourism_modifier(self.rules, self.state, self.actor)
+    }
+
     /// The player's own current tourism gains from major trading partners.
     pub fn trade_tourism_q8(&self) -> Vec<i64> {
         progression::culture::trade_tourism_q8(self.rules, self.state, self.actor)

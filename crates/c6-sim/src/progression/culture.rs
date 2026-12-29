@@ -357,6 +357,7 @@ fn gain_q8(
     rival: &Player,
     out: &Output,
     protected: bool,
+    trading: bool,
 ) -> i64 {
     let id = rival.id;
     let reduction = if out.religious && !protected {
@@ -395,8 +396,8 @@ fn gain_q8(
     if s.diplomacy().has_open_borders(id, p.id) {
         pct += 25;
     }
-    if crate::economy::trade::connected(s, p.id, id) {
-        pct += 25 + bonus(r, s, p.id, Channel::TradeTourismPercent);
+    if trading {
+        pct += 25 + extra_trade_route_tourism_modifier(r, s, p.id);
     }
     if p.government != rival.government && p.government.is_some() && rival.government.is_some() {
         pct += r.government(p.government).other_government_intolerance
@@ -412,14 +413,52 @@ fn rivals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = &Player> {
     })
 }
 
-/// ComputeTourismOn uses the last sampled alliance bonus between turns.
+/// The player modifier excludes the stock connection bonus. It applies
+/// once per partner regardless of the number or direction of routes.
+pub fn extra_trade_route_tourism_modifier(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+) -> i32 {
+    bonus(r, s, actor, Channel::TradeTourismPercent)
+}
+
+/// Live source balances. Concerts immediately change the cumulative
+/// amount and visitors, while ordinary rates exclude one-time credits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InternationalTourism {
+    pub source: PlayerId,
+    pub cumulative_q8: i64,
+    pub visitors: i32,
+    pub rate_q8: i64,
+    pub trading: bool,
+}
+
+pub fn international_tourism(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+) -> Vec<InternationalTourism> {
+    current_rates(r, s, actor, false, |row| row)
+}
+
 pub fn trade_tourism_q8(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Vec<i64> {
-    let Some(p) = s.players().get(actor) else {
-        return Vec::new();
-    };
     if s.trade_routes().is_empty() {
         return Vec::new();
     }
+    current_rates(r, s, actor, true, |row| row.rate_q8)
+}
+
+fn current_rates<T>(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    trade_only: bool,
+    map: impl Fn(InternationalTourism) -> T,
+) -> Vec<T> {
+    let Some(p) = s.players().get(actor) else {
+        return Vec::new();
+    };
     let out = output(r, s, p, false);
     let protected = out.religious
         && modifiers::has_flag(
@@ -429,8 +468,28 @@ pub fn trade_tourism_q8(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Ve
             &EvalContext::for_player(actor),
         );
     rivals(s, actor)
-        .filter(|other| crate::economy::trade::connected(s, actor, other.id))
-        .map(|other| gain_q8(r, s, p, other, &out, protected) + p.tourism.alliance_q8)
+        .filter_map(|other| {
+            let source = other.id;
+            let trading = crate::economy::trade::connected(s, actor, source);
+            if trade_only && !trading {
+                return None;
+            }
+            let flow = p
+                .tourism
+                .from
+                .get(source.index())
+                .copied()
+                .unwrap_or_default();
+            Some(map(InternationalTourism {
+                source,
+                cumulative_q8: p.cumulative_tourism[source.index()] * 256
+                    + i64::from(flow.fraction_q8),
+                visitors: flow.visitors,
+                // ComputeTourismOn uses the last sampled alliance bonus between turns.
+                rate_q8: gain_q8(r, s, p, other, &out, protected, trading) + p.tourism.alliance_q8,
+                trading,
+            }))
+        })
         .collect()
 }
 
@@ -688,7 +747,8 @@ fn apply_output(
         let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
             continue;
         };
-        let gain = gain_q8(r, s, p, other, &out, protected) + shared_q8;
+        let trading = crate::economy::trade::connected(s, actor, id);
+        let gain = gain_q8(r, s, p, other, &out, protected, trading) + shared_q8;
         if let Some(prediction) = forecast.as_deref_mut() {
             let (_, flow, delta) = projected_flow(s, p, other, gain);
             departures[i] = delta;

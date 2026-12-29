@@ -209,6 +209,14 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     let mut state = sim.snapshot();
     for (actor, other, pct) in [(A, B, 125), (B, A, 175)] {
         let base = player_tourism_per_turn(sim.rules(), &state, actor);
+        let view = PlayerView::from_simulator(&sim, actor).unwrap();
+        assert_eq!(view.extra_trade_route_tourism_modifier(), pct - 125);
+        let ledger = view.international_tourism();
+        assert_eq!(ledger.len(), 1);
+        assert!(ledger[0].trading);
+        assert_eq!(ledger[0].source, other);
+        assert_eq!(ledger[0].rate_q8, i64::from(base * pct * 256 / 100));
+        assert_eq!(view.trade_tourism_q8(), [ledger[0].rate_q8]);
         assert!(base >= 4);
         settle_tourism(
             sim.rules(),

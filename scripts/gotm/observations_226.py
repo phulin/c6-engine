@@ -292,57 +292,6 @@ def check_structures(core, save):
             save.require(False, f"missing collection starting with {first}")
 
 
-def check_tourism(core, save):
-    # Major Culture component. The counted location table follows the
-    # tourism, dominance, timer and visitor arrays, each with 64 entries.
-    for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102, 2971: 117,
-                                        2888: 337, 2973: 378,
-                                        2797: 27, 2630: 18, 2633: 27, 2635: 18,
-                                        2556: 27, 2637: 9, 2387: 349,
-                                        2303: 1196, 2302: 126, 2470: 2096}),
-                             (7440442, {1772: 182, 1941: 60, 1860: 40, 1194: 226, 1440: 226, 680: 90,
-                                        1856: 0, 1940: 0, 2111: 0})]:
-        for delta in (0, 260, 328, 628):
-            save.require(struct.unpack_from("<I", core, offset + delta) == (64,),
-                         "unexpected culture table")
-        r = save.Reader(core, offset + 896)
-        locations = {}
-        for _ in range(r.count(200)):
-            plot, lifetime, groups = r.read("iii")
-            save.require(plot not in locations and groups in (0, 1), "invalid location")
-            if groups:
-                source, visitors = r.read("ii")
-                save.require(source == -1 and visitors > 0, "invalid visitor count")
-            locations[plot] = lifetime
-        save.require(expected.items() <= locations.items(), "unexpected lifetime tourism")
-        print("Lifetime tourism", expected)
-
-    # Read all eight Culture components to check the competing domestic
-    # counts separately from Mali's visitors from those civilizations.
-    for owner, (offset, lifetime, domestic) in enumerate([
-        (4261677, 17951421, 597), (7440442, 10522368, 305), (10108576, 4872665, 116),
-        (11976167, 7039799, 208), (14222306, 4367994, 94), (16215733, 9175883, 288),
-        (18826860, 11842319, 387), (21755164, 6063457, 164),
-    ]):
-        r = save.Reader(core, offset)
-        influence = r.read("i" * r.count())
-        flags = r.read("B" * r.count())
-        estimates = r.read("i" * r.count())
-        r.read("6i")
-        culture, current, _, last = r.read("4i")
-        visitors = r.read("i" * r.count())
-        save.require(all(len(v) == 64 for v in (influence, flags, estimates, visitors))
-                     and (culture, current) == (lifetime, domestic)
-                     and not influence[owner] and not visitors[owner], "major culture rows")
-        if owner == 0:
-            save.require(influence[:8] == (0, 39088305, 22331440, 20482366, 22147696,
-                                            20381298, 20208560, 20249636)
-                         and visitors[:8] == (0, 95, 54, 50, 54, 49, 49, 49)
-                         and last == sum(visitors) == 400 and flags[:8] == (0,) + (1,) * 7
-                         and estimates[:8] == (-1,) + (0,) * 7, "Mali dominance")
-            print("Mali visitors, dominance and estimates", visitors[:8], flags[:8], estimates[:8])
-
-
 def check_borsippa(core, save):
     import fertility
 
@@ -422,6 +371,11 @@ def check_survivors(core, save, shows):
         (7534638, "PREFIX_MEGA", ["RELIGIOUS_ROCK"], (2204,), (0, 0)),
         (19048803, "PREFIX_MENACING", ["POP"], (2539, 2791), (0, 0)),
     ]
+    save.require([s for s in shows if s[4] == "Political Jacket"] ==
+                 [(236, 1, 0, 262147, "Political Jacket", 3)], "unexpected Jacket debut")
+    save.require([(t, host, city, stars) for t, host, owner, city, name, stars in shows
+                  if owner == 1 and t >= 242 and "PREFIX_POLITICAL" in name] ==
+                 [(242, 0, 65536, 3)], "unexpected last Babylon show")
     remaining = {s[4] for s in shows}
     for s in shows:
         save.require(s[4] in remaining, "show after retirement")
@@ -518,13 +472,6 @@ def check_survivors(core, save, shows):
         pos = core.index(district)
         save.require(core.count(district) == 1 and core[pos + 36] == int(plot != 2698)
                      and core[pos + 422] == 0, "unexpected Maya district neighbor")
-    # Whole empire totals include ordinary tourism as well as concerts.
-    for offset in (4261677, 7440442):
-        values = struct.unpack_from("<8I", core, offset + 4)
-        visits = struct.unpack_from("<8I", core, offset + 632)
-        save.require(tuple(v // (256 * 200 * 8) for v in values) == visits,
-                     "unexpected visitors by source")
-        print("Cumulative tourism Q8", values, "visitors", visits)
 
 
 def check_concerts(core, save):
@@ -602,7 +549,7 @@ def main():
     import save
 
     core, seat = save.game_core(args.finish)
-    from mali_226 import check_mali
+    from mali_226 import check_mali, check_tourism
     check_mali(core, save)
     check_maya_growth(core, save)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
@@ -891,6 +838,9 @@ def main():
         (25, 4, "zoroaster", 60), (33, 1, "confucius", 60), (41, 6, "laozi", 60),
         (46, 2, "simon_peter", 60), (47, 7, "john_the_baptist", 60),
     ], "unexpected Prophet awards")
+    save.require([p for p in people if p[2] in ("sarah_breedlove", "melitta_bentz")] ==
+                 [(214, 0, "sarah_breedlove", 855), (234, 0, "melitta_bentz", 1245)],
+                 "unexpected trade tourism merchants")
     for row in people[:5]:
         print(*row)
     awards = [(turn, key, cost) for turn, owner, key, cost in people
@@ -948,6 +898,7 @@ def main():
     later = []
     panama = []
     maya = []
+    bilateral = []
     for match in re.finditer(re.escape(marker), core):
         i = match.start()
         if core[i + 52:i + 60] != marker:
@@ -959,6 +910,8 @@ def main():
         if starts == 0 or n < 2:
             continue
         path = struct.unpack_from(f"<{n}i", core, i + 117)
+        if active and route in (135, 158):
+            bilateral.append((route, turn, path[0], path[-1]))
         if active and (2780 in path or path[0] in (3115, 3450, 2780)):
             save.require((2780 in path) == (route in (141, 162)), "unexpected 2780 traffic")
             bonuses = [struct.unpack_from("<Ii", core, i + offset) for offset in (28, 80)]
@@ -985,6 +938,8 @@ def main():
         (141, 210, 3555, 3450, 45, 0, 0), (150, 218, 3115, 2853, 13, 512, 256),
         (153, 222, 3450, 3774, 15, 512, 256), (162, 227, 3450, 2288, 24, 0, 0)],
         "unexpected inner Maya routes")
+    save.require(sorted(bilateral) == [(135, 203, 3059, 858), (158, 224, 849, 2708)],
+                 "unexpected Babylon routes")
     print("Maya routes and Science bonuses", sorted(maya))
     save.require(panama == [(170, 234, 1, 0, 1, path)], "unexpected Panama route")
     print("Panama crossing", *path)

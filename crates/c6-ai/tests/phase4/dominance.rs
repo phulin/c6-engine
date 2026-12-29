@@ -20,6 +20,21 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
     });
     let mut s = sim.snapshot();
     settle(&mut s, A);
+    let snapshot = Simulator::from_snapshot(s.clone());
+    let view = PlayerView::from_simulator(&snapshot, A).unwrap();
+    let ledger = view.international_tourism();
+    // Unmet C stays hidden. Show allocated visitors even when the
+    // accumulated balance would otherwise entitle A to four.
+    assert_eq!(
+        ledger,
+        [InternationalTourism {
+            source: B,
+            visitors: 2,
+            cumulative_q8: 2400 * 256,
+            rate_q8: 0,
+            trading: false,
+        }]
+    );
     assert_eq!(visiting_tourists(&s, A), 2);
     assert_eq!(domestic_tourists(&s, B), 3);
     assert_eq!(visiting_tourists(&s, C), 0);

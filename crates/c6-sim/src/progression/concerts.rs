@@ -269,22 +269,32 @@ fn venue(
 }
 
 pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
-    let Concert {
-        unit,
-        owner,
-        target,
-        city,
-        plot,
-        weights,
-        ..
-    } = plan;
+    let weights = plan.weights;
     let mut roll = w.gameplay_rng().below(weights.iter().sum());
     let mut index = 0;
     while roll >= weights[index] {
         roll -= weights[index];
         index += 1;
     }
-    let result = ConcertResult::STOCK[index];
+    resolve(r, w, plan, ConcertResult::STOCK[index])
+}
+
+// Keep the recorded result independent of the random draw. Replay
+// controls can verify the consequences without reconstructing a seed.
+pub(crate) fn resolve(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plan: Concert,
+    result: ConcertResult,
+) -> GameEvent {
+    let Concert {
+        unit,
+        owner,
+        target,
+        city,
+        plot,
+        ..
+    } = plan;
     let tourism = plan.award(result);
     let u = *w.state().units().get(unit).expect("validated concert");
     super::culture::credit(w, owner, target, i64::from(tourism) * 256);

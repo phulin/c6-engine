@@ -316,3 +316,84 @@ def check_relics(core, save, ledger, works, relics, deals):
         save.require(struct.unpack_from("<Ih", core, offset) ==
                      (save.type_id("BUILDING_" + key), 2971), key)
     print("Joan T132 at 3438 and global relics", relics)
+
+
+def check_tourism(core, save):
+    # Major Culture component. The counted location table follows the
+    # tourism, dominance, timer and visitor arrays, each with 64 entries.
+    for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102, 2971: 117,
+                                        2888: 337, 2973: 378,
+                                        2797: 27, 2630: 18, 2633: 27, 2635: 18,
+                                        2556: 27, 2637: 9, 2387: 349,
+                                        2303: 1196, 2302: 126, 2470: 2096}),
+                             (7440442, {1772: 182, 1941: 60, 1860: 40, 1194: 226, 1440: 226, 680: 90,
+                                        1856: 0, 1940: 0, 2111: 0})]:
+        for delta in (0, 260, 328, 628):
+            save.require(struct.unpack_from("<I", core, offset + delta) == (64,),
+                         "unexpected culture table")
+        r = save.Reader(core, offset + 896)
+        locations = {}
+        for _ in range(r.count(200)):
+            plot, lifetime, groups = r.read("iii")
+            save.require(plot not in locations and groups in (0, 1), "invalid location")
+            if groups:
+                source, visitors = r.read("ii")
+                save.require(source == -1 and visitors > 0, "invalid visitor count")
+            locations[plot] = lifetime
+        save.require(expected.items() <= locations.items(), "unexpected lifetime tourism")
+        print("Lifetime tourism", expected)
+
+    # Read all eight Culture components to check the competing domestic
+    # counts separately from Mali's visitors from those civilizations.
+    departures = [0] * 8
+    supply = []
+    for owner, (offset, lifetime, domestic) in enumerate([
+        (4261677, 17951421, 597), (7440442, 10522368, 305), (10108576, 4872665, 116),
+        (11976167, 7039799, 208), (14222306, 4367994, 94), (16215733, 9175883, 288),
+        (18826860, 11842319, 387), (21755164, 6063457, 164),
+    ]):
+        r = save.Reader(core, offset)
+        influence = r.read("i" * r.count())
+        flags = r.read("B" * r.count())
+        estimates = r.read("i" * r.count())
+        r.read("6i")
+        culture, current, _, last = r.read("4i")
+        visitors = r.read("i" * r.count())
+        save.require(all(len(v) == 64 for v in (influence, flags, estimates, visitors))
+                     and (culture, current) == (lifetime, domestic)
+                     and not influence[owner] and not visitors[owner], "major culture rows")
+        save.require(visitors == tuple(v // (256 * 200 * 8) for v in influence),
+                     "unexpected source allocation")
+        extra_trade, _ = r.read("ii")
+        save.require(extra_trade == (100 if owner == 0 else 0), "trade tourism modifier")
+        supply.append(culture // 25600 - domestic)
+        for seat, count in enumerate(visitors[:8]):
+            departures[seat] += count
+        distributed = 0
+        for _ in range(r.count(200)):
+            _, _, groups = r.read("iii")
+            if groups:
+                source, count = r.read("ii")
+                save.require(groups == 1 and source == -1 and count > 0, "location visitors")
+                distributed += count
+        save.require(distributed == last == sum(visitors) - (7 if owner == 1 else 0),
+                     "unexpected settlement vs live visitors")
+        print("Seat, trade modifier, allocated, live, by source",
+              owner, extra_trade, last, sum(visitors), visitors[:8])
+        if owner == 1:
+            save.require(influence[:8] == (23967997, 0, 2343628, 538560, 2083468, 481536,
+                                            3309862, 2082254)
+                         and visitors[:8] == (58, 0, 5, 1, 5, 1, 8, 5), "Babylon sources")
+        if owner == 0:
+            save.require(influence[:8] == (0, 39088305, 22331440, 20482366, 22147696,
+                                            20381298, 20208560, 20249636)
+                         and visitors[:8] == (0, 95, 54, 50, 54, 49, 49, 49)
+                         and last == sum(visitors) == 400 and flags[:8] == (0,) + (1,) * 7
+                         and estimates[:8] == (-1,) + (0,) * 7, "Mali dominance")
+            print("Mali visitors, dominance and estimates", visitors[:8], flags[:8], estimates[:8])
+    save.require(departures == supply, "domestic balances vs departures")
+    save.require(struct.unpack_from("<II", core, 4260446) ==
+                 (save.type_id("POLICY_ONLINE_COMMUNITIES"), 0), "Online Communities")
+    for key in ("AMPHITHEATER", "MUSEUM_ART", "BROADCAST_CENTER"):
+        entry = struct.pack("<Ih", save.type_id("BUILDING_" + key), 3142)
+        save.require(core.count(entry) == 1, "unexpected Niani venue")
