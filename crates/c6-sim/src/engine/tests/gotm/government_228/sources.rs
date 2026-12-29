@@ -139,6 +139,7 @@ pub(super) fn points(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     for (c, b) in completed {
         w.remove_city_building(c, b);
     }
+    closing_accounts(d, w.state(), completed);
     gp::initialize(r, w);
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
     gp::settle_great_people(r, ids, w, actor);
@@ -159,6 +160,89 @@ pub(super) fn points(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     for (c, b) in completed {
         economy::create_building(r, w, c, b);
     }
+}
+
+/// Supply the implied opening balances, isolating the T203 credit/debit
+/// sequence from earlier project completions and patronage decisions.
+fn closing_accounts(
+    d: &Value,
+    s: &GameState,
+    completed: [(c6_core::CityId, c6_core::BuildingKind); 2],
+) {
+    use crate::progression::great_people as gp;
+    use c6_rules::{GreatPersonClass as Class, great_people::individuals};
+    use c6_state::great_people::Offer;
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut state = s.clone();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_world_era(Era::Industrial);
+    w.player_mut(actor)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    let offer = |row: &Value| Offer {
+        person: individuals()
+            .find(|(_, def)| row["person"] == def.key)
+            .unwrap()
+            .0,
+        cost: num(&row["cost"]) as i32,
+        claimant: None,
+        passed: Default::default(),
+    };
+    let ada = offer(d["recruitment"].as_array().unwrap().last().unwrap());
+    assert_eq!(ada.person.definition().unwrap().key, "ada_lovelace");
+    let mut current = [None; Class::COUNT];
+    for class in Class::TIMELINE {
+        let name = format!("{class:?}").to_ascii_lowercase();
+        if class != Class::Prophet {
+            current[class as usize] = Some(offer(&d["offers"][name]));
+        }
+    }
+    w.edit_great_people(|gp| {
+        gp.initialized = true;
+        gp.current = current;
+        gp.current[Class::Engineer as usize] = Some(ada);
+    });
+    for (class, start) in Class::TIMELINE
+        .into_iter()
+        .zip([90, 311, 413, 728, 454, 639, 12, 118, 296])
+    {
+        w.change_person_points(actor, class, start * 100);
+    }
+    gp::settle_great_people(r, ids, &mut w, actor);
+    let claimed = w.state().great_people().offer(Class::Engineer).unwrap();
+    assert_eq!(claimed.claimant, Some(actor));
+    for (city, building) in completed {
+        economy::create_building(r, &mut w, city, building);
+    }
+    let order = gp::Order::Recruit(ada.person);
+    gp::validate(r, w.state(), actor, order).unwrap();
+    gp::apply(r, &mut w, actor, order);
+    let past = w.state().great_people().past.last().unwrap();
+    let unit = w.state().units().get(past.recipient.unwrap().1).unwrap();
+    assert_eq!(unit.plot.index(), d["ada"]["plot"]);
+    assert_eq!(unit.charges, d["ada"]["charges"]);
+    assert_eq!(unit.movement.q8(), d["ada"]["moves"]);
+    // The replacement draw depends on the global history and RNG.
+    w.edit_great_people(|gp| gp.current = current);
+    let accounts: Vec<_> = gp::point_accounts(r, w.state(), actor).collect();
+    assert_eq!(accounts.len(), 9);
+    for a in accounts {
+        let name = format!("{:?}", a.class).to_ascii_lowercase();
+        assert_eq!(a.total_q8, d["balance_q8"][&name], "{name}");
+        assert_eq!(a.earned_q8, d["earned_q8"][&name], "{name}");
+        let additions = if a.class == Class::Merchant { 512 } else { 0 };
+        assert_eq!(i64::from(a.recurring_q8), a.earned_q8 + additions, "{name}");
+    }
+    let offers: Vec<_> = gp::choices(r, w.state(), actor).collect();
+    assert_eq!(offers.len(), 8);
+    assert!(offers.iter().all(|o| !o.can_recruit && !o.claimed_by_you));
+    let next = offers
+        .iter()
+        .find(|o| o.person.definition().unwrap().key == "shah_jahan")
+        .unwrap();
+    assert_eq!((next.gold_cost, next.faith_cost), (Some(12980), Some(8670)));
 }
 
 pub(super) fn trade(d: &Value, w: &mut c6_state::WorldMut<'_>) {

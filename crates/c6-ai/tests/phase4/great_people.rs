@@ -338,7 +338,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
 fn theater_earns_three_classes_and_congress_blocks_all_sources_including_projects() {
     use c6_state::congress::{Resolution, Target};
     let (r, ids) = stock_rules();
-    scenario(&[PlayerKind::Major; 2], |w| {
+    let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
         let rt = SimRuntime::rebuild(w.state());
@@ -379,6 +379,21 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             [650, 0, 650]
         );
     });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let accounts: Vec<_> = view.great_person_points().collect();
+    assert_eq!(accounts.len(), G::COUNT);
+    for a in accounts {
+        let expected = match a.class {
+            G::Writer | G::Musician => (1664, 1664, 384),
+            _ => (0, 0, 0),
+        };
+        assert_eq!(
+            (a.total_q8, a.earned_q8, a.recurring_q8),
+            expected,
+            "{:?}",
+            a.class
+        );
+    }
 }
 
 #[test]
@@ -615,6 +630,12 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
         let k = G::Scientist as usize;
         // floor(48 * 20% * 256) = 2457, just below 9.60.
         assert_eq!((p.gp_points[k], p.gp_fractions.balance[k]), (959, 49));
+        let account = PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .great_person_points()
+            .find(|a| a.class == G::Scientist)
+            .unwrap();
+        assert_eq!((account.total_q8, account.earned_q8), (2457, 0));
     }
 }
 

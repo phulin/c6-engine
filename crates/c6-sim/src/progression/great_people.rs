@@ -140,7 +140,67 @@ fn record_earnings(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) -> Option<[i32; Class::COUNT]> {
+    let gains = recurring_points(rules, world.state(), actor)?;
     let p = world.state().players().get(actor)?;
+    let mut fractions = p.gp_fractions;
+    fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
+    let earned = gains.map(|v| v * 25 / 64);
+    if p.gp_earned != earned || p.gp_fractions != fractions {
+        let mut p = world.player_mut(actor).unwrap();
+        p.set_gp_earned(earned);
+        p.set_gp_fractions(fractions);
+    }
+    Some(gains)
+}
+
+/// A class can keep accruing even when its timeline has no offer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointAccount {
+    pub class: Class,
+    /// Spendable points plus any permanent recruitment credit.
+    pub total_q8: i64,
+    /// XP2 GetPointsPerTurn displays the last deposit plus project awards.
+    pub earned_q8: i64,
+    /// One activation under current conditions, excluding projects.
+    pub recurring_q8: i32,
+}
+
+/// Report all classes in timeline order without making claims or drawing successors.
+pub fn point_accounts(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+) -> impl Iterator<Item = PointAccount> {
+    let gains = recurring_points(rules, s, actor);
+    s.players()
+        .get(actor)
+        .into_iter()
+        .zip(gains)
+        .flat_map(move |(p, gains)| {
+            Class::TIMELINE.map(|class| {
+                let i = class as usize;
+                let ticks = |value: i32, fraction: u8| {
+                    (i64::from(value) * CENT + i64::from(fraction)) / TICK
+                };
+                PointAccount {
+                    class,
+                    total_q8: ticks(
+                        p.person_points_at_speed(class, s.game_speed()),
+                        p.gp_fractions.balance[i],
+                    ),
+                    earned_q8: ticks(p.gp_earned[i], p.gp_fractions.earned[i]),
+                    recurring_q8: gains[i],
+                }
+            })
+        })
+}
+
+fn recurring_points(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+) -> Option<[i32; Class::COUNT]> {
+    let p = s.players().get(actor)?;
     if !p.alive || p.kind != PlayerKind::Major {
         return None;
     }
@@ -150,11 +210,11 @@ fn record_earnings(
     // Player feature requirements grant once for the entire footprint.
     let mut counted = 0u64;
     for &cid in &p.cities {
-        let Some(c) = world.state().cities().get(cid) else {
+        let Some(c) = s.cities().get(cid) else {
             continue;
         };
         for &plot in &c.territory {
-            if let Some(site) = world.state().board().landmark(plot)
+            if let Some(site) = s.board().landmark(plot)
                 && let Some(points) = site.person_points
                 && counted & (1 << site.order) == 0
             {
@@ -168,7 +228,7 @@ fn record_earnings(
         let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
         for m in crate::modifiers::matching_modifiers(
             rules,
-            world.state(),
+            s,
             c6_rules::TargetKind::City,
             c6_rules::Channel::GreatPersonFlat,
             &ctx,
@@ -193,7 +253,7 @@ fn record_earnings(
             }
         }
         for &did in &c.districts {
-            if let Some(d) = world.state().districts().get(did)
+            if let Some(d) = s.districts().get(did)
                 && d.completed
                 && !d.pillaged
             {
@@ -201,7 +261,7 @@ fn record_earnings(
                     ctx.great_person = Some(class);
                     let bonus = crate::modifiers::sum_i32(
                         rules,
-                        world.state(),
+                        s,
                         c6_rules::TargetKind::Player,
                         c6_rules::Channel::GreatPersonPointsFlat,
                         &ctx,
@@ -216,7 +276,7 @@ fn record_earnings(
                 ctx.great_person = Some(class);
                 let pct = crate::modifiers::sum_i32(
                     rules,
-                    world.state(),
+                    s,
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
@@ -231,19 +291,19 @@ fn record_earnings(
         gains[class as usize] += 256
             * crate::modifiers::sum_i32(
                 rules,
-                world.state(),
+                s,
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::GreatPersonFlat,
                 &ctx,
             );
         let base = &mut gains[class as usize];
         if *base > 0 {
-            if modifiers::has_flag(rules, world.state(), RuleFlag::DisablePersonPoints, &ctx) {
+            if modifiers::has_flag(rules, s, RuleFlag::DisablePersonPoints, &ctx) {
                 *base = 0;
             } else {
                 let pct = modifiers::sum_i32(
                     rules,
-                    world.state(),
+                    s,
                     TargetKind::Player,
                     Channel::GreatPersonPointsPercent,
                     &ctx,
@@ -252,14 +312,6 @@ fn record_earnings(
                 *base += *base * (pct.max(0) * 256 / 100) / 256;
             }
         }
-    }
-    let mut fractions = p.gp_fractions;
-    fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
-    let earned = gains.map(|v| v * 25 / 64);
-    if p.gp_earned != earned || p.gp_fractions != fractions {
-        let mut p = world.player_mut(actor).unwrap();
-        p.set_gp_earned(earned);
-        p.set_gp_fractions(fractions);
     }
     Some(gains)
 }

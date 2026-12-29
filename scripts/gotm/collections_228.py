@@ -416,13 +416,37 @@ def attach_progress(save, core, pair):
                  "unexpected ally policy")
     save.require(save.Reader(core, 3460847).read("I") == (code("UNIT_BIPLANE"),),
                  "unexpected Aerodrome city order")
-    r = save.Reader(core, 4065212)
-    save.require(r.count() == 10, "bad Great Person class count")
-    points = pair["earned_q8"] = {}
-    for cls in "general admiral engineer merchant prophet scientist writer artist musician".split():
-        h, value = r.read("Ii")
-        save.require(h == code("GREAT_PERSON_CLASS_" + cls.upper()), "bad Great Person class")
-        points[cls] = value
+    classes = "general admiral engineer merchant prophet scientist writer artist musician".split()
+    for field, offset in (("balance_q8", 4065128), ("earned_q8", 4065212)):
+        r = save.Reader(core, offset)
+        save.require(r.count() == 10, "bad Great Person class count")
+        points = pair[field] = {}
+        for cls in classes:
+            h, value = r.read("Ii")
+            save.require(h == code("GREAT_PERSON_CLASS_" + cls.upper()), "bad Great Person class")
+            points[cls] = value
+
+    names = """marina_raskova ching_shih shah_jahan mary_katherine_goddard -
+               mary_leakey beatrix_potter sofonisba_anguissola peter_ilyich_tchaikovsky""".split()
+    offers = pair["offers"] = {}
+    for i, (cls, key) in enumerate(zip(classes, names, strict=True)):
+        v, person, h, _, cost, seat, turn = save.Reader(core, 31365318 + 32*i).read("iIIIiii")
+        save.require((v, h, seat, turn) == (5, code("GREAT_PERSON_CLASS_" + cls.upper()), -1, -1),
+                     "unexpected current Great Person class or claimant")
+        if key == "-":
+            save.require((person, cost) == (0xffffffff, 0x7fffffff), "unexpected Prophet offer")
+        else:
+            save.require(person == code("GREAT_PERSON_INDIVIDUAL_" + key.upper()), "unexpected offer")
+            offers[cls] = dict(person=key, cost=cost)
+    version, uid, kind = save.Reader(core, 3957587).read("iiI")
+    x, y = save.Reader(core, 3957615).read("ii")
+    moves, = save.Reader(core, 3957664).read("i")
+    version_gp, person, cls, charges = save.Reader(core, 3961113).read("iIIi")
+    save.require((version, uid, kind, version_gp, person, cls) ==
+                 (28, 11730974, code("UNIT_GREAT_ENGINEER"), 1,
+                  code("GREAT_PERSON_INDIVIDUAL_ADA_LOVELACE"), code("GREAT_PERSON_CLASS_ENGINEER")),
+                 "bad surviving Great Engineer")
+    pair["ada"] = dict(plot=y * pair["end"]["width"] + x, moves=moves, charges=charges)
 
     definitions = Path(__file__).resolve().parents[2] / "crates/c6-rules/src/research.rs"
     keys = re.findall(r'node\("([a-z_0-9]+)"', definitions.read_text())

@@ -706,6 +706,13 @@ impl<'a> PlayerView<'a> {
         progression::space::speed(self.rules, self.state, self.actor)
     }
 
+    /// Own Great Person balances, credited earnings and current recurring rates.
+    pub fn great_person_points(
+        &self,
+    ) -> impl Iterator<Item = progression::great_people::PointAccount> + '_ {
+        progression::great_people::point_accounts(self.rules, self.state, self.actor)
+    }
+
     /// All public offers, with this player's recruitment, pass and patronage terms.
     pub fn great_people(&self) -> impl Iterator<Item = progression::great_people::Choice> + '_ {
         progression::great_people::choices(self.rules, self.state, self.actor)
