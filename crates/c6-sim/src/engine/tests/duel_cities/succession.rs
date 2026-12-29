@@ -296,3 +296,35 @@ fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
         assert!(sim.obligations(ROME).is_empty());
     }
 }
+
+#[test]
+fn free_city_reinforcement_exhausts_only_the_new_recruit() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    w.set_active_player(free);
+    w.edit_city(city, |c| {
+        let f = c.identity.independent.as_mut().unwrap();
+        // Exercise the same arrival regardless of which military slot wins.
+        f.recruits[..3].fill(Some(ids.horseman));
+    });
+    let rt = crate::SimRuntime::rebuild(w.state());
+    for _ in 0..5 {
+        lifecycle::free_cities::activate(r, &mut w, &rt, free);
+    }
+    let c = w.state().cities().get(city).unwrap();
+    let roster = &c.identity.independent.as_ref().unwrap().roster;
+    assert_eq!(roster.len(), 3);
+    let units = w.state().units();
+    for &guard in &roster[..2] {
+        assert!(!units.get(guard).unwrap().movement.is_zero());
+    }
+    let recruit = units.get(roster[2]).unwrap();
+    assert_eq!(recruit.kind, ids.horseman);
+    assert!(!recruit.movement_start.is_zero());
+    assert!(recruit.movement.is_zero());
+    assert!(recruit.has_moved);
+}

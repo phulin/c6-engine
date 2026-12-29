@@ -242,7 +242,14 @@ pub(crate) fn activate(
                 } else {
                     w.gameplay_rng().draw_index(3)
                 };
+                // The periodic recruit arrives after unit refresh. Windows
+                // finishes its moves during placement (Standard 43, 235833).
+                // A missing recruit type or a crowded city may yield no unit.
+                let first = f.roster.len();
                 spawn(r, w, actor, id, &mut f, slot, 1);
+                for &unit in &f.roster[first..] {
+                    movement::finish_unit_moves(w, unit);
+                }
                 f.turns_since_unit = 0;
             }
         }
