@@ -304,12 +304,20 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         continue;
                     }
                     // Issued movement prices a cleared forest in fog at
-                    // its current cost (Standard seed 46, 94097). Preserve
-                    // remembered infrastructure and the observer's map.
+                    // its current cost (Standard seed 46, 94097). A road
+                    // laid since the last sighting also changes the edge
+                    // price at both ends (Standard seed 42, 144661).
                     if q.projection
                         .is_some_and(|v| !v.visible.contains(to.index()))
                     {
-                        edge.to = tile.with_live_roughness(state, to);
+                        edge.to = tile
+                            .with_live_roughness(state, to)
+                            .with_live_route(state, to);
+                    }
+                    if mode.revealed.contains(p.index())
+                        && q.projection.is_some_and(|v| !v.visible.contains(p.index()))
+                    {
+                        edge.from = edge.from.with_live_route(state, p);
                     }
                 } else if !mode.revealed.contains(p.index()) {
                     water_stop = node.water_stop;

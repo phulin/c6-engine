@@ -1490,3 +1490,47 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     assert_ne!(detour[0].plot, hill);
     assert_eq!(detour.last().unwrap().plot, hill);
 }
+
+// Standard 42, 144661. A trader has connected two previously surveyed
+// plots. The warrior's issued route gets the road discount in fog.
+#[test]
+fn issued_attack_prices_new_roads_without_revealing_them_in_previews() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let middle = PlotId::new(52);
+    let goal = PlotId::new(53);
+    w.set_feature(goal, Feature::Marsh);
+    let warrior = spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(51), None);
+    w.edit_unit(warrior, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+    });
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        for p in [middle, goal] {
+            assert!(s.discovered.contains(p.index()));
+            s.visible.remove(p.index());
+        }
+    });
+    for p in [middle, goal] {
+        w.set_route(p, c6_core::RouteTier::Ancient);
+    }
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert_eq!(
+        q.ordered_route(warrior, goal).unwrap().last().unwrap().turn,
+        1
+    );
+    let issued = q.attack_leg(warrior, goal).unwrap();
+    assert_eq!(
+        (issued[0].plot, issued[1].plot, issued[1].turn),
+        (middle, goal, 0)
+    );
+    assert_eq!(
+        q.ordered_route(warrior, goal).unwrap().last().unwrap().turn,
+        1
+    );
+}

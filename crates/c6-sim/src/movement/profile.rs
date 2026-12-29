@@ -64,6 +64,10 @@ impl TileNav {
         }
         self.with_live_roughness(s, p)
     }
+    pub fn with_live_route(mut self, s: &GameState, p: PlotId) -> Self {
+        self.route = s.board().route(p);
+        self
+    }
     pub fn with_live_roughness(mut self, s: &GameState, p: PlotId) -> Self {
         let f = s.board().feature(p);
         let hills = s.board().is_hills(p);
