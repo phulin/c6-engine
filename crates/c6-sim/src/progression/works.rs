@@ -1,6 +1,6 @@
 //! Great Work creation, display, theming and transfers.
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{BuildingKind, MovementPoints, PlayerId, UnitId, Yields};
+use c6_core::{BuildingKind, PlayerId, UnitId, Yields};
 use c6_rules::{
     CompiledRules, WorkKind,
     works::{Artwork, Collection, Object, WorkId},
@@ -623,15 +623,10 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
                     .iter()
                     .filter(|created| created.person == id.person)
                     .count();
-            if remaining == 0 {
-                world.delay_unit_death(creator);
-            } else {
-                world.edit_unit(creator, |u| {
-                    u.charges = remaining as u8;
-                    u.movement = MovementPoints::ZERO;
-                    u.acted_this_turn = true;
-                });
+            if remaining > 0 {
+                world.edit_unit(creator, |u| u.charges = remaining as u8);
             }
+            super::great_people::finish_activation(rules, world, creator, remaining == 0);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();

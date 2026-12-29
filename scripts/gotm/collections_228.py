@@ -402,6 +402,8 @@ def attach_workshops(save, core, pair):
 def attach_progress(save, core, pair):
     import great_people
     people = great_people.timeline(core, save)
+    save.require((68, 0, "marcus_licinius_crassus", 60) in people,
+                 "unexpected first American merchant")
     save.require((91, 0, "marco_polo", 155) in people and (126, 0, "zheng_he", 120) in people,
                  "unexpected incoming route merchants or admirals")
     save.require((159, 0, "john_spilsbury", 545) in people, "unexpected Toys merchant")

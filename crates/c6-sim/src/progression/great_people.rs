@@ -44,6 +44,23 @@ pub(crate) fn activated(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
     }
 }
 
+/// ActivateGreatPerson finishes movement only for a surviving unit.
+/// Delayed destruction instead detaches it and refreshes the remaining
+/// formation against the allowances in force after the activation.
+pub(super) fn finish_activation(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    unit: UnitId,
+    expended: bool,
+) {
+    if expended {
+        crate::movement::change_escort(r, w, unit, None);
+        w.delay_unit_death(unit);
+    } else {
+        crate::movement::finish_unit_moves(w, unit);
+    }
+}
+
 /// DoReligion samples last turn's earnings before the Great People step.
 /// Project earnings join this balance and recruitment refunds do not.
 pub(crate) fn unused_faith_q8(rules: &CompiledRules, s: &GameState, p: &c6_state::Player) -> i64 {

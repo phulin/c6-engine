@@ -24,7 +24,8 @@ fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
                 51 => 0,
                 52..=54 => 1,
                 55..=64 => 2,
-                _ => 4,
+                65..=71 => 4,
+                _ => 5,
             }
         );
         for (k, amount) in [
@@ -139,7 +140,8 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         .find(|b| b.key == "gov_wide")
         .unwrap()
         .kind;
-    for turn in 50..=71 {
+    let mut merchant = None;
+    for turn in 50..=77 {
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         w.set_turn(turn);
@@ -150,7 +152,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
                 &w.state().players().get(actor).unwrap().cities,
             );
         }
-        if turn == 71 {
+        if turn == 77 {
             break;
         }
         if turn == 64 {
@@ -188,7 +190,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             assert_eq!(
                 step.completed,
                 match (turn, id == capital) {
-                    (65, true) => Some(ProductionItem::Unit(i.settler)),
+                    (65 | 73, true) => Some(ProductionItem::Unit(i.settler)),
                     (69, true) => Some(ProductionItem::Building(i.water_mill)),
                     _ => None,
                 },
@@ -198,7 +200,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
                 economy::citizens::lock(r, &mut w, id, PlotId::new(2913), 0);
                 order(&mut w, id, ProductionItem::Building(i.water_mill));
             }
-            if turn == 69 && id == capital {
+            if matches!(turn, 69 | 73) && id == capital {
                 order(&mut w, id, ProductionItem::Unit(i.settler));
             }
         }
@@ -230,7 +232,15 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         if turn == 51 {
             assert_eq!(economy::trade::active_route_count(w.state(), actor), 0);
         }
-        if turn == 52 {
+        if turn == 76 {
+            // The timing and identities of these orders are unknown.
+            assert_eq!(d["turns"][76]["civics"], 10);
+            let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
+            w.player_mut(actor).unwrap().insert_civic(feudalism);
+            economy::citizens::lock(r, &mut w, third, PlotId::new(2988), 0);
+            economy::citizens::lock(r, &mut w, third, PlotId::new(2737), 1);
+        }
+        if turn == 52 || turn == 76 {
             w.edit_unit(trader, |u| {
                 u.movement = c6_core::MovementPoints::from_whole(1)
             });
@@ -323,8 +333,34 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             assert_eq!(economy::city_housing(r, w.state(), second), 6);
             economy::trade::apply_establish_route(r, i, &mut w, route);
         }
+        if turn == 68 {
+            merchant = Some(crassus(d, &mut w));
+        }
         if turn == 69 {
             fourth(d, &mut w);
+        }
+        if turn == 71 {
+            // Only the third city crosses a happiness threshold.
+            let income = |s: &GameState| {
+                economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), third).income
+            };
+            let before = income(w.state());
+            w.player_mut(actor)
+                .unwrap()
+                .free_luxuries_mut()
+                .push((i.silk, 1));
+            economy::allocate_luxuries(r, &mut w, actor);
+            let after = income(w.state());
+            assert_eq!(
+                (
+                    after.science - before.science,
+                    after.culture - before.culture
+                ),
+                (51, 107)
+            );
+        }
+        if matches!(turn, 72 | 73 | 75) {
+            expansion(d, &mut w, capital, merchant.unwrap());
         }
         if turn == 70 {
             let plot = PlotId::new(2832);
@@ -375,6 +411,132 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
                 economy::citizens::lock(r, &mut w, third, wheat, 1);
             }
         }
+    }
+}
+
+// The submission dates the offer and recipient. Supply the point
+// balance and placement independently of the missing recruitment orders.
+fn crassus(d: &Value, w: &mut WorldMut<'_>) -> UnitId {
+    use crate::progression::great_people as gp;
+    use c6_rules::{GreatPersonClass::Merchant, great_people::individuals};
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    assert_eq!(d["graphs"]["GREATPEOPLEEARNED"][0][0], w.state().turn());
+    let person = individuals()
+        .find(|(_, d)| d.key == "marcus_licinius_crassus")
+        .unwrap()
+        .0;
+    gp::initialize(r, w);
+    w.edit_great_people(|g| {
+        let offer = g.current[Merchant as usize].as_mut().unwrap();
+        offer.person = person;
+        offer.cost = 60;
+    });
+    w.change_person_points(actor, Merchant, 6000);
+    let order = gp::Order::Recruit(person);
+    gp::validate(r, w.state(), actor, order).unwrap();
+    gp::apply(r, w, actor, order);
+    w.state()
+        .great_people()
+        .past
+        .last()
+        .unwrap()
+        .recipient
+        .unwrap()
+        .1
+}
+
+fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId) {
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let turn = w.state().turn();
+    let center = PlotId::new(2916);
+    let city = w.state().city_at_plot(center).unwrap().0;
+    if turn == 72 || turn == 75 {
+        // Supply technologies consistent with the recorded counts.
+        let techs: &[_] = if turn == 72 {
+            &[i.sailing, i.horseback_riding, i.engineering, i.mathematics]
+        } else {
+            &[i.construction]
+        };
+        for &tech in techs {
+            w.player_mut(actor).unwrap().insert_tech(tech);
+        }
+        assert_eq!(
+            w.state().players().get(actor).unwrap().techs.count(),
+            d["turns"][turn as usize - 1]["techs"]
+        );
+        let (from, to, food, pop, job) = if turn == 72 {
+            (2832, 2999, 5200, 2, 2917)
+        } else {
+            (2999, 2831, 5400, 4, 2918)
+        };
+        let plot = PlotId::new(to);
+        assert_eq!(d["start"]["plots"][plot.index()]["f"], "FEATURE_MARSH");
+        assert!(d["end"]["plots"][plot.index()]["f"].is_null());
+        let builder = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.plot == PlotId::new(from) && u.kind == i.builder)
+            .unwrap()
+            .0;
+        w.move_unit(builder, plot);
+        w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
+        let plan = economy::actions::prepare_builder_action(
+            r,
+            w.state(),
+            actor,
+            builder,
+            BuilderAction::RemoveFeature,
+        )
+        .unwrap();
+        assert_eq!((plan.city, plan.yields.food), (city, food));
+        let rt = SimRuntime::rebuild(w.state());
+        economy::actions::apply_builder_action(r, w, &rt, actor, plan);
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(c.population, pop);
+        if turn == 72 {
+            assert_eq!((c.food_stored, c.food_fraction), (2300, 0));
+        }
+        economy::citizens::lock(r, w, city, PlotId::new(job), 1);
+        if turn == 75 {
+            return;
+        }
+    }
+    // Possible frontier claims by Crassus. Supply movement between uses.
+    let tile = PlotId::new(if turn == 73 { 3002 } else { 2918 });
+    assert_eq!(d["end"]["plots"][tile.index()]["oc"], d["cities"][3]["id"]);
+    w.move_unit(merchant, tile);
+    w.edit_unit(merchant, |u| {
+        u.movement = c6_core::MovementPoints::ONE;
+        u.has_moved = false;
+        u.acted_this_turn = false;
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    let activation =
+        crate::progression::great_people::actions::prepare(i, r, w.state(), &rt, actor, merchant)
+            .unwrap_or_else(|| {
+                panic!(
+                    "T{turn} {tile:?} {:?} {:?}",
+                    w.state().board().owner(tile),
+                    w.state().cities().get(city).unwrap().territory
+                )
+            });
+    let gold = w.state().players().get(actor).unwrap().gold;
+    activation.apply(r, i, w, &rt, actor, &mut Vec::new());
+    assert_eq!(w.state().board().city_owner(tile), Some(city));
+    assert_eq!(w.state().players().get(actor).unwrap().gold, gold + 6000);
+    let unit = w.state().units().get(merchant).unwrap();
+    assert!(unit.has_moved && unit.movement.is_zero());
+    if turn == 73 {
+        economy::citizens::lock(r, w, city, tile, 1);
+        let trader = crate::world::spawn_unit(r, w, actor, i.trader, center, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, w, &mut rt);
+        let route = economy::trade::prepare_route(r, w.state(), actor, trader, capital).unwrap();
+        assert_eq!(route.origin, city);
+        economy::trade::apply_establish_route(r, i, w, route);
     }
 }
 

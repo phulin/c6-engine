@@ -1,5 +1,5 @@
 //! Great Person action validation, execution and effects on nearby units.
-use super::{CompiledRules, GameState, MovementPoints, PlayerId, StockIds, Unit, UnitId, WorldMut};
+use super::{CompiledRules, GameState, PlayerId, StockIds, Unit, UnitId, WorldMut};
 use crate::{GameEvent, SimRuntime, economy, progression};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
@@ -532,12 +532,6 @@ impl Activation {
             }
         }
         super::activated(r, w, self.unit);
-        if expended {
-            w.delay_unit_death(self.unit);
-        } else {
-            w.edit_unit(self.unit, |u| {
-                u.movement = MovementPoints::ZERO;
-            });
-        }
+        super::finish_activation(r, w, self.unit, expended);
     }
 }

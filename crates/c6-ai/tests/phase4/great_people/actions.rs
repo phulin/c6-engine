@@ -555,15 +555,30 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
+        if x > 4 {
+            w.break_escort(u);
+        }
         w.move_unit(u, plot(x));
-        w.edit_unit(u, |u| u.movement = MovementPoints::ONE);
+        w.edit_unit(u, |u| {
+            u.movement = MovementPoints::ONE;
+            u.has_moved = false;
+            u.acted_this_turn = false;
+        });
+        let guard = spawn(&mut w, A, stock_rules().1.warrior, x);
+        w.link_escort(guard, u);
+        let balance = w.state().units().get(guard).unwrap().movement;
         sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         sim.execute(A, command.clone()).unwrap();
         assert_eq!(sim.state().board().city_owner(plot(x)), Some(city));
+        let soldier = sim.state().units().get(guard).unwrap();
+        assert_eq!(soldier.movement, balance);
+        assert_eq!(soldier.has_moved, x < 6);
+        assert_eq!(soldier.escort.is_some(), x < 6);
         if x < 6 {
             let m = sim.state().units().get(u).unwrap();
             assert_eq!(m.charges, (6 - x) as u8);
             assert!(m.movement.is_zero());
+            assert!(m.acted_this_turn && m.has_moved);
         }
     }
     assert!(sim.state().units().get(u).is_none());
