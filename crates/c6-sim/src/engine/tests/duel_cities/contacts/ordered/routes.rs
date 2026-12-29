@@ -1130,6 +1130,45 @@ fn rejoin_civilian_route(rough: bool) {
 }
 
 #[test]
+fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (next, east, destination) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_route(next, RouteTier::None);
+    w.set_terrain(next, Terrain::Grassland, true);
+    let id = spawn_unit(r, &mut w, MOHENJO, ids.great_prophet, start, None);
+    w.edit_unit(id, |u| {
+        u.standing_order = StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+        u.avoid_capture = true;
+        u.has_moved = true;
+        u.movement = MovementPoints::ONE;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    let tomorrow = sim.state.turn() + 1;
+    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        id,
+        [destination, next]
+            .map(|plot| c6_state::game::Waypoint {
+                plot,
+                turn: tomorrow + 2 * u32::from(plot == destination),
+                tunnel: false,
+                unseen: false,
+            })
+            .to_vec(),
+    );
+    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    let prophet = sim.state.units().get(id).unwrap();
+    assert_eq!(prophet.plot, east);
+    assert!(prophet.movement.is_zero());
+    assert!(prophet.has_pending_operation());
+}
+
+#[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();
     for (cached, blocker, kind) in [

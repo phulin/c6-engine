@@ -473,16 +473,23 @@ impl Simulator {
                     // Standard 45, 194875. A prophet can use its last move to
                     // approach a builder from another side and still pass
                     // through its tile tomorrow. The same applies to a builder
-                    // approaching rainforest (Standard 46, 185360). Keep the
-                    // wait if the detour misses that step (Standard 46, 98345).
+                    // approaching rainforest (Standard 46, 185360). The prophet
+                    // at 268365 skips the blocked step entirely to arrive two
+                    // turns earlier. Compare full routes only, since the old
+                    // path can be a leg to an intermediate stop.
                     let mut alternate = Vec::new();
                     self.route_to(&cursor, destination, order, &mut alternate);
+                    let faster = alternate
+                        .first()
+                        .zip(steps.first())
+                        .is_some_and(|(new, old)| old.plot == destination && new.turn < old.turn);
                     if alternate
                         .last()
                         .is_some_and(|p| p.turn == self.state.turn())
-                        && alternate
-                            .iter()
-                            .any(|p| p.plot == next.plot && p.turn <= next.turn)
+                        && (faster
+                            || alternate
+                                .iter()
+                                .any(|p| p.plot == next.plot && p.turn <= next.turn))
                     {
                         steps = alternate;
                     }
