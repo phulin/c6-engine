@@ -34,10 +34,14 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     let mut resumed = checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
         let mut events = Vec::new();
-        sim.advance_roster(
-            PlayerId::new((sim.state().players().slot_count() - 1) as u32),
-            &mut events,
-        );
+        let last = sim
+            .state()
+            .players()
+            .iter()
+            .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+            .unwrap()
+            .0;
+        sim.advance_roster(last, &mut events);
         let s = sim.state();
         let event = s.climate().disasters.history.last().unwrap();
         assert_eq!(

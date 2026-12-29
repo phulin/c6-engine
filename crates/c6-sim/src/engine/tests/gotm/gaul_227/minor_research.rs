@@ -45,9 +45,29 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     // callbacks here. No private discovery order is implied.
     for (seat, row) in accounts.iter().enumerate() {
         let id = PlayerId::new(seat as u32);
-        if seat >= 8 {
+        if seat == 20 {
+            // The attachment serializes Free Cities before Barbarians.
+            // Use the same initializer as stock setup before loading any
+            // closing discoveries. Both queues in 786068 have length zero.
+            assert_eq!(
+                crate::lifecycle::ownership::free_player(r, &mut w),
+                Some(id)
+            );
+            let p = w.state().players().get(id).unwrap();
+            assert!(p.cities.is_empty() && p.units.is_empty());
+            assert!(p.current_tech.is_none() && p.current_civic.is_none());
+            assert_eq!(
+                p.discovered.iter_ones().count(),
+                w.state().board().plot_count()
+            );
+            for (other, player) in w.state().players().iter() {
+                assert_eq!(
+                    w.state().diplomacy().at_war(id, other),
+                    player.kind == PlayerKind::Major
+                );
+            }
+        } else if seat >= 8 {
             let kind = match seat {
-                20 => PlayerKind::FreeCities,
                 21 => PlayerKind::Barbarian,
                 _ => PlayerKind::CityState,
             };

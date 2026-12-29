@@ -218,7 +218,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     let has_free_cities = |s: &GameState| {
         s.players()
             .iter()
-            .any(|(_, p)| p.kind == c6_state::PlayerKind::FreeCities)
+            .any(|(_, p)| p.kind == c6_state::PlayerKind::FreeCities && !p.cities.is_empty())
     };
     assert!(!has_free_cities(&s));
     let known = visible(&s);

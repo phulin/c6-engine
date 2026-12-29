@@ -502,6 +502,15 @@ pub(crate) fn generate_seats(
         opening::previous_research(rules, &mut world, barbarian);
     }
 
+    // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
+    // The hidden computer seat has no starting plot or units.
+    if let Some(free) = crate::lifecycle::ownership::free_player(rules, &mut world) {
+        world
+            .player_mut(free)
+            .unwrap()
+            .set_computer_difficulty(Some(setup.difficulty));
+    }
+
     // Tribal Villages.
     if cfg.tribal_villages && stock.is_some() {
         starts::villages(&mut world, &start_plots);

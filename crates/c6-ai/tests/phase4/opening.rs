@@ -644,3 +644,54 @@ mod borders;
 
 #[path = "opening/annexations.rs"]
 mod annexations;
+
+#[test]
+fn free_cities_open_without_orders_then_choose_before_barbarians() {
+    for barbarians in [true, false] {
+        let mut sim = Simulator::new_stock_with_setup(
+            MatchConfig {
+                barbarians,
+                ..Default::default()
+            },
+            StockSetup {
+                difficulty: Deity,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .with_runtime_verification(true);
+        let free = PlayerId::new(if barbarians { 5 } else { 4 });
+        let s = sim.state();
+        let seat = s.players().get(free).unwrap();
+        assert_eq!(seat.kind, PlayerKind::FreeCities);
+        assert_eq!(seat.computer_difficulty(), Some(Deity));
+        assert!(seat.alive && seat.start_plot.is_none());
+        assert!(seat.cities.is_empty() && seat.units.is_empty());
+        assert_eq!(seat.discovered.iter_ones().count(), s.board().plot_count());
+        assert!(seat.current_tech.is_none() && seat.current_civic.is_none());
+        for (id, p) in s.players().iter() {
+            let major = p.kind == PlayerKind::Major;
+            assert_eq!(s.diplomacy().at_war(id, free), major);
+            assert_eq!(s.is_at_war(free, id), major);
+            if id != free {
+                assert_eq!(s.diplomacy().has_met(id, free), major);
+            }
+        }
+        let mut npc = c6_ai::NpcDriver::new();
+        for i in 0..4 {
+            let id = PlayerId::new(i);
+            assert_eq!(sim.state().active_player(), id);
+            sim.execute(id, Command::ForceEndTurn).unwrap();
+        }
+        assert_eq!(sim.state().active_player(), free);
+        for _ in 0..3 {
+            sim.execute_decision(free, npc.decide(&sim)).unwrap();
+        }
+        let p = sim.state().players().get(free).unwrap();
+        assert!(p.current_tech.is_some() && p.current_civic.is_some());
+        assert_eq!(
+            sim.state().active_player(),
+            if barbarians { PlayerId::new(4) } else { A }
+        );
+    }
+}

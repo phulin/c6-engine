@@ -1,6 +1,7 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
 pub(super) mod income;
+mod roster;
 mod round;
 mod units;
 use super::{GameEvent, Simulator};
@@ -427,91 +428,10 @@ impl Simulator {
         self.advance_roster(actor, events);
     }
 
-    pub(super) fn advance_roster(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        // A revived seat participates in global end-of-turn effects but
-        // cannot activate until Player::Processor::BeginTurn resets the roster.
-        let next = (actor.index() + 1..self.state.players().slot_count())
-            .map(PlayerId::from_index)
-            .find(|&id| {
-                self.state.players().get(id).is_some_and(|p| p.alive)
-                    && !self.state.revived_this_turn(id)
-            });
-        if let Some(next_player) = next {
-            self.start_roster_player(next_player, events);
-            return;
-        }
-        if !self.state.players().iter().any(|(_, p)| p.alive) {
-            self.state
-                .world_mut(&mut self.deltas)
-                .set_phase(Phase::Finished);
-            return;
-        }
-        self.finish_world_turn(events);
-        if self.state.phase() == Phase::Finished {
-            return;
-        }
-        self.begin_world_turn(events);
-        if self.state.phase() == Phase::Finished {
-            return;
-        }
-        if !self.state.congress().agenda.is_empty() {
-            self.continue_session(events);
-            return;
-        }
-        self.start_first_living(events);
-    }
-
-    pub(super) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
-        let mut world = self.state.world_mut(&mut self.deltas);
-        if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
-            world.set_active_player(voter);
-            return;
-        }
-        diplomacy::congress::resolve(&self.rules, &mut world, events);
-        self.settle_after_action(events);
-        self.start_first_living(events);
-    }
-
-    fn start_first_living(&mut self, events: &mut Vec<GameEvent>) {
-        let first = self
-            .state
-            .players()
-            .iter()
-            .find_map(|(id, p)| p.alive.then_some(id));
-        if self.state.phase() != Phase::Finished
-            && let Some(first) = first
-        {
-            self.start_roster_player(first, events);
-        }
-    }
-
-    fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
-        {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            world.set_active_player(next_player);
-        }
-        self.begin_activation(next_player, events);
-        // Research callbacks precede transfers, including loss of the last city.
-        if self.state.phase() != Phase::Finished
-            && self.state.players().get(next_player).is_some_and(|p| {
-                !p.alive
-                    || (p.kind == PlayerKind::FreeCities
-                        && p.cities.is_empty()
-                        && p.units.is_empty()
-                        && p.research_reports.is_empty()
-                        && p.current_tech.is_some()
-                        && p.current_civic.is_some())
-            })
-        {
-            self.advance_roster(next_player, events);
-        }
-    }
-
     /// Game::Processor ends the outgoing turn once, in player ID order.
     /// An attack by a later seat therefore precedes the defender's healing.
     fn finish_world_turn(&mut self, events: &mut Vec<GameEvent>) {
-        for index in 0..self.state.players().slot_count() {
-            let actor = PlayerId::from_index(index);
+        for actor in roster::order(&self.state) {
             if !self.state.players().get(actor).is_some_and(|p| p.alive) {
                 continue;
             }

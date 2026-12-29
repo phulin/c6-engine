@@ -573,47 +573,46 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<PlayerId> {
+/// Stock setup reserves this seat even without a city. A partial scenario
+/// may instead supply its accumulated research at the first transfer.
+pub(crate) fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<PlayerId> {
     let state = world.state();
-    let existing = state
+    if let Some((id, _)) = state
         .players()
         .iter()
         .find(|(_, p)| p.kind == PlayerKind::FreeCities)
-        .map(|(id, _)| id);
-    let free = match existing {
-        Some(id) => id,
-        None if state.players().slot_count() >= 64 => return None,
-        None => {
-            let free = world.add_player(Player::new(
-                PlayerId::NONE,
-                "Free Cities".into(),
-                PlayerKind::FreeCities,
-                state.board().plot_count(),
-                rules.techs.len(),
-                rules.civics.len(),
-                rules.units.len(),
-                rules.resources.len(),
-                c6_core::GovernmentKind::NONE,
-            ));
-            crate::world::previous_research(rules, world, free);
-            world.activate_free_city_research(free);
-            free
-        }
-    };
-
-    if existing.is_none() {
-        crate::visibility::survey_world(rules, world, free);
+    {
+        return Some(id);
     }
+    if state.players().slot_count() >= 64 {
+        return None;
+    }
+    let free = world.add_player(Player::new(
+        PlayerId::NONE,
+        "Free Cities".into(),
+        PlayerKind::FreeCities,
+        state.board().plot_count(),
+        rules.techs.len(),
+        rules.civics.len(),
+        rules.units.len(),
+        rules.resources.len(),
+        c6_core::GovernmentKind::NONE,
+    ));
+    crate::world::previous_research(rules, world, free);
+    world.activate_free_city_research(free);
+    crate::visibility::survey_world(rules, world, free);
+    // InitializeAISystems establishes surprise wars only against majors.
+    // SetAtWar also introduces the pair even without a visible unit.
     for i in 0..world.state().players().slot_count() {
         let other = PlayerId::new(i as u32);
-        if other != free
-            && world
-                .state()
-                .players()
-                .get(other)
-                .is_some_and(|p| p.alive && p.kind != PlayerKind::Barbarian)
+        if world
+            .state()
+            .players()
+            .get(other)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            world.set_met(other, free);
+            world.set_met(free, other);
+            world.begin_war(free, other, c6_state::diplomacy::WarCause::Surprise);
         }
     }
     Some(free)

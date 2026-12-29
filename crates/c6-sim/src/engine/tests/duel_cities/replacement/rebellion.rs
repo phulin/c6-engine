@@ -167,6 +167,15 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
     assert_eq!(c.loyalty_q8(), 0);
     assert_eq!(c.identity.accumulated, [(ROME, 3584), (CHINA, 3584)]);
     end(&mut sim);
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(sim.state().active_player())
+            .unwrap()
+            .kind,
+        PlayerKind::Barbarian
+    );
+    end(&mut sim);
     recapture(sim.snapshot(), city, free, &defenders);
     while sim.state().pending_capture().is_none() {
         assert!(sim.state().turn() < 6);

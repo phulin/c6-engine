@@ -166,6 +166,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
             Some(OpeningAgenda::Sympathizer),
             None,
             None,
+            None,
             None
         ]
     );
@@ -278,6 +279,7 @@ fn duel_map_units_and_sight_regression() {
             ],
         ),
         (&[], &[]),
+        (&[], &[]),
     ];
     assert_eq!(s.players().iter().count(), seats.len());
     for ((_, p), &(units, sight)) in s.players().iter().zip(seats) {
@@ -295,7 +297,11 @@ fn duel_map_units_and_sight_regression() {
             units
         );
         assert_eq!(p.visible.iter_ones().collect::<Vec<_>>(), sight);
-        assert!(p.visible == p.discovered);
+        if p.kind == PlayerKind::FreeCities {
+            assert!(p.discovered.iter_ones().eq(0..b.plot_count()));
+        } else {
+            assert!(p.visible == p.discovered);
+        }
     }
     let mut villages = vec![];
     let mut wonders = vec![];

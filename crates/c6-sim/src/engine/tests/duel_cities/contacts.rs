@@ -21,7 +21,8 @@ fn field() -> (Simulator, PlotId) {
                     b.landmark(p).is_none()
                         && !b.has_camp(p)
                         && s.players().iter().all(|(_, pl)| {
-                            pl.kind == PlayerKind::Barbarian || !pl.discovered.contains(p.index())
+                            matches!(pl.kind, PlayerKind::Barbarian | PlayerKind::FreeCities)
+                                || !pl.discovered.contains(p.index())
                         })
                 })
         })

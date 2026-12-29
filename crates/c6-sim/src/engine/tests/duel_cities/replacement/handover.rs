@@ -236,7 +236,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
     w.set_war(ROME, CHINA, true);
     let guard = spawn_unit(r, &mut w, CHINA, i.warrior, plot, None);
     let mut sim = ready(s);
-    for _ in 0..5 {
+    for _ in 0..sim.state().players().len() {
         assert_eq!(sim.state().board().improvement_owner(plot), Some(ROME));
         assert!(
             sim.state()

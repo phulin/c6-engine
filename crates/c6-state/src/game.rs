@@ -813,25 +813,27 @@ impl GameState {
         &self.rng
     }
 
-    /// True if `a` and `b` are hostile (either explicit war or one is Barbarian/FreeCities).
+    /// Explicit wars and the standing hostilities of the hidden seats.
     #[inline]
     pub fn is_at_war(&self, a: PlayerId, b: PlayerId) -> bool {
+        use crate::PlayerKind::{Barbarian, CityState, FreeCities, Major};
         if a == b {
             return false;
         }
-        if self.diplomacy.at_war(a, b) {
-            return true;
-        }
-        let always_hostile = |id: PlayerId| {
-            self.players.get(id).is_some_and(|p| {
-                matches!(
-                    p.kind,
-                    crate::entities::PlayerKind::Barbarian
-                        | crate::entities::PlayerKind::FreeCities
-                )
-            })
-        };
-        always_hostile(a) || always_hostile(b)
+        self.diplomacy.at_war(a, b)
+            || self
+                .players
+                .get(a)
+                .zip(self.players.get(b))
+                .is_some_and(|(a, b)| {
+                    matches!(
+                        (a.kind, b.kind),
+                        (Barbarian, CityState | Major)
+                            | (CityState | Major, Barbarian)
+                            | (FreeCities, Major)
+                            | (Major, FreeCities)
+                    )
+                })
     }
 
     fn resource_patron(&self, player: &Player) -> Option<&Player> {

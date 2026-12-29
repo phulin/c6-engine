@@ -122,7 +122,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     w.player_mut(ROME).unwrap().set_gold(10000);
     w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
     let mut sim = checkpoint(w.state());
-    for _ in 0..5 {
+    for _ in 0..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
     }
     let s = sim.state();
@@ -182,7 +182,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     opening_orders(&mut sim);
     issue(&mut sim, Command::EndTurn);
     opening_orders(&mut sim);
-    for _ in 0..4 {
+    for _ in 1..sim.state().players().len() {
         issue(&mut sim, Command::EndTurn);
     }
     let events = issue(

@@ -459,7 +459,7 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         sim.execute(owner, Command::EndTurn).unwrap();
     }
     let mut restored = load(sim.state());
-    for _ in 0..3 {
+    for _ in 2..sim.state().players().len() {
         let actor = sim.state().active_player();
         assert_ne!(actor, ROME);
         assert_eq!(
