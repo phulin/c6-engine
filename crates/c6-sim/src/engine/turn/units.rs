@@ -305,8 +305,8 @@ impl Simulator {
                     let projection = if returning || retry || avoid_capture {
                         // Plain MoveTo (Standard 40618) and a civilian's
                         // projected move (seed 46, 98345) retain voluntary
-                        // stops. Known-only orders already discard their
-                        // waypoints so they can retry after other units move.
+                        // stops. Known-only orders without capture avoidance
+                        // discard waypoints so they can retry after other units move.
                         if returning {
                             self.state.world_mut(&mut self.deltas).take_waypoints(id);
                         }

@@ -713,8 +713,10 @@ impl Simulator {
                 world.complete_operation(unit);
                 self.advance_teleports(unit);
             }
-        } else if !steps.is_empty() && !matches!(order, RouteOrder::KnownProjected(_)) {
-            // Known-terrain tactical orders search again in closing automation.
+        } else if !steps.is_empty() && order != RouteOrder::KnownProjected(false) {
+            // A civilian's planned stop survives closing automation even on
+            // known terrain (Standard 43, 116434). Recheck the next step
+            // above if it becomes affordable when another unit moves.
             world.set_waypoints(unit, steps);
         }
     }

@@ -628,6 +628,45 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     );
 }
 
+// Standard 43, 116434. After a flat step the settler waits before
+// woods. Closing automation must not discard this known-terrain plan.
+#[test]
+fn known_civilian_order_retains_its_wait_before_woods() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let stop = shift(start, 1);
+    let destination = shift(start, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_route(start, RouteTier::Classical);
+    w.set_route(stop, RouteTier::Classical);
+    w.set_feature(destination, Feature::Woods);
+    let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
+    publish(&mut sim);
+    let order = Command::Movement(MovementOrder::ProjectedMove {
+        unit,
+        destination,
+        known_only: true,
+        avoid_land_danger: true,
+    });
+    assert_eq!(leg(&mut sim, order), [stop]);
+    let mut snapshot = sim.snapshot();
+    let steps = snapshot
+        .world_mut(&mut DeltaLog::new())
+        .take_waypoints(unit);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(
+        (steps[0].plot, steps[0].turn),
+        (destination, sim.state.turn() + 1)
+    );
+    sim.finish_unit_orders(ROME, &mut vec![]);
+    let settler = sim.state.units().get(unit).unwrap();
+    assert_eq!(
+        (settler.plot, settler.movement),
+        (stop, MovementPoints::ONE)
+    );
+    assert!(settler.has_pending_operation());
+}
+
 // Standard 46, 124152. The settler leaves the builder's next tile at
 // 124165. Closing automation can now spend the builder's remaining move.
 #[test]
