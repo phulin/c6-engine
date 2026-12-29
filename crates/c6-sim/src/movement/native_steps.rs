@@ -440,6 +440,50 @@ fn tactical_board() -> GameState {
     state
 }
 
+// Standard seed 43, event 25060. A peaceful stack out of sight
+// makes a future stop costly on an issued order, but the planner's
+// observed preview must still see an empty straight route.
+#[test]
+fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let occupied = PlotId::new(53);
+    let goal = PlotId::new(55);
+    let warrior = spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(49), None);
+    w.edit_unit(warrior, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+    });
+    spawn_unit(r, &mut w, PlayerId::new(2), ids.warrior, occupied, None);
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let player = w.state().players().get(actor).unwrap();
+    assert!(
+        player.discovered.contains(occupied.index()) && !player.visible.contains(occupied.index())
+    );
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let exposure = (&[0; 108][..], true);
+    let stops_on_stack = |path: &[Arrival]| {
+        path.iter()
+            .any(|a| a.plot == occupied && a.remaining.is_zero())
+    };
+    assert!(stops_on_stack(
+        q.projected_route(warrior, goal, Some(exposure), &[])
+            .unwrap()
+    ));
+    assert!(!stops_on_stack(
+        q.known_move_to(warrior, goal, exposure).unwrap()
+    ));
+    assert!(stops_on_stack(
+        q.projected_route(warrior, goal, Some(exposure), &[])
+            .unwrap()
+    ));
+}
+
 // Standard 55583. The only land crossing passes through a city in fog.
 // A scout can plan to cross it, but must check again on seeing the city.
 #[test]

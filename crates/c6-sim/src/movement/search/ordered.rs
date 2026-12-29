@@ -9,6 +9,7 @@ pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
     pub attack_terrain: Option<&'a c6_state::Board>,
+    pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
     pub avoid_hostile: bool,
@@ -84,7 +85,24 @@ fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
             if q.nav.owner(p) != Some(mode.owner) {
                 extras += 3;
             }
-            if !q.planning() && q.nav.conflict(&q.profile, p) {
+            // Standard seed 43, event 25060. A peaceful foreign warrior
+            // in fog adds the same stop penalty as one in sight. This is
+            // only a cost check, never a source of hostile control or sight.
+            if !q.planning()
+                && (q.nav.conflict(&q.profile, p)
+                    || mode.live_stacks.is_some_and(|(r, state, rt)| {
+                        let mut occupants = crate::movement::profile::Occupants::default();
+                        for u in rt.units_at(p).filter_map(|id| state.units().get(id)) {
+                            occupants.add(
+                                r.unit(u.kind),
+                                u.owner == mode.owner,
+                                state.is_at_war(mode.owner, u.owner),
+                                false,
+                            );
+                        }
+                        occupants.conflict(q.profile.formations)
+                    }))
+            {
                 extras += 1_000_000;
             }
         }

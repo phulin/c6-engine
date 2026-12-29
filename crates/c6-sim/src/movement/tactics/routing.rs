@@ -120,7 +120,7 @@ impl<'a> SpatialQueries<'a> {
         _hint: &[PlotId],
     ) -> Option<&[Arrival]> {
         // A geometric hint cannot certify a weighted route or its ties.
-        self.route_with_policy(unit, Target::Projected(goal, exposure))
+        self.route_with_policy(unit, Target::Projected(goal, exposure, None))
     }
 
     /// Only an active barbarian scout receives Homeland's expected new
@@ -293,7 +293,21 @@ impl<'a> SpatialQueries<'a> {
     /// MoveTo with XP2 flag 0x1000 can cross unknown terrain and consider
     /// a currently occupied destination after the first turn.
     pub fn projected_move_to(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_view(unit, Target::Projected(goal, None), true)
+        self.route_with_view(unit, Target::Projected(goal, None, None), true)
+    }
+
+    // Issued known-terrain orders also check live stacking when pricing stops.
+    // Leave observed route previews on their own occupancy layer.
+    pub(crate) fn known_move_to(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        exposure: (&[u16], bool),
+    ) -> Option<&[Arrival]> {
+        self.route_with_policy(
+            unit,
+            Target::Projected(goal, Some(exposure), Some(self.runtime)),
+        )
     }
 
     pub(crate) fn projected_safe_move_to(
@@ -302,7 +316,11 @@ impl<'a> SpatialQueries<'a> {
         goal: PlotId,
         risk: &[u16],
     ) -> Option<&[Arrival]> {
-        self.route_with_view(unit, Target::Projected(goal, Some((risk, false))), true)
+        self.route_with_view(
+            unit,
+            Target::Projected(goal, Some((risk, false)), None),
+            true,
+        )
     }
 
     fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {

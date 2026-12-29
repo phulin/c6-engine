@@ -256,7 +256,7 @@ pub(super) enum Target<'a> {
     Restricted(PlotId, &'a [u16], bool),
     // Only execution of an issued attack prices unexplored terrain.
     Attack(PlotId, &'a SimRuntime, bool),
-    Projected(PlotId, Option<(&'a [u16], bool)>),
+    Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
     Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate {
@@ -488,7 +488,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::Scout => None,
                 Target::MoveTo(p)
                 | Target::Attack(p, ..)
-                | Target::Projected(p, _)
+                | Target::Projected(p, ..)
                 | Target::Explore(p, ..) => Some(p),
                 _ => unreachable!(),
             };
@@ -497,7 +497,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::MoveTo(_) | Target::Attack(..) => {
                     (false, false, false)
                 }
-                Target::Projected(_, exposure) => {
+                Target::Projected(_, exposure, ..) => {
                     avoid = exposure;
                     (false, false, true)
                 }
@@ -532,6 +532,10 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 revealed: &player.discovered,
                 attack_terrain: matches!(target, Target::Attack(_, _, true))
                     .then_some(state.board()),
+                live_stacks: match target {
+                    Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
+                    _ => None,
+                },
                 patrol: matches!(target, Target::CampPatrol).then_some((r, state)),
                 explore,
                 avoid_hostile,

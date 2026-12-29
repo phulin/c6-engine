@@ -345,7 +345,7 @@ impl Simulator {
                 if matches!(order, RouteOrder::Projected(_)) {
                     query.projected_safe_move_to(cursor.id, goal, influence)
                 } else {
-                    query.projected_route(cursor.id, goal, Some((influence, !avoid_land)), &[])
+                    query.known_move_to(cursor.id, goal, (influence, !avoid_land))
                 }
             } else if order == RouteOrder::Projected(false) {
                 query.projected_move_to(cursor.id, goal)
