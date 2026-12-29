@@ -109,8 +109,39 @@ def check_excavations(core, save, ledger):
     save.require(first == [(177, 3234, 52, 2, 0, (1, 0, 0, -1, None)),
                            (178, 3319, 56, 1, 0, (3, 0, 0, 63, 1)),
                            (180, 3398, 61, 4, 63, (3, 0, 0, 63, 1))], "first Mali sites")
-    r = save.Reader(core, 4120104)
-    save.require(r.read("Ii") == (save.type_id("BUILDING_MUSEUM_ARTIFACT"), 3)
-                 and [r.read("iii") for _ in range(3)] == [(10, 1, n) for n in (52, 56, 61)],
-                 "Mali museum at 2896")
     print("Verified 64 sites and 34 excavations. First Mali finds", first)
+
+    # Join each collection to its city record and its museum's district plot.
+    centers = {city["id"]: city["plot"] for city in save.history(core)["cities"]}
+    museum = save.type_id("BUILDING_MUSEUM_ARTIFACT")
+    finds = {index: (keys[key] // 5, owner, event[1], name)
+             for (index, key, owner, _, name), event in zip(exhibits, news)}
+    displayed = set()
+    themed = []
+    for center, city, building, plot, collection, indices in [
+        (3476, 3861101, 3878310, 3477, 3881748, [75, 135, 74]),
+        (2708, 3980004, 3997184, 2791, 4000614, [64, 70, 83]),
+        (3649, 4027881, 4045156, 3648, 4048586, [140, 143, 139]),
+        (2896, 4099460, 4116666, 2979, 4120104, [52, 56, 61]),
+        (2288, 4123263, 4140465, 2204, 4143919, [122, 131, 79]),
+        (3885, 4170881, 4188071, 3968, 4191501, [136, 138, 149]),
+    ]:
+        local, = struct.unpack_from("<I", core, city - 1401)
+        r = save.Reader(core, collection)
+        save.require(centers[local] == center and
+                     struct.unpack_from("<Ih", core, building) == (museum, plot)
+                     and r.read("Ii") == (museum, 3)
+                     and [r.read("iii") for _ in range(3)] == [(10, 1, n) for n in indices],
+                     f"museum in city {center}")
+        displayed.update(indices)
+        periods, origins, excavators, names = zip(*(finds[i] for i in indices))
+        if len(set(periods)) == 1 and len(set(origins)) == 3:
+            themed.append(center)
+        print("Museum", center, plot, indices, periods, origins, excavators, names)
+    save.require(len(displayed) == 18 and themed == [2708, 3649, 2288]
+                 and {n for n, row in finds.items() if row[2] == 0} <= displayed
+                 and {n: finds[n][2] for n in displayed if finds[n][2]} == {138: 2, 139: 2, 140: 3},
+                 "Mali themes and foreign finds")
+    for suffix, group in (("FEMALE_4", (64, 70, 75)), ("FEMALE_1", (74, 79, 83))):
+        save.require(all(finds[i][3] == "LOC_CITIZEN_MALI_MODERN_" + suffix for i in group),
+                     "T182–194 excavator")

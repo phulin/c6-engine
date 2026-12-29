@@ -8,7 +8,7 @@ use c6_rules::{
 };
 use c6_state::{
     City, GameState, StandingOrder, WorldMut,
-    archaeology::{Artifact, Assignment, Record},
+    archaeology::{Artifact, Assignment, Excavation, Record},
     works::{Slot, Work},
 };
 
@@ -131,7 +131,8 @@ pub(crate) fn extract(
     w.set_resource(plot, ResourceKind::NONE);
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
-    let counts = &w.state().archaeology().created[start..start + ARTIFACTS_PER_ERA];
+    let created = w.state().archaeology().definition_counts();
+    let counts = &created[start..start + ARTIFACTS_PER_ERA];
     let min = counts.iter().min().unwrap();
     let mut options = [0; ARTIFACTS_PER_ERA];
     let mut count = 0;
@@ -152,12 +153,13 @@ pub(crate) fn extract(
     let first = water && !previous.contains(&actor);
     let world_first = first && previous.is_empty();
     w.edit_archaeology(|a| {
-        a.created[kind as usize] += 1;
-        a.assignments
-            .iter_mut()
-            .find(|a| a.unit == unit)
-            .unwrap()
-            .pending = Some(artifact);
+        let assignment = a.assignments.iter_mut().find(|a| a.unit == unit).unwrap();
+        assignment.pending = Some(artifact);
+        a.excavations.push(Excavation {
+            artifact,
+            excavator: actor,
+            citizen: assignment.citizen,
+        });
         if let Some(owner) = incursion {
             a.incursions.push((owner, actor, turn));
         }
@@ -235,11 +237,20 @@ pub(crate) fn choose(
     origin: PlayerId,
 ) -> Option<Work> {
     let a = pending(w.state(), actor)?;
-    let mut artifact = a.pending?;
+    let pending = a.pending?;
+    // SetGreatWorkPlayer precedes the placement attempt. Several excavators
+    // can be waiting, and assignment order need not match creation order.
+    let mut artifact = pending;
     artifact.origin = origin;
     let city = w.state().cities().get(a.city)?;
     let slot = available(r, city, a.museum);
     w.edit_archaeology(|data| {
+        let row = data
+            .excavations
+            .iter_mut()
+            .find(|row| row.artifact == pending)
+            .expect("pending artifact was registered on extraction");
+        row.artifact.origin = origin;
         data.assignments
             .iter_mut()
             .find(|v| v.unit == a.unit)

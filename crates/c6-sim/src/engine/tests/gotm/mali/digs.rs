@@ -127,3 +127,114 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
         assert!(w.state().units().get(unit).unwrap().escort.is_some());
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_museum_exchange_keeps_both_excavators() {
+    use Era::{Ancient, Classical, Industrial, Medieval, Renaissance};
+    use c6_state::intelligence::CitizenId;
+    use c6_state::works::{Slot, Venue};
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, _) = stock_rules();
+    let d = r.archaeology.unwrap();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Home assignments, arrivals and rolls are supplied. The names and finds
+    // are recorded independently of the final museum slots.
+    let [a, b] = [2708, 3476].map(|center| shows::found(&mut w, MALI, center));
+    let [first, second] = [(a, 2959, 33), (b, 3221, 30)].map(|(city, plot, name)| {
+        w.add_city_building(city, d.museum);
+        let unit = spawn_unit(r, &mut w, MALI, d.archaeologist, PlotId::new(plot), None);
+        archaeology::assign(r, &mut w, city, d.archaeologist, unit);
+        w.edit_archaeology(|data| data.assignments.last_mut().unwrap().citizen = CitizenId(name));
+        unit
+    });
+    // No earlier Medieval or Industrial finds. The previous Ancient finds
+    // leave definition zero available, also the first choice in isolation.
+    for (unit, turn, q, actor, era, other, target, origin, kind, options, draw) in [
+        (first, 182, 2959, 6, Medieval, 63, Medieval, 6, 10, 5, 0),
+        (first, 185, 2458, 0, Medieval, 63, Medieval, 0, 13, 4, 2),
+        (second, 188, 3221, 0, Ancient, 63, Classical, 63, 0, 5, 0),
+        (first, 188, 2798, 2, Industrial, 6, Industrial, 2, 20, 5, 0),
+        (second, 192, 4399, 0, Medieval, 63, Renaissance, 0, 14, 3, 2),
+        (second, 194, 4318, 0, Medieval, 63, Medieval, 63, 11, 2, 0),
+    ] {
+        let plot = PlotId::new(q);
+        let site = Record {
+            plot,
+            source: Source::Battle,
+            actor: PlayerId::new(actor),
+            era,
+            opponent: Some((PlayerId::new(other), target)),
+        };
+        w.set_turn(turn);
+        w.move_unit(unit, plot);
+        w.set_resource(plot, d.antiquity);
+        w.edit_archaeology(|data| data.sites.push(site));
+        *w.gameplay_rng() = (0..)
+            .map(StockRng::from_seed)
+            .find(|rng| (*rng).clone().draw_index(options) == draw)
+            .unwrap();
+        let find = archaeology::extract(r, &mut w, MALI, unit, site);
+        assert_eq!(find.kind, kind);
+        assert_eq!(
+            w.state()
+                .archaeology()
+                .excavation(find)
+                .unwrap()
+                .artifact
+                .origin,
+            site.actor
+        );
+        let work = archaeology::choose(r, &mut w, MALI, PlayerId::new(origin)).unwrap();
+        assert_eq!(
+            w.state().archaeology().excavation(find).unwrap().artifact,
+            work.artifact.unwrap()
+        );
+    }
+    assert!(w.state().archaeology().assignments.is_empty());
+    let before = w.state().archaeology().excavations.clone();
+    let venue = Venue::Building(d.museum);
+    let last = |city| Slot {
+        city,
+        venue,
+        index: 2,
+    };
+    let output = |s: &GameState, city| works::owner_output(r, s, s.cities().get(city).unwrap()).1;
+    assert_eq!([a, b].map(|city| output(w.state(), city)), [9, 9]);
+    // One possible swap of works 75 and 83. Only 2708's final grouping
+    // and the change in city Tourism are known, not the transaction date.
+    w.set_turn(195);
+    let swap = works::Order::Move {
+        from: last(a),
+        to: last(b),
+    };
+    works::validate(r, w.state(), MALI, swap).unwrap();
+    works::apply(r, &mut w, swap);
+    assert_eq!(w.state().archaeology().excavations, before);
+    assert_eq!([a, b].map(|city| output(w.state(), city)), [18, 9]);
+    let row = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["plot"] == 2708)
+        .unwrap();
+    assert_eq!(num(&row["Tourism"]["196"]) - num(&row["Tourism"]["195"]), 9);
+    for (city, q, name) in [(a, 4318, 30), (b, 2798, 33)] {
+        let c = w.state().cities().get(city).unwrap();
+        let work = c.works.iter().find(|work| work.slot == last(city)).unwrap();
+        let find = w
+            .state()
+            .archaeology()
+            .excavation(work.artifact.unwrap())
+            .unwrap();
+        assert_eq!(
+            (find.artifact.site.plot, find.citizen),
+            (PlotId::new(q), CitizenId(name))
+        );
+    }
+}

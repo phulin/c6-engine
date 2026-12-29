@@ -344,6 +344,13 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
             movable_on: 0,
         };
         w.edit_works(a, |v| v.push(work));
+        w.edit_archaeology(|data| {
+            data.excavations.push(c6_state::archaeology::Excavation {
+                artifact,
+                excavator: A,
+                citizen: c6_state::intelligence::CitizenId(24),
+            })
+        });
         (b, work.identity().unwrap(), artifact)
     });
     reject(&mut sim, A, propose(C, works(&[item])));
@@ -354,6 +361,19 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
     sim.execute(B, accept(A)).unwrap();
     let work = sim.state().cities().get(b).unwrap().works[0];
     assert_eq!(work.artifact, Some(artifact));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .artifact_excavator(work.slot),
+        Some((A, c6_state::intelligence::CitizenId(24)))
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .artifact_excavator(work.slot),
+        None
+    );
+    assert_eq!(sim.state().archaeology().excavations.len(), 1);
     assert_eq!(
         work.slot,
         slot(b, stock_rules().0.archaeology.unwrap().museum, 0)

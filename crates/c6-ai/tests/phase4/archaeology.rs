@@ -215,12 +215,29 @@ fn purchase_dig_resume_choose_and_theme() {
     assert_eq!(
         sim.state()
             .archaeology()
-            .created
+            .definition_counts()
             .iter()
             .filter(|&&n| n == 1)
             .count(),
         3
     );
+    let owner = PlayerView::from_simulator(&sim, A).unwrap();
+    let other = PlayerView::from_simulator(&sim, B).unwrap();
+    for work in &museum.works {
+        assert_eq!(
+            owner.artifact_excavator(work.slot),
+            Some((A, assignment.citizen))
+        );
+        assert_eq!(other.artifact_excavator(work.slot), None);
+        assert_eq!(
+            sim.state()
+                .archaeology()
+                .excavation(work.artifact.unwrap())
+                .unwrap()
+                .artifact,
+            work.artifact.unwrap()
+        );
+    }
     let from = museum.works[0].slot;
     let to = museum.works[1].slot;
     for _ in 0..2 {
@@ -256,7 +273,10 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     );
     assert!(sim.state().archaeology().incursions.is_empty());
     let mut state = sim.state().clone();
+    let before = state.archaeology().excavations.clone();
+    assert_eq!(before.len(), 1);
     state.world_mut(&mut log).transfer_city(city, B);
+    assert_eq!(state.archaeology().excavations, before);
     assert!(state.archaeology().assignments.is_empty());
     assert!(state.units().get(unit).is_none());
 }

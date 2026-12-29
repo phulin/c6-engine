@@ -469,6 +469,6 @@ fn gotm_222_neighborhood_over_antiquity() {
         assert_eq!(w.state().board().resource(plot), None);
         assert_eq!(w.state().board().resource(center), None);
         assert_eq!(w.state().archaeology().site(plot), Some(record));
-        assert_eq!(w.state().archaeology().created, [0; 25]);
+        assert!(w.state().archaeology().excavations.is_empty());
     }
 }

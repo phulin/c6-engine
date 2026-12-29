@@ -24,6 +24,22 @@ impl<'a> PlayerView<'a> {
         Some(self.state.archaeology().assignment(id)?.citizen)
     }
 
+    /// Name of the archaeologist credited on a displayed artifact, including
+    /// imported works. Only a slot in the viewer's own collection is visible.
+    pub fn artifact_excavator(
+        &self,
+        slot: c6_state::works::Slot,
+    ) -> Option<(PlayerId, c6_state::intelligence::CitizenId)> {
+        let artifact = self
+            .own_city(slot.city)?
+            .works
+            .iter()
+            .find(|work| work.slot == slot)?
+            .artifact?;
+        let row = self.state.archaeology().excavation(artifact)?;
+        Some((row.excavator, row.citizen))
+    }
+
     pub fn can_name_city(&self, id: CityId) -> bool {
         self.own_city(id).is_some()
     }

@@ -46,6 +46,16 @@ pub struct Assignment {
     pub pending: Option<Artifact>,
 }
 
+/// One entry in creation order, including pending and no longer displayed finds.
+/// The excavator's civilization supplies the name list even if another player
+/// is credited or later acquires the work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Excavation {
+    pub artifact: Artifact,
+    pub excavator: PlayerId,
+    pub citizen: crate::intelligence::CitizenId,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Archaeology {
     pub moments: Vec<Record>,
@@ -54,13 +64,27 @@ pub struct Archaeology {
     pub sea_generated: bool,
     pub assignments: Vec<Assignment>,
     /// Artifacts count against the global pool even after a museum is lost.
-    pub created: [u32; 25],
+    pub excavations: Vec<Excavation>,
     pub shipwreck_firsts: Vec<PlayerId>,
     /// Plot owner, excavator and turn of each peacetime foreign excavation.
     pub incursions: Vec<(PlayerId, PlayerId, u32)>,
 }
 
 impl Archaeology {
+    pub fn excavation(&self, artifact: Artifact) -> Option<&Excavation> {
+        self.excavations.iter().find(|row| {
+            row.artifact.site.plot == artifact.site.plot && row.artifact.turn == artifact.turn
+        })
+    }
+
+    pub fn definition_counts(&self) -> [u32; 25] {
+        let mut counts = [0; 25];
+        for row in &self.excavations {
+            counts[usize::from(row.artifact.kind)] += 1;
+        }
+        counts
+    }
+
     pub fn assignment(&self, unit: UnitId) -> Option<&Assignment> {
         self.assignments.iter().find(|a| a.unit == unit)
     }
