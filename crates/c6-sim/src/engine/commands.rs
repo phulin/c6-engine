@@ -130,7 +130,7 @@ pub enum Command {
     Deal(crate::diplomacy::deals::Order),
     EndTurn,
     OneMoreTurn,
-    /// UserForced turn request. Active Congress and capture choices still
+    /// UserForced turn request. Active Congress and combat captures still
     /// have to be resolved in their respective sessions.
     ForceEndTurn,
     ConsiderGovernors,

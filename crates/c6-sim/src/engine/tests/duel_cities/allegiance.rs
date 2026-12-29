@@ -292,3 +292,84 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     );
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
+
+#[test]
+fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
+    for human in [true, false] {
+        let mut state = duel();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let mut player = w.player_mut(ROME).unwrap();
+        if human {
+            player.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+        } else {
+            player.set_computer_difficulty(Some(c6_rules::Difficulty::Deity));
+        }
+        let first = capital(w.state(), ROME);
+        let second = capital(w.state(), BOLOGNA);
+        w.transfer_city(second, ROME);
+        for id in [first, second] {
+            w.edit_city(id, |c| {
+                c.identity.rebelled_from = Some(CHINA);
+                c.identity.accumulated.push((ROME, 123));
+                c.identity.rejected.insert(CHINA.index());
+            });
+        }
+        ownership::queue_accession(&mut w, ROME);
+        let mut sim = checkpoint(w.state());
+        let expected = sim
+            .state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .cities_in_slot_order()
+            .collect::<Vec<_>>();
+        let report = sim.execute(ROME, Command::ForceEndTurn).unwrap();
+        let keeps = report
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                crate::GameEvent::CaptureResolved {
+                    city,
+                    disposition: CaptureDisposition::Keep,
+                    ..
+                } => Some(*city),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if human {
+            assert_eq!(keeps, expected);
+        } else {
+            assert!(keeps.is_empty());
+        }
+        assert!(sim.state().pending_capture().is_none());
+        let restored = checkpoint(sim.state());
+        for id in [first, second] {
+            let c = restored.state().cities().get(id).unwrap();
+            assert!(c.identity.rebelled_from.is_none());
+            assert_eq!(c.identity.accumulated.is_empty(), human);
+            assert_eq!(c.identity.rejected.is_empty(), human);
+        }
+        // A combat decision still blocks the forced request.
+        let mut w = state.world_mut(&mut log);
+        w.edit_city(first, |c| c.identity.rebelled_from = None);
+        w.set_pending_capture(Some(c6_state::PendingCapture {
+            city: first,
+            previous_owner: CHINA,
+        }));
+        let mut sim = checkpoint(w.state());
+        assert!(sim.execute(ROME, Command::ForceEndTurn).is_err());
+        w.edit_city(first, |c| c.identity.gifted_from = Some(CHINA));
+        let mut sim = checkpoint(w.state());
+        sim.execute(ROME, Command::ForceEndTurn).unwrap();
+        assert!(
+            sim.state()
+                .cities()
+                .get(first)
+                .unwrap()
+                .identity
+                .gifted_from
+                .is_none()
+        );
+    }
+}

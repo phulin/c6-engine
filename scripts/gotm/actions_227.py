@@ -207,6 +207,7 @@ def actions(core, save, data, pair, moments):
         for size in (144, 138):
             save.require(r.count() == size, "inherited production vector")
             r.read(f"{5*size}x")
+    closing_claimants(core, save, pair)
     free_eras = pair["independent_eras"] = []
     counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,
                   RESEARCH_TECH=71, CULTUREVATE_CIVIC=40, CITY_STATE_INFLUENCE=39,
@@ -455,3 +456,34 @@ def attractions(core, save, pair):
         sites[plot] = [lifetime, count]
     save.require(len(sites) == 230 and sum(x for x, _ in sites.values()) == 12840
                  and sum(n for _, n in sites.values()) == visitors, "Gaul attraction totals")
+
+
+def closing_claimants(core, save, pair):
+    # City v51, CulturalIdentity v14. PlayerIdentityPresence is a packed
+    # 13-byte record. In particular an accession need not clear this list.
+    cities = pair["closing_claimants"] = {}
+    for start, pos in [(13308472, 13331194), (3666679, 3689431),
+                       (6559754, 6582055), (30519521, 30541442)]:
+        version, uid, x, y, owner, founder, prior, liberator, again, pop, capital = (
+            save.Reader(core, start).read("10iB"))
+        plot = y * 84 + x
+        save.require((version, again, prior, liberator, capital) == (51, uid, owner, -1, 0)
+                     and pair["end"]["plots"][plot]["saved_owner"] == owner,
+                     "closing city ownership")
+        if owner != 62:
+            city, = [c for c in pair["city_entities"]
+                     if c["plot"] == plot and c["owner"] == owner and c["id"] == uid]
+            save.require(city["Population"]["221"] == pop, "closing population")
+        r = save.Reader(core, pos)
+        version, loyalty, change = r.read("iii")
+        save.require(version == 14, "cultural identity version")
+        claims = []
+        for _ in range(r.count()):
+            version, seat, total, rejected = r.read("iiiB")
+            save.require(version == 14 and 0 <= seat < 8 and total > 0 and not rejected,
+                         "unrejected major claimant")
+            claims.append([seat, total])
+        outcome, turns, transfer = r.read("iii")
+        save.require(transfer == -1, "unexpected pending transfer")
+        cities[plot] = dict(owner=owner, founder=founder, population=pop, claims=claims,
+                            loyalty=loyalty, change=change, outcome=outcome, turns=turns)

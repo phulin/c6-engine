@@ -46,6 +46,11 @@ impl Simulator {
             return Err(CommandError::PendingObligation(required));
         }
         if let Some(capture) = self.state.pending_capture()
+            && !(matches!(command, Command::ForceEndTurn)
+                && self.state.cities().get(capture.city).is_some_and(|c| {
+                    c.owner == actor
+                        && (c.identity.rebelled_from.is_some() || c.identity.gifted_from.is_some())
+                }))
             && !matches!(
                 command,
                 Command::City(super::CityOrder::ResolveCapture { .. })

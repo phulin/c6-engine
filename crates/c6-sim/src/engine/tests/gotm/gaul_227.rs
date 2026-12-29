@@ -4,6 +4,7 @@ use crate::{SimRuntime, economy, progression::culture};
 use c6_rules::{CityState, Era};
 use c6_state::WorldMut;
 
+mod accessions;
 mod actions;
 mod aid;
 mod bronze;

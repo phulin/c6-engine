@@ -394,6 +394,46 @@ impl Simulator {
         }
     }
 
+    // Cities::CheckUnhandledCityDecisions runs after diplomacy and before
+    // resource trimming. Only a human's unhandled decisions issue Keep.
+    // A computer clears the flags without a disposition or its rewards.
+    fn finish_accessions(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        while let Some(pending) = self.state.pending_capture() {
+            let city = pending.city;
+            let Some(c) = self.state.cities().get(city) else {
+                break;
+            };
+            if c.owner != actor
+                || (c.identity.rebelled_from.is_none() && c.identity.gifted_from.is_none())
+            {
+                break;
+            }
+            let mut w = self.state.world_mut(&mut self.deltas);
+            if w.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .human_difficulty
+                .is_some()
+            {
+                let disposition = crate::CaptureDisposition::Keep;
+                lifecycle::ownership::resolve(&self.rules, &mut w, city, disposition);
+                events.push(GameEvent::CaptureResolved {
+                    city,
+                    disposition,
+                    owner: Some(actor),
+                });
+            } else {
+                w.edit_city(city, |c| {
+                    c.identity.rebelled_from = None;
+                    c.identity.gifted_from = None;
+                });
+                w.set_pending_capture(None);
+                lifecycle::ownership::queue_accession(&mut w, actor);
+            }
+        }
+    }
+
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         self.finish_unit_orders(actor, events);
@@ -403,6 +443,7 @@ impl Simulator {
             &mut self.state.world_mut(&mut self.deltas),
             actor,
         );
+        self.finish_accessions(actor, events);
         economy::stockpile::trim(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
