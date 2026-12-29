@@ -136,6 +136,18 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         let p = s.players().get(barb).unwrap();
         assert_eq!((p.techs.count(), p.civics.count()), (50, 33));
         let row = &accounts[21];
+        assert_eq!(row["tech_queue"], serde_json::json!(["TECH_ROCKETRY"]));
+        let selected = tech(row["tech_queue"][0].as_str().unwrap());
+        assert!(
+            s.technology_node(r.tech(selected))
+                .available(p.techs, false)
+        );
+        assert!(row["civic_queue"].as_array().unwrap().is_empty());
+        assert!(row["eurekas"].as_object().unwrap().is_empty());
+        assert!(row["inspirations"].as_object().unwrap().is_empty());
+        assert_eq!(num(&row["tech_overflow_q8"]), 0);
+        assert_eq!(num(&row["civic_overflow_q8"]), 303 * 256);
+        assert_eq!(row["tech_progress_q8"].as_object().unwrap().len(), 4);
         for k in row["techs"].as_object().unwrap().keys() {
             assert!(p.has_tech(tech(k)));
         }

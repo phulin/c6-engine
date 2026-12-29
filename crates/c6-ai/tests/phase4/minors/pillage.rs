@@ -397,3 +397,88 @@ fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
     assert!(!check(&sim, C));
     assert!(check(&Simulator::from_snapshot(prior), C));
 }
+
+#[test]
+fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_units() {
+    let (_, ids) = stock_rules();
+    let (mut sim, units) = scenario(BARBS, |w| {
+        found(w, B, 21);
+        w.set_active_player(C);
+        {
+            let mut p = w.player_mut(C).unwrap();
+            p.insert_tech(ids.animal_husbandry);
+            p.insert_tech(ids.mining);
+            p.set_current_tech(Some(ids.pottery));
+        }
+        [4, 13].map(|x| {
+            let city = found(w, A, x);
+            let center = w.state().board().district(plot(x)).unwrap();
+            let template = *w.state().districts().get(center).unwrap();
+            w.claim_plot_for_city(city, plot(x + 1));
+            w.insert_district(District {
+                city,
+                plot: plot(x + 1),
+                kind: ids.campus,
+                hp: 0,
+                max_hp: 0,
+                ..template
+            });
+            spawn(w, C, ids.warrior, x + 1)
+        })
+    });
+    let pillage = |unit| Command::Combat(CombatOrder::Pillage { unit });
+    sim.execute(C, pillage(units[0])).unwrap();
+    let p = sim.state().players().get(C).unwrap();
+    assert!(p.has_tech(ids.pottery));
+    assert_eq!(p.science_overflow, 400);
+    assert!(p.current_tech.is_none());
+    assert_eq!(p.research_reports.len(), 1);
+    let snapshot = bincode::serialize(sim.state()).unwrap();
+    let mut restored = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
+        .with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let legal = view.available_techs();
+    let mut driver = NpcDriver::new();
+    let decision = driver.decide_from_view(&view);
+    assert_eq!(decision.draws().len(), 1);
+    assert_eq!(decision.draws()[0].0 as usize, legal.len());
+    sim.validate_decision(C, &decision).unwrap();
+    assert_eq!(snapshot, bincode::serialize(sim.state()).unwrap());
+    assert!(
+        restored
+            .execute(
+                C,
+                Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery })
+            )
+            .is_err()
+    );
+    let replay =
+        NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&restored, C).unwrap());
+    assert_eq!(decision.draws(), replay.draws());
+    assert_eq!(decision.command(), replay.command());
+    let before = sim.state().rng().gameplay.call_count();
+    sim.execute_decision(C, decision).unwrap();
+    restored.execute_decision(C, replay).unwrap();
+    assert_eq!(
+        bincode::serialize(sim.state()).unwrap(),
+        bincode::serialize(restored.state()).unwrap()
+    );
+    assert_eq!(sim.state().rng().gameplay.call_count(), before + 1);
+    assert!(
+        sim.state()
+            .units()
+            .get(units[0])
+            .unwrap()
+            .movement
+            .is_zero()
+    );
+    let p = sim.state().players().get(C).unwrap();
+    assert!(p.research_reports.is_empty());
+    let next = p.current_tech.unwrap();
+    assert!(legal.contains(&next));
+    sim.execute(C, pillage(units[1])).unwrap();
+    let p = sim.state().players().get(C).unwrap();
+    assert_eq!(p.tech_progress[next.index()], 3100);
+    assert_eq!(p.science_overflow, 400);
+    assert!(p.research_reports.is_empty());
+}

@@ -307,6 +307,19 @@ def research(core, save, pair, names):
                              all(v >= 0 and (fmt == "Ii" or v <= 1) for _, v in vector),
                              "research account")
                 account[field] = {names[k]: v for k, v in vector if v}
+            # PlayerTechs v6 places the queue before the three vectors.
+            # PlayerCulture writes its queue immediately after the vectors.
+            if total == "techs":
+                reader = save.Reader(core, pos - 24)
+                save.require(reader.read("II") == (6, 1), "single tech selection")
+                queue = [reader.read("I")[0]]
+                prefix = "tech"
+            else:
+                queue = [reader.read("I")[0] for _ in range(reader.count(size))]
+                prefix = "civic"
+            save.require(all(k in keys for k in queue), "research queue")
+            account[prefix + "_queue"] = [names[k] for k in queue]
+            account[prefix + "_overflow_q8"] = reader.read("i")[0]
         pair[flags] = [names[key] for key, value in boosts if value]
         pair[balances] = {names[key]: value for key, value in progress if value}
 

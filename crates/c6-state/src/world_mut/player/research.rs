@@ -38,6 +38,7 @@ impl PlayerEdit<'_> {
         assert_eq!(self.kind, crate::PlayerKind::Barbarian);
         if self.insert_tech(tech) {
             self.player.research_reports.push(crate::research::Report {
+                activation_grant: true,
                 completion: ResearchCompletion::Technology {
                     player: self.player.id,
                     tech,
@@ -53,16 +54,18 @@ impl PlayerEdit<'_> {
 
     fn capture_research(&mut self, item: ResearchCompletion) {
         if self.alive
-            && matches!(
+            && (matches!(
                 self.kind,
                 crate::PlayerKind::CityState | crate::PlayerKind::FreeCities
-            )
+            ) || (self.kind == crate::PlayerKind::Barbarian
+                && matches!(item, ResearchCompletion::Technology { .. })))
         {
             let known = match item {
                 ResearchCompletion::Technology { .. } => self.techs,
                 ResearchCompletion::Civic { .. } => self.civics,
             };
             self.player.research_reports.push(crate::research::Report {
+                activation_grant: false,
                 completion: item,
                 known,
             });

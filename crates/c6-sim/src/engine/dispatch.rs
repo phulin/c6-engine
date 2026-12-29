@@ -62,7 +62,10 @@ impl Simulator {
     pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
         self.state.active_player() == actor
             && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
+                p.kind == c6_state::PlayerKind::Barbarian
+                    && p.research_reports
+                        .iter()
+                        .any(|report| report.activation_grant)
             })
     }
 
@@ -179,6 +182,27 @@ impl Simulator {
         self.deltas.clear();
         if let Some(cursor) = cursor {
             *self.state.world_mut(&mut self.deltas).gameplay_rng() = cursor;
+        }
+        // An in-turn discovery also asks Research for an exclusive choice.
+        // Consume its signals only after validation. The units already have
+        // their movement budgets and camps have already acted this turn.
+        if !pending
+            && matches!(
+                &command,
+                Command::Progression(
+                    super::ProgressionOrder::ChooseTech { .. }
+                        | super::ProgressionOrder::QueueTech { .. }
+                )
+            )
+            && self.state.players().get(actor).is_some_and(|p| {
+                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
+            })
+        {
+            self.state
+                .world_mut(&mut self.deltas)
+                .player_mut(actor)
+                .unwrap()
+                .clear_research_reports();
         }
         let mut events = Vec::new();
         if let Some(id) = command.operation_issuer()
