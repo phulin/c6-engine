@@ -37,6 +37,13 @@ pub fn can_target_unit(
         && (waiting || u.plot != other.plot)
 }
 
+/// MoveTo::CanStart excludes units with dedicated movement operations.
+/// Their restored movement still pays for dispatch, transfer or flight.
+pub(super) fn accepts_move_to(r: &CompiledRules, u: &Unit) -> bool {
+    let d = r.unit(u.kind);
+    !d.flags.spy && !d.flags.is_trader && d.domain != Domain::Air
+}
+
 pub fn can_move_to(
     r: &CompiledRules,
     s: &GameState,
@@ -47,12 +54,9 @@ pub fn can_move_to(
     let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
         return false;
     };
-    let d = r.unit(u.kind);
     destination.index() < s.board().plot_count()
         && destination != s.formation_plot(u)
-        && !d.flags.spy
-        && !d.flags.is_trader
-        && d.domain != Domain::Air
+        && accepts_move_to(r, u)
 }
 
 /// Unlike a movement order, deletion needs no remaining movement. The

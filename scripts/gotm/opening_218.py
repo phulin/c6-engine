@@ -90,7 +90,8 @@ def trading_posts(save, core, pair):
         if (edge, version) != (3, 4):
             continue
         r.read("4i")
-        if r.read("h2xih2xi") != (0, 131073, 0, 65536):
+        if r.read("h2xih2xi") not in {(0, c["id"], 0, pair["cities"][0]["id"])
+                                       for c in pair["cities"][1:4]}:
             continue
         for _ in range(2):
             save.require(r.count() == 6, "domestic yields")
@@ -98,9 +99,14 @@ def trading_posts(save, core, pair):
         active, starts, removed = r.read("Bii")
         path = r.read("i" * r.count(256))
         rows.append((uid, turn, active, starts, removed, path))
-    save.require(rows == [(23, 74, 0, 2, 2, (3653, 3737, 3736, 3735, 3734, 3733))],
-                 "two routes to the capital")
+    rows.sort()
+    tail = (3653, 3737, 3736, 3735, 3734, 3733)
+    save.require(rows == [(23, 74, 0, 2, 2, tail),
+                          (43, 107, 0, 2, 2, (3824, 3740, 3739, 3654) + tail),
+                          (45, 108, 0, 2, 2, (3319, 3403, 3486, 3570) + tail)],
+                 "three repeated routes to the capital")
     pair["return_route"] = rows[0]
+    pair["other_domestic"] = rows[1:]
 
     # The v12 city trade component retains post owners even without an active
     # route. Check the city header and the first yield vector on either side.

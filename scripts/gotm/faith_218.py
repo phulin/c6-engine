@@ -469,6 +469,10 @@ def bilateral(save, core, pair):
         if uid == 71:
             check(path == (3096, 3097, 3098, 3099, 3100, 3101, 3017, 2934, 2850, 2767,
                            2683, 2600, 2601), "route 71 itinerary")
+        if uid == 86:
+            check(path == (3733, 3734, 3735, 3736, 3737, 3653)
+                  and (starts, removed) == (2, 1), "return from the capital")
+    check(routes[86] == (145, 0, 3733, 3653, 3735), "slot 5 itinerary")
     check(len(routes) == 13 and sorted(uid for uid, row in routes.items() if 0 < row[1] < 8)
           == [66, 71, 72, 74, 77, 82, 87], "active outgoing routes")
     check({(v[2], v[3]) for v in routes.values() if v[1] == 7} == {(893, 906), (893, 825)},

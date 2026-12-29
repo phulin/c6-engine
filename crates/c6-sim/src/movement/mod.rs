@@ -291,6 +291,7 @@ pub enum MoveError {
     NotOwned,
     NotAdjacent,
     InvalidSwap,
+    CannotMoveTo,
     InvalidTransfer,
     InvalidEscort,
     NoMovement,
@@ -461,6 +462,9 @@ fn group_step(
     arrival: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
+    if !orders::accepts_move_to(rules, unit) {
+        return Err(MoveError::CannotMoveTo);
+    }
     use profile::{Member, Occupants};
     let b = state.board();
     let dir = if tunnel {

@@ -145,6 +145,11 @@ def operations(save, core, units, records):
           and closing[53] == ("SPY_LISTENING_POST", 141, 2543)
           and closing[39] == ("MAKE_TRADE_ROUTE", 135, 2601)
           and closing[51] == ("MAKE_TRADE_ROUTE", 136, moves[12][1]), "closing roster")
+    traders = {slot: struct.unpack_from("<i", core, records[slot][1] + 73)[0]
+               for slot, (op, _, _) in closing.items() if op == "MAKE_TRADE_ROUTE"}
+    check(closing[5] == ("MAKE_TRADE_ROUTE", 145, 3735)
+          and {s for s, moves in traders.items() if moves == 512} == {5, 38, 39}
+          and list(traders.values()).count(1280) == 10, "restored Trader balances")
     print("Other queued operations in local slot order", closing)
     check(units[58][:2] == ("UNIT_BUILDER", moves[12][2]), "occupied Antiquity Site")
     print("Units to command", count, "Heal", healing, "Move To", moves, balances)

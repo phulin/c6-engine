@@ -23,6 +23,9 @@ impl<'a> SpatialQueries<'a> {
         let Some(u) = self.own(id) else {
             return false;
         };
+        if !super::super::orders::accepts_move_to(self.rules, u) {
+            return false;
+        }
         let Ok(cursor) = super::super::formation_cursor(self.rules, self.state, *u) else {
             return false;
         };

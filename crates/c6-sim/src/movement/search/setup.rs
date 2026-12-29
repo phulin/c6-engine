@@ -47,6 +47,9 @@ impl Start {
         u: &Unit,
         view: NavView,
     ) -> Option<Self> {
+        if !crate::movement::orders::accepts_move_to(r, u) {
+            return None;
+        }
         let cursor = crate::movement::escorts::cursor_in(r, state, *u, view).ok()?;
         let land = crate::movement::escorts::landing_in(r, state, u, view);
         Some(Self {

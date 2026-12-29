@@ -678,6 +678,55 @@ mod portals;
 mod trade_lifecycle;
 
 #[test]
+fn restored_trader_moves_cannot_be_spent_on_a_detour() {
+    let (mut sim, ((_, dest, trader), idle, spy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let t = setup(w, 8);
+        let ids = stock_rules().1;
+        (t, spawn(w, A, ids.trader, 2), spawn(w, A, ids.spy, 2))
+    });
+    send(&mut sim, trader, dest);
+    for seat in [A, B] {
+        sim.execute(seat, Command::EndTurn).unwrap();
+    }
+    let saved = sim.snapshot();
+    for (unit, x) in [(trader, 4), (idle, 3), (spy, 3)] {
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(!sim.state().units().get(unit).unwrap().movement.is_zero());
+        assert!(!v.can_queue_move_to(unit, plot(x)));
+        assert!(v.legal_step_moves(unit).is_empty());
+        let mut q = v.spatial_queries();
+        assert_eq!(q.step_bound(unit, 2), 0);
+        assert!(q.reach(unit, 2).is_empty());
+        assert!(q.route(unit, plot(x)).is_none());
+        assert!(
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) })
+            )
+            .is_err()
+        );
+    }
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_swap_units(idle, trader)
+    );
+    assert!(
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::SwapUnits {
+                first: idle,
+                second: trader
+            })
+        )
+        .is_err()
+    );
+    assert_eq!(sim.state(), &saved);
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().units().get(trader).unwrap().plot, plot(4));
+}
+
+#[test]
 fn disband_respects_an_uninterruptible_trade_operation() {
     let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 8));
     let cmd = Command::Unit(UnitOrder::Delete { unit: trader });

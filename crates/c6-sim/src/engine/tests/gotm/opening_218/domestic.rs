@@ -1,0 +1,201 @@
+//! Branch at the second city's T71 activation. The other two edges
+//! retain their latest dispatch and counters, not the first departure.
+use super::*;
+use crate::movement::{self, MoveError};
+use c6_core::{CityId, Yields};
+use c6_rules::{CompiledRules, StockIds};
+
+pub(super) fn check(
+    r: &CompiledRules,
+    i: StockIds,
+    mut state: GameState,
+    towns: &[CityId],
+    trader: UnitId,
+    pair: &Value,
+) {
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let p = PlotId::new;
+    let edges = [
+        &pair["return_route"],
+        &pair["other_domestic"][0],
+        &pair["other_domestic"][1],
+    ];
+    let paths = edges.map(|edge| {
+        edge[5]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| p(num(v)))
+            .collect::<Vec<_>>()
+    });
+    let starts = [74usize, 71, 72];
+    let mut traders = [trader; 3];
+    w.update_player_sight(a, |s, b, _| {
+        for q in paths.iter().flatten() {
+            s.discovered.insert(q.index());
+        }
+        // Territory at 3403 reveals its neighboring Fish.
+        s.discovered.insert(3487);
+        s.remembered[3487].resource = b.resource(p(3487)).unwrap();
+        s.remembered[3487].terrain = b.terrain(p(3487));
+    });
+    for t in 71..=80 {
+        w.set_turn(t as u32);
+        for (k, &id) in towns[1..].iter().enumerate() {
+            if t == 71 && k == 0 {
+                continue;
+            }
+
+            let history = report(pair, &pair["cities"][k + 1]);
+            let income = economy::trade::city_trade_route_yields(r, w.state(), id);
+            assert_eq!(
+                income,
+                if t > starts[k] {
+                    Yields::whole(4, 5, 0, 0, 0, 0)
+                } else {
+                    Yields::ZERO
+                }
+            );
+            if t > starts[k] {
+                let unit = traders[k];
+                let moves = movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                let rt = SimRuntime::rebuild(w.state());
+                let step = t - starts[k];
+                let leg = paths[k].len() - 1;
+                let at = |step: usize| paths[k][leg - leg.abs_diff(step)];
+                assert_eq!(w.state().units().get(unit).unwrap().plot, at(step));
+                assert!(matches!(
+                    movement::prepare_step(r, w.state(), &rt, a, unit, at(step + 1)),
+                    Err(MoveError::CannotMoveTo)
+                ));
+            }
+            let c = w.state().cities().get(id).unwrap();
+            let turn = t.to_string();
+            match k {
+                0 => {
+                    if t >= 73 {
+                        assert!(c.worked_plots.contains(&p(3569)));
+                        assert!(c.worked_plots.contains(&p(3570)));
+                        assert_eq!(history["Population"][&turn], c.population);
+                        if t <= 78 {
+                            dark::seventh(r, w.state(), id, history, t);
+                        }
+                    }
+                }
+                1 => {
+                    dark::sample(r, w.state(), id, history, t);
+                    assert_eq!(c.worked_plots.contains(&p(3742)), t >= 78);
+                }
+                _ => {
+                    // Leave improvement orders unknown. Measure the deficit with
+                    // the two unimproved resources, including half growth at four.
+                    if t <= 73 {
+                        dark::sample(r, w.state(), id, history, t);
+                    } else {
+                        let [food, _, gold, ..] = economy::city_output_whole(r, w.state(), id);
+                        if t < 80 {
+                            assert_eq!(history["Food"][&turn], food + 1);
+                            assert_eq!(history["Gold"][&turn], gold + if t >= 76 { 2 } else { 0 });
+                            assert_eq!(history["Population"][&turn], c.population);
+                        } else {
+                            assert_eq!((c.population, c.food_stored), (4, 2400));
+                            assert_eq!(history["Population"]["80"], 5);
+                        }
+                        assert!(c.worked_plots.contains(&p(3152)));
+                        assert_eq!(c.worked_plots.contains(&p(3234)), t >= 75);
+                    }
+                }
+            }
+            let rt = SimRuntime::rebuild(w.state());
+            let done = economy::settle_city_activation(r, &mut w, &rt, id);
+            assert_eq!(
+                done,
+                (t == 74 && k != 0).then(|| dark::harbor(i, [0, 3741, 3403][k]))
+            );
+        }
+        if t == 73 {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                &mut w,
+                &rt,
+                towns[0],
+                ProductionItem::Building(i.lighthouse),
+            );
+        }
+        if let Some(k) = starts.iter().position(|&s| s == t) {
+            // Supply idle units locally without inventing production or transfer dates.
+            if k != 0 {
+                traders[k] = world::spawn_unit(r, &mut w, a, i.trader, paths[k][0], None);
+            }
+            let unit = traders[k];
+            let moves = movement::max_movement(r, w.state(), unit);
+            w.edit_unit(unit, |u| u.movement = moves);
+            let route = economy::trade::prepare_route(r, w.state(), a, unit, towns[0]).unwrap();
+            assert_eq!(route.path, paths[k]);
+            economy::trade::apply_establish_route(r, i, &mut w, route);
+        }
+        economy::trade::settle_routes(r, &mut w, a);
+    }
+}
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 save pair"]
+fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
+    use crate::MovementOrder;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = load_map(&pair, "end", Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let p = PlotId::new;
+    w.set_turn(145);
+    w.set_active_player(a);
+    let [origin, destination] = [3733, 3653].map(|at| {
+        crate::lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, p(at), String::new())
+    });
+    w.player_mut(a).unwrap().set_trade_capacity(14);
+    let path = [3733, 3734, 3735, 3736, 3737, 3653].map(p);
+    w.update_player_sight(a, |s, _, _| {
+        for plot in path {
+            s.discovered.insert(plot.index());
+        }
+    });
+    w.remember_itinerary(origin, destination, path.to_vec());
+    let unit = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
+    let route = economy::trade::prepare_route(r, w.state(), a, unit, destination).unwrap();
+    economy::trade::apply_establish_route(r, i, &mut w, route);
+    w.set_turn(146);
+    economy::trade::settle_routes(r, &mut w, a);
+    w.set_turn(147);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.continue_activation(a, &mut vec![]);
+    // naval_218.py matches slot 5's active operation, start turn and balance.
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!(
+        (u.plot, u.movement),
+        (p(3735), MovementPoints::from_whole(2))
+    );
+    assert!(!movement::orders::ready_to_move(sim.state(), a, unit));
+    let before = sim.snapshot();
+    let to = p(3736);
+    for order in [
+        MovementOrder::MoveTo {
+            unit,
+            destination: to,
+        },
+        MovementOrder::MoveUnit { unit, to },
+    ] {
+        assert!(sim.execute(a, Command::Movement(order)).is_err());
+        assert_eq!(sim.state(), &before);
+    }
+    sim.execute(a, Command::ForceEndTurn).unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, to);
+}

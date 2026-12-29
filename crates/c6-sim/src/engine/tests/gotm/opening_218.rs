@@ -7,6 +7,7 @@ use c6_rules::Difficulty;
 mod artemis;
 mod dark;
 mod diplomacy;
+mod domestic;
 mod people;
 
 #[test]
@@ -563,6 +564,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 "T{t} {before:?}"
             );
             if t == 71 {
+                domestic::check(r, i, w.state().clone(), &towns, trader.unwrap(), &pair);
                 economy::complete_item(
                     r,
                     &mut w,

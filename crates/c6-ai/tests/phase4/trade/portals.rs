@@ -32,6 +32,18 @@ fn one_link_charges_one_leg_and_the_trader_reverses_after_reload() {
         assert_eq!(itinerary(&sim), path);
         for step in 1..=30usize {
             if step == 3 {
+                let v = PlayerView::from_simulator(&sim, A).unwrap();
+                assert!(!v.spatial_queries().can_cross_tunnel(t, plot(10)));
+                assert!(
+                    sim.execute(
+                        A,
+                        Command::Movement(MovementOrder::CrossTunnel {
+                            unit: t,
+                            to: plot(10)
+                        })
+                    )
+                    .is_err()
+                );
                 let data = serde_json::to_vec(&sim.snapshot()).unwrap();
                 sim = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap())
                     .with_runtime_verification(true);
