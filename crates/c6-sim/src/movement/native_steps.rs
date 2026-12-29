@@ -2287,3 +2287,40 @@ fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
     w.link_escort(guard, captive);
     check(w.state(), false);
 }
+
+#[test]
+fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let owner = PlayerId::new(0);
+    let [start, goal, plot, center] = [50, 51, 52, 53].map(PlotId::new);
+    let founder = spawn_unit(r, &mut w, owner, ids.settler, center, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, ids, &mut w, owner, founder, center, String::new());
+    w.place_wonder_site(c6_state::WonderSite {
+        plot,
+        city,
+        kind: ids.oracle,
+        connections: [None; 2],
+    });
+    let builder = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    for visible in [true, false] {
+        if !visible {
+            w.update_player_sight(actor, |s, _, _| {
+                s.visible.remove(plot.index());
+            });
+        }
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let risk = q.civilian_danger();
+        assert_eq!(risk.levels[goal.index()], u16::from(visible));
+        assert_eq!(risk.levels[start.index()], 0);
+        assert_eq!(q.observed_influence()[goal.index()], u16::from(visible));
+        let path = q.projected_safe_move_to(builder, goal, &risk).unwrap();
+        assert_eq!(path.last().unwrap().turn > 0, visible);
+    }
+}

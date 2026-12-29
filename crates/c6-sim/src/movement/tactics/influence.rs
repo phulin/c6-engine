@@ -363,6 +363,18 @@ impl SpatialQueries<'_> {
                 } {
                     continue;
                 }
+                // XP2 creates a non-defensive district when a wonder
+                // starts. Standard 45, 290524 avoids the ring around
+                // the unfinished Oracle just like an ordinary district.
+                if !friendly {
+                    for &(_, plot) in &city.wonder_districts {
+                        if player.visible.contains(plot.index()) {
+                            for (p, _) in g.in_radius(plot, 1).skip(1) {
+                                out[p.index()] = out[p.index()].saturating_add(1);
+                            }
+                        }
+                    }
+                }
                 // The center already belongs to the district list. Count
                 // every visible district once, even with no shot remaining.
                 for &did in &city.districts {
