@@ -118,16 +118,8 @@ impl Influence {
         let patron = s.suzerain(minor);
         if patron != previous {
             let mut reports = Vec::new();
-            super::war::align_patronage(r, w, &mut reports, previous.map(|old| (minor, old)));
-            for event in reports {
-                match event {
-                    crate::GameEvent::WarDeclared { aggressor, target } => {
-                        w.report_patronage_war(aggressor, target, true)
-                    }
-                    crate::GameEvent::PeaceMade { a, b } => w.report_patronage_war(a, b, false),
-                    _ => unreachable!("minor alignment reports only war transitions"),
-                }
-            }
+            super::war::align_patronage(r, w, &mut reports, Some((minor, previous)));
+            super::war::defer(w, reports);
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);
                 crate::visibility::grant_map(r, w, minor, patron);

@@ -445,7 +445,7 @@ mod wars {
                     found(w, id, x);
                 }
                 w.set_turn(12);
-                for (a, b) in [(A, B), (A, F), (C, E), (D, F)] {
+                for (a, b) in [(A, B), (A, F), (C, E), (D, F), (B, E), (D, E), (C, F)] {
                     w.set_met(a, b);
                 }
                 w.add_envoys(C, E, 3);
@@ -465,7 +465,9 @@ mod wars {
         assert!(!direct.state().is_at_war(E, F));
         assert!(!direct.state().is_at_war(A, D));
         let mut sim = create();
-        assert_eq!(declare(&mut sim).len(), 9);
+        let wars = declare(&mut sim);
+        assert_eq!(wars.len(), 10);
+        assert!(wars.contains(&(E, F)) && wars.contains(&(F, E)));
         for red in [A, C, E] {
             for blue in [B, D, F] {
                 assert!(sim.state().is_at_war(red, blue));

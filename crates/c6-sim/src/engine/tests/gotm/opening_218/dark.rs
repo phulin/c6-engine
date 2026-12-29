@@ -150,7 +150,7 @@ pub(super) fn sample(r: &CompiledRules, s: &GameState, id: CityId, history: &Val
     );
     assert_eq!(
         history["DistrictsConstructed"][&turn],
-        c.districts.len(),
+        c.districts.len() + c.wonder_districts.len(),
         "T{t} {id:?} districts"
     );
     let output = economy::city_output_whole(r, s, id);

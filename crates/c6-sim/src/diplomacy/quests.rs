@@ -12,7 +12,13 @@ fn capital(s: &GameState, minor: PlayerId) -> Option<&City> {
     s.cities().get(s.players().get(minor)?.capital)
 }
 
-pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+pub(crate) fn met(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    events: &mut Vec<crate::GameEvent>,
+) {
     for (actor, minor) in [(a, b), (b, a)] {
         let s = w.state();
         if !s
@@ -42,6 +48,7 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         {
             super::give_free_envoy(r, w, actor, minor);
         }
+        super::war::on_minor_contact(r, w, actor, minor, events);
         return;
     }
 }

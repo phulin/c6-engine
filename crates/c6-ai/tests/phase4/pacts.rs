@@ -227,11 +227,12 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
         w.add_envoys(A, C, 3);
         w.add_envoys(B, D, 3);
         w.add_envoys(A, D, 2);
+        w.set_met(A, D);
         w.set_war(C, B, true);
         w.set_war(C, B, false);
     });
     let edges = wars(&mut sim, B);
-    assert_eq!(edges.len(), 4);
+    assert_eq!(edges, [(A, B), (C, B), (D, C), (D, A), (C, D)]);
     let d = sim.state().diplomacy();
     for (a, b) in [(A, B), (C, B), (D, A), (C, D)] {
         assert!(d.at_war(a, b));

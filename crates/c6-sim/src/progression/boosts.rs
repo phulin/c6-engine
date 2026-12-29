@@ -79,6 +79,18 @@ pub(crate) fn government(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerI
 }
 
 pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    let mut events = Vec::new();
+    met_with_events(r, w, a, b, &mut events);
+    crate::diplomacy::war::defer(w, events);
+}
+
+pub(crate) fn met_with_events(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    events: &mut Vec<crate::GameEvent>,
+) {
     if a == b
         || w.state().diplomacy().has_met(a, b)
         || [a, b]
@@ -99,7 +111,7 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         return;
     }
     super::ages::exploration::contact(r, w, a, b);
-    crate::diplomacy::quests::met(r, w, a, b);
+    crate::diplomacy::quests::met(r, w, a, b, events);
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();
         let Some(p) = s.players().get(owner) else {

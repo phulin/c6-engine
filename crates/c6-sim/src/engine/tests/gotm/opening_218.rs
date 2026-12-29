@@ -6,6 +6,7 @@ use c6_core::StockRng;
 use c6_rules::Difficulty;
 mod artemis;
 mod dark;
+mod diplomacy;
 
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with the opening evidence from opening_218.py"]
@@ -393,7 +394,7 @@ fn gotm_218_opening_through_foreign_trade() {
         pair["opening_policies"],
         serde_json::json!([[39, "POLICY_COLONIZATION"], [39, "POLICY_DISCIPLINE"]])
     );
-    // After T65 isolate the empire rates with recorded populations.
+    // After T68 isolate the empire rates with recorded populations.
     let mut events = Vec::new();
     let second = second_city.unwrap();
     let mut towns = vec![city, second];
@@ -432,8 +433,15 @@ fn gotm_218_opening_through_foreign_trade() {
         w.set_turn(t as u32);
         for (n, &id) in towns.iter().enumerate() {
             let history = report(&pair, &pair["cities"][n]);
-            if t <= 65 {
+            if t <= 67 || t == 68 && n < 3 {
                 dark::sample(r, w.state(), id, history, t);
+                continue;
+            }
+            if t == 68 {
+                assert_eq!(
+                    history["Population"]["68"],
+                    w.state().cities().get(id).unwrap().population
+                );
                 continue;
             }
             w.edit_city(id, |c| {
@@ -525,7 +533,7 @@ fn gotm_218_opening_through_foreign_trade() {
             progression::grant_technology(r, &mut w, a, i.celestial_navigation);
             progression::activate_era(r, &mut w, a);
         }
-        if t <= 64 {
+        if t <= 67 {
             let trained = dark::activate(r, i, &mut w, &towns, t);
             if t == 40 {
                 trader = trained;
@@ -762,7 +770,7 @@ fn gotm_218_opening_through_foreign_trade() {
         if t == 62 || t == 64 {
             dark::cards(r, i, &mut w, t);
         }
-        if t == 65 {
+        if t == 68 {
             // End the conditional Pasture control. The independent Artemis
             // check uses only the five surviving improvement references.
             w.set_improvement(p(3485), c6_core::ImprovementKind::NONE);

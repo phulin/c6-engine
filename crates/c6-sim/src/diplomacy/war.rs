@@ -142,6 +142,37 @@ pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId)
     peace(c6_rules::stock_rules().0, w, actor, target, &mut Vec::new());
 }
 
+pub(crate) fn defer(w: &mut WorldMut<'_>, reports: Vec<GameEvent>) {
+    for event in reports {
+        match event {
+            crate::GameEvent::WarDeclared { aggressor, target } => {
+                w.report_patronage_war(aggressor, target, true)
+            }
+            crate::GameEvent::PeaceMade { a, b } => w.report_patronage_war(a, b, false),
+            _ => unreachable!("minor alignment reports only war transitions"),
+        }
+    }
+}
+
+// Both participants' Influence listeners test the same minor and major.
+// SetAtWar meets the parties before recording the outer declaration, so
+// both nested signals finish first. The contact itself is already known.
+pub(super) fn on_minor_contact(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    major: PlayerId,
+    minor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
+    for _ in [major, minor] {
+        if let Some(patron) = w.state().suzerain(minor)
+            && w.state().diplomacy().at_war(major, patron)
+        {
+            begin(rules, w, minor, major, WarCause::Suzerain(patron), events);
+        }
+    }
+}
+
 fn begin(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -153,7 +184,7 @@ fn begin(
     // XP2 SetAtWar meets the players before recording the war. A minor
     // following its suzerain can be the opponent's first contact with it.
     // Survey its capital and draw the quest before begin_war cancels it.
-    progression::boosts::met(rules, w, a, b);
+    progression::boosts::met_with_events(rules, w, a, b, events);
     // IndividualDeclareWarOn removes visitors on both sides. Only a
     // directly attacked host also blocks and clears the real delegation.
     let influence = [(a, b), (b, a)].into_iter().find_map(|(sender, host)| {
@@ -164,8 +195,8 @@ fn begin(
     });
     w.begin_war(a, b, cause);
     use super::intelligence::gossip::{Gossip, notify};
-    notify(w, Gossip::DeclaredWar, a, Some(b));
     notify(w, Gossip::ReceivedWar, b, Some(a));
+    notify(w, Gossip::DeclaredWar, a, Some(b));
     // XP2 installs the emergency listener before player diplomacy listeners.
     // This declaration's own grievances are still pending at the aid check.
     super::congress::emergency::war(w, a, b, cause);
@@ -207,6 +238,38 @@ fn begin(
         aggressor: a,
         target: b,
     });
+    // Each OnWarDeclared listener runs to completion before the next
+    // city-state responds. Only majors can be patrons, so a declaration
+    // between two minors ends this chain. Existing wars are legal here.
+    let kinds = [a, b].map(|id| w.state().players().get(id).unwrap().kind);
+    if kinds.contains(&PlayerKind::Major) && !kinds.contains(&PlayerKind::FreeCities) {
+        for index in 0..w.state().players().slot_count() {
+            let minor = PlayerId::from_index(index);
+            if minor == a || minor == b {
+                continue;
+            }
+            let Some(patron) = w.state().suzerain(minor) else {
+                continue;
+            };
+            let opponent = if patron == a {
+                b
+            } else if patron == b {
+                a
+            } else {
+                continue;
+            };
+            if w.state().diplomacy().at_war(patron, opponent) {
+                begin(
+                    rules,
+                    w,
+                    minor,
+                    opponent,
+                    WarCause::Suzerain(patron),
+                    events,
+                );
+            }
+        }
+    }
 }
 
 fn finish(
@@ -261,8 +324,7 @@ pub(super) fn declare_agreed(
     align_minors(rules, w, events);
 }
 
-/// Emergency declarations override normal eligibility. The Congress
-/// batches city-state alignment until every participant has joined.
+/// Emergency declarations override normal eligibility.
 pub(super) fn emergency(
     rules: &CompiledRules,
     ids: StockIds,
@@ -496,8 +558,8 @@ fn living_minor(s: &GameState, id: PlayerId) -> bool {
         .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
 }
 
-/// Resolve major opponents before minor opponents. Only majors can be
-/// suzerains, so a second pass covers opposing city-states without recursion.
+/// Reconcile missing war and peace transitions after changes in patronage.
+/// A stable relation here does not dispatch a fresh declaration.
 pub(crate) fn align_minors(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -510,7 +572,7 @@ pub(super) fn align_patronage(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
-    revoked: Option<(PlayerId, PlayerId)>,
+    changed: Option<(PlayerId, Option<PlayerId>)>,
 ) {
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {
@@ -538,7 +600,7 @@ pub(super) fn align_patronage(
     }
     // UpdateSuzerain withdraws sight after inherited peace and before
     // border enforcement and the return of any levied units.
-    if let Some((minor, patron)) = revoked {
+    if let Some((minor, Some(patron))) = changed {
         w.change_shared_sight(minor, patron, false);
     }
     // UpdateSuzerain closes the former patron's borders, then recalls
@@ -554,6 +616,31 @@ pub(super) fn align_patronage(
     }
     if !w.state().diplomacy().levies().is_empty() {
         super::levy::settle_with_rules(rules, w);
+    }
+    // UpdateSuzerain walks all living enemies of the new patron, even
+    // opponents that have already responded to an earlier declaration.
+    if let Some((minor, _)) = changed
+        && let Some(patron) = w.state().suzerain(minor)
+    {
+        for index in 0..w.state().players().slot_count() {
+            let opponent = PlayerId::from_index(index);
+            let s = w.state();
+            if opponent != minor
+                && s.diplomacy().at_war(patron, opponent)
+                && s.players().get(opponent).is_some_and(|p| {
+                    p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+                })
+            {
+                begin(
+                    rules,
+                    w,
+                    minor,
+                    opponent,
+                    WarCause::Suzerain(patron),
+                    events,
+                );
+            }
+        }
     }
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {

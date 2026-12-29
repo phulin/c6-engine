@@ -214,6 +214,56 @@ def classical(save, assets, pair, ledger, research, actions):
                    if p.get("r") == "RESOURCE_" + key] == sites, key)
 
 
+def diplomacy(save, core, pair):
+    check = save.require
+    # OnDealEnacted and OnWarDeclared occurrences are stored globally,
+    # before filtering by access. Keep both directions of each declaration.
+    rows = []
+    for name in ("TRADE_DEAL", "TRADE_RENEGE", "RECEIVE_DOW", "MAKE_DOW",
+                 "FIND_NATURAL_WONDER", "CITY_STATE_INFLUENCE"):
+        key = struct.pack("<I", save.type_id("GOSSIP_" + name)) * 2
+        for hit in re.compile(re.escape(key)).finditer(core, 18591736, 18635232):
+            turn, seat, version, value = struct.unpack_from("<iiiI", core, hit.end())
+            check(version == 6, "gossip version")
+            rows.append((hit.start(), (turn, name, seat, value)))
+    ordered = [item for _, item in sorted(rows)]
+    wars = [row for row in ordered if row[1].endswith("_DOW")]
+    check(len(wars) == 382 and all(
+        first == (t, "RECEIVE_DOW", target, actor) and name == "MAKE_DOW"
+        for first, (t, name, actor, target) in zip(wars[::2], wars[1::2], strict=True)),
+        "war report order")
+    check((84, "MAKE_DOW", 1, 12) in wars, "war on seat 12")
+    access = save.Reader(core, 3081339)
+    access.read("64i")
+    check(access.read("64i")[1] == 93, "last closure by seat 1")
+    dates = [item for item in ordered if item[0] in (93, 97) and
+             (item[1] != "CITY_STATE_INFLUENCE" or item[2:] == (1, 11))]
+    check(dates[7] == (97, "FIND_NATURAL_WONDER", 3, save.type_id("FEATURE_GIANTS_CAUSEWAY"))
+          and pair["end"]["plots"][3408]["saved_owner"] == 14
+          and pair["start"]["plots"][3409]["f"] == "FEATURE_GIANTS_CAUSEWAY",
+          "Bologna survey")
+    dates[7] = (*dates[7][:3], None)
+    pair["war_reports"] = dates
+
+    # Match the monotonically assigned enacted IDs against all eight
+    # Treasury v10 reference lists, including items destroyed by cleanup.
+    deals = [(t, a, b) for t, name, a, b in ordered if name == "TRADE_DEAL"]
+    check(len(deals) == 76, "enacted deal count")
+    parties = {}
+    for seat, offset in enumerate((3166942, 6640427, 7289795, 8104939,
+                                   8779689, 9512338, 10395074, 11490657)):
+        r = save.Reader(core, offset)
+        check(r.read("11i")[0] == 10 and r.count() == 61, "treasury layout")
+        r.read("Ii" * 61)
+        for _ in range(r.count()):
+            parties.setdefault(r.read("ii"), []).append(seat)
+    check(len(parties) == 43 and all(1000 <= d < 1076 and
+          sorted(deals[d - 1000][1:]) == seats for (d, _), seats in parties.items()),
+          "recurring Gold counterparties")
+    pair["early_gold_items"] = [[d, item, *deals[d - 1000]]
+                                for d, item in sorted(parties) if d <= 1012]
+
+
 def events(save, core, assets, pair):
     check = save.require
     ledger = moments.timeline(core, save, assets / "DLC/expansion2/data")
@@ -301,6 +351,7 @@ def events(save, core, assets, pair):
     pair["opening_research"] = opening
     governor_titles(save, core, pair, research, modifiers)
     actions = actions_218.actions(save, core, assets, pair)
+    diplomacy(save, core, pair)
     classical(save, assets, pair, ledger, all_research, actions)
     harbors(save, core, pair, research, ledger, modifiers, actions)
     pair["opening_policies"] = [[e["turn"], e["name"]]

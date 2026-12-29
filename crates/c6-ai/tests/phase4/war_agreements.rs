@@ -135,6 +135,8 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
     s.execute(A, offer(joint(GoldenAge))).unwrap();
     assert!(!s.state().is_at_war(A, C));
     let mut s = reload(&s, B, 10);
+    assert!(!s.state().diplomacy().has_met(E, C));
+    assert!(!s.state().diplomacy().has_met(E, D));
     let events = s.execute(B, accept()).unwrap().events;
     for (a, b) in [(A, C), (B, C), (D, A), (D, B), (E, C), (E, D)] {
         assert_eq!(
@@ -146,9 +148,12 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
                         target: b
                     })
                 .count(),
-            1
+            // Each first meeting with the enemy minor runs both
+            // participants' Influence listeners before the original war.
+            if a == E { 3 } else { 1 }
         );
     }
+    assert_eq!(s.state().diplomacy().war_starts(E), 2);
     for who in [A, B] {
         let d = s.state().diplomacy();
         assert_eq!(d.get(who, C).initiated_war, Some(GoldenAge));
