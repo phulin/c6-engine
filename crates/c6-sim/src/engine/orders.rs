@@ -631,7 +631,8 @@ impl Simulator {
                 world.complete_operation(unit);
                 self.advance_teleports(unit);
             }
-        } else if !steps.is_empty() {
+        } else if !steps.is_empty() && !matches!(order, RouteOrder::KnownProjected(_)) {
+            // Known-terrain tactical orders search again in closing automation.
             world.set_waypoints(unit, steps);
         }
     }

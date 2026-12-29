@@ -500,3 +500,44 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
         [retreat]
     );
 }
+
+#[test]
+fn closing_automation_respects_a_planned_stop_before_rough_terrain() {
+    let (r, ids) = stock_rules();
+    for cached in [false, true] {
+        let (mut sim, start) = field();
+        let (next, east, destination) = fork(&mut sim, start);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_route(next, RouteTier::None);
+        w.set_terrain(next, Terrain::Grassland, true);
+        let id = spawn_unit(r, &mut w, MOHENJO, ids.slinger, start, None);
+        w.edit_unit(id, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            };
+            u.has_moved = true;
+            u.movement = MovementPoints::ONE;
+        });
+        publish(&mut sim);
+        sim.deltas.clear();
+        if cached {
+            let turn = sim.state.turn() + 1;
+            sim.state.world_mut(&mut sim.deltas).set_waypoints(
+                id,
+                [destination, next]
+                    .map(|plot| c6_state::game::Waypoint {
+                        plot,
+                        turn,
+                        tunnel: false,
+                        unseen: false,
+                    })
+                    .to_vec(),
+            );
+        }
+        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(u.plot, if cached { start } else { east });
+        assert!(u.has_pending_operation());
+    }
+}

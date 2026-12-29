@@ -275,7 +275,12 @@ impl Simulator {
                     // checking again after military moves (Standard 59405).
                     let avoid_capture = u.avoid_capture;
                     if returning || retry || avoid_capture {
-                        self.state.world_mut(&mut self.deltas).take_waypoints(id);
+                        // Keep the next turn's cached step on a plain MoveTo
+                        // (Standard 40618). Tactical routes can be recalculated
+                        // after the other units have acted (38560, 51953).
+                        if returning || avoid_capture {
+                            self.state.world_mut(&mut self.deltas).take_waypoints(id);
+                        }
                         self.advance_unit_move_to(
                             actor,
                             id,
