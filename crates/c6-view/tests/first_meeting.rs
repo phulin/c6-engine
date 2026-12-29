@@ -71,6 +71,6 @@ fn only_the_human_sees_choices_and_the_city_stays_hidden_until_the_visit() {
         PlayerView::from_simulator(&sim, computer)
             .unwrap()
             .friendly_meeting_opinion_of_me(human),
-        Some(2)
+        Some(0)
     );
 }

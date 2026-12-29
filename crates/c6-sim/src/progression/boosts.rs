@@ -112,6 +112,8 @@ pub(crate) fn met_with_events(
     }) {
         return;
     }
+    w.sample_friendly_meetings(a);
+    w.sample_friendly_meetings(b);
     super::ages::exploration::contact(r, w, a, b);
     crate::diplomacy::quests::met(r, w, a, b, events);
     for (owner, other) in [(a, b), (b, a)] {

@@ -42,6 +42,8 @@ pub struct PairRequirements {
     pub sampled_ally: bool,
     /// Last directed DefensivePact signal. Never used to join a war.
     pub sampled_pact: bool,
+    /// HadFriendlyMeeting at the last PlayersMet signal involving the owner.
+    pub sampled_meeting: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,
@@ -83,13 +85,6 @@ impl DiplomacyMatrix {
             Occupation => incoming.occupies_original_city,
             Conversion => r.history.converted_on.is_some(),
             Peace => false,
-            FriendlyMeeting => {
-                return OpinionScore {
-                    value: r.friendly_meeting_opinion().into(),
-                    active: !r.at_war && r.history.had_friendly_meeting,
-                    recovery_turns: r.history.meeting_cooldown % kind.def().recovery,
-                };
-            }
             Demand => {
                 return OpinionScore {
                     value: r.history.demands.value,
@@ -201,6 +196,7 @@ impl DiplomacyMatrix {
                 self.requirement(owner, other, Alliance, false);
                 self.requirement(owner, other, DefensivePact, false);
                 self.requirement(owner, other, NearBorder, false);
+                self.requirement(owner, other, FriendlyMeeting, false);
                 if let Some(entry) = self
                     .requirements
                     .iter_mut()

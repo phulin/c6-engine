@@ -326,3 +326,55 @@ fn third_party_opinions_follow_initiators_and_independent_clocks() {
     opinion::start(&mut w, owner);
     assert_eq!(sample(&w, FriendOfEnemy), 0);
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_friendly_meeting_samples() {
+    use crate::progression::boosts;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [mali, babylon, second, egypt, norway, korea, maya, seventh] =
+        [0, 1, 2, 3, 4, 5, 6, 7].map(PlayerId::new);
+    let r = stock_rules().0;
+    // Supply only the directed flags required by positive v13 entries.
+    // No choice or first-contact date is inferred from an absent entry.
+    for id in [babylon, second, egypt, norway, korea, maya] {
+        w.set_met(mali, id);
+        for (owner, other) in [(mali, id), (id, mali)] {
+            if owner == mali || [babylon, second, maya].contains(&owner) {
+                let mut h = w.state().diplomacy().get(owner, other).history;
+                h.had_friendly_meeting = true;
+                w.set_diplomatic_history(owner, other, h);
+            }
+        }
+    }
+    let score = |w: &WorldMut<'_>, a, b| w.state().diplomacy().opinion(a, b, FriendlyMeeting);
+    boosts::met(r, &mut w, babylon, mali); // Duplicate contact.
+    assert_eq!(score(&w, mali, babylon).value, 0);
+    // Representative later contacts for owners without dated samples here.
+    boosts::met(r, &mut w, mali, seventh);
+    boosts::met(r, &mut w, second, maya);
+    assert_eq!(score(&w, mali, babylon).value, 2);
+    assert_eq!(score(&w, babylon, mali).value, 0);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(229);
+    // Recorded satellite survey, moments 2032–35.
+    boosts::met(r, &mut w, babylon, korea);
+    assert_eq!(score(&w, babylon, mali).value, 2);
+    boosts::met(r, &mut w, babylon, egypt);
+    w.set_turn(243);
+    for seat in 1..8 {
+        let id = PlayerId::new(seat);
+        assert_eq!(score(&w, mali, id).value, if seat == 7 { 0 } else { 2 });
+        assert_eq!(
+            score(&w, id, mali).value,
+            if matches!(seat, 1 | 2 | 6) { 2 } else { 0 }
+        );
+    }
+}

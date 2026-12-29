@@ -205,8 +205,12 @@ impl<'a> PlayerView<'a> {
         self.has_met(other).then(|| {
             self.state
                 .diplomacy()
-                .get(other, self.actor)
-                .friendly_meeting_opinion()
+                .opinion(
+                    other,
+                    self.actor,
+                    c6_rules::modifier::opinion::Opinion::FriendlyMeeting,
+                )
+                .value as u8
         })
     }
 

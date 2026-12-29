@@ -3,6 +3,7 @@ use crate::{
     Command, CommandError, DiplomacyOrder, MovementOrder, Obligation,
     diplomacy::meetings::{contact, pending},
 };
+use c6_rules::modifier::opinion::Opinion::FriendlyMeeting;
 use c6_state::diplomacy::FirstMeetingStage::*;
 
 fn center(s: &GameState, player: PlayerId) -> PlotId {
@@ -154,15 +155,15 @@ fn territory_survey_opens_visit_before_sharing_the_hidden_city() {
     assert_eq!(
         sim.state
             .diplomacy()
-            .get(ROME, CHINA)
-            .friendly_meeting_opinion(),
-        2
+            .opinion(ROME, CHINA, FriendlyMeeting)
+            .value,
+        0
     );
     assert_eq!(
         sim.state
             .diplomacy()
-            .get(CHINA, ROME)
-            .friendly_meeting_opinion(),
+            .opinion(CHINA, ROME, FriendlyMeeting)
+            .value,
         0
     );
     assert!(!discovered(&sim.state, ROME, at));
@@ -187,13 +188,31 @@ fn hosting_is_immediate_and_only_exit_closes_thanks() {
     let opinion = |w: &WorldMut<'_>| {
         w.state()
             .diplomacy()
-            .get(ROME, CHINA)
-            .friendly_meeting_opinion()
+            .opinion(ROME, CHINA, FriendlyMeeting)
+            .value
     };
+    assert_eq!(opinion(&w), 0);
+    w.sample_friendly_meetings(ROME);
+    assert_eq!(opinion(&w), 2);
+    w.set_war(ROME, CHINA, true);
+    for _ in 0..6 {
+        w.recover_opinions(ROME);
+    }
+    // Peace at the initial value leaves recovery running. A later
+    // contact cannot apply the same already-met requirement again.
+    w.set_war(ROME, CHINA, false);
+    for _ in 0..4 {
+        w.recover_opinions(CHINA);
+        w.recover_opinions(ROME);
+    }
+    w.sample_friendly_meetings(ROME);
+    assert_eq!(opinion(&w), 1);
+    w.set_war(ROME, CHINA, true);
+    w.set_war(ROME, CHINA, false);
     assert_eq!(opinion(&w), 2);
     w.set_war(ROME, CHINA, true);
     for n in 1..=20 {
-        diplomacy::statements::settle(&mut w, ROME, &mut Vec::new());
+        w.recover_opinions(ROME);
         assert_eq!(opinion(&w), 2 - n / 10);
     }
     w.set_war(ROME, CHINA, false);

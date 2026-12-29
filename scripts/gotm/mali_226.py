@@ -722,6 +722,8 @@ def check_final_opinions(core, save):
     offsets = (4196690, 7385132, 10065487, 11930805, 14185336, 16158501, 18764976, 21710103)
     observed = []
     shared = []
+    meetings = []
+    borders = []
     for owner, offset in enumerate(offsets):
         r = save.Reader(core, offset)
         save.require(r.count() == 64, "opinion seats")
@@ -732,6 +734,14 @@ def check_final_opinions(core, save):
                 key = r.string()
                 r.read("i")
                 save.require(version == 13, "opinion version")
+                if owner != seat and max(owner, seat) < 8 and min(owner, seat) == 0:
+                    if key == "LOC_DIPLO_MODIFIER_HAD_FRIENDLY_MEETING":
+                        save.require(fields[0] == 2 * 256, "friendly meeting score")
+                        meetings.append((owner, seat))
+                    if key == "LOC_DIPLO_MODIFIER_OPEN_BORDERS":
+                        save.require(fields[0] == (3 * 256 if max(owner, seat) in (1, 4) else 0),
+                                     "open borders score")
+                        borders.append((owner, seat))
                 if key == "LOC_DIPLO_MODIFIER_SHARED_RELIGION":
                     save.require(fields[:3] == [active * 1280, 1280, 1280] and fields[5] == 0,
                                  "accepted conversion score")
@@ -751,6 +761,10 @@ def check_final_opinions(core, save):
             observed.append((ledger[0], scores.get(0)))
     save.require(observed == [(100, None)] * 6 + [(100, (0, 256, 2))], "counterpart credits")
     print("Mali trade values and counterpart opinion entries", observed)
+    save.require(meetings == [(0, i) for i in range(1, 7)] + [(1, 0), (2, 0), (6, 0)],
+                 "friendly meetings with Mali")
+    save.require(borders == [(0, i) for i in range(1, 8)] + [(i, 0) for i in range(1, 8)],
+                 "open borders with Mali")
     save.require(shared == [(0, 2, 0), (0, 6, 1), (3, 6, 1), (5, 4, 1), (5, 7, 0)],
                  "accepted conversions")
     founders = {0xffffffff: 0}

@@ -352,7 +352,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
     let turn = w.state().turn();
 
     w.expire_incursions(requester);
-    let meeting = Opinion::FriendlyMeeting.def();
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
         let mut req = w.state().diplomacy().requirements(requester, target);
@@ -365,13 +364,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
         }
         let previous = w.state().diplomacy().get(requester, target).history;
         let mut h = previous;
-        // The blackboard ticks once on the recipient's activation.
-        if h.had_friendly_meeting
-            && h.meeting_cooldown < meeting.recovery * meeting.amount as u8
-            && w.state().is_at_war(requester, target)
-        {
-            h.meeting_cooldown += 1;
-        }
         Opinion::Demand
             .def()
             .recover(&mut h.demands.value, &mut h.demands.turns_since_change);

@@ -73,9 +73,6 @@ pub struct DemandOpinion {
 pub struct DiplomaticHistory {
     /// This player received hospitality or exchanged capital locations.
     pub had_friendly_meeting: bool,
-    /// Standard diplomatic modifier loses one point per ten activations
-    /// only while the peace requirement is inactive.
-    pub meeting_cooldown: u8,
     #[serde(default)]
     pub demands: DemandOpinion,
     pub tiles_culture_bombed: u32,
@@ -258,15 +255,6 @@ pub(crate) struct CityReport {
 }
 
 impl Relation {
-    pub fn friendly_meeting_opinion(self) -> u8 {
-        if self.history.had_friendly_meeting {
-            let def = Opinion::FriendlyMeeting.def();
-            (def.amount as u8).saturating_sub(self.history.meeting_cooldown / def.recovery)
-        } else {
-            0
-        }
-    }
-
     pub fn sight(self, speed: c6_rules::GameSpeed) -> crate::delta::AllianceSight {
         use crate::delta::AllianceSight;
         if self.permanent_alliance
@@ -602,10 +590,6 @@ impl DiplomacyMatrix {
         let at_war = cause.is_some();
         self.cells[ab].initiated_war = cause;
         self.cells[ba].initiated_war = None;
-        if !at_war {
-            self.cells[ab].history.meeting_cooldown = 0;
-            self.cells[ba].history.meeting_cooldown = 0;
-        }
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
@@ -682,6 +666,9 @@ impl DiplomacyMatrix {
         if !self.at_war(a, b) {
             for (owner, other) in [(a, b), (b, a)] {
                 let req = self.requirements(owner, other);
+                if req.sampled_meeting {
+                    self.requirement(owner, other, Opinion::FriendlyMeeting, true);
+                }
                 self.requirement(
                     owner,
                     other,

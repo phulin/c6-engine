@@ -2,6 +2,35 @@ use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::WorldMut<'_> {
+    /// A positive first meeting answer writes history after PlayersMet.
+    /// Each subsequent contact of the visitor samples all previous hosts.
+    pub fn sample_friendly_meetings(&mut self, owner: PlayerId) {
+        for i in 0..self.state.players.slot_count() {
+            let other = PlayerId::new(i as u32);
+            let Some(player) = self.state.players.get(other) else {
+                continue;
+            };
+            let rel = self.state.diplomacy.get(owner, other);
+            if !rel.history.had_friendly_meeting
+                || !rel.met
+                || player.kind != crate::PlayerKind::Major
+            {
+                continue;
+            }
+            let mut req = self.state.diplomacy.requirements(owner, other);
+            if !req.sampled_meeting {
+                req.sampled_meeting = true;
+                self.state.diplomacy.requirement(
+                    owner,
+                    other,
+                    Opinion::FriendlyMeeting,
+                    !rel.at_war,
+                );
+                self.set_requirements(owner, other, req);
+            }
+        }
+    }
+
     pub(super) fn declaration(
         &mut self,
         a: PlayerId,
