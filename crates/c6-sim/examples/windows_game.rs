@@ -1212,7 +1212,22 @@ impl Game {
                     return Err(format!("unsupported {item}"));
                 };
                 if key == "CITYOPERATION_BUILD" {
-                    Command::City(CityOrder::SetProduction { city, item })
+                    match item {
+                        // A wonder build proposes a site even when resuming
+                        // invested work. Validate the proposal and keep the
+                        // original construction account (Standard 232425).
+                        ProductionItem::Wonder { kind, plot } => {
+                            Command::City(CityOrder::Construct {
+                                city,
+                                request: c6_state::ConstructionRequest::Wonder {
+                                    kind,
+                                    plot: Some(plot),
+                                },
+                                append: false,
+                            })
+                        }
+                        _ => Command::City(CityOrder::SetProduction { city, item }),
+                    }
                 } else {
                     if p["formation"].as_i64().unwrap_or(0) != 0 {
                         return Err(format!("unhandled formation {p}"));
@@ -1988,7 +2003,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 70);
+    check_opening("standard", 76);
 }
 
 #[test]
