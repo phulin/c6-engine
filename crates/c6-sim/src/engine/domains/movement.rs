@@ -338,7 +338,12 @@ impl Simulator {
                             avoid_land_danger,
                             ..
                         } => Some(RouteOrder::KnownProjected(*avoid_land_danger)),
-                        MovementOrder::ProjectedMove { .. } => Some(RouteOrder::Projected),
+                        // The capture restriction (0x8) applies independently
+                        // of the known-terrain flag (0x1). Standard seed 43,
+                        // event 22590, routes a builder with flags 0x100a.
+                        MovementOrder::ProjectedMove {
+                            avoid_land_danger, ..
+                        } => Some(RouteOrder::Projected(*avoid_land_danger)),
                         _ => None,
                     },
                     allow_attack: matches!(command, MovementOrder::AttackMove { .. })
@@ -542,8 +547,7 @@ impl Simulator {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     world.edit_unit(unit, |u| {
-                        u.avoid_capture =
-                            matches!(projection, Some(RouteOrder::KnownProjected(true)));
+                        u.avoid_capture = projection.is_some_and(RouteOrder::avoids_capture);
                         u.standing_order = if u.movement.is_zero() {
                             StandingOrder::HeldMoveTo {
                                 destination,

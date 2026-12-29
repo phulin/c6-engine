@@ -571,3 +571,67 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
     assert!(!path[2].can_stop);
     assert_eq!(path[3].turn, 1);
 }
+
+// A visible barbarian controls the only exit even when the order is
+// allowed to plan through unknown tiles (XP2 flags 0x100a).
+#[test]
+fn projected_builder_checks_capture_risk_without_known_only() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let start = PlotId::new(51);
+    let destination = PlotId::new(53);
+    for i in 0..108 {
+        if !(48..60).contains(&i) && i != 64 {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(48), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(59),
+        None,
+    );
+    let unit = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+    });
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.warrior,
+        PlotId::new(64),
+        None,
+    );
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    for avoid_land_danger in [true, false] {
+        let mut sim = Simulator::from_snapshot(state.clone());
+        sim.execute(
+            actor,
+            Command::Movement(MovementOrder::ProjectedMove {
+                unit,
+                destination,
+                known_only: false,
+                avoid_land_danger,
+            }),
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        assert_eq!(
+            u.plot,
+            if avoid_land_danger {
+                start
+            } else {
+                PlotId::new(52)
+            }
+        );
+    }
+}

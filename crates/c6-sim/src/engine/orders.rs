@@ -11,9 +11,15 @@ pub(super) enum RouteOrder {
     Move,
     Attack,
     Explore,
-    Projected,
+    Projected(bool),
     KnownProjected(bool),
     ExploreTo(bool),
+}
+
+impl RouteOrder {
+    pub(super) fn avoids_capture(self) -> bool {
+        matches!(self, Self::KnownProjected(true) | Self::Projected(true))
+    }
 }
 
 impl Simulator {
@@ -156,7 +162,7 @@ impl Simulator {
             // authorize attacking an occupied destination (0x10).
             if matches!(
                 projection,
-                RouteOrder::Projected | RouteOrder::KnownProjected(_)
+                RouteOrder::Projected(_) | RouteOrder::KnownProjected(_)
             ) && !u.movement.is_zero()
                 && self.runtime.units_at(destination).any(|id| {
                     self.state.units().get(id).is_some_and(|v| {
@@ -312,7 +318,11 @@ impl Simulator {
                 query.attack_leg(cursor.id, goal)
             } else if let RouteOrder::ExploreTo(ignore_future) = order {
                 query.exploration_route(cursor.id, goal, false, ignore_future)
-            } else if let RouteOrder::KnownProjected(avoid_land) = order {
+            } else if matches!(
+                order,
+                RouteOrder::KnownProjected(_) | RouteOrder::Projected(true)
+            ) {
+                let avoid_land = order.avoids_capture();
                 let calculated;
                 #[cfg(feature = "native-replay")]
                 let initial = self
@@ -332,8 +342,12 @@ impl Simulator {
                     };
                     calculated.as_slice()
                 };
-                query.projected_route(cursor.id, goal, Some((influence, !avoid_land)), &[])
-            } else if order == RouteOrder::Projected {
+                if matches!(order, RouteOrder::Projected(_)) {
+                    query.projected_safe_move_to(cursor.id, goal, influence)
+                } else {
+                    query.projected_route(cursor.id, goal, Some((influence, !avoid_land)), &[])
+                }
+            } else if order == RouteOrder::Projected(false) {
                 query.projected_move_to(cursor.id, goal)
             } else {
                 query.exploration_route(cursor.id, goal, true, true)
@@ -398,10 +412,7 @@ impl Simulator {
                 // An escort with no moves delays departure, but the settler
                 // still has to find a safe route. Standard 71555 queues a
                 // path for tomorrow. At 74817 every exit is dangerous.
-                if matches!(order, RouteOrder::KnownProjected(true))
-                    && !cursor.movement.is_zero()
-                    && steps.is_empty()
-                {
+                if order.avoids_capture() && !cursor.movement.is_zero() && steps.is_empty() {
                     self.route_to(&cursor, destination, order, &mut steps);
                     complete = steps.is_empty();
                 }
@@ -411,7 +422,7 @@ impl Simulator {
             // At the old visibility boundary try this turn's stop, then
             // fall back to the original goal if that stop became illegal.
             let visible = &self.state.players().get(actor).unwrap().visible;
-            if order == RouteOrder::Projected
+            if let RouteOrder::Projected(avoid_capture) = order
                 && steps
                     .last()
                     .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
@@ -420,10 +431,23 @@ impl Simulator {
                 // A scout encountering a lake can take a different last step
                 // even with just one movement left (Standard event 13035).
                 steps.clear();
-                let mut query =
-                    movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
-                if let Some(path) = query.projected_route(cursor.id, destination, None, &[]) {
-                    cache_route(&mut steps, path, self.state.turn(), visible);
+                if avoid_capture {
+                    self.route_to(
+                        &cursor,
+                        destination,
+                        RouteOrder::KnownProjected(true),
+                        &mut steps,
+                    );
+                } else {
+                    let mut query = movement::SpatialQueries::new(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                    );
+                    if let Some(path) = query.projected_route(cursor.id, destination, None, &[]) {
+                        cache_route(&mut steps, path, self.state.turn(), visible);
+                    }
                 }
             } else if steps
                 .first()

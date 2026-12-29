@@ -296,6 +296,15 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_view(unit, Target::Projected(goal, None), true)
     }
 
+    pub(crate) fn projected_safe_move_to(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        risk: &[u16],
+    ) -> Option<&[Arrival]> {
+        self.route_with_view(unit, Target::Projected(goal, Some((risk, false))), true)
+    }
+
     fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {
         self.route_with_view(unit, target, false)
     }

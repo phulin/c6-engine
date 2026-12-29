@@ -253,7 +253,7 @@ impl Simulator {
                             id,
                             true,
                             Some(if returning {
-                                crate::engine::orders::RouteOrder::Projected
+                                crate::engine::orders::RouteOrder::Projected(false)
                             } else {
                                 crate::engine::orders::RouteOrder::KnownProjected(avoid_capture)
                             }),
