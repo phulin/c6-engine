@@ -80,6 +80,8 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         assert_eq!(amenities(w, A), 12);
         pacts::agreement(w, A, B, Some(Alliance::Economic));
         w.set_alliance_points(A, B, 960);
+        assert_eq!(amenities(w, B), 0);
+        w.set_met(B, C);
         assert_eq!(amenities(w, B), 2);
         w.edit_congress(|c| {
             c.resolutions.push(c6_state::congress::Resolution {

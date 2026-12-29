@@ -258,6 +258,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
             Era::Modern | Era::Atomic | Era::Information | Era::Future => 9,
         };
         super::influence::grant(rules, w, actor, recipient, count);
+        super::war::peace_on_liberation(rules, w, recipient, actor);
     }
 }
 

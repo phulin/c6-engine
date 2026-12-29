@@ -247,6 +247,31 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn reset_wars_on_defeat(&mut self, defeated: PlayerId) {
+        let turns = self.state.game_speed().half(10) as u32;
+        let minor = self
+            .state
+            .players
+            .get(defeated)
+            .is_some_and(|p| p.kind == crate::PlayerKind::CityState);
+        for (other, p) in self.state.players.iter() {
+            if other == defeated {
+                continue;
+            }
+            self.state.diplomacy.reset_war_on_defeat(
+                other,
+                defeated,
+                self.state.turn,
+                turns,
+                minor && p.alive && p.kind == crate::PlayerKind::Major,
+            );
+            self.deltas.push(Delta::DiplomacyChanged {
+                a: other,
+                b: defeated,
+            });
+        }
+    }
+
     pub fn end_war(&mut self, a: PlayerId, b: PlayerId, treaty: bool) {
         let turns = if treaty {
             self.state.game_speed().half(10) as u32

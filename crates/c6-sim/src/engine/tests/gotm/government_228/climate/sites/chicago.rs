@@ -425,6 +425,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         w.player_mut(minor)
             .unwrap()
             .set_city_state(Some(c6_rules::CityState::Ayutthaya));
+        w.set_met(A, minor);
         w.add_envoys(A, minor, 3);
         w.pillage_building(host, i.bank);
         w.set_world_era(c6_rules::Era::Renaissance);

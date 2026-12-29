@@ -258,6 +258,7 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 w.player_mut(C)
                     .unwrap()
                     .set_city_state(Some(c6_rules::CityState::Valletta));
+                w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 let mut p = w.player_mut(A).unwrap();
                 p.insert_tech(i.pottery);

@@ -169,6 +169,9 @@ pub struct Relation {
     pub occupies_original_city: bool,
     /// Attacking a city-state blocks envoys independently of subsequent war causes.
     pub influence_blocked: bool,
+    /// PlayerIsAtPeace failed before the city-state owner was defeated.
+    /// Stored on (subject, owner) independently of the diplomatic truce.
+    pub(crate) failed_peace_on_defeat: bool,
     pub grievances: i32,
     #[serde(default)]
     pub weariness: i32,
@@ -576,6 +579,31 @@ impl DiplomacyMatrix {
         self.cells[index].war_score_q8 += delta;
     }
 
+    /// Shared by envoy tiers and the PLAYER_IS_SUZERAIN requirement set.
+    pub fn city_state_peace(&self, subject: PlayerId, minor: PlayerId) -> bool {
+        let pair = self.get(subject, minor);
+        pair.met && !pair.at_war && !pair.failed_peace_on_defeat
+    }
+
+    /// AllPlayers drops the defeated subject, so a revived major gets a
+    /// fresh test. A defeated owner keeps tracking the surviving subjects.
+    /// SetAtWar(NO_WAR) dispatches no peace signal for those requirements.
+    pub(crate) fn reset_war_on_defeat(
+        &mut self,
+        other: PlayerId,
+        defeated: PlayerId,
+        turn: u32,
+        turns: u32,
+        minor: bool,
+    ) {
+        let old = self.get(other, defeated);
+        self.set_war(other, defeated, None, turn, turns);
+        if minor && (old.at_war || old.failed_peace_on_defeat) {
+            let index = self.idx(other, defeated);
+            self.cells[index].failed_peace_on_defeat = true;
+        }
+    }
+
     pub(crate) fn set_war(
         &mut self,
         a: PlayerId,
@@ -592,6 +620,8 @@ impl DiplomacyMatrix {
         let ab = self.idx(a, b);
         let ba = self.idx(b, a);
         let at_war = cause.is_some();
+        self.cells[ab].failed_peace_on_defeat = false;
+        self.cells[ba].failed_peace_on_defeat = false;
         self.cells[ab].initiated_war = cause;
         self.cells[ba].initiated_war = None;
         self.cells[ab].at_war = at_war;

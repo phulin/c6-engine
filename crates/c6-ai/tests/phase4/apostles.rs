@@ -43,6 +43,7 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
         w.player_mut(C)
             .unwrap()
             .set_city_state(Some(CityState::Yerevan));
+        w.set_met(A, C);
         w.add_envoys(A, C, 3);
         moksha(w, home, 5);
         for (owner, x, city, founder, follower) in [

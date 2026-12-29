@@ -690,6 +690,8 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     w.player_mut(minor)
         .unwrap()
         .set_city_state(Some(CityState::Cardiff));
+    w.set_met(ROME, minor);
+    w.set_met(CHINA, minor);
     w.add_envoys(ROME, minor, 3);
     w.set_met(ROME, CHINA);
     w.add_deal(Deal {

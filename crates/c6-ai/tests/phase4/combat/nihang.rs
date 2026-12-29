@@ -31,6 +31,7 @@ fn cities(w: &mut WorldMut<'_>) -> CityId {
     w.player_mut(C)
         .unwrap()
         .set_city_state(Some(CityState::Lahore));
+    w.set_met(A, C);
     w.add_envoys(A, C, 3);
     w.set_war(A, B, true);
     home

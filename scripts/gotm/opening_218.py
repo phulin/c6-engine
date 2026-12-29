@@ -303,6 +303,15 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check(774 in modifiers[1049][2] and modifiers[1049][1] == "GIANTS_CAUSEWAY_GRANT_UNIT_ABILITY",
           "Causeway grant for first Scout")
     trade_states(save, core, modifiers)
+    pair["trade_recipients"] = {
+        key: [player - 334 for player in modifiers[serial][2]]
+        for key, serial in [("samarkand_small", 817), ("samarkand_medium", 815),
+                            ("zanzibar_small", 834), ("zanzibar_medium", 832),
+                            ("cinnamon", 837), ("cloves", 838)]
+    }
+    pair["zanzibar_transfers"] = [[a["turn"], a["other"], a["city"]] for a in actions
+                                   if a["kind"] in ("CONQUER_CITY", "CITY_LIBERATED")
+                                   and a["turn"] in (111, 114)]
     sites = {c["id"]: d["plot"] for c in pair["cities"][:4] for d in c["districts"]
              if d["type"] == "DISTRICT_HARBOR" and d["complete"]}
     events = []
@@ -600,6 +609,8 @@ def events(save, core, assets, pair):
         active, was, serial = r.read("BBi")
         tracked = r.read("i" * r.count())
         ignored = r.read("i" * r.count())
+        if serial in (832, 834, 836, 837, 838):
+            check(334 in tracked and 334 not in ignored, "Zanzibar still tracks Indonesia")
         if active and was:
             modifiers[serial] = owner, names[key], subjects
         if owner in (774, 823) and names[key].startswith("GOODY_"):

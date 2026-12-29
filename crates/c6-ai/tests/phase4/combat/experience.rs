@@ -18,6 +18,7 @@ fn rivals(w: &mut WorldMut<'_>) {
 
 fn patron(w: &mut WorldMut<'_>, city: CityState, owner: PlayerId) {
     w.player_mut(C).unwrap().set_city_state(Some(city));
+    w.set_met(owner, C);
     w.add_envoys(owner, C, 3);
 }
 
@@ -245,6 +246,7 @@ fn training_and_economic_alliance_share_kabul_only_at_level_three() {
         let (mut sim, a) = scenario(&[Major, Major, Minor, Major], |w| {
             rivals(w);
             found(w, partner, 22);
+            w.set_met(A, C);
             patron(w, CityState::Kabul, partner);
             w.add_deal(Deal {
                 from: A,

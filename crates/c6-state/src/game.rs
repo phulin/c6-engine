@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 353;
+pub const SNAPSHOT_VERSION: u32 = 355;
 
 /// The type that earned a strategic, domain or formation first survives
 /// upgrades and losses. Only domain moments carry the player's own era.
@@ -888,6 +888,9 @@ impl GameState {
     /// XP2 PlayerIsSuzerain requirement. Economic partners share the city-state
     /// bonus, while levy rights, envoy counts and sight use the actual suzerain.
     pub fn receives_suzerain_bonus(&self, player: PlayerId, city_state: PlayerId) -> bool {
+        if !self.diplomacy().city_state_peace(player, city_state) {
+            return false;
+        }
         if let Some(kind) = self.players().get(city_state).and_then(|p| p.city_state)
             && self
                 .congress()

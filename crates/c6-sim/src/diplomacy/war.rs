@@ -475,6 +475,34 @@ fn enemy_patron(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {
         .is_some_and(|patron| s.is_at_war(actor, patron))
 }
 
+/// Influence::OnCityLiberated requests peace after restoring envoys.
+/// MakePeaceWith(false) checks time since the last war change even if
+/// destruction already cleared the war. Only an accepted request signals.
+pub(super) fn peace_on_liberation(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    minor: PlayerId,
+    liberator: PlayerId,
+) {
+    let s = w.state();
+    let rel = s.diplomacy().get(minor, liberator);
+    let until = if rel.at_war {
+        rel.war_declared_turn + s.game_speed().half(10) as u32
+    } else {
+        rel.peace_until
+    };
+    if s.turn() >= until
+        || matches!(
+            s.diplomacy().war_cause(minor, liberator),
+            Some(WarCause::Suzerain(_))
+        )
+    {
+        let mut events = Vec::new();
+        individual_peace(rules, w, minor, liberator, &mut events);
+        align_minors(rules, w, &mut events);
+    }
+}
+
 /// GrantPlayerSuzerainship requests peace even with a neutral city-state.
 /// IndividualMakePeaceWith waives the minimum turns but still checks the
 /// existing suzerain before it resets the war clock and unblocks envoys.

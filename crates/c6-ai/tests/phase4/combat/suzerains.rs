@@ -19,6 +19,7 @@ fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
     found(w, B, 15);
     found(w, C, 21);
     w.player_mut(C).unwrap().set_city_state(Some(identity));
+    w.set_met(A, C);
     w.add_envoys(A, C, 3);
     city
 }
@@ -40,6 +41,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         w.player_mut(d)
             .unwrap()
             .set_city_state(Some(CityState::Lahore));
+        w.set_met(A, d);
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
         // Purchase quotes require a legal training site and unlocked units.

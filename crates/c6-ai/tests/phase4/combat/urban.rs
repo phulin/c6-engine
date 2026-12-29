@@ -242,6 +242,7 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
                 w.player_mut(C)
                     .unwrap()
                     .set_city_state(Some(c6_rules::CityState::Akkad));
+                w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 (city, spawn(w, A, kind, 7))
             },

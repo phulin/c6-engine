@@ -45,7 +45,7 @@ impl Schedule {
             let index = kind.category() as usize;
             // PlayerIsAtPeace also requires contact. A city-state joining
             // its patron's war can leave the defender's tokens in place.
-            if s.diplomacy().has_met(id, owner) && !s.is_at_war(id, owner) {
+            if s.diplomacy().city_state_peace(owner, id) {
                 let row = &mut schedule.thresholds[index];
                 row[0] += 1;
                 row[1] += i32::from(n >= 3);

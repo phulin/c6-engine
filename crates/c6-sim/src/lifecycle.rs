@@ -488,12 +488,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     // OnPlayerDestroyed resets the war-change turn even for
     // peaceful pairs. A liberated player inherits that truce.
     // This is not a negotiated peace or weariness reduction.
-    for other in 0..world.state().players().slot_count() {
-        let other = PlayerId::from_index(other);
-        if other != pid {
-            world.end_war(other, pid, true);
-        }
-    }
+    world.reset_wars_on_defeat(pid);
 }
 
 mod victory;

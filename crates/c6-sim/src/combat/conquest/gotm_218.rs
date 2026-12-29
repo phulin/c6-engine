@@ -15,6 +15,7 @@ mod pillage;
 mod production;
 mod research;
 mod workers;
+mod zanzibar;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 218 save pair"]

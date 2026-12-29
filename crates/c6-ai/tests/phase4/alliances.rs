@@ -242,6 +242,8 @@ fn alliance_economic_influence_uses_ally_suzerainties_and_favor_uses_level() {
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
+            w.set_met(A, C);
+            w.set_met(B, C);
             pair(w, Alliance::Economic, 319);
             found(w, C, 20);
             w.add_envoys(B, C, 3);

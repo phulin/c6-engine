@@ -190,6 +190,7 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
             .set_city_state(Some(CityState::Hunza));
         w.add_envoys(B, C, 3);
         super::super::pacts::agreement(w, A, B, Some(Alliance::Economic));
+        w.set_met(A, C);
         w.set_alliance_points(A, B, 959);
         let income = |w: &WorldMut<'_>| route_yields(r, w.state(), from, to).gold;
         let detour = PlotId::new(4 * 24 + 3);
