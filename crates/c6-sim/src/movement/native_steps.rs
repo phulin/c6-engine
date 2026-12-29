@@ -1363,3 +1363,45 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         );
     }
 }
+
+// The 66% withdrawal threshold is inferred from the AI assault rule.
+// Windows seed 45 shows the order change at 16 HP, seed 46 (56439)
+// still treats a moving warrior at 42 HP as a threat.
+#[test]
+fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let stop = PlotId::new(52);
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(51), None);
+    let enemy = spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.warrior,
+        PlotId::new(53),
+        None,
+    );
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let order = |allow_attack| c6_state::StandingOrder::MoveTo {
+        destination: PlotId::new(56),
+        allow_attack,
+    };
+    for (hp, activity, threatens) in [
+        (16, c6_state::StandingOrder::None, true),
+        (16, order(false), false),
+        (16, order(true), true),
+        (42, order(false), true),
+    ] {
+        w.edit_unit(enemy, |u| {
+            u.hp = hp;
+            u.standing_order = activity;
+        });
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert!(q.observed_influence()[stop.index()] > 0);
+        assert_eq!(q.capture_risk()[stop.index()] > 0, threatens);
+    }
+}

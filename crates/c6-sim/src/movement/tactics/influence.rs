@@ -79,6 +79,23 @@ impl SpatialQueries<'_> {
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
                 continue;
             }
+            // Standard 45, 100261 and 103916. The same wounded warrior
+            // threatens capture before starting a retreat. Approximate
+            // withdrawal with the assault team's 66% damage threshold
+            // and an active non-attack move. A moving scout at 35%
+            // damage still threatens the builder (Standard 43, 22590).
+            if capture
+                && (Unit::MAX_HP - unit.hp) * 100 >= Unit::MAX_HP * 66
+                && matches!(
+                    unit.standing_order,
+                    c6_state::StandingOrder::MoveTo {
+                        allow_attack: false,
+                        ..
+                    }
+                )
+            {
+                continue;
+            }
             let power = combat::influence_strength(r, s, unit).max(0) as u16;
             let reach = combat::Reach::new(r, s, unit, AttackMode::Ranged);
             let range = reach.maximum();
