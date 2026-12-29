@@ -1078,7 +1078,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     let actor = PlayerId::new(0);
     let guarded = PlotId::new(52);
     let exposed = PlotId::new(53);
-    spawn_unit(r, &mut w, actor, ids.warrior, guarded, None);
+    let guard = spawn_unit(r, &mut w, actor, ids.warrior, guarded, None);
     spawn_unit(r, &mut w, actor, ids.builder, exposed, None);
     spawn_unit(
         r,
@@ -1095,6 +1095,12 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     let risk = q.capture_risk();
     assert_eq!(risk[guarded.index()], 0);
     assert!(risk[exposed.index()] > 0);
+
+    // Standard seed 42, 81086. A nearly defeated guard cannot
+    // protect the settler when the forecast attack would kill it.
+    w.edit_unit(guard, |u| u.hp = 3);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.capture_risk()[guarded.index()] > 0);
 }
 
 // Standard 43, event 65738. The issued attack order can approach a

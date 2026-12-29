@@ -93,6 +93,35 @@ impl SpatialQueries<'_> {
             } else {
                 None
             };
+            // Evaluate the guard at the time danger is assessed. A healthy
+            // warrior protects the builder's destination (Standard 45, 93369),
+            // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
+            let exposed = |p| {
+                let mut occupied = false;
+                for defender in rt.units_at(p).filter_map(|id| s.units().get(id)) {
+                    if defender.owner != actor {
+                        continue;
+                    }
+                    occupied = true;
+                    let def = r.unit(defender.kind);
+                    if def.domain != Domain::Air && def.is_combat() && def.on_primary_layer() {
+                        let plan = combat::AttackPlan {
+                            attacker: u.id,
+                            target: CombatTarget::Unit(defender.id),
+                            mode: AttackMode::Melee,
+                            target_plot: p,
+                            priority: false,
+                            defense: Default::default(),
+                        };
+                        if combat::forecast_counter(r, s, rt, plan, actor).defender_damage
+                            < i32::from(defender.hp)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                occupied
+            };
             let mut project = |from, embarked, can_attack: bool, parked: bool| {
                 let range = reach.at(r, s, rt, &u, from, Some(actor));
                 for (p, _) in g.in_radius(from, range) {
@@ -106,10 +135,7 @@ impl SpatialQueries<'_> {
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                         if p.is_some()
                             && player.discovered.contains(p.index())
-                            && (!capture
-                                || rt
-                                    .units_at(p)
-                                    .any(|id| s.units().get(id).is_some_and(|v| v.owner == actor)))
+                            && (!capture || exposed(p))
                             && m.can_attack(nav.edge(from, p, dir), embarked, parked)
                         {
                             add(p)
@@ -145,18 +171,6 @@ impl SpatialQueries<'_> {
             }
         }
         if capture {
-            // A friendly defender also blocks capture, even if it moves
-            // after the turn's danger assessment (Standard seed 45, 93369).
-            for &id in &player.units {
-                if let Some(unit) = s.units().get(id)
-                    && unit.hp > 0
-                    && r.unit(unit.kind).domain != Domain::Air
-                    && r.unit(unit.kind).is_combat()
-                    && r.unit(unit.kind).on_primary_layer()
-                {
-                    out[unit.plot.index()] = 0;
-                }
-            }
             // A melee attack on a city targets its defenses. A civilian
             // inside cannot be captured by entering the tile as on open
             // ground (Standard seed 43, action 42961).
