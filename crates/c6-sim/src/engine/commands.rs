@@ -318,6 +318,12 @@ pub enum GameEvent {
         player: PlayerId,
         resource: c6_core::ResourceKind,
     },
+    /// One positive climate payment, before unit weighting or discounts.
+    ResourceConsumed {
+        player: PlayerId,
+        resource: c6_core::ResourceKind,
+        amount: i32,
+    },
     ResourceDiscovered {
         player: PlayerId,
         plot: PlotId,

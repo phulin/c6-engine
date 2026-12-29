@@ -86,11 +86,26 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         }
         check(&branch, engineer, allowed.then_some(Railroad));
         let before = branch.snapshot();
-        assert_eq!(branch.execute(A, build(engineer)).is_ok(), allowed);
+        let result = branch.execute(A, build(engineer));
+        assert_eq!(result.is_ok(), allowed);
         if !allowed {
             assert_eq!(branch.state(), &before);
             continue;
         }
+        let payments = result
+            .unwrap()
+            .events
+            .into_iter()
+            .filter(|e| matches!(e, c6_sim::GameEvent::ResourceConsumed { .. }))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            payments,
+            [c6_sim::GameEvent::ResourceConsumed {
+                player: A,
+                resource: ids.coal,
+                amount: 1
+            }]
+        );
         let state = branch.state();
         let p = state.players().get(A).unwrap();
         assert_eq!(state.board().route(plot(5)), Railroad);

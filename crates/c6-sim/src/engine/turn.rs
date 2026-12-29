@@ -819,13 +819,17 @@ impl Simulator {
                 }
             }
             // XP2 dispatches plants after production and ownership transfers.
+            let mut shortages = Vec::new();
             economy::power::dispatch_with_notices(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
                 Some(extracted),
-                |event| events.push(event),
+                |event| shortages.push(event),
             );
+            // Plant payments precede the end-of-dispatch shortage scan.
+            income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
+            events.extend(shortages);
             economy::stockpile::check_notifications(
                 &self.rules,
                 self.state.players().get(actor).unwrap(),

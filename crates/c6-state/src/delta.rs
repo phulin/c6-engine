@@ -357,6 +357,12 @@ pub enum Delta {
         resource: c6_core::ResourceKind,
         opportunity: EnterpriseOpportunity,
     },
+    /// One positive climate payment, before unit weighting or discounts.
+    ResourceConsumed {
+        player: PlayerId,
+        resource: c6_core::ResourceKind,
+        amount: i32,
+    },
     ResourceDiscovered {
         player: PlayerId,
         plot: PlotId,
@@ -607,6 +613,7 @@ impl DeltaLog {
             | Delta::ResearchBoosted { .. }
             | Delta::EnterpriseOpportunity { .. }
             | Delta::ResourceDiscovered { .. }
+            | Delta::ResourceConsumed { .. }
             | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
             | Delta::GovernorChanged { .. }
@@ -747,6 +754,7 @@ impl DeltaLog {
                     | Delta::ResearchBoosted { .. }
                     | Delta::EnterpriseOpportunity { .. }
                     | Delta::ResourceDiscovered { .. }
+                    | Delta::ResourceConsumed { .. }
                     | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }
                     | Delta::GovernorChanged { .. }

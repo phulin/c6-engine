@@ -88,7 +88,13 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
     let mut restored = Simulator::from_snapshot(serde_json::from_slice(&checkpoint).unwrap())
         .with_runtime_verification(true);
     for game in [&mut sim, &mut restored] {
-        game.execute(B, Command::EndTurn).unwrap();
+        let report = game.execute(B, Command::EndTurn).unwrap();
+        assert!(
+            !report
+                .events
+                .iter()
+                .any(|e| matches!(e, c6_sim::GameEvent::ResourceConsumed { player: A, .. }))
+        );
         let p = game.state().players().get(A).unwrap();
         assert_eq!(p.power_fuel, [(ids.uranium, 1)]);
         assert_eq!(p.strategic_amount(ids.coal), 40);
@@ -277,6 +283,17 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
             [(ids.oil, 1)]
         );
         economy::power::settle(r, w, A);
+        // Each activation has two recipients but only one conversion.
+        let payments = w
+            .take_progress()
+            .filter_map(|d| match d {
+                c6_state::Delta::ResourceConsumed {
+                    resource, amount, ..
+                } => Some((resource, amount)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(payments, [(ids.oil, 1); 2]);
     });
     let s = sim.state();
     let second = s.players().get(A).unwrap().cities[1];

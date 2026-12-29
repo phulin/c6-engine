@@ -53,6 +53,15 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 resource,
                 opportunity,
             },
+            Delta::ResourceConsumed {
+                player,
+                resource,
+                amount,
+            } => GameEvent::ResourceConsumed {
+                player,
+                resource,
+                amount,
+            },
             Delta::ResourceDiscovered {
                 player,
                 plot,

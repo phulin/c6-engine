@@ -153,6 +153,7 @@ impl Simulator {
             | GameEvent::EnterpriseOpportunity { player, .. }
             | GameEvent::TradeRouteAvailable { player }
             | GameEvent::NegativeResourceRate { player, .. }
+            | GameEvent::ResourceConsumed { player, .. }
             | GameEvent::ResourceDiscovered { player, .. }
             | GameEvent::Government { player, .. } => *player == actor,
             GameEvent::Builder(report) => report.player == actor,

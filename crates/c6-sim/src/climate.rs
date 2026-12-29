@@ -86,6 +86,7 @@ pub(crate) fn consume(
             counter.raw_q8 += raw;
         }
     });
+    world.report_resource_consumption(owner, resource, amount);
 }
 
 pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {

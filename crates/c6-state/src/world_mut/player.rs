@@ -35,6 +35,19 @@ impl WorldMut<'_> {
         });
     }
 
+    pub fn report_resource_consumption(
+        &mut self,
+        player: PlayerId,
+        resource: ResourceKind,
+        amount: i32,
+    ) {
+        self.deltas.push(Delta::ResourceConsumed {
+            player,
+            resource,
+            amount,
+        });
+    }
+
     pub fn report_resource_discovery(
         &mut self,
         player: PlayerId,

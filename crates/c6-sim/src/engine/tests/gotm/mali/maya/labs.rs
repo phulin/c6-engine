@@ -75,6 +75,20 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
             (third, capital, 1, 4)
         ]
     );
+    let mut events = Vec::new();
+    crate::engine::report_progress(&mut w, &mut events);
+    let payments = events
+        .iter()
+        .filter_map(|e| match e {
+            crate::GameEvent::ResourceConsumed {
+                player,
+                resource,
+                amount,
+            } => Some((*player, *resource, *amount)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(payments, [3, 1, 1].map(|n| (owner, i.coal, n)));
     for (city, site, workers, free, temporary, demand) in [
         (capital, 2947, 0, 2, 4, 8),
         (second, 3365, 3, 0, 11, 11),

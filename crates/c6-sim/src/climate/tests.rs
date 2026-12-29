@@ -127,6 +127,19 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         let mut w = state.world_mut(&mut log);
         consume(r, &mut w, A, ids.coal, 100, Usage::Power);
         consume(r, &mut w, A, ids.oil, 1, Usage::Unit);
+        consume(r, &mut w, A, ids.coal, 0, Usage::Power);
+        consume(r, &mut w, A, ids.coal, -1, Usage::Power);
+        let mut events = Vec::new();
+        crate::engine::report_progress(&mut w, &mut events);
+        crate::engine::report_progress(&mut w, &mut events);
+        assert_eq!(
+            events,
+            [(ids.coal, 100), (ids.oil, 1)].map(|(resource, amount)| GameEvent::ResourceConsumed {
+                player: A,
+                resource,
+                amount
+            })
+        );
         let c = w.state().climate();
         let account = c.account(A).unwrap();
         assert_eq!(c.unit_emissions, unit);
