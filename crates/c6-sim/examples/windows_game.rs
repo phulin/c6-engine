@@ -40,6 +40,7 @@ struct Game {
     ai: usize,
     waiting: HashMap<UnitId, i64>,
     previous_camps: Value,
+    new_musters: BTreeSet<PlotId>,
     results: usize,
     frames: u32,
     terminal: bool,
@@ -465,6 +466,9 @@ impl Game {
         let name = a["name"].as_str().unwrap();
         let active = self.sim.state().active_player();
         if name == "activate" {
+            if raw == 63 {
+                self.new_musters = raids::new_musters(&self.previous_camps, &a["camps"]);
+            }
             self.boosts_before_activation =
                 self.sim.state().players().get(actor).unwrap().civic_boosts;
             if actor != active {
@@ -515,7 +519,7 @@ impl Game {
             if name == "deactivate" && !a["camps"].is_array() {
                 return Err("missing camp orders, prepare this recording with game.py".into());
             }
-            self.barbarian_orders(&a["camps"])?;
+            self.barbarian_orders()?;
             if name == "deactivate" {
                 self.previous_camps = a["camps"].clone();
             }
@@ -1355,6 +1359,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         ai: 0,
         waiting: HashMap::new(),
         previous_camps: Value::Null,
+        new_musters: BTreeSet::new(),
         results: 0,
         frames: 0,
         terminal: false,
@@ -1363,7 +1368,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         boosts_before_activation: Default::default(),
     };
     game.check(&frame)?;
-    let mut rows = rows.peekable();
+    let mut rows = raids::camp_orders(rows).peekable();
     while let Some(row) = rows.next() {
         if stop_after_save == Some(game.frames) && game.last.is_none() {
             return Ok(());
@@ -1561,7 +1566,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 41);
+    check_opening("standard", 44);
 }
 
 #[test]

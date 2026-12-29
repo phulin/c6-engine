@@ -171,8 +171,12 @@ The simulator computes all progress, costs and completion itself.
 
 The Windows AI orders troops privately. To recover the turn of the first
 request, Python reads the outstanding requests for each camp from the next
-save (Barbarian Instance v15). The simulator uses the presence of a request
-when deciding whether to start recruiting. It chooses the units and computes
+save (Barbarian Instance v15). The replay buffers the barbarian activation
+so a new request can trigger recruitment before the troops move.
+On Standard turn 40, two warriors were available when the scout reported.
+Both had moved by deactivation.
+The simulator uses only the camp location of a changed request to decide
+when to begin recruitment. It chooses the units and computes
 when and where they appear. The check on those units uses the recorded
 results. This is one place where the replay depends on information recorded
 after an action. For example, the scout at (22, 27) reported to camp on
@@ -198,7 +202,7 @@ events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
 The tests for each speed use the corresponding private recording. To
-check Standard from the opening through the start of turn 41, run
+check Standard from the opening through the start of turn 44, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -211,7 +215,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 41, event 104437 | 5,095 | At the turn 42 save (108058), Windows had a barbarian Slinger at (56, 21). The simulator had a Warrior there. |
+| Standard | Turn 44, event 115440 | 5,526 | At 117665 a barbarian Warrior stopped at (59, 8) in Windows and (60, 10) in the simulator. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

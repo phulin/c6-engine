@@ -1,11 +1,51 @@
 //! The DLL runs scouts and recruiting inside the barbarian AI, without issuing
 //! player operations. Use its requests for troops to time the first muster.
-use super::{Check, Game, seat};
-use c6_core::{TribeId, UnitId};
+use super::{Check, Game, plot, seat};
+use c6_core::{PlotId, TribeId, UnitId};
 use c6_sim::{Command, RaidOrder};
+use serde_json::Value;
+use std::collections::{BTreeSet, VecDeque};
+
+// game.py attaches camp requests to deactivation. Read one barbarian
+// activation ahead so the existing first-muster decision can run before
+// the troops move (Standard 103440 and 103587). Keep all orders in place.
+pub(super) fn camp_orders(mut rows: impl Iterator<Item = Value>) -> impl Iterator<Item = Value> {
+    let mut buffered = VecDeque::new();
+    std::iter::from_fn(move || {
+        if let Some(row) = buffered.pop_front() {
+            return Some(row);
+        }
+        let mut row = rows.next()?;
+        if row["name"] == "activate" && row["owner"] == 63 {
+            for next in rows.by_ref() {
+                let end = next["name"] == "deactivate" || next["kind"] == "frame";
+                if next["name"] == "deactivate" && next["owner"] == 63 {
+                    row["camps"] = next["camps"].clone();
+                }
+                buffered.push_back(next);
+                if end {
+                    break;
+                }
+            }
+        }
+        Some(row)
+    })
+}
+
+// An unchanged request can survive an entire raid (Standard turn 27).
+// Only the camp locations with new orders inform the controller.
+pub(super) fn new_musters(previous: &Value, current: &Value) -> BTreeSet<PlotId> {
+    current
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|camp| !previous.as_array().is_some_and(|old| old.contains(camp)))
+        .map(plot)
+        .collect()
+}
 
 impl Game {
-    pub(super) fn barbarian_orders(&mut self, camps: &serde_json::Value) -> Check<()> {
+    pub(super) fn barbarian_orders(&mut self) -> Check<()> {
         let actor = seat(63);
         for i in 0..self.sim.state().tribes().len() {
             let t = &self.sim.state().tribes()[i];
@@ -82,18 +122,7 @@ impl Game {
                     .iter()
                     .zip(force.slots)
                     .any(|(row, (_, n))| row.len() < usize::from(n))
-                && !camps.as_array().is_some_and(|orders| {
-                    orders.iter().any(|o| {
-                        // A previous request can survive the entire raid.
-                        // At (33,15) the stale request remains unchanged
-                        // until the new force is ordered on Standard turn 27.
-                        super::plot(o) == t.camp
-                            && !self
-                                .previous_camps
-                                .as_array()
-                                .is_some_and(|old| old.contains(o))
-                    })
-                })
+                && !self.new_musters.contains(&t.camp)
             {
                 continue;
             }
@@ -105,4 +134,27 @@ impl Game {
         }
         Ok(())
     }
+}
+
+#[test]
+fn first_muster_sees_changed_camps_before_unit_actions() {
+    use serde_json::json;
+    let prior = json!([
+        {"x":1,"y":2,"requests":["CLASS_MELEE"]},
+        {"x":3,"y":4,"requests":["CLASS_MELEE"]}
+    ]);
+    let rows = [
+        json!({"name":"activate","owner":63}),
+        json!({"name":"unit_operation","owner":63}),
+        json!({"name":"deactivate","owner":63,"camps":[
+            prior[0], {"x":3,"y":4,"requests":["CLASS_RANGED"]}
+        ]}),
+        json!({"kind":"frame"}),
+    ];
+    let buffered: Vec<_> = camp_orders(rows.iter().cloned()).collect();
+    assert_eq!(
+        new_musters(&prior, &buffered[0]["camps"]),
+        BTreeSet::from([plot(&prior[1])])
+    );
+    assert_eq!(buffered[1..], rows[1..]);
 }
