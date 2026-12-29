@@ -16,10 +16,22 @@ pub(crate) fn insertion<T>(open: &[T], key: (u32, u32), score: impl Fn(&T) -> (u
         return open.len();
     }
     let from_tail = (back.0.abs_diff(key.0) as f32) < (front.0.abs_diff(key.0) as f32);
-    open.partition_point(|entry| {
-        let other = score(entry);
-        if from_tail { other > key } else { other >= key }
-    })
+    // A decrease preserves equal totals even if it leaves their known
+    // costs out of order. Binary search only the totals, then walk the
+    // tied entries from the same end as AddToOpen (Standard 43, 107789).
+    if from_tail {
+        let mut i = open.partition_point(|entry| score(entry).0 > key.0);
+        while i < open.len() && score(&open[i]) > key {
+            i += 1;
+        }
+        i
+    } else {
+        let mut i = open.partition_point(|entry| score(entry).0 >= key.0);
+        while i > 0 && score(&open[i - 1]) < key {
+            i -= 1;
+        }
+        i
+    }
 }
 
 /// Decreasing a key passes strictly larger totals only. In particular
@@ -131,6 +143,22 @@ impl Dial {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn insertion_after_a_decrease_stops_at_the_first_tie_from_the_nearer_end() {
+        // A full node (1875 in Standard 43) moves across a larger total
+        // but stays behind the partial nodes when read from the cheap end.
+        let mut open = [(12, 12), (11, 11), (10, 12), (10, 12), (10, 10), (0, 0)];
+        open[0] = (10, 10);
+        decrease(&mut open, 0, 10, |entry| entry.0);
+        assert_eq!(open[1], (10, 10));
+        // An equally priced newcomer stops at that full node, before
+        // reaching the partial nodes with higher known costs.
+        assert_eq!(insertion(&open, (10, 10), |entry| *entry), 1);
+        open[0] = (30, 30);
+        assert_eq!(insertion(&open, (10, 10), |entry| *entry), 5);
+        assert_eq!(insertion(&open, (10, 11), |entry| *entry), 4);
+    }
+
     #[test]
     fn queues_match_sorted_integer_keys() {
         let mut heap = Heap::default();
