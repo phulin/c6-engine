@@ -797,6 +797,48 @@ fn projected_move_checks_occupants_on_the_moving_units_layer() {
     }
 }
 
+// Standard 45, 277013. The missionary spots an enemy archer at its
+// destination during an ordinary AI move and continues onto the tile.
+#[test]
+fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
+    let (r, ids) = stock_rules();
+    for manual in [false, true] {
+        let (mut sim, start) = field();
+        let destination = shift(start, 3);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        if manual {
+            human(&mut w, ROME);
+        } else {
+            let mut p = w.player_mut(ROME).unwrap();
+            p.set_human_difficulty(None);
+            p.set_computer_difficulty(Some(Difficulty::Prince));
+        }
+        w.set_met(ROME, CHINA);
+        w.set_war(ROME, CHINA, true);
+        for dx in 0..=3 {
+            w.set_route(shift(start, dx), RouteTier::Classical);
+        }
+        spawn_unit(r, &mut w, CHINA, ids.archer, destination, None);
+        let unit = spawn_unit(r, &mut w, ROME, ids.missionary, start, None);
+        publish(&mut sim);
+        let visible = |s: &Simulator| {
+            s.state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .visible
+                .contains(destination.index())
+        };
+        assert!(!visible(&sim));
+        let path = leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveTo { unit, destination }),
+        );
+        assert!(visible(&sim));
+        assert_eq!(path.last() == Some(&destination), !manual);
+    }
+}
+
 // Standard 45, 231927. A settler on a known route avoids a threatened
 // horseman's tile as an intermediate stop, but may request it directly.
 #[test]

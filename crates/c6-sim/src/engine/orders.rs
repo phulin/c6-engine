@@ -695,11 +695,14 @@ impl Simulator {
                         && self.visible_enemies(actor).any(|id| {
                             !spotted.contains(&id)
                                 && (!tactical
-                                    || self
-                                        .state
-                                        .units()
-                                        .get(id)
-                                        .is_some_and(|u| u.plot == destination))
+                                    || self.state.units().get(id).is_some_and(|u| {
+                                        // Standard 45, 277013. Revealing a hostile
+                                        // archer on the goal does not obstruct a
+                                        // missionary on the religious layer.
+                                        u.plot == destination
+                                            && self.rules.unit(u.kind).layer_mask()
+                                                == self.rules.unit(cursor.kind).layer_mask()
+                                    }))
                         });
                 events.push(GameEvent::UnitMoved {
                     unit,
