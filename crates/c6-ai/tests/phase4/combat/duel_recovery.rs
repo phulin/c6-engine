@@ -173,5 +173,7 @@ fn live_movement_allowance_gates_fortification_separately_from_the_heal_order() 
     game.execute(A, Command::EndTurn).unwrap();
     crate::finish_recovery_round(&mut game);
     let u = view(&game).own_unit(unit).unwrap();
-    assert_eq!((u.hp, u.fortified_turns), (65, 1));
+    assert_eq!((u.hp, u.fortified_turns), (65, 0));
+    game.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(game.state().units().get(unit).unwrap().fortified_turns, 1);
 }

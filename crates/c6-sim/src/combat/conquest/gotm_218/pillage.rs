@@ -208,3 +208,85 @@ fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
         assert_eq!(u.movement_start, Mp::from_whole(4));
     }
 }
+
+#[test]
+#[ignore = "requires the prepared GOTM 218 save pair"]
+fn gotm_218_pending_courser_heals_wait_for_automation() {
+    use crate::{Command, MovementOrder, Simulator};
+    use c6_state::StandingOrder;
+
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, ids) = stock_rules();
+    let kind = r.units.iter().find(|d| d.key == "courser").unwrap().kind;
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [a, b] = [0, 1].map(PlayerId::new);
+    w.set_turn(145);
+    w.set_active_player(a);
+    w.player_mut(a)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    for (owner, center) in [(a, 3733), (b, 2482), (a, 3591), (a, 1105)] {
+        lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(center),
+            String::new(),
+        );
+    }
+    // Only the queue push turns and submission values are recorded.
+    // Use no strategic stock to isolate defense from hit point recovery.
+    let [first, second] = [(3591, 87), (1105, 29)].map(|(plot, hp)| {
+        let site = &pair["end"]["plots"][plot as usize];
+        assert_eq!(
+            (site["o"].as_u64(), site["placed"].as_bool()),
+            (Some(0), Some(true))
+        );
+        let id = world::spawn_unit(r, &mut w, a, kind, PlotId::new(plot), None);
+        w.edit_unit(id, |u| u.hp = hp);
+        id
+    });
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let heal = |unit| Command::Movement(MovementOrder::FortifyUntilHealed { unit });
+    sim.execute(a, heal(first)).unwrap();
+    for seat in [a, b] {
+        sim.execute(seat, Command::ForceEndTurn).unwrap();
+    }
+    // Partial movement is one controlled way to leave the second counter at zero.
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log)
+        .edit_unit(second, |u| u.movement = Mp::ONE);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(a, heal(second)).unwrap();
+    for seat in [a, b] {
+        sim.execute(seat, Command::ForceEndTurn).unwrap();
+    }
+    assert_eq!(sim.state().turn(), 147);
+    for (id, hp, turns) in [(first, 87, 2), (second, 29, 0)] {
+        let u = sim.state().units().get(id).unwrap();
+        assert_eq!(
+            (u.hp, u.fortified_turns, u.movement),
+            (hp, turns, Mp::from_whole(5))
+        );
+        assert_eq!(u.standing_order, StandingOrder::FortifyUntilHealed);
+        assert!(!movement::orders::ready_to_move(sim.state(), a, id));
+    }
+    let mut cancel = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    cancel
+        .execute(a, Command::Movement(MovementOrder::Cancel { unit: second }))
+        .unwrap();
+    for (game, defense) in [(&mut sim, 1), (&mut cancel, 0)] {
+        game.execute(a, Command::ForceEndTurn).unwrap();
+        assert_eq!(
+            game.state().units().get(second).unwrap().fortified_turns,
+            defense
+        );
+    }
+}

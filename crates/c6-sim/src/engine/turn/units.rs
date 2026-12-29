@@ -147,16 +147,28 @@ impl Simulator {
             if let UnitInstance::Unit(id) = instance
                 && let Some(u) = self.state.units().get(id)
                 && u.hp > 0
-                && u.standing_order == StandingOrder::Fortify
+                && matches!(
+                    u.standing_order,
+                    StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
+                )
                 && u.has_pending_operation()
                 && !u.movement.is_zero()
             {
+                // Heal remains an operation even at full fortification. Its
+                // turn-start check can wake the unit but never adds defense.
+                // Continue runs before CheckComplete in closing automation.
+                let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
+                let blocked =
+                    healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
                 movement::orders::fortify(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
                     id,
-                    false,
+                    healing,
                 );
+                if blocked {
+                    self.finish_front_operation(id);
+                }
             }
         }
     }
@@ -310,13 +322,12 @@ impl Simulator {
                         .world_mut(&mut self.deltas)
                         .edit_unit(id, movement::orders::rest_repair);
                 }
-                StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
-                    movement::orders::fortify(
-                        &self.rules,
-                        &mut self.state.world_mut(&mut self.deltas),
-                        id,
-                        true,
-                    );
+                StandingOrder::HeldHeal => {
+                    // The prior hold has expired. Keep the operation
+                    // interruptible through this seat's decisions.
+                    self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+                        u.standing_order = StandingOrder::FortifyUntilHealed;
+                    });
                 }
                 StandingOrder::HeldFortify | StandingOrder::Fortify => {
                     movement::orders::fortify(

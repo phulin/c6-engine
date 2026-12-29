@@ -80,6 +80,63 @@ def allowances(save, core, pair, records):
         print(kind, "slot and moves", slots)
 
 
+def operations(save, core, units, records):
+    # Notification v5 stores m_iCount after the base notification flags.
+    check = save.require
+    notice = 19346306
+    key = save.type_id("NOTIFICATION_COMMAND_UNITS")
+    check(struct.unpack_from("<II", core, notice) == (key, 5) and
+          struct.unpack_from("<I", core, notice + 16)[0] == key and
+          struct.unpack_from("<IiI", core, notice + 130) == (65535, -1, 147),
+          "command units notification")
+    count, = struct.unpack_from("<i", core, notice + 149)
+    # Only live notifications survive. Check the entire core, including
+    # other players, before trying to join victims to gossip occurrences.
+    for label in ("TILE_PILLAGED", "UNIT_ATTACKED", "UNIT_CAPTURED", "UNIT_LOST"):
+        key = save.type_id("NOTIFICATION_" + label)
+        check(struct.pack("<I", key) not in core, label)
+    activities = {save.type_id("ACTIVITY_" + label): label
+                  for label in ("AWAKE", "SLEEP", "SENTRY", "OPERATION")}
+    ops = {save.type_id("UNITOPERATION_" + label): label
+           for label in ("HEAL", "MOVE_TO", "MAKE_TRADE_ROUTE", "SPY_LISTENING_POST")}
+    groups = {label: [] for label in activities.values()}
+    moves, healing = {}, {}
+    for slot, (kind, start) in records.items():
+        automate, activity = struct.unpack_from("<iI", core, start + 53)
+        check(automate == -1, "automation")
+        groups[activities[activity]].append(slot)
+        if activities[activity] != "OPERATION":
+            continue
+        # Each operation here is a single v2 handler on a v1 queue.
+        nodes = []
+        for hit in re.finditer(struct.pack("<ii", 1, 1), core[start+5100:start+5600]):
+            off = start + 5100 + hit.end()
+            op, version, directive, flags, turn, prior = struct.unpack_from("<IiiiII", core, off)
+            if op in ops and (version, directive, flags) == (2, -1, 0):
+                check(activities[prior] == "AWAKE" and turn < 147, "operation origin")
+                nodes.append((ops[op], turn, off))
+        (op, turn, off), = nodes
+        plot = units[slot][1]
+        if op == "HEAL":
+            check(kind == "UNIT_COURSER", "healing unit")
+            damage, defense, _, movement = struct.unpack_from("<iiii", core, start + 61)
+            healing[slot] = turn, plot, damage, defense, movement
+        elif op == "MOVE_TO":
+            x, y, modifiers = struct.unpack_from("<iii", core, off + 32)
+            check(modifiers == 16400, "move modifiers")
+            moves[slot] = turn, plot, x + 84*y
+        else:
+            check((op, kind) in (("MAKE_TRADE_ROUTE", "UNIT_TRADER"),
+                                 ("SPY_LISTENING_POST", "UNIT_SPY")), "ongoing operation")
+    check([len(slots) for slots in groups.values()] == [43, 4, 6, 21] and count == 43,
+          "activities and command count")
+    check(healing == {59: (145, 3591, 13, 2, 1280), 60: (146, 1105, 71, 0, 1280)},
+          "Courser orders")
+    check(moves == {12: (145, 3152, 2736), 29: (146, 3433, 3515), 30: (144, 3314, 3481),
+                    41: (144, 3647, 3730), 68: (146, 3635, 3636)}, "pending moves")
+    print("Units to command", count, "Heal", healing, "Move To", moves)
+
+
 def audit(save, core, data, pair):
     check = save.require
     claims = [r for r in great_people.timeline(core, save) if r[1] == 0]
@@ -116,6 +173,7 @@ def audit(save, core, data, pair):
     check(list(units) == [i for i in range(75) if i != 17], "local roster")
     visibility(save, core)
     allowances(save, core, pair, records)
+    operations(save, core, units, records)
     for slot, (kind, plot, person) in units.items():
         if person or plot in (2214, 2880, 2629):
             print(slot, kind, plot, person or "")

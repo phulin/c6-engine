@@ -247,7 +247,7 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let u = view(&sim).own_unit(unit).unwrap();
     assert_eq!(
         (u.hp, u.fortified_turns, u.standing_order),
-        (100, 1, StandingOrder::None)
+        (100, 2, StandingOrder::None)
     );
 }
 
@@ -340,3 +340,30 @@ mod ranged_operations;
 mod crossings;
 #[path = "orders/operation_queue.rs"]
 mod operation_queue;
+
+#[test]
+fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
+    let (sim, unit) = fresh();
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).edit_unit(unit, |u| {
+        u.hp = 60;
+        u.movement = MovementPoints::ZERO;
+        u.eligible_to_heal = false;
+    });
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    issue(&mut sim, FortifyUntilHealed { unit });
+    assert!(view(&sim).can_wake(unit));
+    next(&mut sim);
+    let u = view(&sim).own_unit(unit).unwrap();
+    assert_eq!((u.hp, u.fortified_turns), (60, 0));
+    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    let mut saved = restore(&sim);
+    issue(&mut sim, Cancel { unit });
+    for (game, turns) in [(&mut sim, 0), (&mut saved, 1)] {
+        game.execute(A, Command::EndTurn).unwrap();
+        assert_eq!(
+            game.state().units().get(unit).unwrap().fortified_turns,
+            turns
+        );
+    }
+}
