@@ -94,13 +94,8 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
         spawn(w, A, ids.swordsman, 5);
     });
     assert_eq!(sim.state().units().get(g).unwrap().charges, 0);
-    assert!(
-        sim.validate(
-            A,
-            &Command::Unit(UnitOrder::ActivateGreatPerson { unit: g })
-        )
-        .is_err()
-    );
+    let activate = Command::Unit(UnitOrder::ActivateGreatPerson { unit: g });
+    sim.validate(A, &activate).unwrap();
     let troops = sim.state().players().get(A).unwrap().units[..5].to_vec();
     let before: Vec<_> = troops
         .iter()
@@ -111,12 +106,9 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
             )
         })
         .collect();
-    let slot = works::creation(r, sim.state(), A, g).unwrap().slot;
-    sim.execute(
-        A,
-        Command::GreatWork(works::Order::Create { creator: g, slot }),
-    )
-    .unwrap();
+    let expected = works::creation(r, sim.state(), A, g).unwrap();
+    sim.execute(A, activate).unwrap();
+    assert_eq!(sim.state().cities().get(c).unwrap().works, [expected]);
     assert!(sim.state().units().get(g).is_none());
     assert_eq!(
         sim.state().cities().get(c).unwrap().works[0].kind,
