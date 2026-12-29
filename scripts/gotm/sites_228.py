@@ -18,13 +18,13 @@ def opening_sites(save, core, pair):
     # District::Instance v15. The serial orders placements (including
     # unfinished sites). Join its saved cost to the first city count step.
     rows = []
-    for city in pair["cities"][:6]:
+    for city in pair["cities"][:7]:
         entity, = (e for e in pair["city_entities"] if e["uid"] == city["uid"])
         counts = entity["DistrictsConstructed"]
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for n, district in enumerate([center] + city["districts"], 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 95:
+            if turn > 105:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -36,7 +36,7 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 21)) and
+    save.require([row[0] for row in rows] == list(range(1, 27)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
@@ -53,8 +53,16 @@ def opening_sites(save, core, pair):
                     for k, v in extra.items()}
         save.require(data == expected and r.string() == city, "bad moment data")
         _, _, points = r.read("3i")
-        site = y * pair["start"]["width"] + x if city else None
+        site = y * pair["start"]["width"] + x if x >= 0 and y >= 0 else None
         return [turn, site, points]
+
+    civic = moment(31420875, 426, "CIVIC_CULTURVATED_IN_ERA_FIRST",
+                   dict(PLAYER_ERA=save.type_id("ERA_MEDIEVAL"), CIVIC=15))
+    circle = moment(31420944, 427, "WORLD_CIRCUMNAVIGATED_FIRST_IN_WORLD", {})
+    save.require(civic == [76, None, 1] and circle == [76, 1429, 5] and
+                 pair["turns"][76]["era"] - pair["turns"][75]["era"] == civic[2] + circle[2],
+                 "unexpected turn 76 moments")
+    pair["circumnavigation"] = circle
 
     iron = moment(31424266, 469, "UNIT_CREATED_FIRST_REQUIRING_STRATEGIC",
                   dict(UNIT=33, RESOURCE=43))
@@ -125,6 +133,24 @@ def opening_sites(save, core, pair):
                  "bad Baltimore location")
     pair["pantanal"] = discoveries
     pair["marco_polo"] = merchant
+    everest = []
+    for offset, serial, seat in [(31390122, 4, 4), (31436217, 622, 1),
+                                 (31436278, 623, 3), (31451874, 825, 0)]:
+        kind = "FIND_NATURAL_WONDER" + ("_FIRST_IN_WORLD" if not everest else "")
+        turn, _, points = moment(offset, serial, kind, dict(FEATURE=10), player=seat)
+        everest.append([turn, seat, points])
+    key = save.type_id("GOSSIP_FIND_NATURAL_WONDER")
+    save.require(save.Reader(core, 31805639).read("6I") ==
+                 (key, key, 104, 0, 6, save.type_id("FEATURE_EVEREST")), "bad Everest discovery")
+    pair["everest"] = everest
+    first = "DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_"
+    holy = moment(31458708, 913, first + "HOLY_SITE", dict(DISTRICT=1), "LOC_CITY_NAME_ST_LOUIS")
+    theater = moment(31458791, 914, first + "THEATER_SQUARE", dict(DISTRICT=8),
+                     "LOC_CITY_NAME_PHILADELPHIA")
+    save.require(holy == [109, rows[22][2], 3] and theater == [109, rows[23][2], 3]
+                 and [109, 2] in pair["graphs"]["TOTALDISTRICTSBUILT"]
+                 and pair["turns"][109]["era"] - pair["turns"][108]["era"] == holy[2] + theater[2],
+                 "unexpected high adjacency moments")
     first_specialties(save, core, pair)
 
 

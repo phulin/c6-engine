@@ -144,3 +144,33 @@ fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
             .contains(&(A, MomentKey::PostInEveryEmpire))
     );
 }
+
+#[test]
+fn circumnavigation_first_goes_to_the_direct_observer_before_an_earlier_seat() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (_, ids) = stock_rules();
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_met(A, B);
+        w.add_deal(Deal {
+            from: A,
+            to: B,
+            active: true,
+            expires: 20,
+            terms: Terms {
+                alliance: Some(c6_rules::Alliance::Military),
+                ..Default::default()
+            },
+        });
+        w.set_alliance_points(A, B, 320);
+        for id in [A, B] {
+            w.update_player_sight(id, |p, _, _| {
+                for x in 0..23 {
+                    p.discovered.insert(x);
+                }
+            });
+        }
+        spawn(w, B, ids.scout, 22);
+        refresh(w);
+    });
+    assert_eq!([B, A].map(|id| score(sim.state(), id)), [5, 3]);
+}

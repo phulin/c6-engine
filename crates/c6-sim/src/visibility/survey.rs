@@ -51,7 +51,7 @@ fn collect(
             let plot = PlotId::from_index(i);
             let discovery = discoveries
                 .as_mut()
-                .and_then(|found| found.observe(p.discovered, b, i, visible, None));
+                .and_then(|found| found.observe(|j| p.discovered.contains(j), b, i, visible, None));
             let mut meet = |owner: PlayerId| {
                 if known.insert(owner.index()) {
                     observations.push((

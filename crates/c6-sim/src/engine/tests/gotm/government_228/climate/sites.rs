@@ -483,9 +483,15 @@ fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
     ] {
         let p = w.state().players().get(owner).unwrap();
         let mut seen = Discoveries::start(w.state(), owner).unwrap();
-        seen.observe(&p.discovered, w.state().board(), index, visible, witness)
-            .unwrap()
-            .apply(r, &mut w, owner);
+        seen.observe(
+            |j| p.discovered.contains(j),
+            w.state().board(),
+            index,
+            visible,
+            witness,
+        )
+        .unwrap()
+        .apply(r, &mut w, owner);
         assert_eq!(w.state().units().get(scout).unwrap().xp, 10);
     }
     assert_eq!(w.state().players().get(minor).unwrap().ages.era_score, 0);
@@ -698,4 +704,115 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
     assert_eq!(row["Population"]["96"], 3);
     assert_eq!(row["Population"]["97"], 4);
     assert_eq!(row["Population"]["98"], 5);
+    assert_eq!(d["opening_sites"][21], serde_json::json!([99, 3661, 185]));
+    assert_eq!(d["opening_sites"][25], serde_json::json!([105, 3244, 204]));
+    assert_eq!(d["start"]["plots"][3244]["f"], "FEATURE_MARSH");
+    assert_eq!(d["turns"][104]["changes"]["DistrictsConstructed"], 2);
+    let population = &report(&d, &d["cities"][6])["Population"];
+    for (turn, count) in [("104", 1), ("105", 3), ("106", 4)] {
+        assert_eq!(population[turn], count);
+    }
+}
+
+#[test]
+fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
+    use c6_state::MomentKey::Circumnavigated;
+    let (r, i) = stock_rules();
+    for fog in [8, 80] {
+        let (mut state, donor, _) = grassland_city();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let viewer = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            81,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.set_met(donor, viewer);
+        w.update_player_sight(viewer, |p, _, _| {
+            for x in 0..8 {
+                p.discovered.insert(x);
+            }
+        });
+        // The city gives live vision near the middle of the map. Only
+        // a fog report at either end of map order covers column eight.
+        w.update_player_sight(donor, |p, _, _| {
+            p.discovered.insert(fog);
+        });
+        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        let awarded = |s: &GameState| s.history().contains(&(viewer, Circumnavigated));
+        assert_eq!(awarded(w.state()), fog == 8);
+        assert!(
+            w.state()
+                .players()
+                .get(viewer)
+                .unwrap()
+                .discovered
+                .contains(fog)
+        );
+        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        assert_eq!(awarded(w.state()), fog == 8);
+        crate::world::spawn_unit(r, &mut w, donor, i.scout, PlotId::new(0), None);
+        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        assert!(awarded(w.state()));
+    }
+}
+
+#[test]
+#[ignore = "requires the 228 circumnavigation and Everest moments"]
+fn gotm_228_circumnavigation_and_everest() {
+    use crate::progression::ages::exploration::Discoveries;
+    let d: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, _) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let circle = &d["circumnavigation"];
+    let trigger = num(&circle[1]) as usize;
+    w.set_turn(num(&circle[0]));
+    // The moment preserves the triggering plot, not earlier exploration.
+    // Supply every other column under fog, without inventing a unit path.
+    let width = num(&d["start"]["width"]) as usize;
+    w.update_player_sight(A, |p, _, _| {
+        for x in 0..width {
+            if x != trigger % width {
+                p.discovered.insert(x);
+            }
+        }
+    });
+    let mut seen = Discoveries::start(w.state(), A).unwrap();
+    let known = &w.state().players().get(A).unwrap().discovered;
+    seen.visit(known, w.state().board(), trigger, true);
+    seen.finish(r, &mut w, A);
+    assert_eq!(
+        w.state().players().get(A).unwrap().ages.era_score,
+        circle[2]
+    );
+
+    for row in d["everest"].as_array().unwrap() {
+        let owner = PlayerId::new(num(&row[1]));
+        let mut seen = Discoveries::start(w.state(), owner).unwrap();
+        let p = w.state().players().get(owner).unwrap();
+        let before = p.ages.era_score;
+        for index in [1092, 1176, 1177] {
+            assert_eq!(d["start"]["plots"][index]["f"], "FEATURE_EVEREST");
+            seen.visit(&p.discovered, w.state().board(), index, false);
+        }
+        // Each discovery is an isolated control. A fog-only reveal
+        // suffices for Everest even without any live sight source.
+        w.set_turn(num(&row[0]));
+        seen.finish(r, &mut w, owner);
+        assert_eq!(
+            w.state().players().get(owner).unwrap().ages.era_score - before,
+            row[2]
+        );
+    }
 }

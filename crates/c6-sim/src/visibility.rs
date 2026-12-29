@@ -491,7 +491,13 @@ fn rebuild_paths(
                 && let Some(batch) = &mut contacts
             {
                 let discovery = discoveries.as_mut().and_then(|found| {
-                    found.observe(&player.discovered, state.board(), i, true, unit)
+                    found.observe(
+                        |j| player.discovered.contains(j) || visible.contains(j),
+                        state.board(),
+                        i,
+                        true,
+                        unit,
+                    )
                 });
                 batch.view(donor, source, i, order[donor.index()], discovery);
                 if unit.is_some()

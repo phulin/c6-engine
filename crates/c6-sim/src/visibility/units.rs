@@ -770,7 +770,7 @@ pub(crate) fn publish(
                         if !p.visible.contains(i) {
                             let discovery = discoveries.as_mut().and_then(|found| {
                                 found.observe(
-                                    p.discovered,
+                                    |j| p.discovered.contains(j),
                                     b,
                                     i,
                                     true,

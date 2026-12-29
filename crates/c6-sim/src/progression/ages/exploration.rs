@@ -95,6 +95,7 @@ pub(crate) struct Discovery {
     continent: Option<u8>,
     wonder: Option<NaturalWonderKind>,
     witness: Option<UnitId>,
+    circumnavigated: bool,
 }
 
 impl Discovery {
@@ -127,14 +128,16 @@ impl Discovery {
                 }
             }
         }
-        if let Some(wonder) = self.wonder {
+        if let Some(wonder) = self.wonder
+            && !w
+                .state()
+                .history()
+                .contains(&(actor, MomentKey::DiscoveredWonder(wonder)))
+        {
             // ViewPlotContents latches the feature for every observer, even
             // on a map reveal. Later tiles of the same wonder do not fire
             // OnFindWonder or grant a second unit experience.
             let key = MomentKey::DiscoveredWonder(wonder);
-            if w.state().history().contains(&(actor, key)) {
-                return;
-            }
             let is_major = major(w.state(), actor);
             if is_major {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
@@ -164,6 +167,9 @@ impl Discovery {
                 crate::progression::experience::recon(r, w, unit, 10);
             }
         }
+        if self.circumnavigated {
+            record(r, w, actor, Moment::First(MomentKey::Circumnavigated));
+        }
     }
 }
 
@@ -175,12 +181,16 @@ pub(crate) struct Discoveries {
     continents: [BitMask64; 4],
     #[cfg(test)]
     pending: Vec<Discovery>,
-    new_visible: bool,
+    first_gap: Option<usize>,
 }
 impl Discoveries {
     pub(crate) fn start(s: &GameState, actor: PlayerId) -> Option<Self> {
         match s.players().get(actor)?.kind {
-            PlayerKind::Major => Some(Self::default()),
+            PlayerKind::Major => Some(Self {
+                first_gap: (!s.history().contains(&(actor, MomentKey::Circumnavigated)))
+                    .then_some(0),
+                ..Self::default()
+            }),
             PlayerKind::CityState => Some(Self {
                 minor: true,
                 ..Self::default()
@@ -191,7 +201,7 @@ impl Discoveries {
 
     pub(crate) fn observe(
         &mut self,
-        discovered: &c6_core::BitSet,
+        known: impl Fn(usize) -> bool,
         b: &c6_state::Board,
         i: usize,
         visible: bool,
@@ -213,13 +223,30 @@ impl Discoveries {
             (visible && c != 0 && self.continents[usize::from(c) / 64].insert(usize::from(c) % 64))
                 .then_some(c);
         let mut wonder = None;
-        if !discovered.contains(i) {
-            self.new_visible |= visible;
+        let mut circumnavigated = false;
+        if !known(i) {
+            // ViewPlotContents checks all explored columns on a first
+            // visible reveal only. A later fog copy in the same exchange
+            // cannot qualify this tile. Earlier columns stay covered for
+            // the rest of the batch, including during a sight rebuild.
+            if visible && let Some(mut x) = self.first_gap {
+                let width = usize::from(b.geometry().width());
+                while x < width
+                    && (x..b.plot_count())
+                        .step_by(width)
+                        .any(|j| j == i || known(j))
+                {
+                    x += 1;
+                }
+                circumnavigated = x == width;
+                self.first_gap = (!circumnavigated).then_some(x);
+            }
             wonder = b
                 .natural_wonder(plot)
                 .filter(|k| self.wonders.insert(k.index()));
         }
-        (continent.is_some() || wonder.is_some()).then_some(Discovery {
+        (continent.is_some() || wonder.is_some() || circumnavigated).then_some(Discovery {
+            circumnavigated,
             continent,
             wonder,
             witness,
@@ -234,7 +261,7 @@ impl Discoveries {
         i: usize,
         visible: bool,
     ) {
-        if let Some(found) = self.observe(discovered, b, i, visible, None) {
+        if let Some(found) = self.observe(|j| discovered.contains(j), b, i, visible, None) {
             self.pending.push(found);
         }
     }
@@ -246,25 +273,6 @@ impl Discoveries {
         #[cfg(test)]
         for found in self.pending {
             found.apply(r, w, actor);
-        }
-        if !self.minor
-            && self.new_visible
-            && !w
-                .state()
-                .history()
-                .contains(&(actor, MomentKey::Circumnavigated))
-        {
-            let p = w.state().players().get(actor).unwrap();
-            let width = usize::from(w.state().board().geometry().width());
-            // XP2 checks every column on first visible reveal. A continuous
-            // route or a wrapped map is not required.
-            if (0..width).all(|x| {
-                (x..p.discovered.len())
-                    .step_by(width)
-                    .any(|i| p.discovered.contains(i))
-            }) {
-                record(r, w, actor, Moment::First(MomentKey::Circumnavigated));
-            }
         }
     }
 }
