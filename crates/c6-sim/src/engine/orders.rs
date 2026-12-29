@@ -372,12 +372,6 @@ impl Simulator {
     ) {
         let exploring = order == RouteOrder::Explore;
         let attacking = order == RouteOrder::Attack;
-        // A tactical AI move can continue past newly sighted enemies.
-        // A newly visible defender on the goal still blocks a normal move.
-        let player = self.state.players().get(actor).unwrap();
-        let halt_on_contact = !exploring && player.kind != c6_state::PlayerKind::Barbarian;
-        let tactical = player.computer_difficulty().is_some()
-            || player.kind == c6_state::PlayerKind::CityState;
         let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
@@ -388,22 +382,29 @@ impl Simulator {
         if steps.first().is_some_and(|p| p.plot != destination) {
             steps.clear();
         }
+        // A tactical AI move can continue past newly sighted enemies.
+        // A newly visible defender on the goal still blocks a normal move.
+        let player = self.state.players().get(actor).unwrap();
+        let halt_on_contact = !exploring && player.kind != c6_state::PlayerKind::Barbarian;
+        let tactical = player.computer_difficulty().is_some()
+            || player.kind == c6_state::PlayerKind::CityState;
         // During closing automation a voluntary stop before a friendly
         // stack can still leave a legal alternative this turn (Standard
-        // seed 44, 117355). Keep waits for unaffordable terrain cached.
+        // seed 44, 117355). A visible foreign archer at peace blocks the
+        // same stop (Standard 43, 181900). Keep terrain waits cached.
         if order == RouteOrder::KnownProjected(false)
             && let Some(next) = steps.last()
             && next.turn > self.state.turn()
             && let Some(u) = self.state.units().get(unit)
-            && movement::has_friendly_formation_conflict(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                self.rules.unit(u.kind),
-                next.plot,
-                Some(unit),
-            )
+            && self.runtime.units_at(next.plot).any(|other| {
+                let Some(v) = self.state.units().get(other) else {
+                    return false;
+                };
+                other != unit
+                    && movement::orders::friendly_slot(&self.rules, &self.state, u, v)
+                    && (actor == v.owner
+                        || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
+            })
         {
             steps.clear();
         }

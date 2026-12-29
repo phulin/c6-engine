@@ -861,22 +861,25 @@ fn closing_automation_can_rejoin_a_blocked_civilian_route_tomorrow() {
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();
-    for (cached, occupied, civilian) in [
-        (false, false, false),
-        (true, false, false),
-        (true, true, false),
-        (false, true, true),
-        (true, true, true),
+    for (cached, blocker, civilian) in [
+        (false, None, false),
+        (true, None, false),
+        (true, Some(MOHENJO), false),
+        // Standard 43, 181900. A peaceful foreign archer occupies the
+        // next stop. The scout takes an open alternate step at turn end.
+        (true, Some(ROME), false),
+        (false, Some(MOHENJO), true),
+        (true, Some(MOHENJO), true),
     ] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let mut w = sim.state.world_mut(&mut sim.deltas);
         let kind = if civilian { ids.builder } else { ids.slinger };
-        if occupied {
+        if let Some(owner) = blocker {
             // Standard seed 44, 117355 reroutes around a friendly slinger.
             // Seed 46, 98345 waits before a friendly builder on the next
             // leg of a projected route that avoids capture.
-            spawn_unit(r, &mut w, MOHENJO, kind, next, None);
+            spawn_unit(r, &mut w, owner, kind, next, None);
         } else {
             w.set_route(next, RouteTier::None);
             w.set_terrain(next, Terrain::Grassland, true);
@@ -904,14 +907,14 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
                         tunnel: false,
                         // Standard 44, 117191. The prior move already
                         // brought the hill into view before automation.
-                        unseen: !occupied && plot == next,
+                        unseen: blocker.is_none() && plot == next,
                     })
                     .to_vec(),
             );
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
-        let wait = cached && (!occupied || civilian);
+        let wait = cached && (blocker.is_none() || civilian);
         assert_eq!(u.plot, if wait { start } else { east });
         assert_eq!(u.movement.is_zero(), !wait);
         assert!(u.has_pending_operation());
