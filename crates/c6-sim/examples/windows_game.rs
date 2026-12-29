@@ -568,9 +568,9 @@ impl Game {
                 self.sim.state().rng().gameplay.call_count()
             );
         }
-        // The engine clears orders when their unit is attacked. Apply the
-        // same rule to requests still waiting outside the engine. Online
-        // 38487 remains queued until the attack at 40597 (clear at 40611).
+        // Combat and disasters also interrupt requests still waiting outside
+        // the engine. Standard 43's spearman queues a move at 185850, takes
+        // flood damage at 189374 and has no order before restoring moves.
         let pending: Vec<_> = self
             .waiting
             .keys()
@@ -603,11 +603,12 @@ impl Game {
                 }
             }
         }
-        if report
-            .events
-            .iter()
-            .any(|e| matches!(e, c6_sim::GameEvent::CombatResolved { .. }))
-        {
+        if report.events.iter().any(|e| {
+            matches!(
+                e,
+                c6_sim::GameEvent::CombatResolved { .. } | c6_sim::GameEvent::Disaster(_)
+            )
+        }) {
             for (id, hp) in pending {
                 if self.sim.state().units().get(id).is_none_or(|u| u.hp < hp) {
                     self.waiting.remove(&id);
