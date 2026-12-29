@@ -400,6 +400,31 @@ impl Simulator {
         {
             steps.clear();
         }
+        // A civilian waits behind a friendly stack (Standard 46, 98345),
+        // but can continue once it moves away (124152, then 124165).
+        // Recheck the route with capture avoidance before spending the move.
+        if order == RouteOrder::KnownProjected(true)
+            && let Some(next) = steps.last()
+            && next.turn > self.state.turn()
+            && self
+                .state
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(next.plot.index())
+            && movement::prepare_step(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                unit,
+                next.plot,
+            )
+            .is_ok()
+        {
+            steps.clear();
+        }
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
         let mut retry = false;

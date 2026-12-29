@@ -544,6 +544,53 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     );
 }
 
+// Standard 46, 124152. The settler leaves the builder's next tile at
+// 124165. Closing automation can now spend the builder's remaining move.
+#[test]
+fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let next = shift(start, 1);
+    let destination = shift(start, 2);
+    let turn = sim.state.turn() + 1;
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    for plot in [start, next, destination] {
+        w.set_route(plot, RouteTier::Classical);
+    }
+    let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
+    let settler = spawn_unit(r, &mut w, MOHENJO, ids.settler, next, None);
+    w.edit_unit(builder, |u| {
+        u.standing_order = StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+        u.avoid_capture = true;
+        u.has_moved = true;
+        u.movement = MovementPoints::ONE;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_waypoints(
+        builder,
+        [destination, next]
+            .map(|plot| c6_state::game::Waypoint {
+                plot,
+                turn,
+                tunnel: false,
+                unseen: false,
+            })
+            .to_vec(),
+    );
+    w.move_unit(settler, shift(start, 3));
+    publish(&mut sim);
+    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    let u = sim.state.units().get(builder).unwrap();
+    assert_eq!(u.plot, next);
+    assert!(u.movement.is_zero());
+    assert!(u.has_pending_operation());
+}
+
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();
