@@ -51,7 +51,7 @@ pub struct Simulator {
     #[cfg(feature = "native-replay")]
     finished_orders: Option<PlayerId>,
     #[cfg(feature = "native-replay")]
-    automation_cursor: usize,
+    automation_cursor: (usize, Option<c6_core::TradeRouteId>),
     #[cfg(feature = "native-replay")]
     initial_danger: Option<(PlayerId, Vec<u16>)>,
 }
@@ -316,7 +316,7 @@ impl Simulator {
             #[cfg(feature = "native-replay")]
             finished_orders: None,
             #[cfg(feature = "native-replay")]
-            automation_cursor: 0,
+            automation_cursor: (0, None),
             #[cfg(feature = "native-replay")]
             initial_danger: None,
         }

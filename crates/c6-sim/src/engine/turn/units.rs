@@ -187,7 +187,17 @@ impl Simulator {
             .human_difficulty
             .is_some();
         #[cfg(feature = "native-replay")]
-        let mut cursor = std::mem::take(&mut self.automation_cursor);
+        let (mut cursor, returned) = std::mem::take(&mut self.automation_cursor);
+        // XP2 checks completion after FinishMoves (Standard seed 44,
+        // 179719). Resume this trader before visiting another roster slot.
+        #[cfg(feature = "native-replay")]
+        if let Some(route) = returned {
+            crate::economy::trade::complete_route(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                route,
+            );
+        }
         #[cfg(not(feature = "native-replay"))]
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
@@ -220,7 +230,7 @@ impl Simulator {
                 if let Some(key) = route {
                     let movement = u.movement;
                     let can_move = !movement.is_zero();
-                    crate::economy::trade::settle_route(
+                    let returned = crate::economy::trade::advance_route(
                         &self.rules,
                         &mut self.state.world_mut(&mut self.deltas),
                         key,
@@ -230,9 +240,16 @@ impl Simulator {
                     if pause_at_trader && can_move {
                         #[cfg(feature = "native-replay")]
                         {
-                            self.automation_cursor = cursor;
+                            self.automation_cursor = (cursor, returned.then_some(key));
                         }
                         return Some((id, movement));
+                    }
+                    if returned {
+                        crate::economy::trade::complete_route(
+                            &self.rules,
+                            &mut self.state.world_mut(&mut self.deltas),
+                            key,
+                        );
                     }
                     continue;
                 }

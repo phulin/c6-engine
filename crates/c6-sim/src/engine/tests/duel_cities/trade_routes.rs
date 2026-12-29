@@ -699,3 +699,56 @@ fn recorded_trader_arrival_precedes_the_rest_of_deactivation() {
     uninterrupted.finish_activation(ROME, &mut Vec::new());
     assert_eq!(recorded.state(), uninterrupted.state());
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn final_trader_arrival_keeps_the_route_until_finish_moves_returns() {
+    use c6_core::MovementPoints;
+
+    let (mut state, _, port, _, trader) = crossing();
+    unlock(&mut state.world_mut(&mut DeltaLog::new()));
+    let mut sim = checkpoint(&state);
+    send(&mut sim, trader, port);
+    let mut state = sim.snapshot();
+    let turn = state.turn();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Dispatch has taken the first of 34 steps. Stop one tile from home.
+    for elapsed in 1..33 {
+        w.set_turn(turn + elapsed);
+        trade::settle_routes(sim.rules(), &mut w, ROME);
+    }
+    w.set_turn(turn + 33);
+    let balance = MovementPoints::from_whole(2);
+    w.edit_unit(trader, |u| u.movement = balance);
+
+    let mut recorded = checkpoint(&state);
+    recorded.external_ai = true;
+    let mut uninterrupted = checkpoint(&state);
+    uninterrupted.external_ai = true;
+    assert_eq!(recorded.next_recorded_trader(), Some((trader, balance)));
+    let s = recorded.state();
+    let u = s.units().get(trader).unwrap();
+    assert_eq!((u.plot, u.movement), (row(37), MovementPoints::ZERO));
+    assert!(trade::is_active_trader(s, trader));
+    assert!(
+        !s.cities()
+            .get(port)
+            .unwrap()
+            .trading_posts
+            .contains(ROME.index())
+    );
+    recorded.finish_recorded_orders();
+    uninterrupted.finish_recorded_orders();
+    assert_eq!(recorded.state(), uninterrupted.state());
+    assert!(recorded.state().trade_routes().is_empty());
+    assert!(
+        recorded
+            .state()
+            .cities()
+            .get(port)
+            .unwrap()
+            .trading_posts
+            .contains(ROME.index())
+    );
+}

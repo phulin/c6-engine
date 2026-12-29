@@ -7,9 +7,12 @@ mod travel;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
+#[cfg(test)]
+pub(crate) use travel::settle_route;
 pub use travel::settle_routes;
 pub(crate) use travel::{
-    annex, apply_establish_route, connect_capital, extend_routes, refresh_itineraries, settle_route,
+    advance_route, annex, apply_establish_route, complete_route, connect_capital, extend_routes,
+    refresh_itineraries,
 };
 
 /// Fresh movement test, independent of active itineraries, capacity,

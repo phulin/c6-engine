@@ -149,7 +149,7 @@ pub(crate) fn apply_establish_route(
         );
     }
     crate::progression::boosts::on_route_started(rules, ids, world, actor);
-    advance(rules, world, id, true);
+    settle_route(rules, world, id, true);
 }
 
 // Earlier snapshots only recorded a stationary Trader and a countdown.
@@ -258,24 +258,31 @@ pub(crate) fn settle_route(
     id: TradeRouteId,
     can_move: bool,
 ) {
+    if advance_route(rules, world, id, can_move) {
+        complete_route(rules, world, id);
+    }
+}
+
+/// Move the trader and report whether CheckComplete should expire its route.
+/// FinishMoves still sees the route on the final step home.
+pub(crate) fn advance_route(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    id: TradeRouteId,
+    can_move: bool,
+) -> bool {
     let Some(r) = world.state().trade_routes().get(id) else {
-        return;
+        return false;
     };
     if r.path.is_empty() && resume(world, rules, id).is_none() {
         world.cancel_trade_route(id);
-        return;
+        return false;
     }
-    advance(rules, world, id, can_move);
-}
-
-fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) {
     let state = world.state();
-    let Some(r) = state.trade_routes().get(id) else {
-        return;
-    };
+    let r = state.trade_routes().get(id).unwrap();
     if r.path.len() < 2 || state.units().get(r.trader_unit).is_none() {
         world.cancel_trade_route(id);
-        return;
+        return false;
     }
     let leg = r.path.len() as u32 - 1;
     let cycle = 2 * leg;
@@ -292,20 +299,19 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, ca
             .get(r.trader_unit)
             .is_some_and(|u| u.plot == r.path[0]);
         if earliest == 0 && at_home {
-            complete(rules, world, id);
-        } else {
-            let next = if remaining == 0 { cycle } else { remaining };
-            if next != left {
-                world.set_trade_route_remaining(id, next as u16);
-            }
+            return true;
         }
-        return;
+        let next = if remaining == 0 { cycle } else { remaining };
+        if next != left {
+            world.set_trade_route_remaining(id, next as u16);
+        }
+        return false;
     }
     let index = leg - leg.abs_diff(to_home);
     let to = r.path[index as usize];
     if to.index() >= state.board().plot_count() {
         world.cancel_trade_route(id);
-        return;
+        return false;
     }
     let trader = r.trader_unit;
     let actor = r.owner;
@@ -334,12 +340,10 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, ca
     }
     // Commit the final step before removal freezes the return cursor.
     world.set_trade_route_remaining(id, remaining as u16);
-    if remaining == 0 {
-        complete(rules, world, id);
-    }
+    remaining == 0
 }
 
-fn complete(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+pub(crate) fn complete_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     if let Some(route) = world.remove_trade_route(id) {
         // ExpireRoute creates both posts before cleanup signals
         // successful completion to the era manager.
