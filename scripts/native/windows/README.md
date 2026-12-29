@@ -252,6 +252,12 @@ The program treats those as effects. Some choices must be inferred from
 events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
+For move, fortify and swap cancellations, `game.py` pairs
+`UnitOperationDeactivated` with the next `UnitOperationsCleared` for the
+same unit outside a request. Rebuild an older index with `game.py` if it
+omits swap cancellations. Standard seed 46 event 235681 clears the horse
+archer's swap before its next move.
+
 The Standard opening test reads `full-standard/seed-42/game.jsonl` under
 `artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
 then `draws-standard`. Older recordings may lack the Diplomatic Favor

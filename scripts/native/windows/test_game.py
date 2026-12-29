@@ -5,7 +5,24 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from game import selected_belief, replay
+from game import canceled_order, selected_belief, replay
+
+
+class CanceledOrders(unittest.TestCase):
+    def test_swap_deactivation_preserves_the_unit_reference(self):
+        # Standard 46, 235681. The operation hash precedes the unit reference.
+        ref = bytes.fromhex("b78b54f0000400000100002108000000")
+        payload = bytes(60) + struct.pack("<I", 0x7FA205D1) + ref
+        row = dict(event_index=9, step=4, turn=3)
+        row["payload"] = (payload + struct.pack("<HHI", 5, 1, 983041)).hex()
+        self.assertEqual(
+            canceled_order(row),
+            dict(kind="action", name="cancel_swap", owner=5, unit=983041,
+                 event_index=9, step=4, turn=3),
+        )
+        row["payload"] = (payload + struct.pack("<HHI", 5, 2, 983041)).hex()
+        with self.assertRaises(ValueError):
+            canceled_order(row)
 
 
 class CivicVotes(unittest.TestCase):

@@ -1074,12 +1074,18 @@ impl Game {
                 }
                 cmd
             }
-            "cancel_move" | "cancel_fortify" => {
+            "cancel_move" | "cancel_fortify" | "cancel_swap" => {
                 let unit = *self
                     .units
                     .get(&(actor, num(&a["unit"])))
                     .ok_or_else(|| format!("unknown unit in {a}"))?;
-                if key == "cancel_move" && self.waiting.get(&unit) == Some(&Waiting::Other(19)) {
+                // Standard 46, 235681. The horse archer cancels a queued
+                // swap before requesting a move to its own tile.
+                if matches!(
+                    (key, self.waiting.get(&unit)),
+                    ("cancel_move", Some(Waiting::Other(19)))
+                        | ("cancel_swap", Some(Waiting::Swap(_)))
+                ) {
                     self.waiting.remove(&unit);
                     return Ok(());
                 }
@@ -2243,6 +2249,29 @@ fn held_swap_checks_adjacency_on_its_owners_activation() {
     assert!(!distant.retain_on_activation(state, u.owner, id));
     assert!(Waiting::Swap(target(1)).retain_on_activation(state, u.owner, id));
     assert!(Waiting::Other(19).retain_on_activation(state, u.owner, id));
+}
+
+#[test]
+fn explicit_swap_cancellation_requires_a_pending_swap() {
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let actor = seat(0);
+    let (id, _) = game
+        .sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor)
+        .unwrap();
+    game.units.insert((actor, 1), id);
+    let cancel = serde_json::json!({"kind":"action", "name":"cancel_swap", "owner":0, "unit":1});
+    game.waiting.insert(id, Waiting::Other(19));
+    assert!(game.step(&cancel).is_err());
+    assert_eq!(game.waiting[&id].handler(), 19);
+    game.waiting.insert(id, Waiting::Swap(PlotId::new(12)));
+    game.step(&cancel).unwrap();
+    assert!(!game.waiting.contains_key(&id));
+    assert!(game.step(&cancel).is_err());
+    assert_eq!(game.orders, 0);
 }
 
 #[test]

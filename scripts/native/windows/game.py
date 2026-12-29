@@ -249,12 +249,14 @@ def cities(data):
 
 
 def canceled_order(row):
-    # UnitOperationDeactivated. Require a matching
-    # UnitOperationsCleared outside a unit request is a separate AI order.
+    # UnitOperationDeactivated. The caller requires a matching
+    # UnitOperationsCleared outside a unit request for a separate AI order.
     payload = bytes.fromhex(row["payload"])
-    name = {"682f0f58": "cancel_move", "e8f7a6d3": "cancel_fortify"}.get(
-        payload[60:64].hex()
-    )
+    name = {
+        "682f0f58": "cancel_move",
+        "e8f7a6d3": "cancel_fortify",
+        "d105a27f": "cancel_swap",
+    }.get(payload[60:64].hex())
     if len(payload) != 88 or not name:
         return None
     if payload[-24:-8] != bytes.fromhex("b78b54f0000400000100002108000000"):
