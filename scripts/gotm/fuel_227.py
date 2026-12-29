@@ -83,6 +83,17 @@ def attach_coast(core, save, pair, phase):
     save.require(len(starts) == len(plots) + 1 and all(
         struct.unpack_from("<I", core, a + 12)[0] == save.type_id(plot["t"])
         for a, plot in zip(starts, plots)), "unexpected plot vector")
+    for a, plot in zip(starts, plots):
+        key, amount = struct.unpack_from("<IH", core, a + 27)
+        save.require(amount == int(key != 0xffffffff), "unexpected plot quantity")
+    for q in (2187, 3290):
+        _, city, district, owner = struct.unpack_from("<iiib", core, starts[q+1] - 17)
+        marker = struct.pack("<5iI", 15, district, q % board["width"], q // board["width"],
+                             city, save.type_id("DISTRICT_CAMPUS"))
+        campus, = re.finditer(re.escape(marker), core)
+        save.require(owner == plots[q]["saved_owner"] and core[campus.start()+44] == 1,
+                     "completed strategic Campus")
+        plots[q]["strategic_campus"] = True
     # Plot v6 stores improvement control separately just before the route.
     # In these five seats no builder owns a site outside their territory.
     seats = {0, 9, 11, 14, 16}

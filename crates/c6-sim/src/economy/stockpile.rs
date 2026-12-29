@@ -333,9 +333,41 @@ fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -
     };
     let extracted = extraction(rules, state, player);
     let gains = with_grants(rules, state, player, extracted);
-    if !gains.iter().any(|&n| n > 0) {
-        return extracted;
+    if gains.iter().any(|&n| n > 0) {
+        credit(rules, world, actor, gains);
     }
+    extracted
+}
+
+/// RevealResourceOnVisibleTiles credits the plot quantity once, before the
+/// discovery signal. Unlike activation, a district must already be complete.
+/// XP2 deposits have one copy, independent of their improved extraction rate.
+pub(crate) fn discover(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plot: c6_core::PlotId,
+    resource: ResourceKind,
+) {
+    let state = world.state();
+    if !super::luxuries::extracted(rules, state, plot, resource)
+        && state.board().wonder(plot).is_none()
+    {
+        return;
+    }
+    let mut gains = [0; 64];
+    gains[resource.index()] = 1;
+    credit(rules, world, actor, gains);
+    super::allocate_luxuries(rules, world, actor);
+}
+
+/// OnPlayerResourcesChanged forwards positive stock changes, including
+/// discovery, without transferring old inventory or changing anyone's rate.
+fn credit(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
+    let state = world.state();
+    let Some(player) = state.players().get(actor) else {
+        return;
+    };
     let mut recipients = c6_core::BitMask64::EMPTY;
     let mut destination = actor;
     if player.kind == PlayerKind::CityState {
@@ -363,7 +395,6 @@ fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -
             super::allocate_luxuries(rules, world, id);
         }
     }
-    extracted
 }
 
 /// Resources::CheckNotifications runs after all power conversions. The

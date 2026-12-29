@@ -126,6 +126,18 @@ fn gotm_227_radio_at_the_second_center() {
     let before = w.state().players().get(A).unwrap().ages.era_score;
     progression::grant_technology(r, &mut w, A, radio);
     assert_eq!(rate(w.state()), 2);
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!(p.strategic_amount(i.aluminum), 1);
+    assert_eq!(p.resource_rate(i.aluminum).extracted, 0);
+    economy::collect_strategic_resources(r, &mut w, A);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .strategic_amount(i.aluminum),
+        3
+    );
     let mut events = vec![];
     crate::engine::turn::income::report_progress(&mut w, &mut events);
     let media = r
@@ -221,6 +233,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         progression::grant_technology(r, &mut w, A, i.bronze_working);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.remembered[neutral.index()].resource, i.iron);
+        assert_eq!(p.strategic_amount(i.iron), i32::from(explored));
         assert_eq!(p.tech_boosts.contains(i.iron_working.index()), explored);
         assert_eq!(
             p.current_tech,
@@ -354,5 +367,90 @@ fn gotm_227_pantheon_and_civilian_prices() {
             p.record_training(kind);
         }
         assert_eq!(economy::current_unit_cost(r, w.state(), A, kind), price);
+    }
+}
+
+#[test]
+fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
+    let (r, i) = stock_rules();
+    let mut state = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 10, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let [center, campus, mine, damaged] = [44, 43, 45, 54].map(PlotId::new);
+    let city =
+        crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.campus,
+            plot: campus,
+        },
+    );
+    let district = w.state().board().district(campus).unwrap();
+    for plot in [center, campus, mine, damaged] {
+        w.set_resource(plot, i.aluminum);
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot.index());
+        });
+    }
+    for plot in [mine, damaged] {
+        w.set_improvement(plot, i.mine);
+    }
+    w.set_improvement_pillaged(damaged, true);
+    w.player_mut(A).unwrap().strategic_stock_mut()[i.aluminum.index()] = 50;
+    for (complete, pillaged, credit, rate) in [
+        (false, false, 2, 6),
+        (true, true, 2, 4),
+        (true, false, 3, 6),
+    ] {
+        let mut branch = state.clone();
+        let mut log = DeltaLog::new();
+        let mut w = branch.world_mut(&mut log);
+        w.edit_district(district, |d| {
+            d.completed = complete;
+            d.pillaged = pillaged;
+        });
+        crate::progression::grant_technology(
+            r,
+            &mut w,
+            A,
+            r.resource(i.aluminum).reveal_tech.unwrap(),
+        );
+        let p = w.state().players().get(A).unwrap();
+        assert_eq!(p.strategic_amount(i.aluminum), 50 + credit);
+        assert_eq!(
+            economy::stockpile::accumulation(r, w.state(), p)[i.aluminum.index()],
+            rate
+        );
+        economy::stockpile::trim(r, &mut w, A);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .strategic_amount(i.aluminum),
+            50
+        );
     }
 }

@@ -873,7 +873,18 @@ fn gotm_227_donor_reports_after_patron_research() {
     }
     publish(&mut sim);
     let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mexico = PlayerId::new(12);
+    let stock = |s: &GameState| {
+        [A, mexico].map(|id| s.players().get(id).unwrap().strategic_amount(ids.aluminum))
+    };
+    economy::collect_strategic_resources(r, &mut w, mexico);
+    assert_eq!(stock(w.state()), [0, 0]);
+    w.set_turn(170);
     crate::progression::grant_technology(r, &mut w, A, radio);
+    // Patron research reveals a foreign deposit but cannot credit its plot count.
+    assert_eq!(stock(w.state()), [0, 0]);
+    economy::collect_strategic_resources(r, &mut w, mexico);
+    assert_eq!(stock(w.state()), [2, 0]);
     publish(&mut sim);
     let check = |s: &GameState| {
         for &(donor, plot, kind) in &sites {
@@ -897,7 +908,18 @@ fn gotm_227_donor_reports_after_patron_research() {
         economy::district_adjacency_yields(r, s, ids.industrial_zone, district).production
     };
     let before = production(w.state());
-    crate::progression::grant_technology(r, &mut w, PlayerId::new(12), radio);
+    // The donor's own discovery credits its patron separately from collection.
+    crate::progression::grant_technology(r, &mut w, mexico, radio);
+    assert_eq!(stock(w.state()), [3, 0]);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(mexico)
+            .unwrap()
+            .resource_rate(ids.aluminum)
+            .extracted,
+        2
+    );
     publish(&mut sim);
     assert_eq!(production(sim.state()), before + 100);
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();

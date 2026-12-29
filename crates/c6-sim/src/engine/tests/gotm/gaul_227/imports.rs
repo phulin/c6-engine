@@ -83,6 +83,7 @@ fn gotm_227_imported_resources() {
         let patron = w.state().suzerain(owner).map_or(-1, |p| p.index() as i32);
         assert_eq!(row["patron"], patron);
     }
+    strategic_accounts(&pair, w.state().clone(), &cities, &hosts);
     for (n, p) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
         let (Some(name), Some(owner)) = (p["r"].as_str(), p["saved_owner"].as_u64()) else {
             continue;
@@ -700,4 +701,120 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     influence::grant(r, &mut w, PlayerId::new(5), cardiff, 2);
     let p = panel(&w, home);
     assert_eq!((p.free, p.required, p.missing), (3, 5, 2));
+}
+
+// Branch before luxury allocations. Check the saved rates independently of
+// prior spending, then check a capped rollover with no other transactions.
+fn strategic_accounts(
+    pair: &Value,
+    mut state: GameState,
+    cities: &[(u32, c6_core::CityId)],
+    hosts: &[c6_core::CityId],
+) {
+    use economy::stockpile;
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let records = &pair["strategic_accounts"];
+    let kinds: Vec<_> = r
+        .resources
+        .iter()
+        .filter(|d| d.class == c6_rules::ResourceClass::Strategic)
+        .map(|d| (d.kind, format!("RESOURCE_{}", d.key.to_ascii_uppercase())))
+        .collect();
+    assert_eq!(kinds.len(), 7);
+    for (n, p) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        let Some(&(kind, _)) = kinds.iter().find(|(_, key)| p["r"] == key.as_str()) else {
+            continue;
+        };
+        let city = match p["saved_owner"].as_u64() {
+            Some(0) => cities.iter().find(|(id, _)| p["oc"] == *id).unwrap().1,
+            Some(seat @ 8..=19) => hosts[seat as usize - 8],
+            _ => continue,
+        };
+        let plot = PlotId::new(n as u32);
+        w.transfer_territory(city, plot);
+        if p["strategic_campus"] == true {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                &mut w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind: i.campus,
+                    plot,
+                },
+            );
+        } else if let Some(key) = p["im"].as_str() {
+            let imp = r
+                .improvements
+                .iter()
+                .find(|d| {
+                    key.trim_start_matches("IMPROVEMENT_")
+                        .eq_ignore_ascii_case(&d.key)
+                })
+                .unwrap();
+            w.set_improvement(plot, imp.kind);
+            w.set_improvement_pillaged(plot, p["p"] == true);
+        } else if p["placed"] == true {
+            assert_eq!(n, 3338);
+        }
+        w.set_resource(plot, kind);
+    }
+    for &(k, _) in &kinds {
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(r.resource(k).reveal_tech.unwrap());
+    }
+    // Seat 15 has no patron. Supply its own Horse reveal.
+    w.player_mut(PlayerId::new(15))
+        .unwrap()
+        .insert_tech(r.resource(i.horses).reveal_tech.unwrap());
+    for seat in 8..20 {
+        let minor = PlayerId::new(seat);
+        let row = &records[seat.to_string()];
+        for (k, key) in &kinds {
+            let mut player = w.player_mut(minor).unwrap();
+            player.strategic_stock_mut()[k.index()] = num(&row[key][0]) as i32;
+            player.change_reserved_resource(*k, num(&row[key][2]) as i32);
+        }
+        economy::collect_strategic_resources(r, &mut w, minor);
+        stockpile::trim(r, &mut w, minor);
+        let player = w.state().players().get(minor).unwrap();
+        for (k, key) in &kinds {
+            assert_eq!(
+                row[key][1],
+                player.resource_rate(*k).extracted * 256,
+                "seat {seat} {key}"
+            );
+            assert_eq!(
+                row[key][0],
+                player.strategic_amount(*k),
+                "seat {seat} {key}"
+            );
+        }
+    }
+    let p = w.state().players().get(A).unwrap();
+    for balance in stockpile::balances(r, w.state(), p) {
+        assert_eq!(balance.city_states, p.strategic_amount(balance.resource));
+    }
+    for (k, n) in [(i.horses, 4), (i.iron, 4), (i.niter, 2), (i.aluminum, 2)] {
+        assert_eq!(p.strategic_amount(k), n);
+    }
+    economy::collect_strategic_resources(r, &mut w, A);
+    let p = w.state().players().get(A).unwrap();
+    for (k, key) in &kinds {
+        assert_eq!(
+            records["0"][key][1],
+            p.resource_rate(*k).extracted * 256,
+            "Gaul {key}"
+        );
+    }
+    // Compare the combined inflows with stock, without inferring any orders.
+    for k in [i.horses, i.iron, i.niter, i.aluminum] {
+        let key = format!("RESOURCE_{}", r.resource(k).key.to_ascii_uppercase());
+        let residual = num(&records["0"][key][0]) as i32 - p.strategic_amount(k);
+        assert_eq!(residual, if k == i.aluminum { 0 } else { 50 });
+    }
 }

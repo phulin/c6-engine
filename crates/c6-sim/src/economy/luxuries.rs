@@ -135,7 +135,7 @@ pub fn supply(r: &CompiledRules, s: &GameState, p: &Player, k: ResourceKind) -> 
     inventory(r, s, p).get(k.index()).copied()
 }
 
-fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
+pub(super) fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
     let b = s.board();
     b.district(plot)
         .and_then(|d| s.districts().get(d))

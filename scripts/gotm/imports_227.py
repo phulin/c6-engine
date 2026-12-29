@@ -17,6 +17,8 @@ def imports(core, save, pair, centers):
                 if struct.unpack_from("<I", core, m.start()+1044)[0] == save.type_id("RESOURCE_MAIZE")]
     check(len(influence) == len(accounts) == 22, "player components")
     minors = pair["minor_imports"] = []
+    strategic = pair["strategic_accounts"] = {}
+    kinds = {"RESOURCE_" + k for k in "ALUMINUM COAL HORSES IRON NITER OIL URANIUM".split()}
     for seat in [0, *range(8, 20)]:
         offset = influence[seat]
         check(accounts[seat] < offset < accounts[seat+1], "seat order")
@@ -27,6 +29,19 @@ def imports(core, save, pair, centers):
             check(count == 3, "resource ownership")
             if key in keys and (owned or received or sent):
                 balances[keys[key]] = [owned, received, sent]
+        # The full Q8 extraction vector follows ownership. Skip the
+        # variable-length luxury awards to reach the reservation vector.
+        rates = dict(r.read("Ii") for _ in range(r.count()))
+        for _ in range(r.count()):
+            r.read("iI")
+        held = dict(r.read("Ii") for _ in range(r.count()))
+        check(len(rates) == 54 and rates.keys() == held.keys(), "resource keys")
+        rows = strategic[seat] = {}
+        for name in sorted(kinds):
+            key = save.type_id(name)
+            stock, received, sent = balances.get(name, (0, 0, 0))
+            check(not received and not sent, "unexpected strategic trade")
+            rows[name] = [stock, rates[key], held[key]]
         if not seat:
             pair["resource_accounts"] = balances
             continue
