@@ -1475,15 +1475,25 @@ impl Game {
                 if name == "unit_operation" {
                     self.mission_without_order.remove(&unit);
                 }
-                // Plunder can run while a movement request remains pending
-                // (Online 52528 through 52559). It does not replace it.
-                if key == "UNITCOMMAND_PLUNDER_TRADE_ROUTE" {
-                    return self.issue(
-                        actor,
-                        Command::Combat(c6_sim::CombatOrder::PlunderTradeRoute { unit }),
-                    );
+                // These commands spend the remaining moves without replacing
+                // the queue. Plunder can run during a movement request
+                // (Online 52528), and Condemn preserves the archer's activity
+                // (Standard 45, 279220).
+                match key {
+                    "UNITCOMMAND_PLUNDER_TRADE_ROUTE" => {
+                        return self.issue(
+                            actor,
+                            Command::Combat(c6_sim::CombatOrder::PlunderTradeRoute { unit }),
+                        );
+                    }
+                    "UNITCOMMAND_CONDEMN_HERETIC" => {
+                        return self.issue(
+                            actor,
+                            Command::Combat(c6_sim::CombatOrder::CondemnHeretic { unit }),
+                        );
+                    }
+                    _ => {}
                 }
-                // FinishMoves spends the balance without replacing the queue.
                 if name == "finish_moves" {
                     return self.issue(actor, Command::Movement(Move::FinishMoves { unit }));
                 }
@@ -2516,10 +2526,9 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
     assert!(game.waiting.get(&id) == Some(&Waiting::Other(19)));
 }
 
-#[test]
-fn unavailable_missionary_operation_waits_only_after_spending_movement() {
+#[cfg(test)]
+fn missionary_on_open_ground(moves: u32) -> (c6_state::GameState, UnitId) {
     use c6_core::MovementPoints;
-    use serde_json::json;
     let mut sim = Simulator::new_stock(Default::default());
     let ids = sim.stock_ids();
     let settler = sim
@@ -2538,6 +2547,81 @@ fn unavailable_missionary_operation_waits_only_after_spending_movement() {
     )
     .unwrap();
     let home = sim.state().cities().iter().next().unwrap().0;
+    let mut state = sim.snapshot();
+    let (id, _) = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+        .unwrap();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let religion = w.insert_religion(c6_state::Religion {
+        id: c6_core::ReligionId::NONE,
+        founder: seat(0),
+        holy_city: home,
+        founder_belief: ids.belief_tithe,
+        follower_belief: ids.belief_work_ethic,
+        worship: None,
+        enhancer: None,
+    });
+    w.move_unit(id, PlotId::new(3));
+    w.edit_unit(id, |u| {
+        u.religion = Some(religion);
+        u.kind = ids.missionary;
+        u.movement_start = MovementPoints::from_whole(6);
+        u.movement = MovementPoints::from_whole(moves);
+        u.has_moved = moves < 6;
+        u.charges = 3;
+    });
+    (state, id)
+}
+
+#[test]
+fn condemn_heretic_removes_the_missionary_and_preserves_the_archers_activity() {
+    use serde_json::json;
+    let (mut state, missionary) = missionary_on_open_ground(4);
+    let ids = c6_rules::stock_rules().1;
+    let actor = seat(1);
+    let archer = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .unwrap()
+        .0;
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(actor);
+    w.set_met(actor, seat(0));
+    w.set_war(actor, seat(0), true);
+    w.player_mut(actor).unwrap().set_human_difficulty(None);
+    w.move_unit(archer, PlotId::new(3));
+    w.edit_unit(archer, |u| {
+        u.kind = ids.archer;
+        u.standing_order = c6_state::StandingOrder::Skip;
+        u.movement = c6_core::MovementPoints::from_whole(2);
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.units.insert((actor, 1), archer);
+    let mut unit = json!({
+        "owner":1, "id":1, "x":3, "y":0, "damage":0, "moves":512,
+        "attacks":1, "fortify":0, "embarked":0, "activity":"047c048b",
+        "queue":0, "front":-1,
+    });
+    game.step(&json!({
+        "kind":"action","name":"unit_command","event_index":1,"owner":1,
+        "type_key":"UNITCOMMAND_CONDEMN_HERETIC","unit_key":"UNIT_ARCHER",
+        "handler":9,"parameters":null,"before":unit,
+    }))
+    .unwrap();
+    unit["moves"] = json!(0);
+    game.step(&json!({"kind":"result","action":1,"after":unit}))
+        .unwrap();
+    assert!(game.sim.state().units().get(missionary).is_none());
+}
+
+#[test]
+fn unavailable_missionary_operation_waits_only_after_spending_movement() {
+    use serde_json::json;
     for (key, handler, moves) in [
         ("UNITOPERATION_REMOVE_HERESY", 29, 6),
         ("UNITOPERATION_REMOVE_HERESY", 29, 5),
@@ -2546,32 +2630,7 @@ fn unavailable_missionary_operation_waits_only_after_spending_movement() {
         ("UNITOPERATION_SPREAD_RELIGION", 38, 5),
         ("UNITOPERATION_SPREAD_RELIGION", 38, 0),
     ] {
-        let mut state = sim.snapshot();
-        let (id, _) = state
-            .units()
-            .iter()
-            .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
-            .unwrap();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
-        let religion = w.insert_religion(c6_state::Religion {
-            id: c6_core::ReligionId::NONE,
-            founder: seat(0),
-            holy_city: home,
-            founder_belief: ids.belief_tithe,
-            follower_belief: ids.belief_work_ethic,
-            worship: None,
-            enhancer: None,
-        });
-        w.move_unit(id, PlotId::new(3));
-        w.edit_unit(id, |u| {
-            u.religion = Some(religion);
-            u.kind = ids.missionary;
-            u.movement_start = MovementPoints::from_whole(6);
-            u.movement = MovementPoints::from_whole(moves);
-            u.has_moved = moves < 6;
-            u.charges = 3;
-        });
+        let (state, id) = missionary_on_open_ground(moves);
         let mut game = Game::new(Simulator::from_snapshot(state));
         game.units.insert((seat(0), 1), id);
         let mut unit = json!({
