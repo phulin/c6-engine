@@ -543,12 +543,12 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
         q.projected_route(warrior, goal, Some(exposure), &[])
             .is_none()
     );
-    let path = q.known_move_to(warrior, goal, exposure).unwrap();
+    let path = q.known_move_to(warrior, goal, Some(exposure)).unwrap();
     assert_eq!((path[1].plot, path[1].turn), (stack, 1));
     assert_eq!(path[2].plot, defender);
     assert_eq!(path[3].plot, goal);
     assert!(
-        q.known_move_to(warrior, PlotId::new(54), exposure)
+        q.known_move_to(warrior, PlotId::new(54), Some(exposure))
             .is_none()
     );
 }
@@ -589,7 +589,7 @@ fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
             .unwrap()
     ));
     assert!(!stops_on_stack(
-        q.known_move_to(warrior, goal, exposure).unwrap()
+        q.known_move_to(warrior, goal, Some(exposure)).unwrap()
     ));
     assert!(stops_on_stack(
         q.projected_route(warrior, goal, Some(exposure), &[])
@@ -671,12 +671,12 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     // Standard seed 44, 131934. A ranged escort prevents the builder's
     // 0x9001 order from projecting a path through a hostile city in fog.
     let exposure = (&[0; 108][..], true);
-    assert!(q.known_move_to(scout, goal, exposure).is_some());
+    assert!(q.known_move_to(scout, goal, Some(exposure)).is_some());
     assert!(
         q.projected_route(builder, goal, Some(exposure), &[])
             .is_some()
     );
-    assert!(q.known_move_to(builder, goal, exposure).is_none());
+    assert!(q.known_move_to(builder, goal, Some(exposure)).is_none());
     assert!(
         q.projected_route(builder, goal, Some(exposure), &[])
             .is_some()
@@ -858,6 +858,69 @@ fn projected_builder_checks_capture_risk_without_known_only() {
             }
         );
     }
+}
+
+// Standard 46, 248375. The galley can approach a threatened coast
+// even when its next turn must begin by crossing the firing line.
+#[test]
+fn known_naval_move_can_approach_threatened_water() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    for i in 49..=54 {
+        w.set_terrain(PlotId::new(i), Terrain::Coast, false);
+    }
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(48), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(59),
+        None,
+    );
+    spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(55), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.archer,
+        PlotId::new(66),
+        None,
+    );
+    let unit = spawn_unit(r, &mut w, actor, ids.galley, PlotId::new(49), None);
+    w.edit_unit(unit, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    let destination = PlotId::new(54);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::survey_world(r, &mut w, actor);
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let influence = q.observed_influence();
+    assert!(influence[53] > 0);
+    assert!(
+        q.known_move_to(unit, destination, Some((&influence, true)))
+            .is_none()
+    );
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination,
+            known_only: true,
+            avoid_land_danger: false,
+        }),
+    )
+    .unwrap();
+    let ship = sim.state().units().get(unit).unwrap();
+    assert_eq!(ship.plot, PlotId::new(52));
+    assert!(ship.movement.is_zero());
+    assert!(ship.has_pending_operation());
 }
 
 // Standard 45, 236361. An issued move charges embarkation at a
@@ -1889,7 +1952,7 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
     crate::visibility::refresh_all(r, &mut w, &mut rt);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let path = q
-        .known_move_to(chariot, PlotId::new(55), (&[0; 108], true))
+        .known_move_to(chariot, PlotId::new(55), Some((&[0; 108], true)))
         .unwrap();
     assert_eq!(
         path.iter()
@@ -1953,12 +2016,12 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         // Standard 43, 124589. A 0x9009 settler also rejects the
         // exposed step. Water-only avoidance still allows this land route.
         assert_eq!(
-            q.known_move_to(builder, goal, (&risk.levels, false))
+            q.known_move_to(builder, goal, Some((&risk.levels, false)))
                 .is_some(),
             influence == 0
         );
         assert!(
-            q.known_move_to(builder, goal, (&risk.levels, true))
+            q.known_move_to(builder, goal, Some((&risk.levels, true)))
                 .is_some()
         );
     }

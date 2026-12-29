@@ -331,17 +331,17 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_view(unit, Target::ProjectedLeg(goal, self.runtime, None), true)
     }
 
-    // An issued 0x9001 route may end on the first unrevealed tile.
+    // An issued 0x1001 or 0x9001 route may end on the first unrevealed tile.
     // It also checks live stacking when pricing stops, unlike previews.
     pub(crate) fn known_move_to(
         &mut self,
         unit: UnitId,
         goal: PlotId,
-        exposure: (&[u16], bool),
+        exposure: Option<(&[u16], bool)>,
     ) -> Option<&[Arrival]> {
         self.route_with_view(
             unit,
-            Target::Projected(goal, Some(exposure), Some(self.runtime)),
+            Target::Projected(goal, exposure, Some(self.runtime)),
             true,
         )
     }

@@ -331,8 +331,12 @@ impl Simulator {
             } else if let RouteOrder::ExploreTo(ignore_future) = order {
                 query.exploration_leg(cursor.id, goal, ignore_future)
             } else if order == RouteOrder::KnownProjected(false) {
-                let influence = query.take_observed_influence();
-                query.known_move_to(cursor.id, goal, (&influence, true))
+                // Standard 46, 248375. The galley's 0x1001 order can
+                // enter threatened coastal water. Land units receive
+                // 0x9001, which checks danger on embarked steps.
+                let influence = (self.rules.unit(cursor.kind).domain == c6_rules::Domain::Land)
+                    .then(|| query.take_observed_influence());
+                query.known_move_to(cursor.id, goal, influence.as_deref().map(|v| (v, true)))
             } else if order.avoids_capture() {
                 let calculated;
                 #[cfg(feature = "native-replay")]
@@ -352,7 +356,7 @@ impl Simulator {
                 if order == RouteOrder::Projected(true) {
                     query.projected_safe_move_to(cursor.id, goal, risk)
                 } else {
-                    query.known_move_to(cursor.id, goal, (&risk.for_goal(goal), false))
+                    query.known_move_to(cursor.id, goal, Some((&risk.for_goal(goal), false)))
                 }
             } else if order == RouteOrder::Projected(false) {
                 query.projected_leg(cursor.id, goal)
