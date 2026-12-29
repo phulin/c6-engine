@@ -47,7 +47,7 @@ pub struct Simulator {
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
-    civic_responses: Vec<validation::CivicResponse>,
+    progression_responses: Vec<validation::ProgressionResponse>,
     #[cfg(feature = "native-replay")]
     finished_orders: Option<PlayerId>,
     #[cfg(feature = "native-replay")]
@@ -312,7 +312,7 @@ impl Simulator {
             #[cfg(feature = "native-replay")]
             external_ai: false,
             #[cfg(feature = "native-replay")]
-            civic_responses: Vec::new(),
+            progression_responses: Vec::new(),
             #[cfg(feature = "native-replay")]
             finished_orders: None,
             #[cfg(feature = "native-replay")]

@@ -446,6 +446,44 @@ fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
 
 #[cfg(feature = "native-replay")]
 #[test]
+fn recorded_research_choice_requires_an_immediate_technology_completion() {
+    use crate::{Command, CommandError, ProgressionOrder, progression};
+
+    let (r, ids) = stock_rules();
+    let mut sim = Simulator::from_snapshot(duel());
+    sim.external_ai = true;
+    let choose = |tech| Command::Progression(ProgressionOrder::ChooseTech { tech });
+    let next = choose(ids.animal_husbandry);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.player_mut(CHINA)
+        .unwrap()
+        .set_current_tech(Some(ids.bronze_working));
+    progression::grant_technology(r, &mut w, CHINA, ids.bronze_working);
+    let mut events = Vec::new();
+    crate::engine::report_progress(&mut w, &mut events);
+    assert_eq!(
+        sim.validate(CHINA, &next),
+        Err(CommandError::NotActivePlayer)
+    );
+    sim.record_progression_responses(&events);
+    assert!(matches!(
+        sim.validate(CHINA, &choose(ids.bronze_working)),
+        Err(CommandError::Rule(_))
+    ));
+    sim.execute(CHINA, next).unwrap();
+    assert_eq!(sim.state().active_player(), ROME);
+    assert_eq!(
+        sim.state().players().get(CHINA).unwrap().current_tech,
+        Some(ids.animal_husbandry)
+    );
+    assert_eq!(
+        sim.validate(CHINA, &choose(ids.pottery)),
+        Err(CommandError::NotActivePlayer)
+    );
+}
+
+#[cfg(feature = "native-replay")]
+#[test]
 fn recorded_government_review_requires_an_immediate_civic_completion() {
     use crate::{Command, CommandError, ProgressionOrder, progression};
 
@@ -470,7 +508,7 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
     );
     let mut events = Vec::new();
     crate::engine::report_progress(&mut sim.state.world_mut(&mut sim.deltas), &mut events);
-    sim.record_civic_responses(&events);
+    sim.record_progression_responses(&events);
     assert_eq!(
         sim.validate(CHINA, &Command::EndTurn),
         Err(CommandError::NotActivePlayer)

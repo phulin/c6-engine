@@ -154,7 +154,7 @@ impl Simulator {
         let mut report = self.execute_order(actor, command, cursor)?;
         #[cfg(feature = "native-replay")]
         if self.external_ai {
-            self.record_civic_responses(&report.events);
+            self.record_progression_responses(&report.events);
         }
         // A transfer or turn advance can update cities and villages of other seats.
         report.events.retain(|event| match event {

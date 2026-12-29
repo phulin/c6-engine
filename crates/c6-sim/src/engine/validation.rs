@@ -7,7 +7,8 @@ use c6_state::Phase;
 
 #[cfg(feature = "native-replay")]
 #[derive(PartialEq)]
-pub(super) enum CivicResponse {
+pub(super) enum ProgressionResponse {
+    Technology(PlayerId),
     Government(PlayerId),
     Policies(PlayerId),
 }
@@ -17,19 +18,24 @@ impl Simulator {
     // XP2 reviews the government immediately, then fills its new slots
     // (Standard 102333). Only the preceding order can open a response.
     #[cfg(feature = "native-replay")]
-    pub(super) fn record_civic_responses(&mut self, events: &[super::GameEvent]) {
+    pub(super) fn record_progression_responses(&mut self, events: &[super::GameEvent]) {
         use super::GameEvent;
         use c6_state::delta::GovernmentEvent;
-        self.civic_responses.clear();
+        self.progression_responses.clear();
         for event in events {
             match *event {
-                GameEvent::CivicCompleted { player, .. } => {
-                    self.civic_responses.push(CivicResponse::Government(player))
-                }
+                GameEvent::TechCompleted { player, .. } => self
+                    .progression_responses
+                    .push(ProgressionResponse::Technology(player)),
+                GameEvent::CivicCompleted { player, .. } => self
+                    .progression_responses
+                    .push(ProgressionResponse::Government(player)),
                 GameEvent::Government {
                     player,
                     event: GovernmentEvent::GovernmentChanged(_),
-                } => self.civic_responses.push(CivicResponse::Policies(player)),
+                } => self
+                    .progression_responses
+                    .push(ProgressionResponse::Policies(player)),
                 _ => {}
             }
         }
@@ -44,17 +50,25 @@ impl Simulator {
         {
             use super::ProgressionOrder;
             return match order {
+                // A defensive kill can finish Bronze Working by eureka.
+                // XP2 chooses the next technology during combat (Standard 46, 115315).
+                ProgressionOrder::ChooseTech { .. } => {
+                    p.current_tech.is_none()
+                        && self
+                            .progression_responses
+                            .contains(&ProgressionResponse::Technology(actor))
+                }
                 ProgressionOrder::SetGovernment { .. } => {
                     progression::government::needs_review(&self.state, p)
                         && self
-                            .civic_responses
-                            .contains(&CivicResponse::Government(actor))
+                            .progression_responses
+                            .contains(&ProgressionResponse::Government(actor))
                 }
                 ProgressionOrder::SetPolicies { .. } | ProgressionOrder::EditPolicySlots { .. } => {
                     p.policy_unlocked_this_turn
                         && self
-                            .civic_responses
-                            .contains(&CivicResponse::Policies(actor))
+                            .progression_responses
+                            .contains(&ProgressionResponse::Policies(actor))
                 }
                 _ => false,
             };
