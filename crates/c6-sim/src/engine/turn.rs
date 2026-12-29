@@ -221,7 +221,7 @@ impl Simulator {
         let mut world = self.state.world_mut(&mut self.deltas);
         if world.state().world_era() == c6_rules::Era::Future {
             report_expiring_dedications(world.state(), events);
-            progression::ages::on_victory(&mut world);
+            progression::ages::on_victory(&self.rules, &mut world);
         }
         world.set_victory(v);
         events.push(GameEvent::VictoryAchieved {

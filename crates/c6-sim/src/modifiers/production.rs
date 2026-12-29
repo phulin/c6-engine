@@ -16,11 +16,21 @@ pub(crate) fn production_bonus_q8(
             .city
             .and_then(|id| state.cities().get(id))
             .filter(|c| c.owner == ctx.player)
-            .zip(rules.industry.as_ref())
-            .map_or(0, |(city, mode)| match mode.unit_effects[kind.index()] {
-                Some(c6_rules::IndustryEffect::Military) => city.industry_rounding.military,
-                Some(c6_rules::IndustryEffect::Civilian) => city.industry_rounding.civilian,
-                _ => 0,
+            .map_or(0, |city| {
+                let industry = match rules
+                    .industry
+                    .as_ref()
+                    .and_then(|m| m.unit_effects[kind.index()])
+                {
+                    Some(c6_rules::IndustryEffect::Military) => city.industry_rounding.military,
+                    Some(c6_rules::IndustryEffect::Civilian) => city.industry_rounding.civilian,
+                    _ => 0,
+                };
+                if rules.unit(kind).formation == c6_rules::FormationClass::Civilian {
+                    industry
+                } else {
+                    industry + city.construction_rounding.military
+                }
             });
         player.unit_production_rounding_q8(kind) + local
     } else if matches!(

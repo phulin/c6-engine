@@ -260,6 +260,10 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     .unwrap();
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut log);
+    w.edit_age(actor, |age| {
+        age.age = Age::Heroic;
+        age.dedications.insert(Dedication::ToArms as usize);
+    });
     lifecycle::ownership::transfer(r, &mut w, target.unwrap(), actor, 50);
     let tank = data["combat"]
         .as_array()
@@ -304,6 +308,17 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             .iter()
             .all(|entry| !p.has_policy_effects(entry.policy))
     );
+    let training = |s: &GameState| {
+        let mut ctx = crate::modifiers::EvalContext::for_city(actor, target.unwrap());
+        ctx.target_unit_kind = Some(def.kind);
+        ctx.production = Some(ProductionItem::Unit(def.kind));
+        crate::modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
+    };
+    let tank_index = usize::from(def.collection_index);
+    let saved_bonus =
+        num(&data["production"]["science"]["2602"]["queue"]["military_q8"][tank_index]) as i32;
+    assert_eq!(training(&s), saved_bonus);
+    assert_eq!(saved_bonus, 38);
     let detached = rating(&s);
     // Tank also has the Heavy Chariot clear-terrain start ability.
     let clear = u32::from(def.base_movement) + 1;
@@ -317,6 +332,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     let mut p = w.player_mut(actor).unwrap();
     p.set_policy_slots(&[]);
     p.set_policy_slots(&cards);
+    assert_eq!(training(&s), saved_bonus + 128);
     let defense = rating(&s);
     assert_eq!(defense - detached, 56 * 5);
     assert_eq!(

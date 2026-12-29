@@ -61,6 +61,8 @@ pub struct ProjectRounding {
 /// in a given era. District production and its buildings have separate rows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConstructionRounding {
+    /// AdjustCityAllMilitaryUnitsProduction includes support units.
+    pub military: i32,
     pub wonders: [i32; c6_rules::Era::Future as usize + 1],
     pub districts: Vec<(c6_core::DistrictKind, i32)>,
     pub buildings: Vec<(c6_core::DistrictKind, i32)>,

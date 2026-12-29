@@ -566,7 +566,7 @@ fn advance_with_rules(
 
 /// XP2's TeamVictorious listener ends ages only in the last world era.
 /// Outstanding choices and cumulative scores are independent of active bonuses.
-pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
+pub(crate) fn on_victory(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>) {
     for index in 0..world.state().players().slot_count() {
         let id = PlayerId::new(index as u32);
         if world
@@ -575,6 +575,7 @@ pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
             .get(id)
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
+            super::government::expire_dedications(rules, world, id);
             world.edit_age(id, |p| {
                 p.dedications = Default::default();
                 p.age = Age::Normal;

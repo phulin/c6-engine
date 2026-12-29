@@ -36,15 +36,28 @@ pub(crate) fn expire_dedications(r: &CompiledRules, w: &mut WorldMut<'_>, actor:
     use c6_rules::Predicate;
     let ctx = EvalContext::for_player(actor);
     for row in &r.global_modifiers {
-        if row.channel == Channel::WonderProductionPercent
-            && let Predicate::All(conditions) = &row.predicate
-            && let [
-                age @ Predicate::GoldenDedication(_),
-                Predicate::WonderEraBetween(start, end),
-            ] = conditions.as_slice()
-            && modifiers::predicate_matches(r, w.state(), &ctx, age)
-        {
-            wonder_loss(w, actor, *start, *end, remainder(row));
+        let Predicate::All(conditions) = &row.predicate else {
+            continue;
+        };
+        let [age @ Predicate::GoldenDedication(_), effect] = conditions.as_slice() else {
+            continue;
+        };
+        if !modifiers::predicate_matches(r, w.state(), &ctx, age) {
+            continue;
+        }
+        let ticks = remainder(row);
+        match (row.channel, effect) {
+            (Channel::WonderProductionPercent, Predicate::WonderEraBetween(start, end)) => {
+                wonder_loss(w, actor, *start, *end, ticks);
+            }
+            // To Arms changes BuildQueue, separately from player-wide
+            // training cards. Newly acquired cities start with fresh queues.
+            (Channel::UnitProductionPercent, Predicate::MilitaryUnit) => {
+                for city in w.state().players().get(actor).unwrap().cities.clone() {
+                    w.edit_city(city, |c| c.construction_rounding.military += ticks);
+                }
+            }
+            _ => {}
         }
     }
 }

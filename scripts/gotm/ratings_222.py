@@ -199,7 +199,20 @@ def queue_222(core, save, start, end, locations, damage):
 
     kinds = "stable barracks armory military_academy workshop factory coal_power_plant consulate".split()
     intact = [k for k in kinds if locations[building(k)] >= 0 and not damage[building(k)]]
+    # Unit progress and local modifiers use the same collection order as
+    # the player-wide multiplier immediately following the cost vector.
+    def units(offset):
+        r = save.Reader(core, end - offset)
+        rows = dict(r.read("Ii") for _ in range(r.count()))
+        save.require(len(rows) == 144, "queue unit accounts")
+        return rows
+
+    invested = units(7431)
+    modifiers = units(4347)
+    save.require(list(invested) == list(modifiers), "local multiplier order")
     return dict(bonuses=bonuses, orders=orders, intact=intact,
+                unit_keys=list(invested), military_q8=list(modifiers.values()),
+                invested_q8={i: n for i, n in enumerate(invested.values()) if n},
                 lab=building("research_lab"), lab_progress=progress[building("research_lab")],
                 consulate_progress=progress[building("consulate")],
                 wonders={k: factors[building(k)] for k in
@@ -400,7 +413,20 @@ def strategic_production(core, pair, save):
     progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
     save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
                  "unit production accounts")
+    # Game::Eras PlayerChoices v30. Seat zero has no remaining choices,
+    # and three active dedications in the four-option Industrial list.
+    options = [save.type_id("COMMEMORATION_" + key) for key in
+               ("EXPLORATION", "ECONOMIC", "INDUSTRIAL", "MILITARY")]
+    choices = struct.pack("<15I", 64, 30, 4, *options, 0, 3, *options[1:], 0, 30, 4)
+    save.require(core.count(choices) == 1, "Zulu Heroic Age choices")
+
+    r = save.Reader(core, 2618960)
+    multipliers = dict(r.read("Ii") for _ in range(r.count()))
+    save.require(list(multipliers) == list(dict(progress)), "player multiplier order")
+    for record in science.values():
+        save.require(record["queue"].pop("unit_keys") == list(multipliers), "city unit order")
     return dict(stock=stock, sites=sites, power=power, science=science, incoming=incoming,
+                unit_q8=list(multipliers.values()),
                 city=city["plot"], bombard_q8=progress[54][1])
 
 

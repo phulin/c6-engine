@@ -598,6 +598,22 @@ fn gotm_222_production_categories_and_heartbeat() {
     let mut w = s.world_mut(&mut log);
     let a = PlayerId::new(0);
     heartbeat(&mut w, a);
+    w.edit_age(a, |age| {
+        age.dedications.insert(Dedication::ToArms as usize);
+    });
+    // The history includes Public Works and excludes Ilkum. Supply one
+    // completed enactment without assigning a date to its withdrawal.
+    let works = r
+        .policies
+        .iter()
+        .find(|p| p.key == "public_works")
+        .unwrap()
+        .kind;
+    let past = ratings["policies"]["enacted"].as_array().unwrap();
+    assert!(past.iter().any(|k| k == "public_works") && !past.iter().any(|k| k == "ilkum"));
+    w.player_mut(a).unwrap().active_policies_mut().push(works);
+    crate::progression::government::retract_policy_modifiers(r, &mut w, a, works);
+    w.player_mut(a).unwrap().active_policies_mut().clear();
     // The production changes fix counts at each threshold, but cannot
     // distinguish which industrial state supplies the medium grant.
     for (kind, n) in [
@@ -646,6 +662,41 @@ fn gotm_222_production_categories_and_heartbeat() {
                 schedule.yields(r, c, Some(item)).0.production,
                 100 * expected,
                 "{q} {item:?}"
+            );
+        }
+        let factors = &data["military_q8"];
+        assert_eq!(
+            factors
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|n| **n == 38)
+                .count(),
+            123
+        );
+        let investments = &data["invested_q8"];
+        match q {
+            1578 => assert_eq!(investments, &serde_json::json!({"75":143691})),
+            1798 => assert_eq!(investments, &serde_json::json!({"54":-17920})),
+            _ => assert!(investments.as_object().unwrap().is_empty()),
+        }
+        for def in &r.units {
+            let n = usize::from(def.collection_index);
+            let mut ctx = crate::modifiers::EvalContext::for_city(a, id);
+            ctx.production = Some(Unit(def.kind));
+            ctx.target_unit_kind = Some(def.kind);
+            let player = num(&ratings["production"]["unit_q8"][n]) as i32;
+            assert_eq!(player, if def.kind == i.builder { 255 } else { 256 });
+            assert_eq!(
+                256 + crate::modifiers::production_bonus_q8(
+                    r,
+                    w.state(),
+                    c6_rules::Channel::UnitProductionPercent,
+                    &ctx
+                ),
+                player + num(&factors[n]) as i32,
+                "{q} {}",
+                def.key
             );
         }
         for key in ["forbidden_city", "ruhr_valley", "eiffel_tower"] {
@@ -707,4 +758,48 @@ fn heartbeat_stacks_with_skyscrapers_before_brussels() {
             (done + factor) * 25
         );
     }
+}
+
+#[test]
+fn to_arms_expiry_delays_training_until_the_next_credit() {
+    use crate::progression::ages;
+    let (r, i) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = add(&mut w, PlayerKind::Major);
+    let b = add(&mut w, PlayerKind::Major);
+    let home = found(&mut w, 0, 11);
+    let captured = found(&mut w, 0, 15);
+    found(&mut w, 1, 66);
+    w.set_world_era(Modern);
+    for (actor, age) in [(a, Age::Heroic), (b, Age::Normal)] {
+        w.edit_age(actor, |p| {
+            p.age = age;
+            p.dedications.insert(Dedication::ToArms as usize);
+        });
+    }
+    let item = ProductionItem::Unit(i.warrior);
+    let turns = |s: &GameState, city| {
+        economy::production_turns_q8(r, s, s.cities().get(city).unwrap(), item, 40 * 256, 0)
+    };
+    ages::advance(&mut w, c6_rules::Era::Atomic);
+    assert_eq!(turns(w.state(), home), Some(2));
+    assert_eq!(turns(w.state(), captured), Some(2));
+    transfer(r, &mut w, captured, b, 100);
+    assert_eq!(turns(w.state(), captured), Some(1));
+    let new = found(&mut w, 0, 61);
+    assert_eq!(turns(w.state(), new), Some(1));
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    order(&mut w, home, item);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::credit_production(r, &mut w, &rt, home, 4000);
+    let order = w.state().cities().get(home).unwrap().queue[0];
+    assert_eq!(
+        order.progress * 64 + i32::from(order.fraction),
+        40 * 255 * 25
+    );
+    economy::credit_production(r, &mut w, &rt, home, 100);
+    assert!(w.state().cities().get(home).unwrap().queue.is_empty());
 }
