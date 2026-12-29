@@ -108,7 +108,7 @@ impl Simulator {
             }
             RaidOrder::DeliverScoutReport { scout } => {
                 crate::world::barbarians::raids::delivery(&self.state, actor, *scout)
-                    .filter(|_| {
+                    .filter(|id| {
                         let u = self.state.units().get(*scout).expect("validated scout");
                         let mut queries = movement::SpatialQueries::new(
                             &self.rules,
@@ -116,8 +116,10 @@ impl Simulator {
                             &self.runtime,
                             actor,
                         );
+                        let camp = self.state.tribes()[id.index()].camp;
+                        let distance = self.state.board().geometry().distance(u.plot, camp);
                         queries.blocked_scout_report(*scout).is_none()
-                            && (!c6_state::Tribe::vulnerable_scout(u)
+                            && (!c6_state::Tribe::protect_reporter(u, distance)
                                 || queries.observed_influence()[u.plot.index()] == 0)
                     })
                     .map(Plan::DeliverScoutReport)

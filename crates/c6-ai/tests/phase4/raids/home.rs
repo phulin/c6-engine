@@ -698,3 +698,32 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
     }
     assert_eq!(launched, [(PlotId::new(762), B, 14, 20)]);
 }
+
+#[test]
+fn wounded_scout_reports_on_arrival_before_another_shelter_check() {
+    let (mut sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (t, scout) = camp(w, 14, 12);
+        spawn_at(w, A, stock_rules().1.warrior, PlotId::new(4 * 24 + 14));
+        w.edit_unit(scout, |u| u.hp = 65);
+        w.edit_tribe(t, |t| t.report = Some(target(city)));
+        scout
+    });
+    let report = Command::Raid(RaidOrder::DeliverScoutReport { scout });
+    assert!(sim.validate(C, &report).is_err());
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(13),
+        }),
+    )
+    .unwrap();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.spatial_queries().observed_influence()[plot(13).index()] > 0);
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), report);
+    sim.execute(C, report).unwrap();
+    assert!(sim.state().tribes()[0].report.is_none());
+}

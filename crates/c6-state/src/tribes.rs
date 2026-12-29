@@ -182,6 +182,13 @@ impl Tribe {
         u.hp <= crate::Unit::MAX_HP * 3 / 4
     }
 
+    /// Protect Unit runs before the return move. A scout that just
+    /// reached the reporting radius can notify its camp immediately,
+    /// even when the arrival plot is threatened (Standard seed 43, 26261).
+    pub fn protect_reporter(u: &crate::Unit, distance: u32) -> bool {
+        Self::vulnerable_scout(u) && !(u.has_moved && distance <= 1)
+    }
+
     /// Raid City nodes 13 and 14. The score check precedes the decorator.
     /// The minimum is unscaled and inclusive. Only the running-child
     /// timeout uses the economic speed adjustment.

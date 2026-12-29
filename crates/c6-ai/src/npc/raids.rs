@@ -109,9 +109,12 @@ impl MinorSeat {
         // A locked assault retains its priority over those reports.
         if matches!(self.activation.active, Some(Job::Report(..))) {
             for &job in &targets.jobs {
-                if let Job::Report(_, uid, ..) = job
+                if let Job::Report(id, uid, ..) = job
+                    && let Some(t) = v.own_tribe(id)
                     && v.own_unit(uid).is_some_and(|u| {
-                        u.escort.is_none() && Tribe::vulnerable_scout(u) && !u.movement.is_zero()
+                        u.escort.is_none()
+                            && Tribe::protect_reporter(u, v.distance(u.plot, t.camp))
+                            && !u.movement.is_zero()
                     })
                     && self.activation.available(uid)
                     && let Some(cmd) = self.protect_report(v, &[uid], q, &mut targets.influence)
@@ -186,7 +189,7 @@ impl MinorSeat {
                     return running
                         .then_some(Command::Raid(RaidOrder::AbandonScoutReport { scout }));
                 }
-                let vulnerable = Tribe::vulnerable_scout(u);
+                let vulnerable = Tribe::protect_reporter(u, v.distance(u.plot, t.camp));
                 if vulnerable
                     && !u.movement.is_zero()
                     && self.activation.available(scout)
