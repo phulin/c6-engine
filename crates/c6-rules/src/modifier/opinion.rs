@@ -24,6 +24,7 @@ pub enum Opinion {
     HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
     SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
     GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest, Exploitation, Environment, Maat,
+    BlackQueen, LastVikingKing, Fleet,
 }
 }
 
@@ -69,6 +70,14 @@ impl OpinionDef {
 }
 
 impl crate::Leader {
+    pub const fn strength_opinion(self) -> Option<Opinion> {
+        match self {
+            Self::Catherine => Some(BlackQueen),
+            Self::Harald => Some(LastVikingKing),
+            _ => None,
+        }
+    }
+
     pub const fn district_spread(self) -> Option<Opinion> {
         match self {
             Self::Hammurabi => Some(DistrictSpread),
@@ -112,6 +121,7 @@ impl Opinion {
             HighStandingArmy | LowStandingArmy => StandingArmy,
             GreatPeopleLeading | GreatPeopleLagging => GreatPersonAdvocate,
             TurtlerPeaceful | TurtlerConquest => Turtler,
+            Fleet => GreatWhiteFleet,
             Exploitation => Exploitative,
             Environment => Environmentalist,
             _ => return None,
@@ -215,6 +225,9 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(Exploitation, 10, 0),
     row(Environment, 6, 0),
     row(Maat, 10, 0),
+    row(BlackQueen, 8, 0),
+    row(LastVikingKing, 8, 0),
+    row(Fleet, 6, 0),
 ];
 
 const _: () = {

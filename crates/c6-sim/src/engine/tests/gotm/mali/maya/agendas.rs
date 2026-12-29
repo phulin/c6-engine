@@ -2,6 +2,7 @@ use super::*;
 use crate::diplomacy::{agendas, opinion};
 use c6_rules::{OpeningAgenda::*, modifier::opinion::Opinion::*};
 
+mod france;
 mod land;
 
 fn seats() -> GameState {
