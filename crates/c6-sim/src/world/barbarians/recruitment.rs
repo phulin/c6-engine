@@ -34,7 +34,7 @@ pub(super) fn reaches_size<const N: usize>(
     false
 }
 
-pub(super) fn classify(b: &Board, camp: PlotId, ids: StockIds) -> TribeKind {
+pub(super) fn classify(b: &Board, camp: PlotId, rules: &CompiledRules) -> TribeKind {
     if !reaches_size::<15>(b, camp, |p| b.is_passable_land(p)) {
         return TribeKind::Naval;
     }
@@ -48,10 +48,11 @@ pub(super) fn classify(b: &Board, camp: PlotId, ids: StockIds) -> TribeKind {
     {
         return TribeKind::Naval;
     }
-    if b.geometry()
-        .in_radius(camp, 3)
-        .any(|(p, _)| b.owner(p).is_none() && b.resource(p) == Some(ids.horses))
-    {
+    if b.geometry().in_radius(camp, 3).any(|(p, _)| {
+        b.owner(p).is_none()
+            && b.resource(p)
+                .is_some_and(|resource| rules.resource(resource).key == "horses")
+    }) {
         return TribeKind::Cavalry;
     }
     TribeKind::Melee
@@ -110,17 +111,27 @@ struct Activation<'a> {
     owner: PlayerId,
 }
 
-impl Activation<'_> {
+struct Recruiter<'a> {
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    deltas: &'a DeltaLog,
+    runtime: Option<&'a SimRuntime>,
+    owner: PlayerId,
+}
+
+impl Recruiter<'_> {
     fn occupied(&self, plot: PlotId) -> bool {
-        self.runtime.units_at(plot).any(|id| {
-            self.state
-                .units()
-                .get(id)
-                .is_some_and(|u| self.rules.unit(u.kind).on_primary_layer())
-        })
+        let units = self.state.units();
+        let primary = |u: &c6_state::Unit| self.rules.unit(u.kind).on_primary_layer();
+        match &self.runtime {
+            Some(runtime) => runtime
+                .units_at(plot)
+                .any(|id| units.get(id).is_some_and(primary)),
+            None => units.iter().any(|(_, u)| u.plot == plot && primary(u)),
+        }
     }
 
-    fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {
+    fn prepare(&self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<c6_state::Unit> {
         let unit = self.rules.unit(super::clans::live::best(
             self.rules, self.state, self.owner, tribe, tag,
         )?);
@@ -156,6 +167,63 @@ impl Activation<'_> {
                     &recruit,
                 )
             })?;
+        Some(recruit)
+    }
+}
+
+/// Changing the improvement owner removes and restores the outpost before
+/// annexation disperses it. Even this short-lived tribe gets its initial
+/// recruits, subject to the occupants left by its predecessor.
+pub(super) fn transfer_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
+    if world.state().clan_claim_counter().is_some()
+        || !world
+            .state()
+            .camps()
+            .iter()
+            .any(|c| c.plot == plot && c.tribe.is_some())
+    {
+        return;
+    }
+    let Some(owner) = world
+        .state()
+        .players()
+        .iter()
+        .find_map(|(id, p)| (p.kind == c6_state::PlayerKind::Barbarian).then_some(id))
+    else {
+        return;
+    };
+    world.remove_camp(rules, plot);
+    world.place_camp(plot, world.state().turn());
+    let kind = classify(world.state().board(), plot, rules);
+    let name = name_tribe(world, kind).unwrap();
+    let id = world.start_tribe(plot, name).unwrap();
+    let mut spawn = |tag, range| {
+        let recruit = Recruiter {
+            rules,
+            state: world.state(),
+            deltas: world.pending_changes(),
+            runtime: None,
+            owner,
+        }
+        .prepare(id, tag, range)?;
+        Some(world.spawn_placed(rules, recruit))
+    };
+    spawn(RecruitTag::AntiCavalry, 0);
+    if let Some(scout) = spawn(kind.scout(), 3) {
+        world.edit_tribe(id, |t| t.scout = scout);
+    }
+}
+
+impl Activation<'_> {
+    fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {
+        let mut recruit = Recruiter {
+            rules: self.rules,
+            state: self.state,
+            deltas: self.deltas,
+            runtime: Some(self.runtime),
+            owner: self.owner,
+        }
+        .prepare(tribe, tag, range)?;
         // AI Control::OnUnitCreated marks new units processed and finishes moves
         // during their owner's active turn. Recruitment skips processed units.
         recruit.acted_this_turn = true;
@@ -186,7 +254,7 @@ impl Activation<'_> {
             };
             name
         } else {
-            let kind = classify(w.state().board(), plot, ids);
+            let kind = classify(w.state().board(), plot, self.rules);
             name_tribe(&mut w, kind).unwrap()
         };
         let kind = name.kind;

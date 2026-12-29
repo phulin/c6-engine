@@ -64,12 +64,39 @@ pub(super) fn run(s: &mut GameState, n: usize) {
 }
 
 #[test]
+fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
+    let (r, ids) = stock_rules();
+    let mut s = setup();
+    run(&mut s, 1);
+    let guard = s.tribes()[0].defender;
+    let mut draws = s.rng().gameplay;
+    draws.below(9);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let major = PlayerId::new(1);
+    w.set_active_player(major);
+    crate::lifecycle::create_city(r, ids, &mut w, major, None, PlotId::new(106), "Rome".into());
+    assert_eq!(s.board().owner(CAMP), Some(major));
+    assert!(!s.board().has_camp(CAMP));
+    assert_eq!(s.tribes().len(), 2);
+    assert!(s.tribes().iter().all(|t| !t.alive && t.camp == CAMP));
+    assert_ne!(s.tribes()[0].name, s.tribes()[1].name);
+    assert_eq!(s.rng().gameplay, draws);
+    assert_eq!(s.units().get(guard).unwrap().plot, CAMP);
+    assert_eq!(s.units().iter().count(), 3);
+    let scout = s.units().get(s.tribes()[1].scout).unwrap();
+    assert_eq!(scout.tribe, Some(TribeId::new(1)));
+    assert_ne!(scout.plot, CAMP);
+    assert!(!scout.acted_this_turn);
+}
+
+#[test]
 fn area_and_water_thresholds_take_priority_over_unowned_horses() {
-    let ids = stock_rules().1;
+    let (r, ids) = stock_rules();
     let mut s = setup();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    let kind = |w: &c6_state::WorldMut<'_>| classify(w.state().board(), CAMP, ids);
+    let kind = |w: &c6_state::WorldMut<'_>| classify(w.state().board(), CAMP, r);
     w.set_resource(PlotId::new(109), ids.horses);
     assert_eq!(kind(&w), TribeKind::Melee);
     w.set_resource(PlotId::new(108), ids.horses);

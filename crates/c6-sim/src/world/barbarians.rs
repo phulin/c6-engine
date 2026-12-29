@@ -143,6 +143,9 @@ pub(super) fn disperse(
     let tribe = clan_clear
         .then(|| interaction::tribe(world.state(), plot))
         .flatten();
+    if unit.is_none() {
+        recruitment::transfer_camp(rules, world, plot);
+    }
     if !world.remove_camp(rules, plot) {
         return false;
     }
