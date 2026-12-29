@@ -409,3 +409,37 @@ mod detection;
 mod meetings;
 mod ordered;
 mod transitions;
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn recorded_deactivation_updates_intelligence_before_the_next_seat() {
+    let mut state = duel();
+    state.world_mut(&mut DeltaLog::new()).set_met(ROME, CHINA);
+    let mut uninterrupted = Simulator::from_snapshot(state.clone());
+    uninterrupted.external_ai = true;
+    let mut recorded = Simulator::from_snapshot(state);
+    recorded.external_ai = true;
+
+    let calls = recorded.state().rng().gameplay.call_count();
+    assert!(
+        recorded
+            .state()
+            .intelligence()
+            .contact(ROME, CHINA)
+            .is_none()
+    );
+    recorded.finish_recorded_orders();
+    assert_eq!(recorded.state().active_player(), ROME);
+    assert!(
+        recorded
+            .state()
+            .intelligence()
+            .contact(ROME, CHINA)
+            .is_some()
+    );
+    assert_eq!(recorded.state().rng().gameplay.call_count(), calls + 1);
+
+    uninterrupted.finish_activation(ROME, &mut Vec::new());
+    recorded.finish_activation(ROME, &mut Vec::new());
+    assert_eq!(recorded.state(), uninterrupted.state());
+}

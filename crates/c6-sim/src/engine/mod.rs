@@ -223,7 +223,7 @@ impl Simulator {
     pub fn finish_recorded_orders(&mut self) {
         let actor = self.state.active_player();
         assert!(self.external_ai && self.finished_orders.is_none());
-        self.finish_unit_orders(actor, &mut Vec::new());
+        self.finish_orders_and_contacts(actor, &mut Vec::new());
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         self.finished_orders = Some(actor);
     }
