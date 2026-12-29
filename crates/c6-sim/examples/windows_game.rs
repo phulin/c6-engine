@@ -53,6 +53,24 @@ fn building_kind(rules: &c6_rules::CompiledRules, key: &str) -> Option<c6_core::
         .find(|d| d.key.eq_ignore_ascii_case(key))
         .map(|d| d.kind)
 }
+fn patronage(a: &Value) -> Check<Command> {
+    use c6_sim::progression::great_people::{Currency, Order};
+    // The Windows database index depends on the installed content.
+    // Resolve the individual by the Type recorded from that catalog.
+    let key = a["person"]
+        .as_str()
+        .and_then(|s| s.strip_prefix("GREAT_PERSON_INDIVIDUAL_"))
+        .ok_or("missing individual")?;
+    let (person, _) = c6_rules::great_people::individuals()
+        .find(|(_, p)| p.key.eq_ignore_ascii_case(key))
+        .ok_or_else(|| format!("unknown individual {key}"))?;
+    let currency = match a["fields"]["2b8aba02"].as_u64() {
+        Some(2) => Currency::Gold,
+        Some(5) => Currency::Faith,
+        _ => return Err("invalid patronage currency".into()),
+    };
+    Ok(Command::GreatPerson(Order::Patronize(person, currency)))
+}
 fn seat(n: u32) -> PlayerId {
     PlayerId::new(match n {
         63 => 15,
@@ -877,6 +895,7 @@ impl Game {
                     arg => return Err(format!("unknown declaration of war {arg:?}")),
                 }
             }
+            "PATRONIZE_GREAT_PERSON" => patronage(a)?,
             // The pinned XP2 Governments and CommemorationTypes tables
             // use the same order as the stock rules.
             "government" => {
@@ -1882,6 +1901,33 @@ fn only_identical_training_pairs_bind_in_report_order() {
     assert_eq!(game.unit(&request(2), key), Ok(a));
     w.edit_unit(a, |u| u.hp -= 1);
     assert!(bind(w.state()).unit(&request(1), key).is_err());
+}
+
+#[test]
+fn patronage_uses_the_recorded_individual_and_payment_yield() {
+    use c6_sim::progression::great_people::{Currency, Order};
+    use serde_json::json;
+    for (key, yield_id, expected) in [
+        ("CONFUCIUS", 5, Currency::Faith),
+        ("ISAAC_NEWTON", 2, Currency::Gold),
+    ] {
+        let mut request = json!({
+            "person": format!("GREAT_PERSON_INDIVIDUAL_{key}"),
+            "fields": {"2b8aba02": yield_id},
+        });
+        let Command::GreatPerson(Order::Patronize(person, currency)) = patronage(&request).unwrap()
+        else {
+            panic!("expected paid recruitment")
+        };
+        assert_eq!(currency, expected);
+        assert!(person.definition().unwrap().key.eq_ignore_ascii_case(key));
+        request["fields"]["2b8aba02"] = json!(1);
+        assert!(patronage(&request).is_err());
+    }
+    assert!(
+        patronage(&json!({"person": "GREAT_PERSON_INDIVIDUAL_UNKNOWN", "fields":{"2b8aba02":5}}))
+            .is_err()
+    );
 }
 
 #[test]
