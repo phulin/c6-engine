@@ -675,7 +675,7 @@ pub(crate) fn free_person(
     let Some(offer) = w.state().great_people().offer(class) else {
         return false;
     };
-    grant(rules, w, actor, offer, Recruitment::Points)
+    grant(rules, w, actor, offer, Recruitment::Free)
 }
 
 pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
@@ -853,8 +853,9 @@ fn grant(
             religion: None,
         },
     );
-    // GrantPerson finishes moves after placement and before initialization
-    // listeners. Patronage therefore marks the new formation as moved.
+    // Free grants and patronage exhaust movement before initialization
+    // listeners. Standard 46, 251704 finishes the new Stonehenge prophet
+    // during a builder action, after the owner has refreshed its units.
     if depleted {
         crate::movement::finish_unit_moves(world, unit);
     }

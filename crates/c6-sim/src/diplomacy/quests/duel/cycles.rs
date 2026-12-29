@@ -227,7 +227,7 @@ fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites
 
 #[test]
 fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
-    let (r, _) = stock_rules();
+    let (r, ids) = stock_rules();
     let mut state = duel();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -244,6 +244,16 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
     let city = capital(&w, ROME);
     let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(r, &mut w, &rt, city, ProductionItem::Wonder { kind, plot });
+    let prophet = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == ROME && u.kind == ids.great_prophet)
+        .unwrap()
+        .1;
+    assert!(!prophet.movement_start.is_zero());
+    assert!(prophet.movement.is_zero());
+    assert!(prophet.has_moved);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 1);
     assert_eq!(w.state().quest(CHINA, MOHENJO), Some(recruit));
     assert!(progression::great_people::free_prophet(r, &mut w, CHINA));

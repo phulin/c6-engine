@@ -11,6 +11,7 @@ use c6_state::{MomentKey, Player, PlayerKind, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Recruitment {
+    Free,
     Points,
     Gold { percent: u8 },
     Faith { percent: u8 },
