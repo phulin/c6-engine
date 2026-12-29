@@ -196,6 +196,15 @@ impl SightImprovement {
         }
     }
 
+    pub fn remember(self, m: &mut crate::RememberedPlot) {
+        m.improvement = self.kind;
+        m.improvement_pillaged = self.pillaged;
+        m.navigation &= !crate::RememberedPlot::BARBARIAN_CAMP;
+        if self.camp {
+            m.navigation |= crate::RememberedPlot::BARBARIAN_CAMP;
+        }
+    }
+
     pub fn present(self) -> bool {
         self.kind.is_some() || self.camp || self.goody
     }
@@ -479,6 +488,9 @@ pub enum Delta {
         plot: PlotId,
         before: SightImprovement,
         after: SightImprovement,
+        /// Actual construction publishes to explored fog. Temporary
+        /// restoration during city replacement is a sight-only change.
+        constructed: bool,
     },
     /// Terrain or features changed the height of a sight ray.
     SightGeometryChanged {
@@ -684,6 +696,7 @@ impl DeltaLog {
         let after = SightImprovement::read(b, plot);
         if before != after {
             self.push(Delta::SightImprovementChanged {
+                constructed: false,
                 plot,
                 before,
                 after,

@@ -498,10 +498,12 @@ pub(crate) fn stage(
                         plot,
                         before,
                         after,
+                        constructed,
                     } => Projection::Improvement {
                         plot,
                         before,
                         after,
+                        constructed,
                     },
                     Delta::SightGeometryChanged { before, plot } => Projection::Terrain {
                         plot,
@@ -683,20 +685,26 @@ pub(crate) fn publish(
         | Projection::Terrain { plot, .. }
         | Projection::District { plot, .. } = ch.projection
         {
+            // A viewer can explore the site and leave before construction
+            // in this same batch. Replay the report at the construction edge.
+            let report = matches!(
+                ch.projection,
+                Projection::Improvement {
+                    constructed: true,
+                    ..
+                }
+            );
             for i in targets.iter_ones() {
                 let viewer = PlayerId::from_index(i);
-                if world
-                    .state()
-                    .players()
-                    .get(viewer)
-                    .is_some_and(|p| p.alive && p.visible.contains(plot.index()))
-                {
+                if world.state().players().get(viewer).is_some_and(|p| {
+                    p.alive
+                        && (p.visible.contains(plot.index())
+                            || (report && p.discovered.contains(plot.index())))
+                }) {
                     world.update_player_sight(viewer, |p, _, _| {
                         let m = &mut p.remembered[plot.index()];
                         match ch.projection {
-                            Projection::Improvement { after, .. } => {
-                                geometry::remember_improvement(m, after)
-                            }
+                            Projection::Improvement { after, .. } => after.remember(m),
                             Projection::Terrain { after, .. } => geometry::remembered(m, after),
                             Projection::District { after, .. } => {
                                 geometry::remember_district(rules, m, after)
@@ -809,7 +817,7 @@ pub(crate) fn publish(
                             if let Some(site) =
                                 geometry::improvement_before(plot, &changes[index + 1..])
                             {
-                                geometry::remember_improvement(&mut memory, site);
+                                site.remember(&mut memory);
                             }
                             let mut district = b.district(plot);
                             if let Some(before) =

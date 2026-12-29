@@ -29,15 +29,6 @@ pub(super) fn improvement_before(plot: PlotId, future: &[Change]) -> Option<Sigh
     })
 }
 
-pub(super) fn remember_improvement(m: &mut RememberedPlot, site: SightImprovement) {
-    m.improvement = site.kind;
-    m.improvement_pillaged = site.pillaged;
-    m.navigation &= !RememberedPlot::BARBARIAN_CAMP;
-    if site.camp {
-        m.navigation |= RememberedPlot::BARBARIAN_CAMP;
-    }
-}
-
 pub(super) type Footprint = Box<[(usize, bool)]>;
 
 #[derive(Clone, Debug, Default)]
@@ -59,6 +50,7 @@ pub(super) enum Projection {
         plot: PlotId,
         before: SightImprovement,
         after: SightImprovement,
+        constructed: bool,
     },
     Terrain {
         plot: PlotId,

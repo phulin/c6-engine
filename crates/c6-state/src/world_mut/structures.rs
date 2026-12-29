@@ -244,7 +244,24 @@ impl WorldMut<'_> {
         b.improvement[i] = kind;
         b.improvement_pillaged.remove(i);
         b.annexed_power.retain(|&p| p != plot);
-        if kind.is_some() {
+        if kind.is_some() && kind != site.kind {
+            // SetImprovementType calls RestoreVisualState for a new type.
+            // It updates this layer for all living explorers, even outside
+            // sight. Damage, repair and removal do not issue that report.
+            let after = SightImprovement::read(b, plot);
+            self.deltas.push(Delta::SightImprovementChanged {
+                plot,
+                before: site,
+                after,
+                constructed: true,
+            });
+            for (player, p) in self.state.players.iter_mut() {
+                if p.alive && p.discovered.contains(i) && !p.visible.contains(i) {
+                    after.remember(&mut p.remembered[i]);
+                    self.deltas.push(Delta::FogUpdated { player });
+                }
+            }
+        } else if kind.is_some() {
             self.deltas.improvement_change(b, plot, site);
         }
         self.deltas.plot_sight(plot, before, b.sight_owners(plot));

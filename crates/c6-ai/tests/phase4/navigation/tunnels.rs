@@ -194,3 +194,30 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
     .unwrap();
     assert_eq!(sim.state().units().get(u).unwrap().plot, plot(11));
 }
+
+#[test]
+fn tunnel_built_after_exploration_opens_a_fogged_exit_without_reporting_the_rail() {
+    let i = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        found(w, A, 0);
+        found(w, B, 21);
+        for x in 3..12 {
+            w.set_terrain(plot(x), Terrain::Mountain, false);
+        }
+        w.set_improvement(plot(3), i.mountain_tunnel);
+        reveal(w, 12);
+        w.set_route(plot(11), RouteTier::Railroad);
+        w.set_improvement(plot(11), i.mountain_tunnel);
+        spawn(w, A, i.warrior, 2)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!v.is_visible(plot(11)));
+    let exit = v.remembered_plot(plot(11)).unwrap();
+    assert_eq!(exit.improvement, i.mountain_tunnel);
+    assert_eq!(exit.route, RouteTier::None);
+    assert!(v.can_cross_tunnel(unit, plot(12)));
+    assert!(v.spatial_queries().route(unit, plot(12)).unwrap()[0].tunnel);
+    sim.execute(A, cross(unit, 12)).unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(12));
+}

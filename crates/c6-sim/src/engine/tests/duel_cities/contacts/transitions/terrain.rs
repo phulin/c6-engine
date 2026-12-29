@@ -275,3 +275,48 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
     }
     assert_eq!(sim.state, cold.state);
 }
+
+#[test]
+fn construction_after_departure_refreshes_only_the_improvement_report() {
+    let (r, i) = stock_rules();
+    let (mut sim, at) = field();
+    let mut cold = replay(&sim);
+    let mut separate = replay(&sim);
+    for (game, immediate) in [(&mut sim, false), (&mut cold, false), (&mut separate, true)] {
+        let scout = spawn_unit(
+            r,
+            &mut game.state.world_mut(&mut game.deltas),
+            ROME,
+            i.scout,
+            at,
+            None,
+        );
+        if immediate {
+            publish(game);
+        }
+        game.state
+            .world_mut(&mut game.deltas)
+            .move_unit(scout, shift(at, 4));
+        if immediate {
+            publish(game);
+        }
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.set_feature(at, Feature::Woods);
+        w.set_improvement(at, i.farm);
+        w.set_improvement_pillaged(at, true);
+        w.set_improvement(at, ImprovementKind::NONE);
+        publish(game);
+        let p = game.state.players().get(ROME).unwrap();
+        assert!(!p.visible.contains(at.index()));
+        let m = p.remembered[at.index()];
+        assert_eq!(m.feature, Feature::None);
+        assert_eq!(m.improvement, i.farm);
+        assert!(!m.improvement_pillaged);
+        let other = game.state.players().get(CHINA).unwrap();
+        assert!(!other.discovered.contains(at.index()));
+        assert!(other.remembered[at.index()].improvement.is_none());
+        game.runtime.verify_matches_rebuild(game.state()).unwrap();
+    }
+    assert_eq!(sim.state, cold.state);
+    assert_eq!(sim.state, separate.state);
+}

@@ -5,7 +5,7 @@ import re
 import struct
 
 
-def surveyed_resources(core, save, pair):
+def surveyed_resources(core, save, pair, moments):
     # Seat zero Visibility v6. Revealed plots and the signed, explicit
     # resource layer are independent of the map's actual resource types.
     n = len(pair["end"]["plots"])
@@ -27,9 +27,47 @@ def surveyed_resources(core, save, pair):
                  "resource indices")
     pair["survey_hidden"] = hidden
 
+    # The first, second and fourth explicit layers hold sight counts,
+    # improvements and routes. A nonempty improvement report can outlast
+    # its improvement. Only join a name when the board still has one.
+    def explicit(offset, index, tag):
+        save.require(struct.unpack_from("<5I", core, offset) == (tag, index, n, 84, n),
+                     "seat zero visibility layer")
+        return struct.unpack_from(f"<{n}h", core, offset + 20)
 
-def actions(core, save, data, pair):
-    surveyed_resources(core, save, pair)
+    sight = explicit(7363, 0, 0x11351026)
+    improvements = explicit(16455, 1, 0xf7a356cf)
+    routes = explicit(34639, 3, 0xa8a6f95c)
+    kinds = {}
+    counts = Counter()
+    for plot, report, visible in zip(pair["end"]["plots"], improvements, sight):
+        if "im" in plot:
+            save.require(report >= 0 and kinds.setdefault(report, plot["im"]) == plot["im"],
+                         "reported improvement")
+            counts[bool(visible)] += 1
+        elif report >= 0:
+            counts["removed"] += 1
+    save.require(len(set(kinds.values())) == len(kinds) and
+                 counts == Counter({False: 376, True: 291, "removed": 47}),
+                 "closing improvement layers")
+    sites = [i for i in hidden if not sight[i] and improvements[i] >= 0]
+    save.require(len(sites) == 14 and not sight[2382] and routes[2382] == -1 and
+                 kinds[improvements[2382]] == "IMPROVEMENT_MOUNTAIN_TUNNEL",
+                 "selective improvement reports")
+    pair["survey_improvements"] = [[i, kinds[improvements[i]]] for i in sites]
+    dated = pair["survey_builds"] = []
+    for m in moments:
+        if m["serial"] in (1574, 1732):
+            i = 84 * m["y"] + m["x"]
+            save.require(m["kind"].startswith("MOMENT_IMPROVEMENT_CONSTRUCTED_")
+                         and m["extra"] == [(1386954814, improvements[i])]
+                         and m["seat"] == pair["end"]["plots"][i]["saved_owner"]
+                         and not sight[i], "dated improvement in fog")
+            dated.append([m["turn"], m["seat"], i, kinds[improvements[i]]])
+
+
+def actions(core, save, data, pair, moments):
+    surveyed_resources(core, save, pair, moments)
     start, end = 33711548, 33785827
     save.require(struct.unpack_from("<ii", core, start - 8) == (3, 2849), "gossip ledger")
     # Every occurrence has two type hashes, turn, subject and payload version.

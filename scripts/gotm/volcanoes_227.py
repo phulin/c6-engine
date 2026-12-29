@@ -240,7 +240,7 @@ def main(reader, finish, data):
     placement(core, save, pair, moments, reader)
     attach_fuel(core, save, pair)
     from actions_227 import actions, attractions, excavations
-    actions(core, save, data, pair)
+    actions(core, save, data, pair, moments)
     attractions(core, save, pair)
     excavations(core, save, moments, pair)
     pair["gaul_moments"] = [row for row in moments if row["seat"] == 0]

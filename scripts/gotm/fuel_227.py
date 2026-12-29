@@ -83,6 +83,15 @@ def attach_coast(core, save, pair, phase):
     save.require(len(starts) == len(plots) + 1 and all(
         struct.unpack_from("<I", core, a + 12)[0] == save.type_id(plot["t"])
         for a, plot in zip(starts, plots)), "unexpected plot vector")
+    # Plot v6 stores a signed route type and era, independently of the
+    # observer's explicit route layer. Verify the tunnel and the full join.
+    routes = [struct.unpack_from("<b", core, a + 38)[0] for a in starts[:-1]]
+    reported = struct.unpack_from("<4536h", core, 34659)
+    visible = struct.unpack_from("<4536h", core, 7383)
+    save.require(routes[2382] == 4 and sum(t >= 0 for t in routes) == 679
+                 and sum(t >= 0 for t in reported) == 266
+                 and sum(bool(v) and t != r for t, r, v in zip(routes, reported, visible)) == 26,
+                 "closing routes and seat zero reports")
     centers = {}
     key = struct.pack("<I", save.type_id("DISTRICT_CITY_CENTER"))
     for m in re.finditer(re.escape(key), core):

@@ -234,7 +234,9 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             let p = s.players().get(barb).unwrap();
             assert!(!p.visible.contains(farm.index()));
             let memory = p.remembered[farm.index()];
-            assert_eq!(memory.improvement.is_some(), built);
+            // A later construction also reaches the explored tile, without
+            // triggering another scout report or revealing subsequent damage.
+            assert_eq!(memory.improvement, i.farm);
             assert_eq!(memory.improvement_pillaged, built);
         }
     }
