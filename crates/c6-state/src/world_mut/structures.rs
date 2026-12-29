@@ -6,6 +6,15 @@ use c6_core::{
 };
 use c6_rules::CompiledRules;
 
+fn clear_repair(city: &mut crate::City, kind: BuildingKind) {
+    city.pillaged_buildings.remove(kind.index());
+    city.repair_plots.retain(|&(k, _)| k != kind);
+    city.full_cost_repairs.remove(kind.index());
+    if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
+        city.barrier_repair_credit = None;
+    }
+}
+
 impl WorldMut<'_> {
     pub fn create_relic(
         &mut self,
@@ -426,11 +435,13 @@ impl WorldMut<'_> {
             let center = city.plot;
             city.pending_renewables
                 .retain(|&s| s != RenewableSource::Building(kind));
+            // SetBuildingPercentComplete overwrites any pre-purchase balance.
+            city.suspended
+                .retain(|o| o.item != crate::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
-            self.deltas.push(Delta::CityBuildingsChanged {
-                id: city_id,
-                owner: city.owner,
-            });
+            let owner = city.owner;
+            self.deltas
+                .push(Delta::CityBuildingsChanged { id: city_id, owner });
             self.pillage_incident(rules, center);
         }
     }
@@ -461,16 +472,9 @@ impl WorldMut<'_> {
                 .retain(|&s| s != RenewableSource::Building(kind));
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
-            city.pillaged_buildings.remove(kind.index());
-            city.repair_plots.retain(|&(k, _)| k != kind);
-            city.full_cost_repairs.remove(kind.index());
-            if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
-                city.barrier_repair_credit = None;
-            }
-            self.deltas.push(Delta::CityBuildingsChanged {
-                id,
-                owner: city.owner,
-            });
+            clear_repair(city, kind);
+            let owner = city.owner;
+            self.deltas.push(Delta::CityBuildingsChanged { id, owner });
         }
     }
 
@@ -508,12 +512,7 @@ impl WorldMut<'_> {
             }
         }
         city.buildings.insert(kind.index());
-        city.repair_plots.retain(|&(k, _)| k != kind);
-        city.full_cost_repairs.remove(kind.index());
-        if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
-            city.barrier_repair_credit = None;
-        }
-        city.pillaged_buildings.remove(kind.index());
+        clear_repair(city, kind);
         self.deltas
             .push(Delta::CityBuildingsChanged { id: city_id, owner });
     }

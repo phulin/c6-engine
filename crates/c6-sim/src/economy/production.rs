@@ -16,6 +16,31 @@ fn value(cents: i32, fraction: u8) -> i64 {
     i64::from(cents) * CENT + i64::from(fraction)
 }
 
+/// XP2 GetProgress excludes overflow and reports the entire building
+/// account, including the initial credit seeded when a building is pillaged.
+pub fn building_progress_q8(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &City,
+    kind: c6_core::BuildingKind,
+) -> i64 {
+    let build = ProductionItem::Building(kind);
+    let (item, credit) = if city.pillaged_buildings.contains(kind.index()) {
+        let repair = ProductionItem::RepairBuilding(kind);
+        let cost = |item| super::city_production_cost_hundredths(r, s, city, item);
+        (repair, cost(build) - cost(repair))
+    } else {
+        (build, 0)
+    };
+    let paid = city
+        .queue
+        .iter()
+        .chain(&city.suspended)
+        .find(|o| o.item == item && o.has_balance())
+        .map_or(0, |o| value(o.progress, o.fraction));
+    (value(credit, 0) + paid) / TICK
+}
+
 fn split_balance(value: i64) -> (i32, u8) {
     let v = value.clamp(i64::from(i32::MIN) * CENT, i64::from(i32::MAX) * CENT);
     (v.div_euclid(CENT) as i32, v.rem_euclid(CENT) as u8)

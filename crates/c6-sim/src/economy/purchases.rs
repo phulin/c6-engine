@@ -123,7 +123,17 @@ pub(crate) fn purchase_with_payment(
         crate::movement::finish_preserving_activity(w, unit);
     }
     if matches!(item, ProductionItem::Building(_)) {
-        if queue::retain_orders(w, city, |o| o.item != item) {
+        // As with free grants, CreateBuilding calls JustRemoveBuilding
+        // only for a matching queue node. Suspended work is independent.
+        if w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .queue
+            .iter()
+            .any(|o| o.item == item)
+            && queue::retain_orders(w, city, |o| o.item != item)
+        {
             queue::activate_front(r, w, city);
         }
         super::settlement::discard_invalid_orders(r, w, city);

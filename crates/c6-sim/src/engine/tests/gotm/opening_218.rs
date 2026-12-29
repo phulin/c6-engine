@@ -915,3 +915,4 @@ fn gotm_218_opening_through_foreign_trade() {
         );
     }
 }
+mod aquarium;

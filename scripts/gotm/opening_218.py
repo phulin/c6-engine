@@ -226,7 +226,35 @@ def construction_tables(save, core, pair):
         end = faith_218.queue_end(save, core, city)
         buildings = table(5679, 138)
         districts = table(3415, 36)
-        check(list(buildings) == list(table(9819, 138))
+        accounts = table(9819, 138)
+        if city["plot"] in (3733, 1105, 2880):
+            # Buildings v10 immediately follows the queue. Match the
+            # account hashes with locations and pillage flags independently.
+            reader = save.Reader(core, end + 4)
+            locations = dict(reader.read("Ih") for _ in range(reader.count()))
+            damage = dict(reader.read("IB") for _ in range(reader.count()))
+            check(list(locations) == list(damage) == list(accounts), "building keys")
+        if city["plot"] == 3733:
+            cristo = save.type_id("BUILDING_CRISTO_REDENTOR")
+            aquarium = save.type_id("BUILDING_AQUARIUM")
+            start = end - 10711
+            check(struct.unpack_from("<ii", core, start) == (16, 1)
+                  and struct.unpack_from("<i4xI", core, start + 20) == (1, cristo),
+                  "capital queue")
+            check({k: v for k, v in accounts.items() if v}
+                  == {cristo: 242580, aquarium: 60671}, "capital accounts")
+            wheel = save.type_id("BUILDING_FERRIS_WHEEL")
+            check(locations[wheel] == 3818 and not damage[wheel]
+                  and locations[aquarium] == locations[cristo] == -1, "capital Water Park")
+            pair["capital_progress_q8"] = [accounts[cristo], accounts[aquarium]]
+        if city["plot"] in (1105, 2880):
+            repairs = (("LIBRARY", 1103, 67), ("WATER_MILL", 1105, 60)) if city["plot"] == 1105 else (
+                ("MONUMENT", 2880, 45),)
+            for name, site, credit in repairs:
+                key = save.type_id("BUILDING_" + name)
+                check(locations[key] == site and damage[key] and accounts[key] == credit * 256,
+                      "repair balance for " + name)
+        check(list(buildings) == list(accounts)
               and list(districts) == list(table(6723, 36)), "queue keys")
         row = [list(buildings.values()), list(districts.values())]
         for previous in groups:

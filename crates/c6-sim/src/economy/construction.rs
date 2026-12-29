@@ -371,11 +371,9 @@ pub(super) fn finish_building_grant(
         let cost = |item| city_production_cost_hundredths(rules, w.state(), c, item);
         order.progress += cost(ProductionItem::Building(kind)) - cost(item);
     }
-    // Without a queued node CreateBuilding never calls JustRemoveBuilding.
-    // A suspended repair still needs its balance since the grant leaves the
-    // building pillaged.
-    let changed = (queued.is_some() || matches!(item, ProductionItem::Building(_)))
-        && queue::retain_orders(w, city, |o| o.item != item);
+    // CreateBuilding only resets a queued type. An unqueued account
+    // survives PostCreateBuilding, including the fractional balance.
+    let changed = queued.is_some() && queue::retain_orders(w, city, |o| o.item != item);
     if let Some(order) = refund.filter(ProductionOrder::has_progress) {
         w.edit_city(city, |c| {
             let fraction = c.overflow_fraction + order.fraction;
