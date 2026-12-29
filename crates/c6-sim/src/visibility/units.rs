@@ -3,6 +3,7 @@
 use super::*;
 pub(crate) mod geometry;
 use c6_state::UnitInstance;
+pub(super) mod detection;
 mod shared;
 mod tribes;
 use c6_core::{UnitId, UnitKind};
@@ -428,6 +429,7 @@ pub(crate) fn stage(
     rt: &mut SimRuntime,
     log: &c6_state::DeltaLog,
     incremental: bool,
+    detached: &[(usize, PlayerId, PlotId)],
 ) -> bool {
     let entries = log.pending_sight();
     let mut steps = entries.iter().copied().enumerate().filter(|(_, d)| {
@@ -459,7 +461,12 @@ pub(crate) fn stage(
     // Even a single new link differs from an ordinary placement on
     // surveyed ground. Keep its provenance through publication.
     let grant = shared::link(r, s, first.1).is_some_and(|(_, _, added)| added);
-    if !tribal && !grant && steps.clone().next().is_none() {
+    let live = matches!(first.1, Delta::AllianceSightChanged { blocker: true, .. })
+        || !incremental
+            && s.players()
+                .iter()
+                .any(|(_, p)| !p.detection_offsets.is_empty());
+    if !live && !tribal && !grant && steps.clone().next().is_none() {
         if let Delta::UnitSpawned { owner, plot, .. }
         | Delta::UnitMoved {
             owner, to: plot, ..
@@ -561,17 +568,12 @@ pub(crate) fn stage(
                 let Some((donor, viewer, added)) = shared::link(r, s, step) else {
                     continue;
                 };
-                if s.players().get(donor).is_some_and(|p| p.alive)
+                if (s.players().get(donor).is_some_and(|p| p.alive)
+                    || matches!(step, Delta::AllianceSightChanged { blocker: true, .. }))
                     && s.players().get(viewer).is_some_and(|p| p.alive)
                 {
                     changes.push(shared::transition(
-                        r,
-                        s,
-                        log,
-                        donor,
-                        viewer,
-                        added,
-                        &entries[index + 1..],
+                        r, s, log, donor, viewer, added, index, detached,
                     ));
                 }
                 viewers[donor.index()] = None;
@@ -657,6 +659,16 @@ pub(crate) fn rewind(
             if !ch.to.contains(i) {
                 continue;
             }
+            if let Projection::Shared { retained, .. } = &ch.projection {
+                for &(plot, count) in retained {
+                    let path = &mut paths[plot.index()];
+                    if ch.after.is_some() {
+                        path.detected -= count;
+                    } else {
+                        path.detected += count;
+                    }
+                }
+            }
             if let Some(src) = ch.after {
                 ch.visit(src, true, r, s.board(), s.districts(), |j, d| {
                     paths[j].visible -= 1;
@@ -669,6 +681,13 @@ pub(crate) fn rewind(
                     paths[j].detected += u32::from(d);
                 });
             }
+        }
+        // A full roster loss (defeat) can already have removed donors
+        // with no individual placements to rewind. Refresh settles this
+        // shortfall against the surviving sources after publication.
+        for &(plot, offset) in &p.detection_offsets {
+            let count = &mut paths[plot.index()].detected;
+            *count = count.saturating_add_signed(offset);
         }
     }
     cold
@@ -764,6 +783,20 @@ pub(crate) fn publish(
             let mut districts_seen = Vec::new();
             let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
             world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
+                let blocked = matches!(ch.projection, Projection::Shared { blocker: true, .. });
+                if let Projection::Shared { retained, .. } = &ch.projection {
+                    for &(plot, count) in retained {
+                        detection::change(
+                            paths,
+                            p.detection,
+                            p.detection_offsets,
+                            plot.index(),
+                            count,
+                            ch.after.is_some(),
+                            blocked,
+                        );
+                    }
+                }
                 // Add before removing this unit’s old footprint. Other units
                 // can subsequently lose and reacquire visibility.
                 if ch.to.contains(i)
@@ -772,10 +805,15 @@ pub(crate) fn publish(
                     ch.visit(src, true, rules, b, districts, |i, detected| {
                         order[src.owner.index()] += 1;
                         if detected {
-                            paths[i].detected += 1;
-                            if paths[i].detected == 1 {
-                                p.detection.insert(i);
-                            }
+                            detection::change(
+                                paths,
+                                p.detection,
+                                p.detection_offsets,
+                                i,
+                                1,
+                                true,
+                                blocked,
+                            );
                         }
                         paths[i].visible += 1;
                         if !p.visible.contains(i) {
@@ -804,7 +842,7 @@ pub(crate) fn publish(
                             // A link copies the donor's current counts but only
                             // updates resources on newly mapped ground. A later
                             // placement crossing zero sight does update them.
-                            if !matches!(ch.projection, Projection::Shared(_)) {
+                            if !matches!(ch.projection, Projection::Shared { .. }) {
                                 p.surveyed_without_resources.remove(i);
                             }
                             let mut memory = report(rules, b, districts, &p, plot);
@@ -860,10 +898,15 @@ pub(crate) fn publish(
                 {
                     ch.visit(src, false, rules, b, districts, |i, detected| {
                         if detected {
-                            paths[i].detected -= 1;
-                            if paths[i].detected == 0 {
-                                p.detection.remove(i);
-                            }
+                            detection::change(
+                                paths,
+                                p.detection,
+                                p.detection_offsets,
+                                i,
+                                1,
+                                false,
+                                blocked,
+                            );
                         }
                         paths[i].visible -= 1;
                         if paths[i].visible == 0 {

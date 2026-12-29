@@ -51,6 +51,7 @@ pub struct SightEdit<'a> {
     pub surveyed_without_resources: &'a mut c6_core::BitSet,
     pub discovered: &'a mut c6_core::BitSet,
     pub detection: &'a mut c6_core::BitSet,
+    pub detection_offsets: &'a mut Vec<(PlotId, i32)>,
     pub remembered: &'a mut [RememberedPlot],
 }
 
@@ -253,23 +254,13 @@ impl<'a> WorldMut<'a> {
                 surveyed_without_resources: &mut p.surveyed_without_resources,
                 discovered: &mut p.discovered,
                 detection: &mut p.detection,
+                detection_offsets: &mut p.detection_offsets,
                 remembered: &mut p.remembered,
             };
             update(sight, board, districts);
             self.reconcile_post_reports(player, false);
             self.deltas.push(Delta::FogUpdated { player });
         }
-    }
-
-    pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
-        if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
-            return;
-        }
-        self.deltas.push(Delta::SharedSightChanged {
-            donor,
-            viewer,
-            added,
-        });
     }
 
     pub fn mark_map_surveyed(&mut self, player: PlayerId) {

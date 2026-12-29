@@ -334,6 +334,7 @@ impl Simulator {
                 &mut self.runtime,
                 &self.deltas,
                 incremental,
+                &retained,
             );
         if !incremental
             && let Some(records) = visibility::units::geometry::retain(
@@ -346,6 +347,16 @@ impl Simulator {
                 .world_mut(&mut self.deltas)
                 .replace_placed_sight(records);
         }
+        // A destroyed detector loses its inner ring only. Include the
+        // detached outer counts in the final roster before rewinding.
+        if !retained.is_empty() {
+            self.state.world_mut(&mut self.deltas).retain_detection(
+                &retained
+                    .iter()
+                    .map(|&(_, owner, plot)| (owner, plot))
+                    .collect::<Vec<_>>(),
+            );
+        }
         if ordered && !incremental {
             rescan.0 |=
                 visibility::units::rewind(&self.rules, &self.state, &mut self.runtime, dirty_vis).0;
@@ -356,9 +367,6 @@ impl Simulator {
         if incremental || ordered {
             visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
         }
-        // Replay placements with the previous counts. Fold the detached
-        // contributions into direct and shared layers during the rebuild.
-        world.retain_detection(&retained);
         if !incremental && !dirty_vis.is_empty() {
             visibility::refresh_changed(
                 &self.rules,

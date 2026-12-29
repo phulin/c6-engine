@@ -35,7 +35,11 @@ pub(super) type Footprint = Box<[(usize, bool)]>;
 pub(super) enum Projection {
     #[default]
     Live,
-    Shared(Footprint),
+    Shared {
+        plots: Footprint,
+        retained: Vec<(PlotId, u32)>,
+        blocker: bool,
+    },
     Historical {
         before: Footprint,
         after: Footprint,
@@ -63,7 +67,7 @@ impl Projection {
     pub(super) fn recorded(&self, adding: bool) -> Option<&[(usize, bool)]> {
         match self {
             Self::Historical { before, after, .. } => Some(if adding { after } else { before }),
-            Self::Shared(plots) => Some(plots),
+            Self::Shared { plots, .. } => Some(plots),
             _ => None,
         }
     }
@@ -185,7 +189,7 @@ pub(crate) fn detached_detection(
     r: &CompiledRules,
     s: &GameState,
     log: &c6_state::DeltaLog,
-) -> Vec<(PlayerId, PlotId)> {
+) -> Vec<(usize, PlayerId, PlotId)> {
     let entries = log.pending_sight();
     let mut retained = Vec::new();
     for (index, &d) in entries.iter().enumerate() {
@@ -213,7 +217,7 @@ pub(crate) fn detached_detection(
             |i, detected| {
                 let target = PlotId::from_index(i);
                 if detected && s.board().geometry().distance(plot, target) > 1 {
-                    retained.push((owner, target));
+                    retained.push((index, owner, target));
                 }
             },
         );

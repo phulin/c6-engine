@@ -380,6 +380,10 @@ pub struct Player {
     /// Direct hidden-layer counts left when detector abilities detach
     /// before unit removal. They confer no ordinary sight.
     pub retained_detection: Vec<(PlotId, u32)>,
+    /// Live combined detection minus the sum of active direct donors.
+    /// A blocker changes ordinary sight alone. Keep these differences
+    /// private to the viewer, ordered by plot, across simulation resumes.
+    pub detection_offsets: Vec<(PlotId, i32)>,
     #[serde(with = "crate::sparse")]
     pub remembered: Vec<RememberedPlot>,
     pub score: i32,
@@ -570,6 +574,7 @@ impl Player {
             surveyed_without_resources: BitSet::new(plot_count),
             detection: BitSet::new(plot_count),
             retained_detection: Vec::new(),
+            detection_offsets: Vec::new(),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
             score_turn: None,

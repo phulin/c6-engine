@@ -379,6 +379,16 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
     publish(&mut sim);
     assert!(!sees(&sim, at));
     assert!(!sees(&sim, next));
+    let detects = |g: &Simulator, site: PlotId| {
+        g.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .detection
+            .contains(site.index())
+    };
+    assert!(detects(&sim, at));
+    assert!(!detects(&sim, next));
     oracle(&sim);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
@@ -395,7 +405,103 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
             .end_war(ROME, CHINA, true);
         publish(game);
         assert!(sees(game, next));
+        assert!(detects(game, at));
+        assert!(!detects(game, next));
+        oracle(game);
+        // Removing a missing count saturates. A fresh placement then
+        // contributes normally, including after a cold runtime rebuild.
+        game.state.world_mut(&mut game.deltas).move_unit(scout, at);
+        publish(game);
+        assert_eq!(
+            game.runtime.sight_paths[ROME.index()][at.index()].detected,
+            2
+        );
+        game.state
+            .world_mut(&mut game.deltas)
+            .move_unit(scout, next);
+        publish(game);
+        assert_eq!(
+            game.runtime.sight_paths[ROME.index()][at.index()].detected,
+            1
+        );
+        assert!(detects(game, next));
         oracle(game);
     }
     assert_eq!(sim.state, cold.state);
+}
+
+#[test]
+fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_batch() {
+    let (r, i) = stock_rules();
+    let (mut sim, at) = field();
+    let far = shift(at, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_emergency_access(ROME, CHINA, true);
+    let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
+    publish(&mut sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        crate::lifecycle::delete_unit(r, &mut w, scout);
+        w.set_war(ROME, CHINA, true);
+        publish(game);
+        let paths = &game.runtime.sight_paths[ROME.index()];
+        assert_eq!(paths[at.index()].detected, 0);
+        assert_eq!(
+            (paths[far.index()].visible, paths[far.index()].detected),
+            (0, 1)
+        );
+        oracle(game);
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.end_war(ROME, CHINA, true);
+        w.set_emergency_access(ROME, CHINA, false);
+        publish(game);
+        assert_eq!(
+            game.runtime.sight_paths[ROME.index()][far.index()].detected,
+            0
+        );
+        oracle(game);
+    }
+    assert_eq!(sim.state, cold.state);
+}
+
+#[test]
+fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
+    let (r, i) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_war(ROME, CHINA, true);
+    w.set_emergency_access(ROME, CHINA, true);
+    let unit = spawn_unit(r, &mut w, CHINA, i.warrior, at, None);
+    publish(&mut sim);
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .end_war(ROME, CHINA, true);
+    publish(&mut sim);
+    let layer = |game: &Simulator| game.runtime.sight_paths[ROME.index()][at.index()];
+    assert_eq!((layer(&sim).visible, layer(&sim).detected), (1, 0));
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.mark_defeated(CHINA);
+    w.delay_unit_death(unit);
+    w.reset_wars_on_defeat(CHINA);
+    publish(&mut sim);
+    assert!(
+        sim.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .detection_offsets
+            .is_empty()
+    );
+    spawn_unit(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        ROME,
+        i.warrior,
+        at,
+        None,
+    );
+    publish(&mut sim);
+    assert_eq!(layer(&sim).detected, 1);
+    oracle(&sim);
 }

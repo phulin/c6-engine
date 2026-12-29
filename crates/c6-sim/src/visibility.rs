@@ -745,6 +745,7 @@ pub(crate) fn refresh_changed(
             if p.detection.len() != plots {
                 *p.detection = BitSet::new(plots);
             }
+            units::detection::refresh_offsets(p.detection_offsets, paths, detection);
             p.detection.clear();
             p.detection.union_with(detection);
             p.discovered.union_with(visible);
@@ -852,6 +853,12 @@ pub(crate) fn verify_sight(
             &mut detection,
             None,
             None,
+        );
+        let mut offsets = player.detection_offsets.clone();
+        units::detection::refresh_offsets(&mut offsets, &mut paths, &mut detection);
+        assert_eq!(
+            offsets, player.detection_offsets,
+            "unresolved detection deficit"
         );
         for &id in &player.units {
             if let Some(u) = state.units().get(id) {

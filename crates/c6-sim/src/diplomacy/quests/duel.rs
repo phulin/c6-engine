@@ -182,6 +182,8 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     for _ in 0..5 {
         w.advance_governors(ROME);
     }
+    assert_eq!(w.state().diplomacy().get(ROME, BOLOGNA).envoys_sent, 3);
+    assert_eq!(w.state().most_envoys(BOLOGNA), 5);
     assert_eq!(defense(&w), before + 2);
     let mohenjo = capital(&w, MOHENJO);
     lifecycle::ownership::transfer(r, &mut w, mohenjo, CHINA, 100);
@@ -193,7 +195,12 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     let rome = capital(&w, ROME);
     lifecycle::ownership::transfer(r, &mut w, rome, CHINA, 100);
     assert!(!w.state().players().get(ROME).unwrap().alive);
-    assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
+    // OnPlayerDestroyed clears real tokens. The surviving host keeps
+    // Amani, but only living senders compete for the defense bonus.
+    let relation = w.state().diplomacy().get(ROME, BOLOGNA);
+    assert_eq!((relation.envoys_sent, relation.max_envoys_sent), (0, 3));
+    assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 2);
+    assert_eq!(w.state().effective_envoys(CHINA, BOLOGNA), 1);
     assert_eq!(w.state().most_envoys(BOLOGNA), 1);
     assert_eq!(defense(&w), before - 2);
 }

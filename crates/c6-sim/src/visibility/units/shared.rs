@@ -25,6 +25,16 @@ impl Change {
         districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
         mut add: impl FnMut(usize, bool),
     ) {
+        // Destruction withdraws the inner ring only. The distant
+        // contribution becomes explicit retained detection.
+        let destroyed =
+            self.id.is_some() && self.after.is_none() && r.unit(src.kind).flags.detects_concealed;
+        let mut add = |i, d| {
+            add(
+                i,
+                d && (!destroyed || b.geometry().distance(src.plot, PlotId::from_index(i)) <= 1),
+            )
+        };
         if let Some(shared) = self.projection.recorded(adding) {
             for &(i, d) in shared {
                 add(i, d);
@@ -51,6 +61,7 @@ pub(super) fn link(
             viewer,
             before,
             after,
+            ..
         } => {
             let enabled = || alliance_trait(r, s, donor, viewer);
             let added = after.resolve(enabled);
@@ -124,8 +135,20 @@ pub(super) fn transition(
     donor: PlayerId,
     viewer: PlayerId,
     added: bool,
-    future: &[Delta],
+    index: usize,
+    detached: &[(usize, PlayerId, PlotId)],
 ) -> Change {
+    let entries = log.pending_sight();
+    let blocker = matches!(
+        entries[index],
+        Delta::AllianceSightChanged { blocker: true, .. }
+    );
+    let mut retained = s.players().get(donor).unwrap().retained_detection.clone();
+    for &(step, owner, target) in detached {
+        if step < index && owner == donor {
+            retained.push((target, 1));
+        }
+    }
     let mask = BitMask64::bit(viewer.index());
     let source = Source::ring(donor, PlotId::NONE);
     Change {
@@ -133,7 +156,11 @@ pub(super) fn transition(
         tribe: None,
         scout: false,
         claim: None,
-        projection: Projection::Shared(footprint(r, s, log, donor, future)),
+        projection: Projection::Shared {
+            plots: footprint(r, s, log, donor, &entries[index + 1..]),
+            retained,
+            blocker,
+        },
         before: (!added).then_some(source),
         after: added.then_some(source),
         from: mask,

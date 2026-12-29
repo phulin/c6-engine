@@ -9,6 +9,17 @@ pub enum TeamSetupError {
 }
 
 impl WorldMut<'_> {
+    pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
+        if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
+            return;
+        }
+        self.deltas.push(Delta::SharedSightChanged {
+            donor,
+            viewer,
+            added,
+        });
+    }
+
     pub(super) fn alliance_sight(
         &mut self,
         a: PlayerId,
@@ -30,6 +41,7 @@ impl WorldMut<'_> {
                     self.deltas.push(Delta::AllianceSightChanged {
                         donor,
                         viewer,
+                        blocker: false,
                         before,
                         after,
                     });
@@ -306,6 +318,7 @@ impl WorldMut<'_> {
                 self.deltas.push(Delta::AllianceSightChanged {
                     donor,
                     viewer,
+                    blocker: true,
                     before: if add { link } else { AllianceSight::None },
                     after: if add { AllianceSight::None } else { link },
                 });

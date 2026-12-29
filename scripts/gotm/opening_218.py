@@ -547,9 +547,16 @@ def sight_links(save, core, pair):
     offsets = [m.start() for m in re.finditer(re.escape(marker), core[:910000])]
     save.require(len(offsets) == 18 and offsets[0] == 7363, "visibility seats")
     sight, grants, blocks = [], [], []
+    detection = []
     for seat, offset in enumerate(offsets[:16]):
         counts = struct.unpack_from(f"<{n}h", core, offset + 20)
         sight.append({i for i, count in enumerate(counts) if count > 0})
+        layer = offset + 4 * (20 + 2*n)
+        save.require(struct.unpack_from("<5I", core, layer) ==
+                     (0xc1f3bebd, 4, n, 84, n), "explicit hidden layer")
+        hidden = struct.unpack_from(f"<{n}h", core, layer + 20)
+        detection.append([sum(hidden), sum(x > 0 for x in hidden),
+                          [i for i, x in enumerate(hidden) if x and i not in sight[-1]]])
         r = save.Reader(core, offset + 5 * (20 + 2*n))
         for table in (grants, blocks):
             links = {}
@@ -566,6 +573,8 @@ def sight_links(save, core, pair):
     suspended = [(i, j) for i in range(16) for j in grants[i] if j in blocks[i]]
     save.require(sorted(suspended) == [(5, 6), (6, 5), (6, 7), (7, 6), (11, 0)],
                  "registered but suspended donors")
+    save.require(all(v == 1 for table in grants for v in table.values()), "single donor grants")
+    pair["blocked_detection"] = [detection[i] for i in (5, 6, 7, 11)]
     pair["sight_blocks"] = [[blocks[i][j], blocks[j][i]]
                             for i, j in [(11, 0), (2, 15), (7, 6), (1, 12)]]
 

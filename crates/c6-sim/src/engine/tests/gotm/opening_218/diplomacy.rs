@@ -521,3 +521,161 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
             .contains(site.index())
     );
 }
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with explicit hidden layers"]
+fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
+    fn publish(game: &mut Simulator) {
+        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.publish_sight();
+        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+    }
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        pair["blocked_detection"],
+        serde_json::json!([
+            [
+                53,
+                28,
+                [
+                    4018, 4102, 4186, 4190, 4191, 4271, 4274, 4275, 4356, 4357, 4358
+                ]
+            ],
+            [35, 33, []],
+            [197, 184, [327, 328, 329, 411, 579]],
+            [0, 0, []]
+        ])
+    );
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::Gitarja);
+    let [six, seven] = [6, 7].map(PlayerId::new);
+    let [old, new, remote] = [3594, 3671, 327].map(PlotId::new);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(142);
+    w.set_met(six, seven);
+    // Isolate one sightless explicit contribution and a moving source.
+    // The earlier positions and registration dates are control inputs.
+    w.retain_detection(&[(seven, remote)]);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let unit = world::spawn_unit(r, &mut w, six, i.warrior, old, None);
+    w.set_emergency_access(six, seven, true);
+    publish(&mut sim);
+    let check = |sim: &Simulator, viewer, plot: PlotId, sight, detection| {
+        let p = sim.state.players().get(viewer).unwrap();
+        assert_eq!(
+            (
+                p.visible.contains(plot.index()),
+                p.detection.contains(plot.index())
+            ),
+            (sight, detection)
+        );
+    };
+    check(&sim, six, remote, false, true);
+    check(&sim, seven, old, true, true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_turn(143);
+    w.set_war(seven, six, true);
+    w.move_unit(unit, new);
+    publish(&mut sim);
+    check(&sim, six, remote, false, true);
+    check(&sim, seven, old, false, true);
+    check(&sim, seven, new, false, false);
+    let encoded = serde_json::to_vec(sim.state()).unwrap();
+    let mut resumed = Simulator::from_snapshot(serde_json::from_slice(&encoded).unwrap())
+        .with_runtime_verification(true);
+    for game in [&mut sim, &mut resumed] {
+        // Counterfactual peace, then ordinary grant removal and renewal.
+        game.state
+            .world_mut(&mut game.deltas)
+            .end_war(seven, six, true);
+        publish(game);
+        check(game, seven, new, true, false);
+        check(game, seven, old, false, true);
+        check(game, six, remote, false, true);
+        game.state
+            .world_mut(&mut game.deltas)
+            .set_emergency_access(six, seven, false);
+        publish(game);
+        check(game, six, remote, false, false);
+        check(game, seven, old, false, true);
+        game.state
+            .world_mut(&mut game.deltas)
+            .set_emergency_access(six, seven, true);
+        publish(game);
+        check(game, seven, new, true, true);
+        check(game, six, remote, false, true);
+    }
+    assert_eq!(sim.state, resumed.state);
+}
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with explicit hidden layers"]
+fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pair["blocked_detection"][3], serde_json::json!([0, 0, []]));
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::Gitarja);
+    let [a, one, z] = [0, 1, 11].map(PlayerId::new);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    add_minors(&mut w, 11);
+    w.set_turn(111);
+    w.begin_war(z, a, WarCause::Suzerain(one));
+    w.mark_defeated(z);
+    w.reset_wars_on_defeat(z);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let publish = |g: &mut Simulator| {
+        g.runtime.sync_spatial(&g.state, &mut g.deltas);
+        g.publish_sight();
+        g.runtime.sync_spatial(&g.state, &mut g.deltas);
+    };
+    let [old, new] = [1808, 1812].map(PlotId::new);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_turn(114);
+    w.revive(z);
+    // As in the ordinary sight control, the warrior is hypothetical.
+    let unit = world::spawn_unit(r, &mut w, z, i.warrior, old, None);
+    crate::diplomacy::influence::grant(r, &mut w, a, z, 3);
+    publish(&mut sim);
+    let report = |g: &Simulator, plot: PlotId| {
+        let p = g.state.players().get(a).unwrap();
+        (
+            p.visible.contains(plot.index()),
+            p.detection.contains(plot.index()),
+        )
+    };
+    assert_eq!(report(&sim, old), (false, false));
+    crate::diplomacy::influence::take_suzerainty(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        a,
+        z,
+        &mut Vec::new(),
+    );
+    publish(&mut sim);
+    assert_eq!(report(&sim, old), (true, false));
+    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for g in [&mut sim, &mut cold] {
+        g.state.world_mut(&mut g.deltas).move_unit(unit, new);
+        publish(g);
+        assert_eq!(report(g, old), (false, false));
+        assert_eq!(report(g, new), (true, true));
+        assert!(
+            g.state
+                .players()
+                .get(a)
+                .unwrap()
+                .detection_offsets
+                .is_empty()
+        );
+    }
+    assert_eq!(sim.state, cold.state);
+}

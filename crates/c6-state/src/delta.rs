@@ -293,6 +293,7 @@ pub enum Delta {
         viewer: PlayerId,
         before: AllianceSight,
         after: AllianceSight,
+        blocker: bool,
     },
     OrderChanged {
         unit: UnitId,
