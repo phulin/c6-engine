@@ -626,8 +626,14 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             rules.buildings.len(),
             rules.wonders.len()
         ),
-        (34, 82, 53)
+        (35, 82, 53)
     );
+    let hippodrome = rules
+        .districts
+        .iter()
+        .find(|d| d.key == "hippodrome")
+        .unwrap();
+    assert_eq!(hippodrome.replaces, Some(ids.entertainment_complex));
     let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
