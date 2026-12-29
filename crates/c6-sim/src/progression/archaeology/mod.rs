@@ -1,7 +1,7 @@
 mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
-use c6_core::{BuildingKind, MovementPoints, PlayerId, ResourceKind, UnitId, UnitKind};
+use c6_core::{BuildingKind, PlayerId, ResourceKind, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules, WorkKind,
     archaeology::{ARTIFACTS_PER_ERA, artifact_era},
@@ -188,9 +188,9 @@ pub(crate) fn extract(
         } else {
             StandingOrder::None
         };
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
     });
+    // FinishMoves synchronizes the formation only for a nonzero debit.
+    crate::movement::finish_unit_moves(w, unit);
     artifact
 }
 
@@ -271,6 +271,8 @@ pub(crate) fn choose(
             .find(|v| v.city == a.city)
             .map(|v| v.unit)
         {
+            // Recompute the surviving formation before delayed destruction.
+            crate::movement::change_escort(r, w, unit, None);
             w.delay_unit_death(unit);
         }
     }

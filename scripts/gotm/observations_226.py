@@ -648,6 +648,8 @@ def main():
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        from mali_226 import check_excavations
+        check_excavations(core, save, ledger)
         early = [(m["serial"], m["turn"], m["kind"], m["extra"][-1][1], m["score"])
                  for m in ledger if m["seat"] == 1 and m["turn"] <= 78
                  and m["kind"].startswith(("MOMENT_BUILDING_CONSTRUCTED", "MOMENT_TECH_RESEARCHED"))]

@@ -51,8 +51,66 @@ def check_mali(core, save):
         save.require(list(occurrences(key)) == [(t, save.type_id(prefix + k)) for t, k in events],
                      key)
         print("Mali", key, events)
+    for key in ("NOTIFICATION_GOVERNOR_CHANGED_CITIES", "NOTIFICATION_DIPLOMACY_SESSION"):
+        save.require(struct.pack("<I", save.type_id(key)) not in core, "unexpected " + key)
     deals = list(occurrences("TRADE_DEAL"))
     save.require([d for d in deals if d[0] <= 60 or 85 <= d[0] <= 92] ==
                  [(43, 3), (45, 3), (49, 6), (49, 6), (55, 6), (60, 6), (60, 3),
                   (85, 6), (86, 6), (87, 3), (88, 6), (90, 3), (92, 3)], "Mali deals")
     print("Mali trade deal occurrences by turn and partner", deals)
+
+
+def check_excavations(core, save, ledger):
+    eras = {save.type_id("ERA_" + key): n for n, key in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL".split())}
+    eras[0xffffffff] = None
+    r = save.Reader(core, 34959451)
+    save.require(r.read("ii") == (2, 64), "archaeology list")
+    sites = {}
+    for n in range(64):
+        version, kind, x, y, actor, era, other, target = r.read("5iIiI")
+        plot = 84 * y + x
+        save.require(version == 2 and plot not in sites and (kind == 4) == (n >= 48),
+                     "archaeology site")
+        sites[plot] = kind, actor, eras[era], other, eras[target]
+
+    # Join three ordered lists. Gossip names the excavator's seat and
+    # definition hash. The work list stores the chosen attribution instead.
+    keys = {save.type_id(f"GREATWORK_ARTIFACT_{n + 1}"): n for n in range(25)}
+    tag = struct.pack("<I", save.type_id("GOSSIP_ARTIFACT_EXTRACTED"))
+    news = [struct.unpack_from("<iiiI", core, m.end())
+            for m in re.finditer(re.escape(tag * 2), core)]
+    r = save.Reader(core, 35340898)
+    save.require(r.count() == 161, "global Great Works")
+    exhibits = []
+    for n in range(161):
+        _, key, origin, turn = r.read("iIii")
+        name = r.string()
+        if key in keys:
+            exhibits.append((n, key, origin, turn, name))
+    digs = [m for m in ledger if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
+    save.require(len(digs) == len(news) == len(exhibits) == 34, "excavation counts")
+    counts = [0] * 25
+    first = []
+    for moment, event, (index, key, origin, turn, name) in zip(digs, news, exhibits):
+        q = 84 * moment["y"] + moment["x"]
+        source, actor, era, other, target = sites[q]
+        k = keys[key]
+        start = 5 * min(e for e in (era, target) if e is not None)
+        save.require(event == (turn, moment["seat"], 6, key) and moment["turn"] == turn
+                     and moment["extra"] == [(604219298, 167 + k)]
+                     and origin in (actor, other) and start <= k < start + 5
+                     and counts[k] == min(counts[start:start + 5]), f"artifact {index}")
+        counts[k] += 1
+        if len(first) < 3:
+            save.require(name == "LOC_CITIZEN_MALI_MODERN_MALE_5" and moment["seat"] == 0
+                         and moment["score"] == 1, "first Mali excavator")
+            first.append((turn, q, index, k, origin, sites[q]))
+    save.require(first == [(177, 3234, 52, 2, 0, (1, 0, 0, -1, None)),
+                           (178, 3319, 56, 1, 0, (3, 0, 0, 63, 1)),
+                           (180, 3398, 61, 4, 63, (3, 0, 0, 63, 1))], "first Mali sites")
+    r = save.Reader(core, 4120104)
+    save.require(r.read("Ii") == (save.type_id("BUILDING_MUSEUM_ARTIFACT"), 3)
+                 and [r.read("iii") for _ in range(3)] == [(10, 1, n) for n in (52, 56, 61)],
+                 "Mali museum at 2896")
+    print("Verified 64 sites and 34 excavations. First Mali finds", first)

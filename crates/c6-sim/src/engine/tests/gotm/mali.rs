@@ -455,6 +455,7 @@ fn gotm_226_settler_payment_sequence() {
 }
 
 mod archers;
+mod digs;
 mod korea;
 mod republic;
 
