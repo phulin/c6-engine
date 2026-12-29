@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 359;
+pub const SNAPSHOT_VERSION: u32 = 361;
 
 /// The type that earned a strategic, domain or formation first survives
 /// upgrades and losses. Only domain moments carry the player's own era.

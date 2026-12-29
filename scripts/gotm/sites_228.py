@@ -311,6 +311,29 @@ def recruitment(save, core, pair):
     save.require(len(rows) == len(news) == 17 and
                  [[row["turn"], 1] for row in rows] == pair["graphs"]["GREATPEOPLEEARNED"],
                  "unexpected Great People history")
+    # The moment stores the collection index while the timeline and
+    # gossip use hashes. Join by the unique turn before checking both IDs.
+    categories = ("GAME_ERA", "PAST_ERA", "PATRONAGE_GOLD_OVER_HALF",
+                  "PATRONAGE_FAITH_OVER_HALF")
+    eras = {save.type_id("ERA_" + k): n for n, k in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL".split())}
+    for category in categories:
+        kind = save.type_id("MOMENT_GREAT_PERSON_CREATED_" + category)
+        for hit in re.finditer(re.escape(struct.pack("<II", 8, kind)), core):
+            r = save.Reader(core, hit.end())
+            turn, x, y, owner, serial, _, era = r.read("iiiiiBI")
+            if owner != 0:
+                continue
+            count, data, individual = r.read("iIi")
+            name = r.string()
+            other, extra, points = r.read("iii")
+            save.require(count == 1 and data == save.type_id("MOMENT_DATA_GREAT_PERSON_INDIVIDUAL")
+                         and other == extra == 0 and era in eras, "bad recruitment moment")
+            row, = (row for row in rows if row["turn"] == turn)
+            save.require("moment" not in row, "duplicate recruitment moment")
+            row["moment"] = dict(serial=serial, kind=category, era=eras[era], person=individual,
+                                 plot=y * pair["start"]["width"] + x, city=name, score=points)
+    save.require(all("moment" in row for row in rows), "missing recruitment moment")
     pair["recruitment"] = rows
 
 

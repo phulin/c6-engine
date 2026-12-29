@@ -187,7 +187,22 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
             (Recruitment::Faith { percent: 100 }, 5),
         ] {
             let before = score(w.state(), A);
-            ages::record(w, A, Moment::GreatPerson(method));
+            ages::record(
+                w,
+                A,
+                Moment::GreatPerson {
+                    person: c6_rules::great_people::IndividualId(0),
+                    plot: plot(2),
+                    method,
+                },
+            );
+            let item = w
+                .state()
+                .great_people()
+                .recruitment_moments(A)
+                .last()
+                .unwrap();
+            assert_eq!(item.era_score, points - 1);
             assert_eq!(score(w.state(), A) - before, points);
         }
     });

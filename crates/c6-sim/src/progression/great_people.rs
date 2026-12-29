@@ -838,7 +838,11 @@ fn grant(
         rules,
         world,
         actor,
-        super::ages::Moment::GreatPerson(method),
+        super::ages::Moment::GreatPerson {
+            person,
+            plot,
+            method,
+        },
     );
     let bonus = modifiers::sum_i32(
         rules,

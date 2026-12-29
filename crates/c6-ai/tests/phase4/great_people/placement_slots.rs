@@ -68,6 +68,14 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
             perform(s, A, Patronize(offer.person, Gold));
             let id = *s.state().players().get(A).unwrap().units.last().unwrap();
             assert_eq!(s.state().units().get(id).unwrap().plot, plot(x));
+            let moment = s
+                .state()
+                .great_people()
+                .recruitment_moments(A)
+                .last()
+                .unwrap();
+            assert_eq!(moment.plot, plot(x));
+            assert_eq!(moment.city_name.is_some(), class != G::Admiral);
         }
     }
     assert_eq!(live.state(), replay.state());

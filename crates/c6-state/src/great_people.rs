@@ -21,8 +21,30 @@ pub struct Past {
     pub recipient: Option<(PlayerId, UnitId)>,
 }
 
+/// Only patronage covering at least half the cost records the currency.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RecruitmentKind {
+    GameEra,
+    PastEra,
+    Gold,
+    Faith,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecruitmentMoment {
+    pub person: IndividualId,
+    pub turn: u32,
+    pub world_era: c6_rules::Era,
+    pub plot: c6_core::PlotId,
+    /// Only a City Center contributes a name. A Harbor leaves it empty.
+    pub city_name: Option<String>,
+    pub kind: RecruitmentKind,
+    pub era_score: u32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GreatPeople {
+    pub moments: Vec<(PlayerId, RecruitmentMoment)>,
     /// District grants stay with their recipients after retirement.
     pub extra_air_slot: Option<c6_core::DistrictId>,
     /// One entry per completed district per activation, including repeated grants.
@@ -36,6 +58,12 @@ pub struct GreatPeople {
 }
 
 impl GreatPeople {
+    pub fn recruitment_moments(&self, actor: PlayerId) -> impl Iterator<Item = &RecruitmentMoment> {
+        self.moments
+            .iter()
+            .filter_map(move |(id, item)| (*id == actor).then_some(item))
+    }
+
     pub fn offer(&self, class: GreatPersonClass) -> Option<Offer> {
         self.current[class as usize]
     }

@@ -215,6 +215,18 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         assert_eq!(sim.state(), &snap);
     }
     perform(&mut sim, A, Patronize(c.person, Faith));
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let award = view.recruitment_moments().next().unwrap();
+    assert_eq!(award.person, c.person);
+    assert_eq!(award.kind, c6_state::great_people::RecruitmentKind::Faith);
+    assert_eq!(award.era_score, 3);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .recruitment_moments()
+            .count(),
+        0
+    );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(
         (p.faith, p.gold, p.gp_points[G::Scientist as usize]),

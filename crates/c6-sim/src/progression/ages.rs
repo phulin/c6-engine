@@ -68,7 +68,11 @@ pub enum Moment {
     },
     WartimeConversion,
     HolyCityConversion,
-    GreatPerson(Recruitment),
+    GreatPerson {
+        person: c6_rules::great_people::IndividualId,
+        plot: c6_core::PlotId,
+        method: Recruitment,
+    },
     GovernmentTier(u8),
     GovernorAppointed,
     GovernorPromoted(c6_rules::GovernorKind),
@@ -187,6 +191,7 @@ fn record_event(
     if let Some(source) = quest {
         return quests::award(rules, world, actor, source);
     }
+    let mut recruitment = None;
     let mut debut = None;
     let mut unit_first = None;
     let points = match moment {
@@ -328,12 +333,29 @@ fn record_event(
             unit_first = unit.map(|kind| (key, kind, first));
             personal + if first { world_bonus } else { 0 }
         }
-        // Both earlier and current/later individuals score one. Patronage
-        // replaces that award at exactly half the recruitment cost.
-        Moment::GreatPerson(
-            Recruitment::Faith { percent: 50.. } | Recruitment::Gold { percent: 50.. },
-        ) => 3,
-        Moment::GreatPerson(_) => 1,
+        Moment::GreatPerson {
+            person,
+            plot,
+            method,
+        } => {
+            use c6_state::great_people::RecruitmentKind as Kind;
+            let Some(def) = person.definition() else {
+                return;
+            };
+            // OnGreatPersonCreated tests patronage before comparing the
+            // individual's era with the world era, even for older offers.
+            let kind = match method {
+                Recruitment::Faith { percent: 50.. } => Kind::Faith,
+                Recruitment::Gold { percent: 50.. } => Kind::Gold,
+                _ if def.era < world.state().world_era() => Kind::PastEra,
+                _ => Kind::GameEra,
+            };
+            recruitment = Some((person, plot, kind));
+            match kind {
+                Kind::Gold | Kind::Faith => 3,
+                Kind::GameEra | Kind::PastEra => 1,
+            }
+        }
         Moment::Technology(era) => research_score(
             world.state(),
             actor,
@@ -430,7 +452,18 @@ fn record_event(
     if matches!(moment, Moment::Park { .. }) {
         world.edit_age(actor, |p| p.has_created_park = true);
     }
-    if matches!(moment, Moment::GreatPerson(_)) {
+    if let Some((person, plot, kind)) = recruitment {
+        let state = world.state();
+        let item = c6_state::great_people::RecruitmentMoment {
+            person,
+            plot,
+            kind,
+            turn: state.turn(),
+            world_era: state.world_era(),
+            city_name: state.city_at_plot(plot).map(|(_, city)| city.name.clone()),
+            era_score: points + bonus,
+        };
+        world.edit_great_people(|g| g.moments.push((actor, item)));
         quests::award(rules, world, actor, c6_state::EraQuest::GreatPerson);
     }
 }

@@ -182,6 +182,12 @@ impl<'a> PlayerView<'a> {
     pub fn unit_moments(&self) -> impl Iterator<Item = &'a c6_state::game::UnitMoment> {
         self.state.unit_moments(self.actor)
     }
+    /// Our Great People at the time of recruitment, including retired individuals.
+    pub fn recruitment_moments(
+        &self,
+    ) -> impl Iterator<Item = &'a c6_state::great_people::RecruitmentMoment> {
+        self.state.great_people().recruitment_moments(self.actor)
+    }
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
     }

@@ -574,6 +574,7 @@ fn gotm_228_medici_bank_and_market() {
     ] {
         let minor = add_seat(&mut w, PlayerKind::CityState);
         w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.set_met(A, minor);
         w.add_envoys(A, minor, num(&d["envoys"][index][0]) as _);
         trade_states.push(minor);
     }
@@ -617,3 +618,6 @@ fn gotm_228_medici_bank_and_market() {
         all
     );
 }
+
+#[path = "recruitment.rs"]
+mod recruitment;
