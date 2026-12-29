@@ -256,7 +256,7 @@ pub(super) enum Target<'a> {
     Restricted(PlotId, &'a [u16], bool),
     // The final flag enables frontier costs only when executing an attack order.
     Attack(PlotId, &'a SimRuntime, bool),
-    ProjectedLeg(PlotId),
+    ProjectedLeg(PlotId, &'a SimRuntime),
     Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
     Explore(
         PlotId,
@@ -489,14 +489,14 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         | Target::Scout
         | Target::MoveTo(..)
         | Target::Attack(..)
-        | Target::ProjectedLeg(_)
+        | Target::ProjectedLeg(..)
         | Target::Projected(..)
         | Target::Explore(..) => {
             let goal = match target {
                 Target::Plan | Target::CampPatrol | Target::Scout => None,
                 Target::MoveTo(p, _)
                 | Target::Attack(p, ..)
-                | Target::ProjectedLeg(p)
+                | Target::ProjectedLeg(p, _)
                 | Target::Projected(p, ..)
                 | Target::Explore(p, ..) => Some(p),
                 _ => unreachable!(),
@@ -506,7 +506,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::MoveTo(..) | Target::Attack(..) => {
                     (false, false, false)
                 }
-                Target::ProjectedLeg(_) => (false, false, true),
+                Target::ProjectedLeg(..) => (false, false, true),
                 Target::Projected(_, exposure, ..) => {
                     avoid = exposure;
                     (false, false, true)
@@ -545,7 +545,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 frontier_terrain: matches!(
                     target,
                     Target::Attack(_, _, true)
-                        | Target::ProjectedLeg(_)
+                        | Target::ProjectedLeg(..)
                         | Target::Projected(_, _, Some(_))
                         | Target::Explore(.., Some(_))
                         | Target::MoveTo(_, Some(_))
@@ -554,6 +554,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 live_stacks: match target {
                     Target::MoveTo(_, Some(rt))
                     | Target::Explore(.., Some(rt))
+                    | Target::ProjectedLeg(_, rt)
                     | Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
                     _ => None,
                 },

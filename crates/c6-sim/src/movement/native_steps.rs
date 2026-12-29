@@ -595,6 +595,10 @@ fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
         q.projected_route(warrior, goal, Some(exposure), &[])
             .unwrap()
     ));
+    // Seed 46, action 141407. Projected moves also price stops on
+    // peaceful units in fog without exposing them to previews.
+    assert!(stops_on_stack(q.projected_move_to(warrior, goal).unwrap()));
+    assert!(!stops_on_stack(q.projected_leg(warrior, goal).unwrap()));
     // Seed 44, action 103307. Only the issued exploration order
     // pays for ending a turn on a remembered tile with a hidden unit.
     assert!(stops_on_stack(

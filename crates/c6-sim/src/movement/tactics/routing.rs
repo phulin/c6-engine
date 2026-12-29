@@ -328,7 +328,7 @@ impl<'a> SpatialQueries<'a> {
 
     // Only the simulator executing the order can price the first unknown step.
     pub(crate) fn projected_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_view(unit, Target::ProjectedLeg(goal), true)
+        self.route_with_view(unit, Target::ProjectedLeg(goal, self.runtime), true)
     }
 
     // An issued 0x9001 route may end on the first unrevealed tile.

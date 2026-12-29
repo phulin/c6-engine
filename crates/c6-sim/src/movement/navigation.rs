@@ -502,9 +502,10 @@ impl Navigation {
         );
     }
     fn allowed(&self, p: PlotId) -> bool {
-        self.sites[p.index()]
-            .owner
-            .is_none_or(|id| self.open.contains(id.index()))
+        self.allows_owner(self.sites[p.index()].owner)
+    }
+    pub(super) fn allows_owner(&self, owner: Option<PlayerId>) -> bool {
+        owner.is_none_or(|id| self.open.contains(id.index()))
     }
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tiles[p.index()].land()

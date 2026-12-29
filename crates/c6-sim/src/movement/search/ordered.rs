@@ -310,6 +310,11 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                     if q.projection
                         .is_some_and(|v| !v.visible.contains(to.index()))
                     {
+                        // A border can expand over previously unclaimed tiles
+                        // in fog. The issued order checks current access even
+                        // before it reaches sight range (Standard 46, 141407).
+                        edge.owner = state.board().owner(to);
+                        edge.closed = !q.nav.allows_owner(edge.owner);
                         edge.to = tile
                             .with_live_roughness(state, to)
                             .with_live_route(state, to);

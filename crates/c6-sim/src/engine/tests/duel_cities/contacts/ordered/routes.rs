@@ -177,6 +177,40 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
     }
 }
 
+// Standard 46, 141407. A city-state warrior plans across land that
+// another player has claimed since the warrior last saw it.
+#[test]
+fn projected_order_checks_new_borders_in_fog_without_changing_preview() {
+    let (r, ids) = stock_rules();
+    for closed in [false, true] {
+        let (mut sim, start) = field();
+        let middle = shift(start, 1);
+        let goal = shift(start, 2);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        if closed {
+            w.player_mut(CHINA)
+                .unwrap()
+                .insert_civic(ids.c_early_empire);
+        }
+        for p in [start, middle, goal] {
+            w.set_route(p, RouteTier::Classical);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+        publish(&mut sim);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.update_player_sight(ROME, |s, _, _| {
+            s.visible.remove(middle.index());
+        });
+        w.claim_plot_for_city(capital(w.state(), CHINA), middle);
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        assert_eq!(q.projected_move_to(unit, goal).unwrap()[0].plot, middle);
+        let leg = q.projected_leg(unit, goal).unwrap();
+        assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
+    }
+}
+
 #[test]
 fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
     let (r, ids) = stock_rules();
