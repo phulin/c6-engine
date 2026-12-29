@@ -75,6 +75,15 @@ fn patronage(a: &Value) -> Check<Command> {
     };
     Ok(Command::GreatPerson(Order::Patronize(person, currency)))
 }
+// XP2 sends both Keep (Standard 266247) and Raze (387827) through
+// CITYCOMMAND_DESTROY inside the capturing move.
+fn capture_disposition(wire: &Value) -> Check<c6_sim::CaptureDisposition> {
+    match wire.as_str() {
+        Some("010000000000000002000000") => Ok(c6_sim::CaptureDisposition::Keep),
+        Some("010000000000000003000000") => Ok(c6_sim::CaptureDisposition::Raze),
+        _ => Err(format!("unknown capture disposition {wire}")),
+    }
+}
 fn seat(n: u32) -> PlayerId {
     PlayerId::new(match n {
         63 => 15,
@@ -690,6 +699,44 @@ impl Game {
         }
         Ok(())
     }
+    fn resolve_capture(&mut self, actor: PlayerId, a: &Value) -> Check<()> {
+        let disposition = capture_disposition(&a["parameters"]["wire"])?;
+        let (_, order) = self
+            .last
+            .as_ref()
+            .filter(|(_, op)| {
+                op["type_key"] == "UNITOPERATION_MOVE_TO" && op["owner"] == a["owner"]
+            })
+            .ok_or("missing capture move")?;
+        let state = self.sim.state();
+        let capture = state.pending_capture().ok_or("no pending capture")?;
+        let city = capture.city;
+        let target = plot(&order["parameters"]);
+        let key = (actor, num(&a["city"]));
+        if !state
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.owner == actor && c.plot == target)
+            || self.cities.contains_key(&key)
+            || self
+                .cities
+                .iter()
+                .any(|(&(owner, _), &id)| id == city && owner != capture.previous_owner)
+        {
+            return Err(format!("unexpected captured city {key:?} at {target:?}"));
+        }
+        self.issue(
+            actor,
+            Command::City(CityOrder::ResolveCapture { city, disposition }),
+        )?;
+        // The simulator retains its CityId. Windows allocates a new
+        // owner-local ID before asking for the disposition.
+        self.cities.retain(|_, id| *id != city);
+        if disposition == c6_sim::CaptureDisposition::Keep {
+            self.cities.insert(key, city);
+        }
+        Ok(())
+    }
     fn founding_order(&self, a: &Value) -> Check<Command> {
         let r = self.sim.rules();
         let (prophet, _) = self
@@ -899,6 +946,9 @@ impl Game {
             return self.governor_order(actor, key, a);
         }
         let p = &a["parameters"];
+        if key == "CITYCOMMAND_DESTROY" {
+            return self.resolve_capture(actor, a);
+        }
         let city = if a["city"].is_number() {
             Some(self.city(actor, num(&a["city"]), None)?)
         } else {
@@ -2016,7 +2066,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 81);
+    check_opening("standard", 84);
 }
 
 #[test]
@@ -2083,6 +2133,19 @@ fn patronage_uses_the_recorded_individual_and_payment_yield() {
         patronage(&json!({"person": "GREAT_PERSON_INDIVIDUAL_UNKNOWN", "fields":{"2b8aba02":5}}))
             .is_err()
     );
+}
+
+#[test]
+fn destroy_command_distinguishes_keeping_and_razing_a_capture() {
+    use c6_sim::CaptureDisposition::{Keep, Raze};
+    use serde_json::json;
+    for (wire, expected) in [
+        ("010000000000000002000000", Keep),
+        ("010000000000000003000000", Raze),
+    ] {
+        assert_eq!(capture_disposition(&json!(wire)), Ok(expected));
+    }
+    assert!(capture_disposition(&json!("010000000000000004000000")).is_err());
 }
 
 #[test]
