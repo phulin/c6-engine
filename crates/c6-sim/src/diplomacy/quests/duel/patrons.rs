@@ -339,3 +339,35 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         switch(reload(w.state()), true)
     );
 }
+
+#[test]
+fn withdrawing_minor_clears_only_its_own_outgoing_block_in_either_declaration_order() {
+    for reverse in [false, true] {
+        let mut state = duel();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for (patron, host) in [(ROME, MOHENJO), (CHINA, BOLOGNA)] {
+            w.set_met(patron, host);
+            w.add_envoys(patron, host, 3);
+        }
+        w.set_met(CHINA, MOHENJO);
+        w.add_envoys(CHINA, MOHENJO, 2);
+        w.set_war(ROME, CHINA, true);
+        w.begin_war(MOHENJO, CHINA, WarCause::Suzerain(ROME));
+        w.begin_war(BOLOGNA, ROME, WarCause::Suzerain(CHINA));
+        let mut sides = [(MOHENJO, BOLOGNA, ROME), (BOLOGNA, MOHENJO, CHINA)];
+        if reverse {
+            sides.reverse();
+        }
+        for (a, b, patron) in sides {
+            w.begin_war(a, b, WarCause::Suzerain(patron));
+        }
+        send(&mut w, CHINA, MOHENJO, 1);
+        let d = w.state().diplomacy();
+        assert!(d.war_mask(MOHENJO).is_empty());
+        assert!(d.at_war(BOLOGNA, ROME));
+        assert_eq!(d.get(MOHENJO, BOLOGNA).peace_until, 0);
+        assert!(!d.get(MOHENJO, BOLOGNA).influence_blocked);
+        assert!(d.get(BOLOGNA, MOHENJO).influence_blocked);
+    }
+}

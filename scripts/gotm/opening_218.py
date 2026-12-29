@@ -541,6 +541,40 @@ def diplomacy(save, core, pair):
           and save.Reader(core, 16042989 + 1123).string() == "LOC_CITY_NAME_PRESLAV",
           "liberated Preslav")
     pair["liberation_peace"] = clocks
+    # The per-sender block flags follow the virtual delegation vector.
+    # Compare both directions even where the last declarer changed.
+    flags = {}
+    for seat, offset in [(8, 12737427), (9, 13248933), (10, 13779256),
+                         (11, 14255635), (12, 14747832), (14, 15625938), (15, 16123342)]:
+        check(all(struct.unpack_from("<i", core, offset + n)[0] == 64
+                  for n in (0, 260, 520)), "influence vectors")
+        flags[seat] = struct.unpack_from("<64B", core, offset + 524)
+        check(set(flags[seat]) <= {0, 1}, "influence blocks")
+    check(struct.unpack_from("<8i", core, 13248933 + 4) == (1, 4, 4, 0, 5, 1, 0, 0)
+          and struct.unpack_from("<8i", core, 13248933 + 264) == (0, 2, 2, 0, 2, 0, 0, 0)
+          and struct.unpack_from("<ii", core, 13248933 + 640) == (4, 7),
+          "seat 9 real and virtual delegations, patron and changes")
+    check((119, "CITY_STATE_INFLUENCE", 6, 8) in ordered, "seat 8 challenge")
+    edges = [(t, a, b) for t, name, a, b in wars if name == "MAKE_DOW" and
+             113 <= t <= 114 and 8 in (a, b) and a in flags and b in flags]
+    check([a for t, a, b in edges if {a, b} == {8, 11}] == [8, 8, 8, 11],
+          "Zanzibar declares last")
+    pair["withdrawal_wars"] = edges
+    pair["withdrawal_blocks"] = []
+    for b in (11, 12, 14):
+        index = 2016 - b * (b + 1) // 2 + 8
+        check(struct.unpack_from("<ii", core, start + 56480 + 8*index) == (-1, -1),
+              "no residual treaty")
+        pair["withdrawal_blocks"].append([flags[8][b], flags[b][8]])
+    pair["seat_nine_reports"] = [[a, b] for t, name, a, b in ordered
+                                 if t == 143 and 9 in (a, b) and
+                                 name in ("MAKE_DOW", "CITY_STATE_INFLUENCE")]
+    for b in followers + [15]:
+        lo, hi = sorted([9, b])
+        index = 2016 - hi * (hi + 1) // 2 + lo
+        check(flags[9][b] == flags[b][9] == 1 and
+              struct.unpack_from("<ii", core, start + 56480 + 8*index) == (0x5064ce64, 143),
+              "reciprocal suzerain declarations")
     check([t for t, name, a, b in wars if name == "MAKE_DOW" and a == 0 and b == 2]
           == [136], "war with route 52 recipient")
 

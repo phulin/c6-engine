@@ -545,6 +545,17 @@ fn individual_peace(
     events: &mut Vec<GameEvent>,
 ) {
     finish(rules, w, a, b, true, events);
+    peace_listeners(rules, w, a, b, None, events);
+}
+
+fn peace_listeners(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    departing_patron: Option<PlayerId>,
+    events: &mut Vec<GameEvent>,
+) {
     // Influence::OnPeaceDeclared also fires on neutral pairs, even
     // before contact. Each listener issues its own MakePeaceWith.
     // Only majors can have followers, so recursion ends at two minors.
@@ -572,7 +583,14 @@ fn individual_peace(
             // The acting city-state has a patron, waiving the minimum
             // duration. An opposing patron still blocks separate peace
             // until that side's own listener has settled with us.
-            if !enemy_patron(w.state(), id, other) {
+            // UpdateSuzerain still exposes the old patron of the
+            // requesting minor until its withdrawal has finished.
+            let opposing = if other == a {
+                departing_patron.or_else(|| w.state().suzerain(a))
+            } else {
+                w.state().suzerain(b)
+            };
+            if !opposing.is_some_and(|p| w.state().is_at_war(id, p)) {
                 individual_peace(rules, w, id, other, events);
             }
         }
@@ -601,6 +619,30 @@ pub(super) fn align_patronage(
     events: &mut Vec<GameEvent>,
     changed: Option<(PlayerId, Option<PlayerId>)>,
 ) {
+    if let Some((minor, Some(old))) = changed {
+        // UpdateSuzerain visits the departing city's wars in player order.
+        // Only a major that started the war retains a direct claim. A
+        // responding minor may have issued the last declaration, but the
+        // withdrawing city still requests peace and clears its own clock.
+        let wars = w.state().diplomacy().war_mask(minor);
+        for raw in wars.iter_ones() {
+            let other = PlayerId::from_index(raw);
+            let s = w.state();
+            if other == old || !s.diplomacy().at_war(minor, other) {
+                continue;
+            }
+            let Some(player) = s.players().get(other).filter(|p| p.alive) else {
+                continue;
+            };
+            match player.kind {
+                PlayerKind::Major if s.diplomacy().get(other, minor).initiated_war.is_none() => {}
+                PlayerKind::CityState if !enemy_patron(s, minor, other) => {}
+                _ => continue,
+            }
+            finish(rules, w, minor, other, false, events);
+            peace_listeners(rules, w, minor, other, Some(old), events);
+        }
+    }
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {
             let minor = PlayerId::from_index(i);

@@ -208,3 +208,144 @@ fn gotm_218_opening_preslav_peace_without_contact() {
     }
     assert_eq!(Value::Array(actual), pair["liberation_peace"]);
 }
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with city-state influence flags"]
+fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add_minors(&mut w, 14);
+    let [a, b, old, challenger, minor, nine, z, m, bol] =
+        [0, 2, 5, 6, 8, 9, 11, 12, 14].map(PlayerId::new);
+    for (host, patron) in [(minor, old), (nine, b), (z, a), (m, a), (bol, a)] {
+        w.set_met(host, patron);
+        w.add_envoys(patron, host, 3);
+    }
+    // Supply the major fronts, then replay the recorded minor pairs
+    // in order so the last initiator and both blocks survive.
+    for (major, followers) in [(a, &[z, m, bol][..]), (b, &[nine][..])] {
+        w.set_war(major, old, true);
+        w.begin_war(minor, major, WarCause::Suzerain(old));
+        for &id in followers {
+            w.begin_war(id, old, WarCause::Suzerain(major));
+        }
+    }
+    w.set_war(old, challenger, true);
+    w.begin_war(minor, challenger, WarCause::Suzerain(old));
+    for row in pair["withdrawal_wars"].as_array().unwrap() {
+        w.set_turn(num(&row[0]));
+        let actor = PlayerId::new(num(&row[1]));
+        let patron = w.state().suzerain(actor).unwrap();
+        w.begin_war(
+            actor,
+            PlayerId::new(num(&row[2])),
+            WarCause::Suzerain(patron),
+        );
+    }
+    w.set_turn(119);
+    w.add_envoys(challenger, minor, 2);
+    w.player_mut(challenger).unwrap().set_envoys_available(1);
+    apply_send_envoy(&mut w, challenger, minor);
+    assert_eq!(w.state().suzerain(minor), None);
+    let d = w.state().diplomacy();
+    assert!(d.war_mask(minor).is_empty());
+    let blocks = [z, m, bol].map(|id| {
+        assert_eq!(d.get(minor, id).peace_until, 0);
+        [
+            d.get(id, minor).influence_blocked as u8,
+            d.get(minor, id).influence_blocked as u8,
+        ]
+    });
+    assert_eq!(serde_json::json!(blocks), pair["withdrawal_blocks"]);
+    let peace: Vec<_> = w
+        .take_progress()
+        .filter_map(|delta| match delta {
+            c6_state::Delta::PatronageWar {
+                a,
+                b,
+                declared: false,
+            } => Some((a, b)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        peace,
+        [a, b, challenger, nine, z, m, bol].map(|id| (minor, id))
+    );
+}
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with the turn 143 declarations"]
+fn gotm_218_opening_seat_nine_breaks_the_tie_and_declares_last() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add_minors(&mut w, 15);
+    let [a, b, c, patron, minor] = [0, 1, 2, 4, 9].map(PlayerId::new);
+    let followers = [8, 10, 11, 12, 14, 15].map(PlayerId::new);
+    // Enable the incident ledger with Indonesia's recorded contact.
+    w.set_turn(71);
+    w.set_met(a, patron);
+    w.edit_intelligence(|intel| {
+        intel.record(
+            a,
+            patron,
+            Contact {
+                since: 71,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        )
+    });
+    w.set_turn(143);
+    w.set_war(patron, a, true);
+    for id in followers {
+        w.set_met(a, id);
+        w.add_envoys(a, id, 3);
+        w.begin_war(id, patron, WarCause::Suzerain(a));
+    }
+    // Model the final effective counts with real tokens. The source
+    // and establishment dates of the virtual envoys are unknown.
+    for (id, count) in [(a, 1), (b, 6), (c, 6), (patron, 5)] {
+        w.set_met(id, minor);
+        w.add_envoys(id, minor, count);
+    }
+    w.player_mut(patron).unwrap().set_envoys_available(2);
+    apply_send_envoy(&mut w, patron, minor);
+    assert_eq!(w.state().suzerain(minor), None);
+    apply_send_envoy(&mut w, patron, minor);
+    assert_eq!(w.state().suzerain(minor), Some(patron));
+    assert_eq!(w.state().effective_envoys(a, minor), 1);
+    let d = w.state().diplomacy();
+    for id in followers {
+        assert_eq!(
+            d.get(minor, id).initiated_war,
+            Some(WarCause::Suzerain(patron))
+        );
+        assert!(d.get(minor, id).influence_blocked && d.get(id, minor).influence_blocked);
+    }
+    let actual: Vec<_> = w
+        .state()
+        .intelligence()
+        .occurrences()
+        .iter()
+        .filter_map(|occ| {
+            let Occurrence::Incident(item) = occ else {
+                return None;
+            };
+            matches!(item.kind, Gossip::DeclaredWar | Gossip::Influence)
+                .then(|| [item.subject.index(), item.other.unwrap().index()])
+        })
+        .collect();
+    assert_eq!(serde_json::json!(actual), pair["seat_nine_reports"]);
+}
