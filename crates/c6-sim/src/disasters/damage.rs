@@ -39,12 +39,17 @@ impl Impact {
     pub(super) fn report(mut self, w: &mut WorldMut<'_>, record: &mut Occurrence) {
         self.0.sort_unstable_by_key(|(id, _)| id.index());
         for (id, loss) in self.0 {
-            if !w.state().players().get(id).is_some_and(|p| p.alive) {
+            let Some(player) = w.state().players().get(id).filter(|p| p.alive) else {
                 continue;
-            }
+            };
             record.tiles_damaged += loss.tiles;
             record.population_lost += loss.population;
             record.units_lost += loss.units;
+            // SendSignal includes every living seat in the historical
+            // totals, but only majors receive OnPlayerHitByRandomEvent.
+            if player.kind != c6_state::PlayerKind::Major {
+                continue;
+            }
             let amount = loss.tiles + 2 * (loss.population + loss.units);
             // The gossip handler uses a strict comparison, unlike aid.
             if amount > 8 {
@@ -521,3 +526,89 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
 
 #[cfg(test)]
 mod survival;
+
+#[test]
+fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
+    use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
+    use c6_state::{
+        Board, DeltaLog, Player, PlayerKind,
+        intelligence::{Contact, Occurrence as News},
+    };
+    let (r, i) = stock_rules();
+    let mut state = GameState::new(
+        1,
+        2,
+        200,
+        Board::new(12, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [actor, observer, minor] = [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState]
+        .map(|kind| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                kind,
+                96,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                i.chiefdom,
+            ))
+        });
+    for id in [observer, minor] {
+        w.update_player_sight(id, |v, _, _| {
+            v.discovered.insert(41);
+        });
+    }
+    for id in [actor, minor] {
+        w.edit_intelligence(|intel| {
+            intel.record(
+                observer,
+                id,
+                Contact {
+                    since: 1,
+                    level: 0,
+                    source: None,
+                    citizen: None,
+                },
+            );
+        });
+    }
+    let mut events = vec![];
+    super::weather::start_at(r, &mut w, DROUGHTS[0], PlotId::new(40), &mut events);
+    let mut record = w.state().climate().disasters.history[0];
+    let recipients: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            crate::GameEvent::WeatherNotice {
+                recipient,
+                history: 0,
+                event,
+            } => {
+                assert_eq!(*event, record);
+                Some(*recipient)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(recipients, [observer]);
+    let mut impact = Impact::default();
+    impact.owner(actor).tiles = 9;
+    impact.owner(minor).tiles = 9;
+    impact.report(&mut w, &mut record);
+    assert_eq!(record.tiles_damaged, 18);
+    let subjects: Vec<_> = w
+        .state()
+        .intelligence()
+        .occurrences()
+        .iter()
+        .filter_map(|e| match e {
+            News::Incident(item) if matches!(item.kind, Gossip::Disaster(..)) => Some(item.subject),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(subjects, [actor]);
+}

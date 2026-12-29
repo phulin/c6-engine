@@ -200,6 +200,13 @@ pub enum GameEvent {
         owner: PlayerId,
         severity: c6_rules::disasters::Severity,
     },
+    /// Revealed storm or drought. History identifies the name and onset.
+    /// Losses and fertility cover this turn only. Dissipation has no forecast.
+    WeatherNotice {
+        recipient: PlayerId,
+        history: usize,
+        event: c6_state::disasters::Occurrence,
+    },
     /// Ordered steps during one turn, including returns to earlier centers.
     StormMoved {
         storm: usize,

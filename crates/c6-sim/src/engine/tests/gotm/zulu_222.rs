@@ -9,6 +9,7 @@ mod civilian_prices;
 mod construction_news;
 mod controls;
 mod formations;
+mod haboob;
 mod inspirations;
 mod policies;
 mod research;

@@ -117,6 +117,7 @@ pub(crate) fn start_at(
             lose_fertility(w, p, phase, &mut record);
         }
         impact.report(w, &mut record);
+        notice(w.state(), events, history, record, &plots);
     } else {
         record.direction = placement::wind(w, center, true);
         let name = placement::name(r, w, center);
@@ -133,6 +134,13 @@ pub(crate) fn start_at(
         });
         let mut affected = Vec::new();
         effects(r, w, event, &mut record, &mut affected, phase, 100);
+        notice(
+            w.state(),
+            events,
+            history,
+            record,
+            &footprint(w.state().board(), center, event.hexes),
+        );
     }
     w.edit_climate(|c| c.disasters.history.push(record));
     events.push(GameEvent::Disaster(record));
@@ -200,6 +208,24 @@ pub(crate) fn resume_with_wind(
             );
         }
         record.direction = wind(w, record.current, true);
+        // MoveActiveStorms sends a fresh tally at the endpoint, before
+        // adding the turn's effects to history and retiring the storm.
+        let old = w.state().climate().disasters.history[index];
+        let mut today = record;
+        today.tiles_damaged -= old.tiles_damaged;
+        today.population_lost -= old.population_lost;
+        today.units_lost -= old.units_lost;
+        today.fertility_added -= old.fertility_added;
+        if last {
+            today.direction = None;
+        }
+        notice(
+            w.state(),
+            events,
+            index,
+            today,
+            &footprint(w.state().board(), record.current, event.hexes),
+        );
         w.edit_climate(|c| {
             c.disasters.history[index] = record;
             c.disasters.storms[i].turn_end_plots.push(record.current);
@@ -212,6 +238,29 @@ pub(crate) fn resume_with_wind(
             steps,
             endpoint: record.current,
         });
+    }
+}
+
+// IsStormRevealed and IsDroughtRevealed test any revealed plot in
+// the current footprint. Neither requires live visibility of the center.
+fn notice(
+    s: &GameState,
+    events: &mut Vec<GameEvent>,
+    history: usize,
+    event: Occurrence,
+    plots: &[PlotId],
+) {
+    for (recipient, p) in s.players().iter() {
+        if p.alive
+            && p.kind == c6_state::PlayerKind::Major
+            && plots.iter().any(|q| p.discovered.contains(q.index()))
+        {
+            events.push(GameEvent::WeatherNotice {
+                recipient,
+                history,
+                event,
+            });
+        }
     }
 }
 

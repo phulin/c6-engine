@@ -70,6 +70,21 @@ def actions(core, save, pair, policies):
         starts.append([turn, cities[city], buildings[building]])
     check(len(starts) == 3, "wonder starts")
 
+    universities = [[turn, cities[city]] for turn, city, pos in occurrences("CONSTRUCT_BUILDING")
+                    if struct.unpack_from("<I", core, pos)[0] == save.type_id("BUILDING_UNIVERSITY")]
+    # The v28 storm retains endpoints and movement hits. The v4 event
+    # independently supplies the final center, forecast and aggregate damage.
+    key = save.type_id("RANDOM_EVENT_DUST_STORM_HABOOB")
+    storm = save.Reader(core, 19538113)
+    check(storm.read("iIiB5i") == (28, key, 2, 0, 130, 1206, 915, 1, 3), "dust storm header")
+    centers = storm.read("3i")
+    affected = storm.read("i" * storm.count(len(pair["start"]["plots"])))
+    event = save.Reader(core, 19543296)
+    check(event.read("iI8i") == (4, key, -1, -1, -1, centers[0], centers[-1], 1, 130, 133),
+          "dust storm history")
+    dust = dict(centers=centers, affected=affected, damage=event.read("4i"))
+    check(event.string() == storm.string() and len(set(affected)) == len(affected), "storm path")
+
     capital = pair["cities"][0]["id"]
     structures = []
     for event, prefix, keys in [
@@ -122,7 +137,7 @@ def actions(core, save, pair, policies):
                 check(owner not in centers, "multiple original capitals")
                 centers[owner] = n
     check(len(centers) == 7, "converted capitals")
-    return dict(training=training, capital_structures=sorted(structures),
+    return dict(universities=universities, dust=dust, training=training, capital_structures=sorted(structures),
                 eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
                 hires=hires(core, save, pair), influence=influence, settlers=settlers,
                 discoveries=discoveries, wonder_starts=starts)
