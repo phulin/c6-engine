@@ -2160,3 +2160,34 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
         }
     }
 }
+
+// Standard 45, 285351. An escort and a horseman still waiting for
+// Enter Formation both guard slower civilian captives.
+#[test]
+fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(1);
+    let [start, near, far] = [50, 52, 53].map(PlotId::new);
+    spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(49), None);
+    spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(54), None);
+    let guard = spawn_unit(r, &mut w, enemy, ids.horseman, start, None);
+    let captive = spawn_unit(r, &mut w, enemy, ids.builder, start, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let check = |s: &GameState, reaches_far| {
+        let rt = SimRuntime::rebuild(s);
+        let mut q = SpatialQueries::new(r, s, &rt, actor);
+        let risk = q.capture_risk();
+        assert!(risk[near.index()] > 0);
+        assert_eq!(risk[far.index()] > 0, reaches_far);
+    };
+    check(w.state(), true);
+    w.record_barbarian_capture(captive, guard);
+    check(w.state(), false);
+    w.link_escort(guard, captive);
+    check(w.state(), false);
+}

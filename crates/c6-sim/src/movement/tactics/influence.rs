@@ -107,6 +107,28 @@ impl SpatialQueries<'_> {
                 u.embarked,
                 NavView::Observed(actor),
             );
+            // Standard 45, 285351. A barbarian horseman with a newly
+            // captured builder is limited by its captive even before
+            // Enter Formation (286978).
+            if capture
+                && u.escort.is_none()
+                && let Some(pair) = s
+                    .barbarian_captures()
+                    .iter()
+                    .find(|pair| pair.captor == u.id)
+                && let Some(captive) = s.units().get(pair.civilian)
+                && captive.plot == plot
+                && crate::visibility::sees_unit(r, s, player, captive)
+            {
+                u.movement = u.movement.min(super::super::allowance_in(
+                    r,
+                    s,
+                    captive,
+                    plot,
+                    captive.embarked,
+                    NavView::Observed(actor),
+                ));
+            }
             u.movement_start = u.movement;
             // Standard 43, 117172. The horse archer projects through a
             // marsh held by the opposing scout and through a rainforest
@@ -246,7 +268,10 @@ impl SpatialQueries<'_> {
                                     m.can_enter_with(open, embarked, mp)
                                 }),
                             )
+                            // Only a lone unit can spend personal moves
+                            // after its formation balance reaches zero.
                             && !(locked
+                                && u.escort.is_none()
                                 && budget.is_some_and(|mp| m.can_enter_with(edge, embarked, mp)))
                         {
                             continue;
