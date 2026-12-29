@@ -577,10 +577,11 @@ def prepare(run, limit=None, deals_from=None):
         raise ValueError("missing unit result")
 
 
-# Native AI calls for civics, research, district selection and tactical direction.
+# Native AI calls for civics, research, religion, districts and tactical direction.
 # Geography and all other game rules must consume their own random draws.
 CIVIC_CHOICE = "418a51"
-CHOICES = {CIVIC_CHOICE, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
+RELIGION_CHOICE = "4eead9"
+CHOICES = {CIVIC_CHOICE, RELIGION_CHOICE, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
 
 
 def random_calls(path):

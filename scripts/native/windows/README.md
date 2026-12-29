@@ -191,8 +191,11 @@ war through the simulator’s diplomacy rules.
 The older recordings lack `draws.txt`. Each line of that file records the
 event number, previous seed, number of previous draws, upper bound, address
 of the caller relative to the DLL, and its description. Python checks the
-sequence against every save. Rust consumes the draws for AI choices at five
-identified locations. The simulator must generate the remaining draws itself.
+sequence against every save. Rust consumes the draws for AI choices at seven
+identified locations. For example, at Standard event 327802 the AI selected
+a religion at random (DLL offset `4eead9`). The replay consumes that draw
+on the founding decision inside the Prophet's operation. The simulator
+must generate the remaining draws itself.
 The first save precedes the initial selection of Great People. The first
 activation checks that the simulator made those nine draws.
 
@@ -262,7 +265,7 @@ The Standard opening test reads `full-standard/seed-42/game.jsonl` under
 `artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
 then `draws-standard`. Older recordings may lack the Diplomatic Favor
 amount needed on turn 86. To check Standard through the start of
-turn 95, run
+turn 97, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -275,7 +278,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 95, event 326458 | 15,205 | At 327872 Windows had made 9,758 random draws and the simulator 9,757 after Scythia founded a religion. |
+| Standard | Turn 97, event 335620 | 15,612 | At 336805 Windows left a Great General unchanged after a fortify order. The simulator stopped with a rule error. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

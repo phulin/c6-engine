@@ -48,6 +48,22 @@ class CivicVotes(unittest.TestCase):
 
 
 class ReligionChoices(unittest.TestCase):
+    def test_religion_choice_during_prophet_operation(self):
+        for draws in ([], [(4, 0, 0, 9, "4eead9")]):
+            rows = [
+                dict(event_index=1, kind="frame", random=[0, 0]),
+                dict(event_index=2, kind="action", name="unit_operation", before={}),
+                dict(event_index=4, kind="action", name="found_religion", choice=4),
+                dict(event_index=5, kind="result"),
+            ]
+            with patch("game.prepare", return_value=rows), patch("game.random_calls", return_value=draws):
+                _, operation, founding, result = replay(Path())
+            self.assertEqual(operation["calls"], 0)
+            self.assertNotIn("choices", operation)
+            self.assertEqual(founding.get("choices", []), [[4, 0, 0, 9]] if draws else [])
+            self.assertNotIn("choices", result)
+            self.assertEqual(result["calls"], len(draws))
+
     def test_belief_is_a_collection_index_owned_by_the_founder(self):
         keys = ["BELIEF_CHORAL_MUSIC", "BELIEF_CATHEDRAL"]
         event = {"payload": struct.pack("<I36xi16xi", 3, 1, 4).hex()}
