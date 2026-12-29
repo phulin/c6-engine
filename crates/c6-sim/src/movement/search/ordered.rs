@@ -240,6 +240,18 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 }
                 _ => q.nav.tile(to),
             };
+            // A ranged escort cannot project a future attack into
+            // a hostile city, even in fog (Standard seed 44, 131934).
+            if mode.known_only
+                && q.profile.moving_members().any(|m| m.ranged_dominant)
+                && mode.live_stacks.is_some_and(|(_, state, _)| {
+                    state
+                        .city_at_plot(to)
+                        .is_some_and(|(_, city)| state.is_at_war(mode.owner, city.owner))
+                })
+            {
+                continue;
+            }
             if q.blocked_by_fire(tile, to) {
                 continue;
             }

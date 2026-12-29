@@ -613,6 +613,15 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     let city = PlotId::new(55);
     let settler = spawn_unit(r, &mut w, owner, ids.settler, city, None);
     crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, city, String::new());
+    let builder = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(50), None);
+    let archer = spawn_unit(r, &mut w, actor, ids.archer, PlotId::new(50), None);
+    w.link_escort(archer, builder);
+    for id in [archer, builder] {
+        w.edit_unit(id, |u| {
+            u.movement = Mp::from_whole(2);
+            u.movement_start = u.movement;
+        });
+    }
     let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
     w.edit_unit(scout, |u| {
         u.movement = Mp::from_whole(3);
@@ -634,6 +643,20 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
             .any(|a| a.plot == city)
     );
     assert!(q.ordered_route(scout, city).is_none());
+
+    // Standard seed 44, 131934. A ranged escort prevents the builder's
+    // 0x9001 order from projecting a path through a hostile city in fog.
+    let exposure = (&[0; 108][..], true);
+    assert!(q.known_move_to(scout, goal, exposure).is_some());
+    assert!(
+        q.projected_route(builder, goal, Some(exposure), &[])
+            .is_some()
+    );
+    assert!(q.known_move_to(builder, goal, exposure).is_none());
+    assert!(
+        q.projected_route(builder, goal, Some(exposure), &[])
+            .is_some()
+    );
 }
 
 fn projected_enemy_goal(visible: bool, known_only: bool) {
