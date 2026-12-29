@@ -23,8 +23,11 @@ pub(super) fn observe(
         return;
     }
     let tribe = ch.tribe;
-    // CreateUnits places the new unit before CreateScouts sets UNITAI_EXPLORE.
-    let scout = tribe.filter(|_| ch.scout);
+    // The tribe can assign its new scout before placement sight is
+    // published. Standard 43, turn 54 reports a city from the spawn tile
+    // even though the scout has no movement until the next activation.
+    let scout = tribe
+        .filter(|id| ch.scout || (ch.before.is_none() && s.tribes()[id.index()].scout == ch.id));
     let clans = s.clan_claim_counter().is_some();
     if !clans && scout.is_none() {
         return;

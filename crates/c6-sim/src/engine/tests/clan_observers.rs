@@ -300,3 +300,52 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
         [(trader, 1)]
     );
 }
+
+#[test]
+fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
+    let (r, ids) = stock_rules();
+    for assigned in [false, true] {
+        let Frontier {
+            state,
+            barb,
+            payer,
+            city,
+            farm,
+            two,
+            ..
+        } = frontier();
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        assert!(
+            !sim.state()
+                .players()
+                .get(barb)
+                .unwrap()
+                .visible
+                .contains(farm.index())
+        );
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let scout = spawn_unit(r, &mut w, barb, ids.scout, PlotId::new(107), Some(two));
+        w.edit_unit(scout, |u| {
+            u.acted_this_turn = true;
+            u.movement = c6_core::MovementPoints::ZERO;
+        });
+        if assigned {
+            w.edit_tribe(two, |t| t.scout = scout);
+        }
+        publish(&mut sim);
+        let s = sim.state();
+        assert!(
+            s.players()
+                .get(barb)
+                .unwrap()
+                .visible
+                .contains(farm.index())
+        );
+        let report = s.tribes()[two.index()].report;
+        assert_eq!(report.map(|r| r.city), assigned.then_some(city));
+        assert_eq!(
+            s.raid_allowed_turn(payer),
+            if assigned { s.turn() + 9 } else { 0 }
+        );
+    }
+}
