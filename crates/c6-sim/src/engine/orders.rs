@@ -345,7 +345,7 @@ impl Simulator {
                     danger
                 } else {
                     calculated = if avoid_land {
-                        query.capture_risk()
+                        query.civilian_danger()
                     } else {
                         query.take_observed_influence()
                     };

@@ -980,6 +980,9 @@ impl Simulator {
         // XP2 plans civilian moves with danger as assessed before the
         // tactical attacks. China kills a warrior at 81026 but still
         // avoids his reach at 81086 (Standard).
+        // The same snapshot includes ranged exposure. Standard 43 kills
+        // a horse archer at 132408 but the settler still avoids its fire
+        // at 132478.
         #[cfg(feature = "native-replay")]
         if self.external_ai {
             self.initial_danger = (player_kind == PlayerKind::Major).then(|| {
@@ -989,7 +992,7 @@ impl Simulator {
                     &self.runtime,
                     actor,
                 );
-                (actor, q.capture_risk())
+                (actor, q.civilian_danger())
             });
         }
         self.resume_orders(actor, events);

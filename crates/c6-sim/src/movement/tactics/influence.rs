@@ -39,9 +39,12 @@ impl SpatialQueries<'_> {
         out
     }
 
-    // 0x100a adds ranged exposure to the activation's capture map.
-    pub(super) fn add_ranged_exposure(&mut self, out: &mut Vec<u16>) {
-        self.project_influence(out, Influence::RangedExposure);
+    // Both 0x100a (Standard 44, 142440) and 0x9009 (Standard 43,
+    // 124589) add ranged exposure to the activation's capture map.
+    pub(crate) fn civilian_danger(&mut self) -> Vec<u16> {
+        let mut danger = self.capture_risk();
+        self.project_influence(&mut danger, Influence::RangedExposure);
+        danger
     }
 
     fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) {

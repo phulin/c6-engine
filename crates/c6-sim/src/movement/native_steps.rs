@@ -1458,8 +1458,8 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(r, &mut w, &mut rt);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
-        let risk = q.capture_risk();
-        assert_eq!(risk[hill.index()], 0);
+        assert_eq!(q.capture_risk()[hill.index()], 0);
+        let risk = q.civilian_danger();
         assert_eq!(
             q.projected_safe_move_to(builder, hill, &risk).is_some(),
             guarded
@@ -1713,11 +1713,18 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         assert_eq!(q.next_turn_danger()[goal.index()], 0);
         assert_eq!(q.observed_influence()[goal.index()], influence);
-        let risk = q.capture_risk();
-        assert_eq!(risk[goal.index()], 0);
+        assert_eq!(q.capture_risk()[goal.index()], 0);
+        let risk = q.civilian_danger();
         assert_eq!(
             q.projected_safe_move_to(builder, goal, &risk).is_some(),
             influence == 0
         );
+        // Standard 43, 124589. A 0x9009 settler also rejects the
+        // exposed step. Water-only avoidance still allows this land route.
+        assert_eq!(
+            q.known_move_to(builder, goal, (&risk, false)).is_some(),
+            influence == 0
+        );
+        assert!(q.known_move_to(builder, goal, (&risk, true)).is_some());
     }
 }
