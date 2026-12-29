@@ -297,18 +297,24 @@ impl SpatialQueries<'_> {
                     out[city.plot.index()] = 0;
                 }
             }
-        } else if !exposure {
-            self.site_influence(out);
+        } else {
+            self.site_influence(out, exposure);
         }
         if exposure { ranged_guards } else { guarded }
     }
-    fn site_influence(&self, out: &mut [u16]) {
+    fn site_influence(&self, out: &mut [u16], exposure: bool) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let g = s.board().geometry();
         let player = s.players().get(actor).unwrap();
         // Apply friendly cover after all opponents. Friendly batteries
         // can attenuate positive influence to one, never to zero.
         for friendly in [false, true] {
+            // Standard 43, 207707. The settler avoids the wooded hill
+            // beside a visible hostile city even without walls. Friendly
+            // cover and feature danger only adjust military influence.
+            if friendly && exposure {
+                return;
+            }
             for (id, city) in s.cities().iter() {
                 if if friendly {
                     city.owner != actor

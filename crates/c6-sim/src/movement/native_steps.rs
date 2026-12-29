@@ -2025,3 +2025,57 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         }
     }
 }
+
+// Standard 43, 207707 and 207717. An archer escorts the captured
+// settler beside a hostile city. No defender can enter the wooded hill.
+#[test]
+fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let owner = PlayerId::new(0);
+    let [start, hill, city] = [63, 52, 64].map(PlotId::new);
+    for p in w.state().board().geometry().neighbors_raw(start) {
+        if p != city && p != hill {
+            w.set_terrain(p, Terrain::Mountain, false);
+        }
+    }
+    w.set_terrain(hill, Terrain::Grassland, true);
+    w.set_feature(hill, Feature::Woods);
+    let founder = spawn_unit(r, &mut w, owner, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, founder, city, String::new());
+    let settler = spawn_unit(r, &mut w, actor, ids.settler, start, None);
+    let archer = spawn_unit(r, &mut w, actor, ids.archer, start, None);
+    w.link_escort(archer, settler);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    assert!(
+        w.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .visible
+            .contains(city.index())
+    );
+    for visible in [true, false] {
+        if !visible {
+            w.update_player_sight(actor, |s, _, _| {
+                s.visible.remove(city.index());
+            });
+        }
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert_eq!(q.capture_risk()[hill.index()], 0);
+        let risk = q.civilian_danger();
+        let exposure = risk.for_goal(hill);
+        assert_eq!(exposure[hill.index()] > 0, visible);
+        for unit in [settler, archer] {
+            assert_eq!(
+                q.known_move_to(unit, hill, (&exposure, false)).is_none(),
+                visible
+            );
+            assert!(q.known_move_to(unit, hill, (&exposure, true)).is_some());
+        }
+    }
+}
