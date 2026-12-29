@@ -432,5 +432,22 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
         let first = q.attack_leg(unit, goal).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
+
+        // Beyond that first unexplored step, a hidden coast does not
+        // change a land approach into a water approach (Standard 32891).
+        if terrain == Terrain::Plains {
+            let mut w = sim.state.world_mut(&mut sim.deltas);
+            w.set_terrain(goal, Terrain::Coast, false);
+            w.update_player_sight(ROME, |s, _, _| {
+                s.discovered.remove(goal.index());
+                s.visible.remove(goal.index());
+            });
+            let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+            let second = q.attack_leg(unit, goal).unwrap()[1];
+            assert_eq!(
+                (second.plot, second.turn, second.remaining),
+                (goal, 1, MovementPoints::ONE)
+            );
+        }
     }
 }

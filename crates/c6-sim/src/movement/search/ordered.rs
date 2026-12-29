@@ -23,6 +23,7 @@ struct Node {
     known: u32,
     total: u32,
     open: bool,
+    water_stop: bool,
 }
 impl Node {
     fn key(self) -> (u32, u32) {
@@ -52,6 +53,9 @@ impl Queue {
     fn improve(&mut self, id: u32, mut node: Node) {
         let old = self.nodes[id as usize];
         node.open = old.open;
+        // Decrease-key changes the approach, but children keep the
+        // domain cached when this plot was first added (Standard 30016).
+        node.water_stop = old.water_stop;
         self.nodes[id as usize] = node;
         if !old.open {
             return;
@@ -161,6 +165,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
         total: 0,
         known: 0,
         open: true,
+        water_stop: false,
     });
     while let Some((id, node)) = queue.pop() {
         // A voluntary stop has no children in a one-turn scout flood.
@@ -255,18 +260,19 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             if controlled && !defended {
                 continue;
             }
-            // Standard 30016 and 17434. Issued orders price hills and vegetation
-            // before discovery. A land unit unable to embark still projects
-            // one step per turn across unknown water, including the exit.
+            // The first step out of explored territory prices the actual
+            // terrain. Deeper steps retain its domain until returning to
+            // explored terrain (Standard 17434, 30016 and 32891).
             let mut water_stop = false;
             if let Some(board) = mode.frontier_terrain
                 && !mode.revealed.contains(to.index())
                 && !q.profile.naval_lead()
             {
-                water_stop = !q.profile.lead.can_embark
-                    && (board.terrain(to).is_water()
-                        || !mode.revealed.contains(p.index()) && board.terrain(p).is_water());
-                if mode.revealed.contains(p.index()) && !board.terrain(to).is_water() {
+                if !mode.revealed.contains(p.index()) {
+                    water_stop = node.water_stop;
+                } else if board.terrain(to).is_water() {
+                    water_stop = !q.profile.lead.can_embark;
+                } else {
                     edge.to = tile.with_roughness(board.feature(to), board.is_hills(to));
                 }
             }
@@ -302,6 +308,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         known,
                         total: known,
                         open: true,
+                        water_stop,
                     };
                     if slot.0 == s.generation {
                         let prior = queue.nodes[slot.1 as usize];
