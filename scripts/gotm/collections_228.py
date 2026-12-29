@@ -961,11 +961,29 @@ def attach_independence(save, core, pair):
         save.require(key == code("BUILDING_" + building) and progress[key] > 0
                      and placed[key] == -1 and key not in inherited
                      and placed[code("BUILDING_WALLS")] == q, "ordinary Free City order")
+        # CityBuild v17 writes the off-turn center separately from the
+        # queue. Each plot has a hash array for every building definition.
+        ai, first = [(28672409, 28682967), (28755451, 28773027)][index]
+        serial = save.Reader(core, city + 4).read("i")[0]
+        header = save.Reader(core, ai)
+        save.require(header.read("6i") == (17, 131134, serial, serial, 62, serial),
+                     "CityBuild owner and local ID")
+        yields = dict(header.read("Ii") for _ in range(header.count()))
+        threat = save.Reader(core, ai + 560).read("i")[0]
+        center = save.Reader(core, first)
+        save.require(center.read("ii") == (37, 138), "center evaluations")
+        scores = dict(center.read("Ii") for _ in range(138))
+        save.require(len(scores) == 138 and scores[key] == max(scores.values()),
+                     "queued building leads center array")
         free.append(dict(building=building, progress=progress[key], inherited=len(inherited),
+                         production=yields[code("YIELD_PRODUCTION")], threat=threat,
+                         score=scores[key], archaeology=scores[code("BUILDING_MUSEUM_ARTIFACT")],
                          plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
                          ledger=ledger, local=local, timer=timer, defenses=defenses,
                          attacker=attacker, tree=tree))
 
+    save.require(save.Reader(core, 28631058).read("iII") ==
+                 (2, code("ERA_MODERN"), code("ERA_INDUSTRIAL")), "Free Cities era")
     for pos, tech, known in [(28615736, "CASTLES", 1), (28615836, "STEEL", 0)]:
         save.require(save.Reader(core, pos).read("IB") == (code("TECH_" + tech), known),
                      "independent wall technologies")

@@ -25,6 +25,15 @@ impl<'a> ProductionForecast<'a> {
     pub fn yields(self) -> Yields {
         self.yields
     }
+    pub fn building_output_before_happiness(self, kind: c6_core::BuildingKind) -> Option<Yields> {
+        economy::building_output_before_happiness(
+            self.view.rules,
+            self.view.state,
+            self.city.id,
+            kind,
+        )
+    }
+
     pub fn turns(self, item: ProductionItem) -> Option<i32> {
         self.turns_with_bonus(item, 0)
     }

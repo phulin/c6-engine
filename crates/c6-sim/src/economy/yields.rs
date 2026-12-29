@@ -12,7 +12,7 @@ mod districts;
 pub(crate) use districts::adjacency_tourism;
 pub use districts::district_output;
 mod income;
-pub use buildings::building_output;
+pub use buildings::{building_output, building_output_before_happiness};
 pub use income::{IncomeQ8, research_turns};
 use income::{rate, ticks};
 

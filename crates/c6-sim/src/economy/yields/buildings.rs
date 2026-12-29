@@ -192,12 +192,34 @@ pub fn building_output(
     kind: BuildingKind,
 ) -> Option<Yields> {
     let c = s.cities().get(id)?;
+    let happiness = super::happiness_yield(c, super::city_net_amenities(r, s, id));
+    project_building(r, s, id, kind, happiness)
+}
+
+/// CityBuild reads the yield modifiers before the city applies its
+/// happiness adjustment. Amenities have a separate valuation.
+pub fn building_output_before_happiness(
+    r: &CompiledRules,
+    s: &GameState,
+    id: CityId,
+    kind: BuildingKind,
+) -> Option<Yields> {
+    project_building(r, s, id, kind, 0)
+}
+
+fn project_building(
+    r: &CompiledRules,
+    s: &GameState,
+    id: CityId,
+    kind: BuildingKind,
+    happiness: i32,
+) -> Option<Yields> {
+    let c = s.cities().get(id)?;
     let b = r.buildings.get(kind.index())?;
     let mut ctx = EvalContext::for_city(c.owner, id);
     let flat = |channel, ctx: &EvalContext| modifiers::sum_i32(r, s, City, channel, ctx);
     let local = modifiers::sum_yields(r, s, City, LocalYieldPercent, &ctx);
-    let pct =
-        flat(YieldPercent, &ctx) + super::happiness_yield(c, super::city_net_amenities(r, s, id));
+    let pct = flat(YieldPercent, &ctx) + happiness;
     // No new fuel conversion takes place in a preview. Add the load
     // exactly once, including when repairing a pillaged building.
     let demand = c.required_power(r).saturating_add(

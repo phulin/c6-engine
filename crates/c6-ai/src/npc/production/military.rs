@@ -1,6 +1,7 @@
 //! Military pressure and unit comparisons for minor production. Enemy
 //! contributors come exclusively from units in the actor's observation.
 use super::*;
+use crate::npc::homeland::Reviews;
 use c6_rules::{Domain, UnitClass, UnitDef};
 use c6_sim::combat::neutral_efficiency;
 
@@ -13,7 +14,7 @@ pub(in crate::npc) struct Military {
     pub defensive: bool,
     pub major_war: bool,
     pub major_wars: i32,
-    pub outmatched: bool,
+    pub any_threat: bool,
     pub(super) preference: i32,
     prior_techs: c6_core::BitMask128,
     opponents: Vec<(UnitKind, bool, c6_core::PlayerId)>,
@@ -49,13 +50,13 @@ pub(super) fn emergency(
     city: &City,
     memory: &[Sighting],
     prior: c6_core::BitMask128,
-    review: Option<crate::npc::homeland::Assessment>,
+    reviews: &Reviews,
     budget: &mut Savings,
 ) -> Option<CityOrder> {
     if v.player().gold <= 0 {
         return None;
     }
-    let military = Military::reviewed(v, city, memory, prior, review);
+    let military = Military::reviewed(v, city, memory, prior, reviews);
     military.threat?;
     let (_, item) = v
         .iter_city_construction(city.id)
@@ -135,9 +136,15 @@ impl Military {
             v,
             memory,
             prior_techs,
-            city,
             home.priority(),
             home.defensive(),
+            home.priority().is_some()
+                || v.owned_cities().any(|(id, c)| {
+                    id != city.id
+                        && crate::npc::homeland::assess(v, c, memory)
+                            .priority()
+                            .is_some()
+                }),
         )
     }
 
@@ -146,15 +153,17 @@ impl Military {
         city: &City,
         memory: &[Sighting],
         prior: c6_core::BitMask128,
-        review: Option<crate::npc::homeland::Assessment>,
+        reviews: &Reviews,
     ) -> Self {
+        let review = reviews.get(city);
         Self::calculate(
             v,
             memory,
             prior,
-            city,
             review.and_then(|r| r.priority()),
             review.is_some_and(|r| r.defensive(city)),
+            v.owned_cities()
+                .any(|(_, c)| reviews.get(c).and_then(|r| r.priority()).is_some()),
         )
     }
 
@@ -162,13 +171,12 @@ impl Military {
         v: &PlayerView<'_>,
         memory: &[Sighting],
         prior_techs: c6_core::BitMask128,
-        city: &City,
         threat: Option<i32>,
         defensive: bool,
+        any_threat: bool,
     ) -> Self {
         let p = v.player();
         let r = v.rules();
-        let (defense, _) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
         let reference = i32::from(
             p.highest_melee_strength
                 .max(p.highest_ranged_strength)
@@ -219,7 +227,6 @@ impl Military {
         let mut minimum = -128;
 
         let mut major_wars = 0;
-        let mut outmatched = false;
         let foreign = memory
             .iter()
             .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat());
@@ -232,13 +239,10 @@ impl Military {
             let barbarian = kind == PlayerKind::Barbarian;
             let major = kind == PlayerKind::Major;
             let at_war = war && !barbarian;
-            let hostile = barbarian || at_war || v.denounced_either_way(id);
             major_wars += i32::from(at_war && major);
             let mut army = 0;
             for u in foreign.clone().filter(|u| u.owner == id) {
-                let d = r.unit(u.kind);
                 army += regional(u.kind);
-                outmatched |= hostile && major && i32::from(d.melee) > defense;
             }
             if war {
                 enemy = enemy.max(army);
@@ -278,7 +282,7 @@ impl Military {
             major_war: major_wars > 0,
             major_wars,
             defensive,
-            outmatched,
+            any_threat,
             // Free Cities skip CalculateDefendersNeeded.
             preference: 256
                 + boost

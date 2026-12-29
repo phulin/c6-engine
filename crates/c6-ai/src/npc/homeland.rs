@@ -11,7 +11,7 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 mod defense;
 mod threat;
-pub(super) use threat::{Assessment, Reviews};
+pub(super) use threat::Reviews;
 mod standing;
 pub(super) use defense::Controllers;
 pub(super) use standing::StandingArmy;

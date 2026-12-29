@@ -145,7 +145,7 @@ impl MinorSeat {
                     c,
                     &self.observations,
                     self.activation.efficiency_techs,
-                    self.reviews.get(c),
+                    &self.reviews,
                 );
                 let eval = Evaluation::new(
                     v,
@@ -181,7 +181,7 @@ impl MinorSeat {
             c,
             &self.observations,
             self.activation.efficiency_techs,
-            self.reviews.get(c),
+            &self.reviews,
         );
         let eval = Evaluation::new(
             v,
@@ -296,13 +296,8 @@ impl MinorSeat {
                                     }));
                                 }
                             }
-                            let military = Military::reviewed(
-                                v,
-                                c,
-                                &self.observations,
-                                prior,
-                                self.reviews.get(c),
-                            );
+                            let military =
+                                Military::reviewed(v, c, &self.observations, prior, &self.reviews);
                             let eval =
                                 Evaluation::new(
                                     v,
@@ -398,7 +393,7 @@ impl MinorSeat {
                                 c,
                                 &self.observations,
                                 prior,
-                                self.reviews.get(c),
+                                &self.reviews,
                                 &mut self.savings,
                             )
                         {

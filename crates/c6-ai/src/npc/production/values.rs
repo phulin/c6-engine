@@ -2,6 +2,8 @@
 //! prerequisite lookahead.
 mod buildings;
 mod effects;
+#[cfg(test)]
+mod independent;
 use super::*;
 pub(super) use buildings::BuildingBids;
 use c6_core::{BuildingKind, DistrictKind, ProjectKind};
@@ -156,8 +158,11 @@ impl<'a> Evaluation<'a> {
     fn building_at(&self, k: BuildingKind, turn: i32, repair: bool) -> i32 {
         let r = self.v.rules();
         let b = r.building(k);
-        let mut income = value::normalize(self.v.building_output(self.c.id, k).unwrap_or(b.yields))
-            + 256 * self.v.player().era as i32;
+        let mut income = value::normalize(
+            self.forecast
+                .building_output_before_happiness(k)
+                .unwrap_or(b.yields),
+        ) + 256 * self.v.player().era as i32;
         income += b
             .person_points
             .iter()
@@ -170,10 +175,13 @@ impl<'a> Evaluation<'a> {
                 + 2 * i32::from(self.c.id == self.v.player().capital)
                 + i32::from(self.v.owns_wonder_in(self.c.id))
                 + self.military.threat.unwrap_or(0);
-            if self.military.major_war {
-                urgency += 2 + 4 * i32::from(self.military.threat.is_some());
+            // Only the numeric priority is local. The wartime bonus
+            // checks all cities and stacks once, even for a safe center.
+            let (war, outmatched) = self.v.minor_wall_pressure(self.c.id).unwrap_or_default();
+            if war {
+                urgency += 2 + 4 * i32::from(self.military.any_threat);
             }
-            if self.military.outmatched {
+            if outmatched {
                 urgency *= 2;
             }
             if self.c.has_building(k) && self.c.outer_hp < self.c.outer_max_hp {

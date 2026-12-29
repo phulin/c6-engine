@@ -76,6 +76,33 @@ impl<'a> PlayerView<'a> {
         combat::city_defense_profile(self.rules, self.state, self.runtime, city)
     }
 
+    /// The minor wall evaluation compares ungarrisoned defense with
+    /// hostile major training records. Expose only the two predicates
+    /// used by CityBuild, without revealing any foreign roster or rating.
+    pub fn minor_wall_pressure(&self, city: CityId) -> Option<(bool, bool)> {
+        if !matches!(
+            self.player.kind,
+            PlayerKind::CityState | PlayerKind::FreeCities
+        ) {
+            return None;
+        }
+        let (defense, _) = self.own_city_threat_profile(city)?;
+        let mut major_war = false;
+        let mut outmatched = false;
+        for (id, player) in self
+            .state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        {
+            let war = self.state.is_at_war(self.actor, id);
+            major_war |= war;
+            outmatched |= (war || self.denounced_either_way(id))
+                && i32::from(player.highest_melee_strength) > defense;
+        }
+        Some((major_war, outmatched))
+    }
+
     pub fn denounced_either_way(&self, other: PlayerId) -> bool {
         self.has_met(other)
             && [(self.actor, other), (other, self.actor)]
