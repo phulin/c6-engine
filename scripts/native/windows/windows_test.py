@@ -160,6 +160,18 @@ class WindowsTrace(unittest.TestCase):
         self.assertEqual((p["destination_x"], p["destination_y"]), (29, 26))
 
 
+    def test_governor_table_after_count_22_is_not_a_unit_table(self):
+        governor = struct.pack("<7I", 22, 65537, 16, 8, 7, 0, 16)
+        unit = struct.pack("<5I", 22, 65537, 16, 8, 1) + slot(0, 0)
+        inactive = struct.pack("<5I", 22, 65537, 16, 0, 0)
+        types = {123: (38, "UNIT_CATAPULT")}
+        units = read_roster(unit + governor + inactive, [0, 1], types, [])
+        self.assertEqual([(u["owner"], u["id"]) for u in units], [(0, 65536)])
+        with self.assertRaisesRegex(ValueError, "found 1"):
+            read_roster(governor + inactive, [0, 1], types, [])
+        with self.assertRaisesRegex(ValueError, "found 3"):
+            read_roster(unit + unit + inactive, [0, 1], types, [])
+
     def test_sparse_blocks_and_inactive_player(self):
         empty = struct.pack("<5I", 22, 65537, 16, 0, 0)
         two = struct.pack("<5I", 22, 65537, 16, 16, 2)

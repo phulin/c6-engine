@@ -11,7 +11,15 @@ PREFIX = struct.Struct("<II16xii4xi17xIii4xii37xB")
 
 
 def read_roster(data, owners, unit_types, live):
-    tables = list(TABLE.finditer(data))
+    # In Standard seed 46 frame 405 a count of 22 followed by a governor
+    # table also matches TABLE. A nonempty unit table has Unit v28
+    # immediately after the capacity, count and first slot index.
+    tables = []
+    for table in TABLE.finditer(data):
+        (expected,) = struct.unpack_from("<I", data, table.end() + 4)
+        if expected and not VERSION.match(data, table.end() + 12):
+            continue
+        tables.append(table)
     if len(tables) != len(owners):
         raise ValueError(
             f"expected {len(owners)} player unit tables, found {len(tables)}"
