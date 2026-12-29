@@ -634,3 +634,51 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
         );
     }
 }
+
+// Standard 45, event 141572. The settler can accept a swap while
+// its escort has finished, but the formation cannot leave this turn.
+#[test]
+fn swap_with_a_spent_return_escort_moves_only_the_builder() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let hill = shift(start, 1);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_terrain(hill, Terrain::Grassland, true);
+    let first = spawn_unit(r, &mut w, ROME, ids.builder, start, None);
+    let second = spawn_unit(r, &mut w, ROME, ids.settler, hill, None);
+    let guard = spawn_unit(r, &mut w, ROME, ids.warrior, hill, None);
+    w.link_escort(second, guard);
+    w.edit_unit(guard, |u| {
+        u.movement = MovementPoints::ZERO;
+        u.standing_order = StandingOrder::Fortify;
+    });
+    w.edit_unit(second, |u| {
+        u.standing_order = StandingOrder::MoveTo {
+            destination: shift(start, 2),
+            allow_attack: false,
+        }
+    });
+    publish(&mut sim);
+    let balance = sim.state.units().get(second).unwrap().movement;
+    assert!(
+        crate::movement::prepare_swap(r, &sim.state, &sim.runtime, ROME, first, second).is_err()
+    );
+    assert_eq!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::SwapUnits { first, second })
+        ),
+        [hill]
+    );
+    for (id, moves) in [
+        (first, MovementPoints::ZERO),
+        (second, balance),
+        (guard, MovementPoints::ZERO),
+    ] {
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(
+            (u.plot, u.movement, u.standing_order),
+            (hill, moves, StandingOrder::None)
+        );
+    }
+}

@@ -103,12 +103,24 @@ pub(crate) fn prepare_swap_order(
         Err(MoveError::InsufficientMovement) => None,
         Err(e) => return Err(e),
     };
-    let back = prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?;
+    let back = match prepare_directed_step(rules, state, runtime, actor, second, a.plot, true) {
+        Ok(step) => Some(step),
+        // Standard 45, 141572. The settler has moves but its escort
+        // has finished. The return path can start next turn, so the
+        // builder enters their plot and neither partner moves back.
+        Err(MoveError::NoMovement) if b.escort.is_some() => {
+            evaluate_step(
+                rules, state, runtime, second, b.plot, a.plot, b.embarked, true,
+            )?;
+            None
+        }
+        Err(e) => return Err(e),
+    };
     Ok(SwapPlan {
         units: [first, second],
         steps: [
             outward,
-            (outward.is_some() && !blocked_return).then_some(back),
+            back.filter(|_| outward.is_some() && !blocked_return),
         ],
     })
 }
