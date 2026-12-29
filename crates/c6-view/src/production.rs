@@ -375,6 +375,16 @@ impl<'a> PlayerView<'a> {
         ))
     }
 
+    /// Conversion direction and timer shown at the last city refresh.
+    /// A nearby conquest can change the live estimate independently.
+    pub fn loyalty_trend(&self, city: CityId) -> Option<diplomacy::loyalty::LoyaltyTrend> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .map(|c| c.identity.trend)
+    }
+
     /// Estimate from the owner's current aggregate rate. Never expose the
     /// individual foreign sources or advance an unseen opponent.
     pub fn current_loyalty_trend(&self, city: CityId) -> Option<diplomacy::loyalty::LoyaltyTrend> {

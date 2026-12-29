@@ -316,7 +316,9 @@ pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, 
         return;
     }
     let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, s, owner));
+    let guarantees = crate::diplomacy::loyalty::Guarantees::before(r, s, r.wonder(kind));
     w.set_wonder_pillaged_with_rules(r, plot, damaged);
+    guarantees.resolve(r, w);
     change_existing(r, w, owner, kind, !damaged);
     if !damaged {
         if r.wonder(kind).bridge {

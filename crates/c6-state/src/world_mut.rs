@@ -494,7 +494,7 @@ impl<'a> WorldMut<'a> {
                 city.identity.liberator = None;
                 city.identity.fraction_q8 = 0;
                 city.identity.last_change_q8 = 0;
-                city.identity.losing_loyalty = false;
+                city.identity.trend = Default::default();
                 city.identity.loyalty_warning = false;
                 city.identity.rebelled_from = None;
                 city.identity.gifted_from = None;

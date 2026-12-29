@@ -203,6 +203,7 @@ fn transfer_with_identity(
     crate::diplomacy::agendas::districts::changed(rules, world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
     crate::diplomacy::agendas::structure(rules, world, city);
+    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
     world.begin_city_replacement(city, recipient);
     crate::diplomacy::neighbors::city_changed(world, recipient);
     crate::progression::archaeology::district_completed(rules, world, recipient, center);
@@ -328,6 +329,7 @@ fn transfer_with_identity(
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
     world.report_city_population(city);
+    guarantees.resolve(rules, world);
     crate::diplomacy::loyalty::refresh_trend(rules, world, city);
     // CulturalIdentity runs with restored districts but no improvements.
     // The additional deal-item sweep occurs after Transfer returns.
@@ -496,9 +498,11 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
         crate::diplomacy::agendas::districts::changed(rules, world, owner);
         crate::diplomacy::neighbors::city_changed(world, owner);
     }
+    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
     let Some(lost) = world.remove_city(city) else {
         return;
     };
+    guarantees.resolve(rules, world);
     economy::refresh_supply(rules, world, lost.owner);
     movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
     let s = world.state();

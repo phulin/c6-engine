@@ -171,7 +171,10 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         if active {
             economy::wonders::change_existing(r, w, owner, kind, false);
         }
+        let guarantees =
+            crate::diplomacy::loyalty::Guarantees::before(r, w.state(), r.wonder(kind));
         w.destroy_wonder(p);
+        guarantees.resolve(r, w);
         economy::building_policies::refresh(r, w, city);
         economy::site_supply_changed(r, w, p);
         if !active

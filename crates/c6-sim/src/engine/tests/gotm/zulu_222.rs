@@ -12,6 +12,7 @@ mod covert;
 mod formations;
 mod haboob;
 mod inspirations;
+mod loyalty;
 mod payments;
 mod policies;
 mod research;

@@ -214,7 +214,10 @@ pub(super) fn finish(
             w.state().cities().get(city).unwrap().owner,
         )
     });
+    let guarantees =
+        crate::diplomacy::loyalty::Guarantees::before(rules, w.state(), rules.wonder(kind));
     w.complete_wonder(kind, city, plot);
+    guarantees.resolve(rules, w);
     super::site_supply_changed(rules, w, plot);
     if rules.wonder(kind).canal {
         complete_connections(rules, w, Some(runtime), city, plot);

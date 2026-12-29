@@ -178,7 +178,7 @@ def hires(core, save, pair):
         check(count == 1 and [turn, count] in titles and (index, version, uid) ==
               (n, 16, ((n + 1) << 16) + n), "appointment order")
         check(r.string() == f"LOC_GOVERNOR_THE_{name}_NAME", "governor type")
-        owner, city = r.read("ii70x")
+        owner, city, pressure, domestic = r.read("ii8xii54x")
         postings = [r.read("3i") for _ in range(r.count())]
         check(postings[0][:2] == (owner, city) and owner == 131072, "final assignment")
         flags = dict(r.read("IB") for _ in range(r.count()))
@@ -188,6 +188,11 @@ def hires(core, save, pair):
                 save.type_id("GOVERNOR_PROMOTION_EDUCATOR_" + k)
                 for k in ("LIBRARIAN", "CONNOISSEUR", "RESEARCHER", "GRANTS")}, "Pingala")
         check(r.read("Bi") == (int(name == "AMBASSADOR"), 0), "posting suffix")
-        results.append(dict(turn=turn, name=name, titles=sum(flags.values())))
+        plot, = [c["plot"] for c in pair["cities"] if c["id"] == city]
+        if name == "DEFENDER":
+            check(flags[save.type_id("GOVERNOR_PROMOTION_GARRISON_COMMANDER")] == 1 and
+                  (plot, postings[0][2], pressure, domestic) == (1643, 3, 8, 4), "Victor")
+        results.append(dict(turn=turn, name=name, titles=sum(flags.values()),
+                            plot=plot, turns=postings[0][2], domestic=domestic))
     check(not names and sum(g["titles"] for g in results) == len(titles) == 14, "titles")
     return results

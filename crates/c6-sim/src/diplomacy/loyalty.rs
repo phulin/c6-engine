@@ -436,29 +436,7 @@ pub fn loyalty_per_turn_q8(
         )
 }
 
-/// Recalculate the trend at the current rate. XP2 divides in fixed point
-/// before rounding up. A city at its destination can still have a direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoyaltyTrend {
-    Stable,
-    Gaining { turns: u32 },
-    Losing { turns: u32 },
-}
-
-impl LoyaltyTrend {
-    pub fn at_rate(balance_q8: i32, rate_q8: i32) -> Self {
-        let turns = |distance: i32| (distance as u32 * 256 / rate_q8.unsigned_abs()).div_ceil(256);
-        match rate_q8.cmp(&0) {
-            std::cmp::Ordering::Equal => Self::Stable,
-            std::cmp::Ordering::Greater => Self::Gaining {
-                turns: turns(100 * ONE - balance_q8),
-            },
-            std::cmp::Ordering::Less => Self::Losing {
-                turns: turns(balance_q8),
-            },
-        }
-    }
-}
+pub use c6_state::entities::LoyaltyTrend;
 
 /// Whole points for display. Settlement retains the fractional balance.
 pub fn loyalty_per_turn(
@@ -558,16 +536,68 @@ pub(crate) fn can_project(
         || c.loyalty_q8() + minimum + local(r, after, Some(runtime), c, output) >= 100 * ONE
 }
 
-/// Only the previous loss flag affects DoTurnActivate. Timers for display
-/// are computed separately. A governor or unit change updates the baseline
-/// without changing loyalty, recording a delta in points or issuing a warning.
+/// AdjustCityAlwaysLoyal recalculates affected cities on both attachment
+/// and removal. Compare the actual rule results so unrelated cities keep
+/// their cached timer through a change of wonder ownership.
+#[derive(Default)]
+pub(crate) struct Guarantees(Vec<(CityId, i32)>);
+
+impl Guarantees {
+    pub(crate) fn before(r: &CompiledRules, s: &GameState, wonder: &c6_rules::WonderDef) -> Self {
+        if !wonder
+            .modifiers
+            .iter()
+            .any(|m| m.channel == Channel::LoyaltyFloor)
+        {
+            return Self::default();
+        }
+        Self(
+            s.cities()
+                .iter()
+                .map(|(id, c)| (id, loyalty_floor(r, s, c)))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn at_city(r: &CompiledRules, s: &GameState, city: CityId) -> Self {
+        r.wonders
+            .iter()
+            .find(|d| {
+                s.operating_wonder_city(d.kind) == Some(city)
+                    && d.modifiers
+                        .iter()
+                        .any(|m| m.channel == Channel::LoyaltyFloor)
+            })
+            .map(|d| Self::before(r, s, d))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+        for (id, prior) in self.0 {
+            if let Some(c) = w.state().cities().get(id)
+                && loyalty_floor(r, w.state(), c) != prior
+            {
+                refresh_trend(r, w, id);
+            }
+        }
+    }
+}
+
+/// XP2 caches the direction and timer on city events. Pressure changes
+/// elsewhere can alter the live rate without updating this forecast.
 pub(crate) fn refresh_trend(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
     let s = w.state();
     let Some(c) = s.cities().get(id) else { return };
-    let losing = loyalty_floor(r, s, c) != 100
-        && identity_pressure_q8(r, s, c) + local(r, s, None, c, opening(r, s, id)) < 0;
-    if c.identity.losing_loyalty != losing {
-        w.edit_city(id, |c| c.identity.losing_loyalty = losing);
+    let trend = if loyalty_floor(r, s, c) == 100 {
+        LoyaltyTrend::Stable
+    } else {
+        LoyaltyTrend::at_rate(
+            c.loyalty_q8(),
+            identity_pressure_q8(r, s, c) + local(r, s, None, c, opening(r, s, id)),
+        )
+    };
+    if c.identity.trend != trend {
+        w.edit_city(id, |c| c.identity.trend = trend);
     }
 }
 
@@ -592,17 +622,21 @@ pub(crate) fn settle(
         pressure.delta() + local(rules, state, Some(runtime), city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
-    let losing = delta < 0;
-    let changed = city.identity.losing_loyalty != losing;
-    let warn = (changed && losing) || (city.loyalty_q8() > 25 * ONE && next <= 25 * ONE);
-    if changed
+    let trend = if floor == 100 {
+        LoyaltyTrend::Stable
+    } else {
+        LoyaltyTrend::at_rate(next, delta)
+    };
+    let warn = (trend.losing() && !city.identity.trend.losing())
+        || (city.loyalty_q8() > 25 * ONE && next <= 25 * ONE);
+    if trend != city.identity.trend
         || warn != city.identity.loyalty_warning
         || next != city.loyalty_q8()
         || free
         || (delta != 0 && delta != city.identity.last_change_q8)
     {
         world.edit_city(id, |c| {
-            c.identity.losing_loyalty = losing;
+            c.identity.trend = trend;
             c.identity.loyalty_warning = warn;
             c.change_loyalty_q8(delta);
             if c.loyalty_q8() < floor * ONE {

@@ -334,7 +334,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.identity.last_change_q8, num(&saved["last_q8"]) as i32);
     assert_eq!(c.loyalty_q8(), num(&saved["loyalty_q8"]) as i32);
-    assert!(!c.identity.losing_loyalty);
+    assert!(!c.identity.trend.losing());
 }
 
 #[test]

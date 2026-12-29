@@ -320,6 +320,8 @@ def strategic_production(core, pair, save):
         original, previous, liberator = struct.unpack_from("<3i", core, start + 20)
         science[c["plot"]] = dict(original=original, occupied=core[start + 58],
                                  percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
+        monument = save.type_id("BUILDING_MONUMENT")
+        science[c["plot"]]["monument"] = locations[monument] >= 0 and not damage[monument]
         science[c["plot"]]["queue"] = queue_222(core, save, start, base-8, locations, damage)
         consulate = save.type_id("BUILDING_CONSULATE")
         faith = save.type_id("YIELD_FAITH")
@@ -397,13 +399,7 @@ def strategic_production(core, pair, save):
             save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [2238]), "fertility")
         # CulturalIdentity v14. The T211 acquisition has no previous
         # activation and therefore no cached loyalty level yet.
-        rows = []
-        for hit in re.finditer(struct.pack("<I", 14), core[start+21500:start+26000]):
-            row = struct.unpack_from("<15iIi", core, start+21500+hit.start())
-            if row[3] == 0 and row[11] == -(1 << 31) and row[4] in (1, 2):
-                rows.append(row)
-        save.require(len(rows) == 1, "city identity")
-        row = rows[0]
+        row = identity_row(core, save, start)
         level = sum(row[1] // 256 > limit for limit in (25, 50, 75))
         expected = 0xffffffff if c["plot"] == 2602 else save.type_id(f"LOYALTY_LEVEL_{level}")
         save.require(0 <= row[1] <= 25600 and row[15] == expected, "city loyalty level")
@@ -816,6 +812,52 @@ def roster(core, pair, save, names):
     return combat, battery, builders
 
 
+def identity_row(core, save, start):
+    rows = []
+    for hit in re.finditer(struct.pack("<I", 14), core[start+21500:start+26000]):
+        row = struct.unpack_from("<15iIi", core, start+21500+hit.start())
+        if row[3] == 0 and row[11] == -(1 << 31) and row[4] in (1, 2):
+            rows.append(row)
+    save.require(len(rows) == 1, "city identity")
+    return rows[0]
+
+
+def pressure_sources(core, save, pair):
+    # DiplomaticRelations v16 symmetric arrays, pair (0,n) in reverse
+    # triangular order. Holder and balance are separate value/turn pairs.
+    start = core.index(struct.pack("<III", 16, 64, 2016)) + 147221
+    balances = []
+    for seat in range(1, 6):
+        index = 2016 - seat * (seat + 1) // 2
+        entries = []
+        for base in (start, start + 4 + 2016 * 8):
+            save.require(struct.unpack_from("<I", core, base)[0] == 2016, "relations")
+            entries.append(struct.unpack_from("<ii", core, base + 4 + index * 8))
+        (value, turn), (holder, _) = entries
+        save.require(holder == seat and value > 0, "grievances against Zulu")
+        balances.append([seat, value, turn])
+    cities = []
+    for c in pair["city_entities"]:
+        owner, q = c["owner"], c["plot"]
+        if owner >= 6 or "211" not in c["Population"]:
+            continue
+        y, x = divmod(q, pair["end"]["width"])
+        key = struct.pack("<5i", 51, c["id"], x, y, owner)
+        if (q, owner) == (2602, 4):
+            save.require(key not in core and c["Population"]["211"] == 11, "prior capital")
+            continue
+        pos = core.index(key)
+        population, capital, original, _, pending = struct.unpack_from("<iBBii", core, pos + 36)
+        if q == 2602:
+            save.require((population, capital, original, pending) == (8, 0, 1, 4), "pending conquest")
+        row = identity_row(core, save, pos)
+        save.require(row[7:11] == (0, 0, 0, 0) and row[13] == 0, "other pressure flags")
+        cities.append(dict(owner=owner, plot=q, population=population, capital=capital,
+                           extra_q8=row[16]))
+    save.require(len(cities) == 52 and sum(c["capital"] for c in cities) == 6, "major cities")
+    return dict(cities=cities, grievances=balances)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
@@ -831,6 +873,7 @@ if __name__ == "__main__":
     pair = json.loads(args.pair.read_text())
     save.require(all(pair["seat"][k] == v for k, v in seat.items()), "seat mismatch")
     result = ratings(raw, pair["turns"][-1]["stats"], save)
+    result["pressure"] = pressure_sources(raw, save, pair)
     result["production"] = strategic_production(raw, pair, save)
     result["global_construction"] = global_construction(raw, save)
     result["military_counts"], result["civilian_costs"] = construction_counts(

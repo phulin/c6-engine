@@ -159,13 +159,19 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
         unreachable!()
     };
     w.set_terrain(plot, c6_rules::Terrain::Coast, false);
-    w.complete_wonder(kind, home, plot);
+    use crate::diplomacy::loyalty::LoyaltyTrend;
+    let rt = crate::SimRuntime::rebuild(w.state());
+    economy::complete_item(r, &mut w, &rt, home, Wonder { kind, plot });
+    let trend = |s: &GameState| s.cities().get(home).unwrap().identity.trend;
+    assert_eq!(trend(w.state()), LoyaltyTrend::Stable);
+    assert_eq!(w.state().cities().get(home).unwrap().loyalty_q8(), 60 * 256);
     for population in [6, 8] {
         w.edit_city(remote, |c| c.population = population);
         let f = replay(w.state());
         let a = &f.activation[0];
         assert_eq!((a.population, a.loyalty_q8), (2, 100 * 256));
         economy::wonders::set_damage(r, &mut w, plot, true);
+        assert_ne!(trend(w.state()), LoyaltyTrend::Stable);
         assert!(
             power::forecast(
                 r,
@@ -178,6 +184,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
             .is_none()
         );
         economy::wonders::set_damage(r, &mut w, plot, false);
+        assert_eq!(trend(w.state()), LoyaltyTrend::Stable);
     }
 }
 

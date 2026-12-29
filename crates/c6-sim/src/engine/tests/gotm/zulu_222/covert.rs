@@ -194,7 +194,7 @@ fn gotm_222_loyalty_and_theft_balances() {
         let balance = num(&v["loyalty_q8"]) as i32;
         let delta = v["last_q8"].as_i64().unwrap() as i32;
         if plot == "2602" {
-            // Captured this turn. DoCityKept has a forecast but this city
+            // Disposition is still pending. Transfer has a forecast but this city
             // has never taken a loyalty step under its current owner.
             assert_eq!(
                 (balance, delta, num(&v["trend"]), num(&v["trend_turns"])),
@@ -226,7 +226,9 @@ fn gotm_222_loyalty_and_theft_balances() {
     w.edit_city(city, |c| {
         c.set_loyalty_q8(num(&v["loyalty_q8"]) as i32);
         c.identity.last_change_q8 = v["last_q8"].as_i64().unwrap() as i32;
-        c.identity.losing_loyalty = v["trend"] == 1;
+        c.identity.trend = LoyaltyTrend::Losing {
+            turns: num(&v["trend_turns"]),
+        };
     });
     let rt = SimRuntime::rebuild(&s);
     log.clear();
@@ -236,7 +238,7 @@ fn gotm_222_loyalty_and_theft_balances() {
         &rt,
         city
     ));
-    assert!(s.cities().get(city).unwrap().identity.losing_loyalty);
+    assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
         !log.entries()
             .iter()
@@ -300,7 +302,7 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     // the submitted unit rank nor the actual pressure history is assumed.
     let unit = crate::world::spawn_unit(r, &mut w, zulu, i.warrior, PlotId::new(1346), None);
     let mut sim = crate::Simulator::from_snapshot(s);
-    let losing = |s: &GameState| s.cities().get(city).unwrap().identity.losing_loyalty;
+    let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
         sim.state
             .world_mut(&mut sim.deltas)

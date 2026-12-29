@@ -35,6 +35,30 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     let mut saved: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     assert_eq!(saved.cities().get(city).unwrap().loyalty_q8(), 12);
+    {
+        use c6_sim::diplomacy::loyalty::LoyaltyTrend;
+        let mut changed = saved.clone();
+        let other = changed.players().get(B).unwrap().capital;
+        changed
+            .world_mut(&mut log)
+            .edit_city(other, |c| c.population = 1);
+        let sim = Simulator::from_snapshot(changed);
+        let owner = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            owner.loyalty_trend(city),
+            Some(LoyaltyTrend::Losing { turns: 1 })
+        );
+        assert!(matches!(
+            owner.current_loyalty_trend(city),
+            Some(LoyaltyTrend::Gaining { .. })
+        ));
+        assert_eq!(
+            PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .loyalty_trend(city),
+            None
+        );
+    }
     assert_eq!(
         saved.cities().get(city).unwrap().identity.last_change_q8,
         -500
@@ -609,7 +633,7 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
     w.player_mut(A).unwrap().set_governor_titles(1);
     apply_assign_governor(&mut w, A, Pingala, city);
     let c = s.cities().get(city).unwrap();
-    assert!(!c.identity.losing_loyalty);
+    assert!(!c.identity.trend.losing());
     assert_eq!(c.identity.last_change_q8, -500);
     s.world_mut(&mut log).edit_city(other, |c| c.population = 8);
     assert_eq!(tick(&mut s, &mut log), 1);
