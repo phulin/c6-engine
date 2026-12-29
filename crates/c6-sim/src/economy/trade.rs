@@ -86,6 +86,30 @@ pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
         .count()
 }
 
+/// XP2 checks after city transfers and resource maintenance. Even a
+/// reduction or an increase entirely used by active routes is remembered.
+/// Idle Traders and current training orders only reserve training slots.
+pub(crate) fn check_capacity_notification(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    player: PlayerId,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    let state = world.state();
+    let previous = state.players().get(player).unwrap().last_trade_capacity as usize;
+    let current = trade_capacity(rules, state, player);
+    if current == previous {
+        return;
+    }
+    if current > previous && current > active_route_count(state, player) {
+        events.push(crate::GameEvent::TradeRouteAvailable { player });
+    }
+    world
+        .player_mut(player)
+        .unwrap()
+        .set_last_trade_capacity(current as u32);
+}
+
 /// Effective trade route capacity: player base (`Foreign Trade` grants +1) + Markets + Lighthouses.
 pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> usize {
     let Some(p) = state.players().get(actor) else {

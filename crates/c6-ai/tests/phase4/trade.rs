@@ -692,3 +692,39 @@ fn disband_respects_an_uninterruptible_trade_operation() {
 }
 #[path = "trade/recall.rs"]
 mod recall;
+
+#[test]
+fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() {
+    let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let setup = setup(w, 8);
+        w.player_mut(A).unwrap().set_trade_capacity(1);
+        setup
+    });
+    send(&mut sim, trader, dest);
+    let advance = |sim: &mut Simulator, actor| {
+        let report = sim.execute(actor, Command::EndTurn).unwrap();
+        assert!(
+            !report
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::TradeRouteAvailable { .. }))
+        );
+    };
+    advance(&mut sim, A);
+    assert_eq!(sim.state().players().get(B).unwrap().last_trade_capacity, 2);
+    advance(&mut sim, B);
+    assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 1);
+    let saved = serde_json::to_vec(sim.state()).unwrap();
+    let mut state: GameState = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(state.players().get(A).unwrap().last_trade_capacity, 1);
+    state
+        .world_mut(&mut DeltaLog::new())
+        .player_mut(A)
+        .unwrap()
+        .set_trade_capacity(0);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    advance(&mut sim, A);
+    advance(&mut sim, B);
+    assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 0);
+    assert_eq!(economy::trade::active_route_count(sim.state(), A), 1);
+}

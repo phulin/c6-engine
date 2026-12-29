@@ -814,6 +814,7 @@ player_fields! {
         set_start_plot: start_plot: Option<PlotId>,
         set_territorial_war_turn: territorial_war_turn: Option<u32>,
         set_trade_capacity: trade_capacity: u8,
+        set_last_trade_capacity: last_trade_capacity: u32,
     }
     edit {
         civic_boosts_mut: civic_boosts: BitMask128,

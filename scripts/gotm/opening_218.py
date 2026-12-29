@@ -74,6 +74,34 @@ def governor_titles(save, core, pair, research, modifiers):
 
 
 def trading_posts(save, core, pair):
+    # Player Trade v35 stores effective capacity, then the last checked
+    # capacity. Verify the following two lists and first yield vector.
+    r = save.Reader(core, 3606175)
+    save.require(r.read("4i") == (35, 0, 14, 14)
+                 and r.read("13i") == (0,) * 13
+                 and r.read("i64si64s") == (64, bytes(64), 64, bytes(64))
+                 and r.read("iI") == (6, save.type_id("YIELD_FOOD")), "route capacity")
+    # A removed edge retains the latest dispatch and the lifetime counters.
+    marker = re.escape(struct.pack("<iI", 6, save.type_id("YIELD_FOOD")))
+    rows = []
+    for hit in re.finditer(marker, core):
+        r = save.Reader(core, hit.start() - 52)
+        edge, _, version, uid, turn = r.read("5i")
+        if (edge, version) != (3, 4):
+            continue
+        r.read("4i")
+        if r.read("h2xih2xi") != (0, 131073, 0, 65536):
+            continue
+        for _ in range(2):
+            save.require(r.count() == 6, "domestic yields")
+            r.read("Ii" * 6)
+        active, starts, removed = r.read("Bii")
+        path = r.read("i" * r.count(256))
+        rows.append((uid, turn, active, starts, removed, path))
+    save.require(rows == [(23, 74, 0, 2, 2, (3653, 3737, 3736, 3735, 3734, 3733))],
+                 "two routes to the capital")
+    pair["return_route"] = rows[0]
+
     # The v12 city trade component retains post owners even without an active
     # route. Check the city header and the first yield vector on either side.
     width = pair["end"]["width"]
@@ -171,7 +199,10 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check(sorted(plots) == [i for i, row in enumerate(pair["end"]["plots"])
                             if row.get("o") == 0 and row.get("im")]
           and r.read("4i") == (0, 6, 12, 65537), "Indonesian improvement roster")
-    pair["first_improvements"] = plots[:11]
+    pair["first_improvements"] = plots[:13]
+    check(dates["CIVIC_MILITARY_TRAINING"] == 69 and
+          [a["name"] for a in actions if a["turn"] == 69 and a["kind"] == "POLICY_ENACTED"]
+          == ["POLICY_CHARISMATIC_LEADER", "POLICY_VETERANCY"], "Military Training cards")
     check([i for i in plots if i in sites] == sites, "Artemis improvement order")
     for i in (3816, 3901):
         row = pair["end"]["plots"][i]

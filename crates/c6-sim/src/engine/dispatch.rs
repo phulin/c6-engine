@@ -147,6 +147,7 @@ impl Simulator {
             GameEvent::ResearchBoosted { player, .. }
             | GameEvent::ArtifactChoiceRequired { player }
             | GameEvent::EnterpriseOpportunity { player, .. }
+            | GameEvent::TradeRouteAvailable { player }
             | GameEvent::NegativeResourceRate { player, .. }
             | GameEvent::ResourceDiscovered { player, .. }
             | GameEvent::Government { player, .. } => *player == actor,

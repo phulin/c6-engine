@@ -347,6 +347,8 @@ pub struct Player {
     pub governor_assignments: [CityId; GovernorKind::COUNT],
     /// Base & earned Trade Route capacity.
     pub trade_capacity: u8,
+    /// Effective capacity at the last activation check, including silent changes.
+    pub last_trade_capacity: u32,
     /// Own construction notices, including posts completed out of sight.
     /// Validate against the last survey, never a hidden city's live state.
     pub trading_post_reports: Vec<(CityId, PlotId)>,
@@ -589,6 +591,7 @@ impl Player {
             launched_inquisition: false,
             governor_assignments: [CityId::NONE; GovernorKind::COUNT],
             trade_capacity: 0,
+            last_trade_capacity: 0,
             trading_post_reports: Vec::new(),
             training_reports: Vec::new(),
             wonders_lost_plots: Vec::new(),

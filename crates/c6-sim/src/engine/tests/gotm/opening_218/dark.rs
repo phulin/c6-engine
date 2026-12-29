@@ -10,7 +10,7 @@ pub(super) fn evidence(pair: &Value) {
     assert_eq!(
         pair["first_improvements"],
         serde_json::json!([
-            3732, 3735, 3564, 3565, 3816, 3568, 3901, 3654, 3815, 3993, 3647
+            3732, 3735, 3564, 3565, 3816, 3568, 3901, 3654, 3815, 3993, 3647, 3484, 3152
         ])
     );
     assert_eq!(
@@ -214,10 +214,12 @@ pub(super) fn cards(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, t: usi
     let clear = slots.iter().map(|entry| entry.position).collect::<Vec<_>>();
     let card = |key: &str| r.policies.iter().find(|d| d.key == key).unwrap().kind;
     for entry in &mut slots {
-        if entry.policy == i.colonization {
+        if entry.policy == i.discipline && t == 69 {
+            entry.policy = card("veterancy");
+        } else if entry.policy == i.colonization {
             entry.policy = i.urban_planning
         } else if entry.position.slot == c6_rules::PolicySlotKind::Wildcard {
-            entry.policy = card(if t == 62 { "isolationism" } else { "corvee" })
+            entry.policy = card(if t == 64 { "corvee" } else { "isolationism" })
         }
     }
     government::prepare(
@@ -541,4 +543,75 @@ pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usiz
         assert_eq!(forecast.change_q8, 9 * 256);
         assert_eq!(forecast.turns_until_growth, Some(2));
     }
+}
+
+pub(super) fn capacity(r: &CompiledRules, w: &mut WorldMut<'_>, t: usize) {
+    let mut events = Vec::new();
+    economy::trade::check_capacity_notification(r, w, A, &mut events);
+    if matches!(t, 31 | 70 | 73) {
+        assert_eq!(
+            events,
+            [GameEvent::TradeRouteAvailable { player: A }],
+            "T{t}"
+        );
+    } else {
+        assert!(events.is_empty(), "T{t} {events:?}");
+    }
+}
+
+pub(super) fn seventh(r: &CompiledRules, s: &GameState, id: CityId, history: &Value, t: usize) {
+    let c = s.cities().get(id).unwrap();
+    let turn = t.to_string();
+    assert_eq!(history["Population"][&turn], c.population);
+    assert!(c.worked_plots.contains(&PlotId::new(3570)));
+    let [food, production, gold, science, culture, faith] = economy::city_output_whole(r, s, id);
+    for (key, value) in [
+        ("Food", food),
+        ("Gold", gold),
+        ("Science", science),
+        ("Culture", culture),
+        ("Faith", faith),
+    ] {
+        assert_eq!(history[key][&turn], value, "T{t} {key}");
+    }
+    // This control leaves Production one short after the seventh citizen.
+    assert_eq!(history["Production"][&turn], production + 1);
+}
+
+pub(super) fn training(
+    r: &CompiledRules,
+    i: StockIds,
+    w: &mut WorldMut<'_>,
+    capital: CityId,
+    second: CityId,
+    t: usize,
+) {
+    let item = ProductionItem::Unit(i.trader);
+    let capacity = economy::trade::trade_capacity(r, w.state(), A);
+    assert_eq!(
+        capacity,
+        match t {
+            69 => 1,
+            70 => 2,
+            _ => 3,
+        }
+    );
+    assert_eq!(
+        economy::can_produce(r, w.state(), capital, item).is_ok(),
+        t != 69
+    );
+    if t == 69 {
+        return;
+    }
+    // Reserve an additional Trader in a separate branch, without
+    // assuming its city of origin in the submission.
+    let mut branch = w.state().clone();
+    let mut log = DeltaLog::new();
+    let mut alt = branch.world_mut(&mut log);
+    order(&mut alt, second, item);
+    assert!(economy::can_produce(r, alt.state(), second, item).is_ok());
+    assert_eq!(
+        economy::can_produce(r, alt.state(), capital, item).is_ok(),
+        t == 73
+    );
 }

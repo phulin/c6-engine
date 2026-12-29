@@ -850,6 +850,12 @@ impl Simulator {
                 self.state.players().get(actor).unwrap(),
                 events,
             );
+            economy::trade::check_capacity_notification(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                events,
+            );
             self.runtime.scratch.opening = cities;
             if player_kind == PlayerKind::FreeCities {
                 lifecycle::free_cities::activate(

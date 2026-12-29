@@ -472,6 +472,10 @@ pub enum GameEvent {
     CityPopulation(c6_state::delta::CityPopulationReport),
     CityReligion(c6_state::delta::CityReligionReport),
     CityGrowth(c6_state::delta::GrowthReport),
+    /// Private activation notice when more routes can be dispatched.
+    TradeRouteAvailable {
+        player: PlayerId,
+    },
     TradingPostCreated(c6_state::delta::TradingPostReport),
     WonderNotice(c6_state::delta::WonderReport),
     Builder(c6_state::delta::BuilderReport),
