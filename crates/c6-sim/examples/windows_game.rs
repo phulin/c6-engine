@@ -154,7 +154,10 @@ impl Game {
         } else {
             match u.standing_order {
                 Order::None | Order::QueuedFortify | Order::QueuedMoveTo { .. } => "6b25012e",
-                Order::Skip | Order::HeldFortify | Order::HeldMoveTo { .. } => "047c048b",
+                Order::Skip
+                | Order::HeldFortify
+                | Order::HeldMoveTo { .. }
+                | Order::HeldRangeAttack { .. } => "047c048b",
                 Order::Fortify if !u.has_pending_operation() => "d0aed661",
                 Order::Sentry => "d0aed661",
                 Order::Fortify | Order::MoveTo { .. } => "490cc8e1",
@@ -180,6 +183,7 @@ impl Game {
                     Order::MoveTo { .. }
                     | Order::HeldMoveTo { .. }
                     | Order::QueuedMoveTo { .. } => 19,
+                    Order::HeldRangeAttack { .. } => 26,
                     Order::Fortify | Order::HeldFortify | Order::QueuedFortify
                         if u.has_pending_operation() =>
                     {
