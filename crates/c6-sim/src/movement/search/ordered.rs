@@ -291,6 +291,18 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 && !q.profile.naval_lead()
             {
                 if mode.revealed.contains(to.index()) {
+                    // PathValid checks a landing on revealed ground even
+                    // when the preceding coast was unexplored (Standard
+                    // seed 46, 109868). The public preview keeps its
+                    // assumed domain for the unexplored step.
+                    if !mode.revealed.contains(p.index())
+                        && !tile.water()
+                        && dir < 6
+                        && state.board().terrain(p).is_water()
+                        && !q.profile.can_land_from_frontier(tile, dir)
+                    {
+                        continue;
+                    }
                     // Issued movement prices a cleared forest in fog at
                     // its current cost (Standard seed 46, 94097). Preserve
                     // remembered infrastructure and the observer's map.

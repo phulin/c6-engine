@@ -787,6 +787,12 @@ impl UnitMoveProfile {
                 ..m
             })
     }
+    pub fn can_land_from_frontier(&self, to: TileNav, dir: usize) -> bool {
+        self.moving_members().all(|m| m.can_embark)
+            && (to.city()
+                || to.cliffs & (1 << ((dir + 3) % 6)) == 0
+                || self.exemptions.has(Exemptions::CLIFFS))
+    }
     pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
         let edge = self.group_edge(edge);
         self.moving_members().enumerate().all(|(i, m)| {

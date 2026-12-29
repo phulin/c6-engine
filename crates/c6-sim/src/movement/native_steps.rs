@@ -818,6 +818,53 @@ fn projected_builder_checks_capture_risk_without_known_only() {
     }
 }
 
+// Standard seed 46, 109868. An unrevealed coast is a valid search
+// node, but a known shore beyond it must admit a landing.
+#[test]
+fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let start = PlotId::new(51);
+    let coast = PlotId::new(52);
+    let goal = PlotId::new(53);
+    for (embark, cliff) in [(false, false), (true, false), (true, true)] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for p in w.state().board().geometry().neighbors_raw(coast) {
+            if p != start && p != goal {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        for p in w.state().board().geometry().neighbors_raw(start) {
+            if p != coast {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(coast, Terrain::Coast, false);
+        if embark {
+            w.player_mut(actor)
+                .unwrap()
+                .insert_tech(r.embark_tech.unwrap());
+        }
+        if cliff {
+            w.set_cliff(coast, Direction::East);
+        }
+        let unit = spawn_unit(r, &mut w, actor, ids.warrior, start, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        w.update_player_sight(actor, |s, _, _| {
+            s.visible.remove(coast.index());
+            s.discovered.remove(coast.index());
+        });
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert_eq!(q.ordered_route(unit, goal).unwrap()[0].plot, coast);
+        assert_eq!(q.projected_leg(unit, coast).unwrap()[0].plot, coast);
+        assert_eq!(q.projected_leg(unit, goal).is_some(), embark && !cliff);
+        assert_eq!(q.attack_leg(unit, goal).is_some(), embark && !cliff);
+    }
+}
+
 // Standard seed 46, 94097. The scout remembered woods at (42,10)
 // after a builder cleared the tile outside barbarian sight.
 #[test]

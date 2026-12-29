@@ -426,10 +426,19 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
             q.projected_move_to(unit, goal).unwrap()[0].remaining,
             MovementPoints::ONE
         );
-        let first = q.projected_leg(unit, goal).unwrap()[0];
+        // An unembarkable warrior can plan up to the unseen coast.
+        // The revealed land beyond requires a legal landing (109868).
+        let target = if terrain == Terrain::Coast {
+            assert!(q.projected_leg(unit, goal).is_none());
+            assert!(q.attack_leg(unit, goal).is_none());
+            middle
+        } else {
+            goal
+        };
+        let first = q.projected_leg(unit, target).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
-        let first = q.attack_leg(unit, goal).unwrap()[0];
+        let first = q.attack_leg(unit, target).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
 
