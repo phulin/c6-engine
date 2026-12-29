@@ -200,6 +200,20 @@ class ContinuousReplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             game.civic_queues(data[: -len(tables) - 4], {key: "CIVIC_FOREIGN_TRADE"})
 
+    def test_first_seat_keeps_each_turn_end_civic_choice(self):
+        # Standard seed 44. Military Tradition completes at activation
+        # without an intermediate CivicProgressChanged callback.
+        choices = ["CIVIC_MILITARY_TRADITION", "CIVIC_MILITARY_TRAINING"]
+        records = []
+        for civic in choices:
+            records.append({"kind": "action", "name": "deactivate", "owner": 0})
+            queues = [[civic], ["CIVIC_MYSTICISM"]]
+            records.append({"kind": "frame", "civic_queues": queues})
+        rows = list(game.with_camp_orders(records))
+        self.assertEqual(
+            [order["civic_queue"] for order in rows[::2]], [[c] for c in choices]
+        )
+
     def test_only_ai_choices_are_supplied(self):
         first = {"kind": "frame", "event_index": 1, "random": [2020680725, 2303]}
         last = {

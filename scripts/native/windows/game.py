@@ -344,7 +344,7 @@ def with_camp_orders(rows):
                 owner = order["owner"]
                 if owner == 63:
                     order["camps"] = row.pop("camps")
-                elif 0 < owner < 15:
+                elif 0 <= owner < 15:
                     order["civic_queue"] = row["civic_queues"][owner]
             yield from pending
             pending.clear()

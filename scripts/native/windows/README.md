@@ -213,11 +213,15 @@ before continuing the unit's route. It also lets a player choose policies
 before cities count production.
 
 The Windows AI sometimes chooses a civic without calling the method being
-recorded. For seats 1 through 14, Python reads the pending choice at the
+recorded. For seats 0 through 14, Python reads the pending choice at the
 next save, before that player's next activation. If no choice is active in
 the simulator, it issues the order before ending the player's turn.
 For example, a city-state chose Foreign Trade on Online turn 14 and
 completed it on turn 15 without reporting any intermediate progress.
+On Standard seed 44, seat 0 chose Military Tradition on turn 61 and
+finished it on turn 62 without a progress report. The next choice,
+Military Training, requires Military Tradition. Regenerate older
+`game.jsonl` files with `game.py` to include seat 0's pending choices.
 The simulator computes all progress, costs and completion itself.
 
 The Windows AI orders troops privately. To recover the turn of the first
