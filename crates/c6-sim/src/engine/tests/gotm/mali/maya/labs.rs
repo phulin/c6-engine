@@ -127,6 +127,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
             w.edit_city(city, |c| c.power_supplied = 0);
         }
     }
+    inner(pair, w.state().clone(), owner, [capital, second, third]);
     // Supplied swap at the two saved sites. The donor's other Solar
     // Farm alone cannot keep its Lab running.
     let p = PlotId::new(2363);
@@ -176,4 +177,332 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
     assert_eq!(read(w.state()), (0, false, true));
     w.set_improvement_pillaged(plot, false);
     assert_eq!(read(w.state()), (2, false, true));
+}
+
+// Stage only the foreign districts and routes contributing Science.
+// The edge vectors survive, the alliance agreement date does not.
+fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, third]: [CityId; 3]) {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(243);
+    let ally = PlayerId::new(7);
+    w.set_met(owner, ally);
+    let mut add_district = |city, n, kind| {
+        let plot = PlotId::new(n);
+        w.transfer_territory(city, plot);
+        complete(&mut w, city, ProductionItem::District { kind, plot });
+    };
+    for (city, n) in [(capital, 3199), (second, 3534), (third, 2779)] {
+        add_district(city, n, i.holy_site);
+    }
+    for (origin, center, site, started_turn, path) in [
+        (
+            capital,
+            2853,
+            2769,
+            218,
+            vec![
+                3115, 3031, 3030, 3029, 2944, 2943, 2942, 2858, 2857, 2856, 2939, 2854, 2853,
+            ],
+        ),
+        (
+            second,
+            3774,
+            3773,
+            222,
+            vec![
+                3450, 3449, 3448, 3532, 3531, 3530, 3529, 3528, 3611, 3610, 3693, 3692, 3691, 3690,
+                3774,
+            ],
+        ),
+    ] {
+        let destination = found(&mut w, ally, center);
+        let plot = PlotId::new(site);
+        w.transfer_territory(destination, plot);
+        complete(
+            &mut w,
+            destination,
+            ProductionItem::District {
+                kind: i.campus,
+                plot,
+            },
+        );
+        let trader_unit =
+            crate::world::spawn_unit(r, &mut w, owner, i.trader, PlotId::new(path[0]), None);
+        w.add_trade_route(c6_state::TradeRoute {
+            owner,
+            origin,
+            destination,
+            trader_unit,
+            path: path.into_iter().map(PlotId::new).collect(),
+            started_turn,
+            turns_remaining: 0,
+        });
+        assert_eq!(
+            economy::trade::city_trade_route_yields(r, w.state(), origin).science,
+            100
+        );
+    }
+    w.add_deal(Deal {
+        from: owner,
+        to: ally,
+        active: true,
+        expires: 244,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Research),
+            ..Default::default()
+        },
+    });
+    let building = |key: &str| r.buildings.iter().find(|d| d.key == key).unwrap().kind;
+    for city in [capital, second, third] {
+        for key in ["shrine", "temple", "wat"] {
+            w.add_city_building(city, building(key));
+        }
+    }
+    // Aggregate the amenity sources checked separately, excluding the
+    // Palace and Entertainment Complex already present in this control.
+    for (city, grants, net, workers, route) in [
+        (capital, 8, 3, 0, 300),
+        (second, 12, 1, 3, 300),
+        (third, 6, -1, 0, 0),
+    ] {
+        w.edit_city(city, |c| {
+            c.luxury_amenities = grants;
+            c.worked_plots = vec![PlotId::new(3365); workers];
+        });
+        let center = w.state().cities().get(city).unwrap().plot.index();
+        let row = pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["plot"] == center)
+            .unwrap();
+        assert_eq!(row["BuildingsBuiltByType"]["BUILDING_WAT"], 1);
+        assert_eq!(
+            economy::city_net_amenities(r, w.state(), city),
+            net,
+            "{center}"
+        );
+        assert_eq!(
+            economy::trade::city_trade_route_yields(r, w.state(), city).science,
+            route
+        );
+        assert_eq!(
+            economy::city_output_whole(r, w.state(), city)[3],
+            num(&row["Science"]["243"]) as i32,
+            "{center}"
+        );
+    }
+    reyna(pair, &mut w, owner, third, second);
+}
+
+fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, receiver: CityId) {
+    use c6_rules::CityState;
+    let (r, i) = stock_rules();
+    // Mali's 141 crosses the center, while the Maya's own 162 is exempt.
+    let mali = PlayerId::new(0);
+    let home = found(w, mali, 3555);
+    let path = [
+        3555, 3471, 3388, 3304, 3220, 3135, 3051, 2966, 2965, 2881, 2796, 2712, 2795, 2794, 2793,
+        2709, 2708, 2623, 2540, 2456, 2373, 2288, 2372, 2455, 2454, 2538, 2537, 2536, 2535, 2534,
+        2533, 2532, 2615, 2699, 2698, 2781, 2780, 2864, 2948, 3032, 3115, 3199, 3282, 3366, 3450,
+    ]
+    .map(PlotId::new);
+    let trader_unit = crate::world::spawn_unit(r, w, mali, i.trader, path[0], None);
+    let route = w.add_trade_route(c6_state::TradeRoute {
+        owner: mali,
+        origin: home,
+        destination: receiver,
+        trader_unit,
+        path: path.to_vec(),
+        started_turn: 210,
+        turns_remaining: 0,
+    });
+    for (n, kind) in [(2697, i.theater_square), (2781, i.aqueduct)] {
+        let plot = PlotId::new(n);
+        w.transfer_territory(city, plot);
+        complete(w, city, ProductionItem::District { kind, plot });
+    }
+    for key in [
+        "amphitheater",
+        "museum_art",
+        "workshop",
+        "military_academy",
+        "granary",
+        "monument",
+        "barracks",
+        "armory",
+        "arena",
+    ] {
+        w.add_city_building(
+            city,
+            r.buildings.iter().find(|d| d.key == key).unwrap().kind,
+        );
+    }
+    w.retire_person(
+        owner,
+        c6_rules::great_people::actions::Legacy::FactoryProduction,
+    );
+    let mut p = w.player_mut(owner).unwrap();
+    p.active_policies_mut().push(
+        r.policies
+            .iter()
+            .find(|d| d.key == "third_alternative")
+            .unwrap()
+            .kind,
+    );
+    for key in ["mercantilism", "feudalism"] {
+        p.insert_civic(r.civics.iter().find(|d| d.key == key).unwrap().kind);
+    }
+    for key in ["scientific_theory", "replaceable_parts"] {
+        p.insert_tech(r.techs.iter().find(|d| d.key == key).unwrap().kind);
+    }
+    for t in [i.flight, i.printing, i.computers] {
+        p.insert_tech(t);
+    }
+    // Representative envoy counts for the saved religious and cultural building grants.
+    for (name, n) in [
+        (CityState::VaticanCity, 6),
+        (CityState::Kandy, 1),
+        (CityState::Ayutthaya, 6),
+        (CityState::Yerevan, 1),
+    ] {
+        let minor = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(minor).unwrap().set_city_state(Some(name));
+        w.set_met(owner, minor);
+        w.add_envoys(owner, minor, n);
+    }
+    for (q, k) in [
+        (2695, i.ski_resort),
+        (2865, i.ski_resort),
+        (2611, i.plantation),
+        (2782, i.plantation),
+        (2950, i.plantation),
+        (2778, i.camp),
+        (2613, i.farm),
+        (2783, i.farm),
+    ] {
+        let plot = PlotId::new(q);
+        w.transfer_territory(city, plot);
+        let tile = &pair["end"]["plots"][q as usize];
+        assert_eq!(
+            tile["im"],
+            format!("IMPROVEMENT_{}", r.improvement(k).key.to_uppercase())
+        );
+        if let Some(key) = tile["r"].as_str() {
+            w.set_resource(
+                plot,
+                r.resources
+                    .iter()
+                    .find(|d| d.key.eq_ignore_ascii_case(&key[9..]))
+                    .unwrap()
+                    .kind,
+            );
+        }
+        w.set_improvement(plot, k);
+    }
+    w.edit_city(city, |c| {
+        c.luxury_amenities = 2;
+        c.worked_plots = [
+            2697, 2697, 2697, 2779, 2779, 2779, 2864, 2864, 2864, 2866, 2782, 2613, 2611, 2778,
+            2950, 2783,
+        ]
+        .map(PlotId::new)
+        .to_vec();
+    });
+    let row = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["plot"] == 2780)
+        .unwrap();
+    use c6_rules::{great_people::individuals, works::WorkId};
+    use c6_state::works::{Authorship, Slot, Venue, Work};
+    for (key, index, creator, ordinal, turn) in [
+        ("amphitheater", 0, "beatrix_potter", 0, 216),
+        ("museum_art", 2, "jang_seung_eop", 1, 218),
+    ] {
+        let venue = Venue::Building(r.buildings.iter().find(|b| b.key == key).unwrap().kind);
+        let person = individuals().find(|(_, d)| d.key == creator).unwrap().0;
+        let id = WorkId { person, ordinal };
+        let work = Work {
+            authorship: Some(Authorship {
+                id,
+                origin: owner,
+                turn,
+            }),
+            kind: id.object().unwrap().kind(),
+            creator: UnitId::NONE,
+            slot: Slot { city, venue, index },
+            artifact: None,
+            relic: None,
+            movable_on: turn + if index == 2 { 10 } else { 0 },
+        };
+        w.edit_works(city, |works| works.push(work));
+    }
+    // The second Oil Power Plant lies eight hexes away. The saved
+    // district has +3 range and +2 regional Production.
+    let local = economy::city_output_whole(r, w.state(), city)[1];
+    let source = found(w, owner, 2186);
+    let plot = PlotId::new(2187);
+    w.transfer_territory(source, plot);
+    complete(
+        w,
+        source,
+        ProductionItem::District {
+            kind: i.industrial_zone,
+            plot,
+        },
+    );
+    let district = w.state().board().district(plot).unwrap();
+    w.add_city_building(source, i.factory);
+    w.add_city_building(source, i.oil_plant);
+    w.edit_district(district, |d| d.extra_regional_production = 2);
+    assert_eq!(economy::city_output_whole(r, w.state(), city)[1], local);
+    w.edit_district(district, |d| d.extra_regional_range = 3);
+    assert_eq!(economy::city_output_whole(r, w.state(), city)[1], local + 4);
+    let actual = economy::city_output_whole(r, w.state(), city);
+    assert_eq!(
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .foreign_routes_passing_through,
+        1
+    );
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
+    let tourism = crate::progression::culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+    assert_eq!(
+        [
+            actual[0], actual[1], actual[2], actual[3], actual[4], actual[5], tourism
+        ],
+        [
+            "Food",
+            "Production",
+            "Gold",
+            "Science",
+            "Culture",
+            "Faith",
+            "Tourism"
+        ]
+        .map(|k| num(&row[k]["243"]) as i32),
+        "2780"
+    );
+    w.remove_trade_route(route);
+    assert_eq!(
+        economy::city_output_whole(r, w.state(), city)[2],
+        actual[2] - 6
+    );
 }

@@ -140,6 +140,7 @@ fn through_t90() -> (Value, GameState, CityId) {
             trade::settle_routes(r, &mut w, ACTOR);
         }
         match turn {
+            70 => recorded_policy(&mut w, "charismatic_leader", Some("diplomatic_league")),
             79 => merchants::activate(&pair, &mut w, "zhang_qian", 60),
             80 => {
                 let c = w.state().cities().get(origin).unwrap();

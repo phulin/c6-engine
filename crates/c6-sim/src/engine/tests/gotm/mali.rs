@@ -3,6 +3,31 @@ use super::*;
 use crate::{SimRuntime, economy};
 use c6_rules::Difficulty;
 
+// PolicyEnacted gives the incoming policy. Supply its slot in this
+// partial lineup. It does not identify the card that was displaced.
+fn recorded_policy(w: &mut c6_state::WorldMut<'_>, key: &str, replace: Option<&str>) {
+    let policy = |key: &str| {
+        stock_rules()
+            .0
+            .policies
+            .iter()
+            .find(|p| p.key == key)
+            .unwrap()
+            .kind
+    };
+    let mut p = w.player_mut(PlayerId::new(0)).unwrap();
+    if let Some(previous) = replace {
+        let index = p
+            .active_policies_mut()
+            .iter()
+            .position(|&k| k == policy(previous))
+            .unwrap();
+        p.remove_policy(index);
+    }
+    p.enact_policy(policy(key));
+    p.active_policies_mut().push(policy(key));
+}
+
 fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
@@ -178,11 +203,38 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
         if turn >= 58 {
             republic::orders(&pair, &mut w, turn, &cities);
         }
+        if turn == 43 {
+            // The v16 roster fixes the order of appointments. Leave Magnus
+            // unassigned because his first posting does not survive.
+            assert_eq!(pair["graphs"]["GOVERNORS"][0], serde_json::json!([43, 1.0]));
+            w.player_mut(actor).unwrap().set_governor_titles(1);
+            w.appoint_governor(actor, c6_rules::GovernorKind::Magnus);
+            // Both policy enactments occur before the T44 sample.
+            for key in ["land_surveyors", "discipline"] {
+                recorded_policy(&mut w, key, None);
+            }
+        }
         if turn == 49 {
+            // Only one governor had been hired, and his sole non-base
+            // promotion in the submission is Provision.
+            assert_eq!(
+                pair["graphs"]["GOVERNORTITLES"][1],
+                serde_json::json!([49, 1.0])
+            );
+            let provision = c6_rules::GovernorPromotion::Provision;
+            w.player_mut(actor).unwrap().set_governor_titles(1);
+            assert!(
+                w.state()
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .can_promote_governor(provision)
+            );
+            w.promote_governor(actor, provision);
             iron_and_luxury(&pair, &mut w, cities[1], entities[1]);
         }
         if turn == 50 {
-            // The appointment is recorded, the identity and posting are supplied.
+            // The second appointment is Pingala. His T50 posting is supplied.
             assert_eq!(pair["graphs"]["GOVERNORS"][1], serde_json::json!([50, 1.0]));
             w.player_mut(actor).unwrap().set_governor_titles(1);
             w.appoint_governor(actor, c6_rules::GovernorKind::Pingala);

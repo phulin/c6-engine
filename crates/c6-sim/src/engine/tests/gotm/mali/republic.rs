@@ -129,6 +129,7 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
     p.insert_civic(i.c_political_philosophy);
     p.change_government(i.classical_republic, 58, None);
     p.active_policies_mut().push(i.urban_planning);
+    recorded_policy(w, "diplomatic_league", None);
     assert_eq!(economy::city_net_amenities(r, w.state(), home), 3);
 }
 

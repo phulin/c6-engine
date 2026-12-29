@@ -176,6 +176,8 @@ def check_maya_growth(core, save):
         print("Maya center, Campus Science percent", center, bonus)
     save.require(core.count(struct.pack("<II", types[0], science), 18400000, 18760000) == 5,
                  "unexpected other Maya Library effects")
+    from maya_226 import check_inner
+    check_inner(core, save, citizens)
     check_maya_postings(core, save, ids)
     check_maya_labs(core, save, centers, citizens)
     for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612),
@@ -566,6 +568,8 @@ def main():
     import save
 
     core, seat = save.game_core(args.finish)
+    from mali_226 import check_mali
+    check_mali(core, save)
     check_maya_growth(core, save)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
     # Length-prefixed configuration values have a 1 marker before the string.
@@ -890,6 +894,7 @@ def main():
     cahokia = []
     later = []
     panama = []
+    maya = []
     for match in re.finditer(re.escape(marker), core):
         i = match.start()
         if core[i + 52:i + 60] != marker:
@@ -901,6 +906,11 @@ def main():
         if starts == 0 or n < 2:
             continue
         path = struct.unpack_from(f"<{n}i", core, i + 117)
+        if active and (2780 in path or path[0] in (3115, 3450, 2780)):
+            save.require((2780 in path) == (route in (141, 162)), "unexpected 2780 traffic")
+            bonuses = [struct.unpack_from("<Ii", core, i + offset) for offset in (28, 80)]
+            save.require(all(k == save.type_id("YIELD_SCIENCE") for k, _ in bonuses), "Science")
+            maya.append((route, turn, path[0], path[-1], n, *[v for _, v in bonuses]))
         if 1772 in path or 1773 in path or path[0] == 1858:
             panama.append((route, turn, starts, finishes, active, path))
         if (path[0], path[-1]) in ((3059, 3649), (3476, 2900)):
@@ -918,6 +928,11 @@ def main():
     path = (509, 510, 594, 678, 677, 760, 844, 928, 1013, 1097, 1182, 1266, 1350,
             1434, 1519, 1603, 1688, 1772, 1773, 1690, 1606, 1523, 1438, 1354, 1269,
             1185, 1101, 1017, 932, 849)
+    save.require(sorted(maya) == [
+        (141, 210, 3555, 3450, 45, 0, 0), (150, 218, 3115, 2853, 13, 512, 256),
+        (153, 222, 3450, 3774, 15, 512, 256), (162, 227, 3450, 2288, 24, 0, 0)],
+        "unexpected inner Maya routes")
+    print("Maya routes and Science bonuses", sorted(maya))
     save.require(panama == [(170, 234, 1, 0, 1, path)], "unexpected Panama route")
     print("Panama crossing", *path)
     path = (2888, 2887, 2886, 2885, 2884, 2799, 2716, 2632, 2549, 2465, 2381, 2296, 2212)
