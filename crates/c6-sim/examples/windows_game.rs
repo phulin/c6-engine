@@ -1021,6 +1021,10 @@ impl Game {
                             self.units.insert((actor, id), other);
                             other
                         };
+                        // EnterFormation clears operations for both participants.
+                        // The target may still be waiting outside the engine
+                        // (Standard 98122, a settler queued to found a city).
+                        self.waiting.remove(&charge);
                         Command::Movement(Move::Escort {
                             guard: unit,
                             charge,
@@ -1554,7 +1558,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 35);
+    check_opening("standard", 40);
 }
 
 #[test]
