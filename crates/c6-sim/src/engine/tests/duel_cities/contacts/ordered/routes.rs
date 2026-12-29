@@ -756,6 +756,59 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     assert!(u.has_pending_operation());
 }
 
+// Standard 44, 221295. A builder planned to wait before woods. Once
+// a spearman leaves the destination, the builder uses its last move
+// on an alternate approach instead.
+#[test]
+fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
+    let (r, ids) = stock_rules();
+    for leaves_goal in [false, true] {
+        let (mut sim, start) = field();
+        let (woods, east, destination) = fork(&mut sim, start);
+        let turn = sim.state.turn() + 1;
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_route(woods, RouteTier::None);
+        w.set_feature(woods, Feature::Woods);
+        let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
+        let source = if leaves_goal {
+            destination
+        } else {
+            shift(start, 3)
+        };
+        let guard = spawn_unit(r, &mut w, MOHENJO, ids.warrior, source, None);
+        w.edit_unit(builder, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            };
+            u.avoid_capture = true;
+            u.has_moved = true;
+            u.movement = MovementPoints::ONE;
+        });
+        publish(&mut sim);
+        sim.deltas.clear();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_waypoints(
+            builder,
+            [destination, woods]
+                .map(|plot| c6_state::game::Waypoint {
+                    plot,
+                    turn,
+                    tunnel: false,
+                    unseen: false,
+                })
+                .to_vec(),
+        );
+        w.move_unit(guard, shift(start, 2));
+        publish(&mut sim);
+        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        let u = sim.state.units().get(builder).unwrap();
+        assert_eq!(u.plot, if leaves_goal { east } else { start });
+        assert_eq!(u.movement.is_zero(), leaves_goal);
+        assert!(u.has_pending_operation());
+    }
+}
+
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();

@@ -91,6 +91,22 @@ impl WorldMut<'_> {
         if explicit || from != to {
             if from != to && !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);
+                // A friendly unit leaving the goal prompts a waiting civilian
+                // to reconsider its approach during closing automation
+                // (Standard 44, 221295 and 221344).
+                self.state.waypoints.retain(|(unit, steps)| {
+                    if steps.first().is_some_and(|step| step.plot == from)
+                        && self
+                            .state
+                            .units
+                            .get(*unit)
+                            .is_some_and(|u| u.owner == owner && u.avoid_capture)
+                    {
+                        self.deltas.push(Delta::OrderChanged { unit: *unit });
+                        return false;
+                    }
+                    true
+                });
             }
             self.state.placements.arrive(id);
             // A scout can die in combat or change hands before sight is
