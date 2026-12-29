@@ -664,8 +664,20 @@ impl Game {
             // The inlined AI choice can be absent from the call log.
             // Recover the outstanding order before ending the seat. Never
             // infer the choice from a civic that completed next turn.
+            // A lone selection can also change between turns (Standard
+            // 47473). As before, leave that switch to the explicit civic
+            // order. Only additional votes need the pending prefix.
             if let Some(queue) = a["civic_queue"].as_array()
                 && !queue.is_empty()
+                && (queue.len() > 1
+                    || self
+                        .sim
+                        .state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .current_civic
+                        .is_none())
             {
                 self.civic_orders(actor, queue)?;
             }
@@ -1716,5 +1728,18 @@ fn civic_votes_preserve_pending_orders_and_require_a_discovery_to_append() {
         game.civic_orders(actor, &[laws.clone(), laws]).unwrap_err(),
         "missing discovery for civic vote"
     );
+    assert_eq!(game.orders, 0);
+}
+
+#[test]
+fn a_lone_civic_switch_waits_for_the_explicit_order() {
+    use serde_json::json;
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    game.step(&json!({
+        "kind": "action", "owner": 0, "name": "deactivate",
+        "civic_queue": ["CIVIC_FOREIGN_TRADE"]
+    }))
+    .unwrap();
+    assert!(game.ended);
     assert_eq!(game.orders, 0);
 }
