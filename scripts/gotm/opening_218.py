@@ -86,6 +86,7 @@ def trading_posts(save, core, pair):
     marker = re.escape(struct.pack("<iI", 6, save.type_id("YIELD_FOOD")))
     rows = []
     linked = []
+    recalled = []
     to_capital = {(0, c["id"], 0, pair["cities"][0]["id"]) for c in pair["cities"][1:4]}
     for hit in re.finditer(marker, core):
         r = save.Reader(core, hit.start() - 52)
@@ -94,7 +95,7 @@ def trading_posts(save, core, pair):
             continue
         _, trader, _, _ = r.read("4i")
         endpoints = r.read("h2xih2xi")
-        if endpoints not in to_capital and not (
+        if endpoints[::2] != (0, 2) and endpoints not in to_capital and not (
                 endpoints[:2] == (0, pair["cities"][2]["id"]) and uid in (25, 52)):
             continue
         for _ in range(2):
@@ -102,10 +103,24 @@ def trading_posts(save, core, pair):
             r.read("Ii" * 6)
         active, starts, removed = r.read("Bii")
         path = r.read("i" * r.count(256))
+        position, forward = r.read("iB")
+        if endpoints[::2] == (0, 2) and uid >= 0:
+            save.require((active, starts, removed) == (0, 1, 1), "seat 2 dispatch count")
+            recalled.append((uid, trader, turn, path, position, forward))
+        if uid == 25 or endpoints in to_capital:
+            save.require((position, forward) == (0, 0), "last step back home")
         if uid in (25, 52):
             linked.append((uid, trader, turn, *endpoints[2:], active, starts, removed, path))
-        else:
+        elif endpoints in to_capital:
             rows.append((uid, turn, active, starts, removed, path))
+    recalled.sort()
+    save.require([(uid, turn, path[0], path[-1], pos, forward)
+                  for uid, _, turn, path, pos, forward in recalled] == [
+        (49, 112, 3733, 2543, 24, 1), (50, 114, 3653, 2543, 22, 1),
+        (52, 115, 3824, 2543, 21, 1), (62, 125, 3653, 3464, 11, 1),
+        (64, 126, 3733, 3636, 10, 1)], "five outward cursors at war")
+    save.require(len({row[1] for row in recalled}) == len(recalled), "distinct Traders")
+    pair["seat_two_routes"] = recalled
     linked.sort()
     save.require(len(linked) == 2 and linked[0] ==
                  (25, 1376264, 83, 0, pair["cities"][1]["id"], 0, 1, 1,
@@ -211,7 +226,17 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check(pair["classical_score"] == pair["turns"][86]["era"] - before[2][2],
           "civic and tech straddle transition")
     dates = {name: t for t, name in research}
-    check(dates["TECH_MILITARY_ENGINEERING"] == 87, "Medieval technology")
+    check(dates["TECH_MILITARY_ENGINEERING"] == 87 and dates["CIVIC_NAVAL_TRADITION"] == 102,
+          "Military Engineering and Naval Infrastructure unlock")
+    # Eras v30 overwrites the previous selection. Only the Renaissance
+    # choices can be read from the submission.
+    options = [save.type_id("COMMEMORATION_" + k) for k in
+               ("INFRASTRUCTURE", "RELIGIOUS", "EXPLORATION", "ECONOMIC")]
+    check(save.Reader(core, 18337668).read("13I") ==
+          (64, 30, 4, *options, 0, 1, options[-1], 0, 30, 4), "Reform the Coinage")
+    check([e["turn"] for e in ledger if not e["seat"] and
+           e["kind"] == "MOMENT_GAME_ERA_STARTED_WITH_GOLDEN_AGE"] == [127],
+          "Renaissance Golden Age")
     check([dates[k] for k in ("TECH_CELESTIAL_NAVIGATION", "CIVIC_POLITICAL_PHILOSOPHY",
                               "CIVIC_MILITARY_TRADITION", "CIVIC_GAMES_RECREATION")] ==
           [48, 57, 62, 64], "opening unlocks")

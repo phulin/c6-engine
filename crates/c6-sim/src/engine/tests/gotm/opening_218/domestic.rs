@@ -464,6 +464,27 @@ fn republic(
         let [food, prod, ..] = economy::city_output_whole(r, w.state(), third);
         assert_eq!(third_history["Food"][&turn], food, "T{t}");
         assert_eq!(third_history["Production"][&turn], prod, "T{t}");
+        if t == 88 {
+            // The save retains only the later Renaissance selection.
+            // Test two Medieval choices in isolation with jobs held fixed.
+            let mut branch = w.state().clone();
+            let mut log = DeltaLog::new();
+            let mut test = branch.world_mut(&mut log);
+            let base = economy::city_output_whole(r, test.state(), third);
+            test.edit_age(a, |age| {
+                for d in [Dedication::FreeInquiry, Dedication::PenBrushAndVoice] {
+                    age.dedications.insert(d as usize);
+                    age.dedication_choices -= 1;
+                }
+            });
+            let after = economy::city_output_whole(r, test.state(), third);
+            for (key, n) in [("Science", 3), ("Culture", 4)] {
+                assert_eq!(third_history[key]["87"], base[n]);
+                assert_eq!(third_history[key]["88"], after[n]);
+            }
+            assert_eq!(after[2], base[2]);
+            assert_eq!(third_history["Gold"]["88"], 21);
+        }
         let rt = SimRuntime::rebuild(w.state());
         economy::settle_city_activation(r, w, &rt, third);
         if t == 82 || t == 84 {
@@ -638,6 +659,24 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     }
     sim.execute(a, Command::ForceEndTurn).unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, to);
+
+    // Sensitivity control only. The actual slot 5 had a full balance.
+    // Spend that balance before automation, then resume after a reload.
+    let mut stalled = before;
+    stalled
+        .world_mut(&mut log)
+        .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    let mut alt = Simulator::from_snapshot(stalled).with_runtime_verification(true);
+    alt.finish_unit_orders(a, &mut vec![]);
+    assert_eq!(alt.state().units().get(unit).unwrap().plot, path[2]);
+    let mut resumed = alt.snapshot();
+    let mut w = resumed.world_mut(&mut log);
+    w.set_turn(148);
+    w.edit_unit(unit, |u| u.movement = MovementPoints::from_whole(2));
+    let mut alt = Simulator::from_snapshot(resumed).with_runtime_verification(true);
+    alt.finish_unit_orders(a, &mut vec![]);
+    assert_eq!(alt.state().units().get(unit).unwrap().plot, path[3]);
+    alt.runtime().verify_matches_rebuild(alt.state()).unwrap();
 }
 
 #[test]
@@ -648,65 +687,101 @@ fn gotm_218_route_52_cannot_complete_before_war() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let edge = &pair["linked_routes"][1];
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let a = PlayerId::new(0);
-    let b = PlayerId::new(num(&edge[3]));
-    let path = edge[8]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|q| PlotId::new(num(q)))
-        .collect::<Vec<_>>();
-    let turn = num(&edge[2]);
-    w.set_turn(turn);
+    let b = PlayerId::new(2);
+    w.set_turn(112);
     w.set_active_player(a);
     w.set_world_era(c6_rules::Era::Medieval);
-    let [origin, destination] = [(a, path[0]), (b, *path.last().unwrap())].map(|(actor, q)| {
-        crate::lifecycle::apply_found_city(r, i, &mut w, actor, UnitId::NONE, q, String::new())
+    let cities = [3733, 3653, 3824, 2543, 3464, 3636].map(|plot| {
+        let owner = if [3733, 3653, 3824].contains(&plot) {
+            a
+        } else {
+            b
+        };
+        let p = PlotId::new(plot);
+        (
+            p,
+            crate::lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, p, String::new()),
+        )
     });
+    let city = |p| cities.iter().find(|(q, _)| *q == p).unwrap().1;
     w.set_met(a, b);
-    w.player_mut(a).unwrap().set_trade_capacity(1);
-    w.update_player_sight(a, |s, _, _| {
-        for q in &path {
-            s.discovered.insert(q.index());
-        }
-    });
-    // Supply the surviving itinerary, independent of earlier exploration.
-    w.remember_itinerary(origin, destination, path.clone());
-    let trader = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
-    let route = trade::prepare_route(r, w.state(), a, trader, destination).unwrap();
-    assert_eq!(route.turns_remaining, 66);
-    trade::apply_establish_route(r, i, &mut w, route);
-    for t in turn + 1..136 {
+    w.player_mut(a).unwrap().set_trade_capacity(5);
+    w.player_mut(a).unwrap().insert_tech(i.shipbuilding);
+    let edges = pair["seat_two_routes"].as_array().unwrap();
+    let mut dispatched = Vec::new();
+    for t in 112..136 {
         w.set_turn(t);
+        if t == 127 {
+            // Supply the recorded age and dedication without inventing
+            // the empire's score or the other choices.
+            w.set_world_era(c6_rules::Era::Renaissance);
+            w.edit_age(a, |age| {
+                age.age = Age::Golden;
+                age.dedications
+                    .insert(Dedication::ReformTheCoinage as usize);
+            });
+        }
+        for edge in edges.iter().filter(|edge| num(&edge[2]) == t) {
+            let path = edge[3]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|q| PlotId::new(num(q)))
+                .collect::<Vec<_>>();
+            let origin = city(path[0]);
+            let destination = city(*path.last().unwrap());
+            w.update_player_sight(a, |s, _, _| {
+                for q in &path {
+                    s.discovered.insert(q.index());
+                }
+            });
+            w.remember_itinerary(origin, destination, path.clone());
+            let trader = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
+            let route = trade::prepare_route(r, w.state(), a, trader, destination).unwrap();
+            trade::apply_establish_route(r, i, &mut w, route);
+            dispatched.push((trader, path, destination, edge));
+        }
         trade::settle_routes(r, &mut w, a);
     }
     w.set_turn(136);
-    assert_eq!(w.state().units().get(trader).unwrap().plot, path[21]);
-    assert_eq!(
-        w.state()
+    assert_eq!(dispatched.len(), 5);
+    for (id, path, _, edge) in &dispatched {
+        let u = w.state().units().get(*id).unwrap();
+        let cursor = num(&edge[4]) as usize;
+        assert_eq!(edge[5], 1);
+        assert_eq!(u.plot, path[cursor]);
+        assert!(trade::protected(r, w.state(), u, |_| false));
+        let route = w
+            .state()
             .trade_routes()
             .iter()
-            .next()
+            .find(|(_, route)| route.trader_unit == *id)
             .unwrap()
-            .1
-            .turns_remaining,
-        45
-    );
+            .1;
+        let circuit = 2 * (path.len() - 1);
+        let duration = if edge[0] == 64 { 2 * circuit } else { circuit };
+        assert_eq!(route.turns_remaining as usize, duration - cursor);
+    }
     w.set_war(a, b, true);
     trade::cancel_routes_between(&mut w, a, b);
-    assert_eq!(w.state().units().get(trader).unwrap().plot, path[0]);
     assert!(w.state().trade_routes().is_empty());
-    assert!(
-        !w.state()
-            .cities()
-            .get(destination)
-            .unwrap()
-            .trading_posts
-            .contains(a.index())
-    );
+    for (id, path, destination, _) in dispatched {
+        let trader = w.state().units().get(id).unwrap();
+        assert_eq!(trader.plot, path[0]);
+        assert!(!trader.embarked);
+        assert!(trader.movement.is_zero());
+        assert!(
+            !w.state()
+                .cities()
+                .get(destination)
+                .unwrap()
+                .trading_posts
+                .contains(a.index())
+        );
+    }
 }

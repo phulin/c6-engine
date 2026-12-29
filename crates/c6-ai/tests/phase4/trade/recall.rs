@@ -124,8 +124,26 @@ fn expiry_does_not_refresh_a_returning_traders_path_until_next_opening() {
     for x in 3..=8 {
         w.set_route(PlotId::new(4 * 24 + x), RouteTier::Railroad);
     }
-    w.set_turn(w.state().turn() + 23);
-    w.move_unit(trader, plot(3));
+    // Plot 3 is shared by the outbound and inbound legs. Play through
+    // step 23 to reach it inbound, then supply the final activation.
+    let start = w.state().turn();
+    for day in 1..23 {
+        w.set_turn(start + day);
+        economy::trade::settle_routes(stock_rules().0, &mut w, A);
+    }
+    w.set_turn(start + 23);
+    assert_eq!(w.state().units().get(trader).unwrap().plot, plot(3));
+    assert_eq!(
+        w.state()
+            .trade_routes()
+            .iter()
+            .next()
+            .unwrap()
+            .1
+            .turns_remaining,
+        1
+    );
+    w.edit_unit(trader, |u| u.movement = u.movement_start);
     let mut sim = reload(w.state());
     sim.execute(A, Command::EndTurn).unwrap();
     assert!(sim.state().trade_routes().is_empty());

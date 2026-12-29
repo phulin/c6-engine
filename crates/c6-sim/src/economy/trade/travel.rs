@@ -25,6 +25,13 @@ pub(super) fn duration(speed: c6_rules::GameSpeed, era: Era, leg: u32) -> u32 {
     (minimum(speed, era) + 1).next_multiple_of(cycle)
 }
 
+// XP2 advances the graph cursor once per MakeTradeRoute update. The
+// countdown ends at home, so its residue also identifies the direction
+// of travel, even when a turn elapsed without an operation update.
+fn through_return(cycle: u32, to_home: u32, earliest: u32) -> u32 {
+    to_home + earliest.saturating_sub(to_home).next_multiple_of(cycle)
+}
+
 /// The minimum follows the world era, not the era at dispatch. Refresh
 /// before the next activation, without advancing or re-registering paths.
 pub(crate) fn extend_routes(world: &mut WorldMut<'_>, era: Era) {
@@ -42,8 +49,14 @@ pub(crate) fn extend_routes(world: &mut WorldMut<'_>, era: Era) {
             if leg == 0 {
                 return None;
             }
-            let extra = duration(speed, era, leg) - duration(speed, previous, leg);
-            (extra != 0).then_some((id, route.turns_remaining + extra as u16))
+            let cycle = 2 * leg;
+            let left = u32::from(route.turns_remaining);
+            // The boundary precedes today's move. A route dispatched in
+            // this turn has already spent its first step.
+            let elapsed = s.turn().saturating_sub(route.started_turn).max(1);
+            let earliest = (minimum(speed, era) + 1).saturating_sub(elapsed);
+            let next = through_return(cycle, left % cycle, earliest.max(1));
+            (next != left).then_some((id, next as u16))
         })
         .collect();
     for (id, remaining) in changes {
@@ -136,7 +149,7 @@ pub(crate) fn apply_establish_route(
         );
     }
     crate::progression::boosts::on_route_started(rules, ids, world, actor);
-    advance(rules, world, id);
+    advance(rules, world, id, true);
 }
 
 // Earlier snapshots only recorded a stationary Trader and a countdown.
@@ -152,6 +165,7 @@ fn resume(world: &mut WorldMut<'_>, rules: &CompiledRules, id: TradeRouteId) -> 
     let path = search.path();
     let turn = s.turn();
     world.edit_trade_route(id, |r| {
+        r.turns_remaining = 0;
         r.path = path;
         r.started_turn = turn;
     });
@@ -210,6 +224,9 @@ pub(crate) fn refresh_itineraries(
     }
 }
 
+/// Run one movement update for each ongoing route. Callers settling
+/// trade in isolation supply a full turn of movement. Engine automation
+/// checks the individual unit's remaining movement instead.
 pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     // Queued operations run by unit, independently of the graph's edge
     // order and the order in which routes were dispatched.
@@ -231,11 +248,16 @@ pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pla
         owner.units_in_slot_order().position(|unit| unit == trader)
     });
     for id in routes {
-        settle_route(rules, world, id);
+        settle_route(rules, world, id, true);
     }
 }
 
-pub(crate) fn settle_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+pub(crate) fn settle_route(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    id: TradeRouteId,
+    can_move: bool,
+) {
     let Some(r) = world.state().trade_routes().get(id) else {
         return;
     };
@@ -243,10 +265,10 @@ pub(crate) fn settle_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id: 
         world.cancel_trade_route(id);
         return;
     }
-    advance(rules, world, id);
+    advance(rules, world, id, can_move);
 }
 
-fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) {
     let state = world.state();
     let Some(r) = state.trade_routes().get(id) else {
         return;
@@ -257,8 +279,21 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     }
     let leg = r.path.len() as u32 - 1;
     let cycle = 2 * leg;
-    let step = state.turn().saturating_sub(r.started_turn) + 1;
-    let index = leg - leg.abs_diff(step % cycle);
+    let elapsed = state.turn().saturating_sub(r.started_turn);
+    let earliest = minimum(state.game_speed(), state.world_era()).saturating_sub(elapsed);
+    let left = u32::from(r.turns_remaining);
+    let to_home = (left % cycle + cycle - u32::from(can_move)) % cycle;
+    let remaining = through_return(cycle, to_home, earliest);
+    // Continue checks completion even when it cannot run Update.
+    if !can_move {
+        if remaining == 0 {
+            complete(rules, world, id);
+        } else if remaining != left {
+            world.set_trade_route_remaining(id, remaining as u16);
+        }
+        return;
+    }
+    let index = leg - leg.abs_diff(to_home);
     let to = r.path[index as usize];
     if to.index() >= state.board().plot_count() {
         world.cancel_trade_route(id);
@@ -275,8 +310,6 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 .players()
                 .get(actor)
                 .is_some_and(|p| super::path::water_allowed(rules, state, p)));
-    let turns = duration(state.game_speed(), state.world_era(), leg);
-    let remaining = step.next_multiple_of(cycle).max(turns) - step;
     let fortification = crate::movement::placement::fortification(rules, state, to);
     world.move_unit(trader, to);
     world.edit_unit(trader, |u| {
@@ -292,20 +325,24 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
         crate::traits::trader_moved(rules, world, actor, trader, to);
     }
     if remaining == 0 {
-        if let Some(route) = world.remove_trade_route(id) {
-            // ExpireRoute creates both posts before cleanup signals
-            // successful completion to the era manager.
-            for city in [route.origin, route.destination] {
-                super::route_post(rules, world, route.owner, city, false);
-            }
-            crate::progression::ages::quests::award(
-                rules,
-                world,
-                route.owner,
-                c6_state::EraQuest::TradeRoute,
-            );
-        }
+        complete(rules, world, id);
     } else {
         world.set_trade_route_remaining(id, remaining as u16);
+    }
+}
+
+fn complete(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+    if let Some(route) = world.remove_trade_route(id) {
+        // ExpireRoute creates both posts before cleanup signals
+        // successful completion to the era manager.
+        for city in [route.origin, route.destination] {
+            super::route_post(rules, world, route.owner, city, false);
+        }
+        crate::progression::ages::quests::award(
+            rules,
+            world,
+            route.owner,
+            c6_state::EraQuest::TradeRoute,
+        );
     }
 }

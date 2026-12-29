@@ -800,3 +800,58 @@ fn route_countdown_changes_at_the_era_boundary_before_the_next_move() {
         assert_eq!(w.state().units().get(trader).unwrap().plot, at);
     }
 }
+
+#[test]
+fn spent_trader_can_reach_the_minimum_one_circuit_earlier() {
+    // Five steps each way. Normally the second return falls on day 19,
+    // requiring a third circuit. One missed update moves it to day 20.
+    let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 7));
+    send(&mut sim, trader, dest);
+    sim.execute(A, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    state
+        .world_mut(&mut log)
+        .edit_unit(trader, |u| u.movement = MovementPoints::ZERO);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    for day in 1..=20u32 {
+        sim.execute(A, Command::EndTurn).unwrap();
+        let s = sim.state();
+        assert_eq!(
+            s.units().get(trader).unwrap().plot,
+            plot(7 - (day % 10).abs_diff(5))
+        );
+        if day == 20 {
+            assert!(s.trade_routes().is_empty());
+            assert!(
+                s.cities()
+                    .get(dest)
+                    .unwrap()
+                    .trading_posts
+                    .contains(A.index())
+            );
+        } else {
+            let route = s.trade_routes().iter().next().unwrap().1;
+            assert_eq!(u32::from(route.turns_remaining), 20 - day);
+            if day == 1 {
+                assert_eq!(s.board().route(plot(4)), RouteTier::None);
+                let mut alt = sim.snapshot();
+                let mut w = alt.world_mut(&mut log);
+                w.set_turn(w.state().turn() + 1);
+                c6_sim::progression::ages::advance(&mut w, c6_rules::Era::Medieval);
+                assert_eq!(
+                    w.state()
+                        .trade_routes()
+                        .iter()
+                        .next()
+                        .unwrap()
+                        .1
+                        .turns_remaining,
+                    29
+                );
+            }
+            sim.execute(B, Command::EndTurn).unwrap();
+        }
+    }
+}

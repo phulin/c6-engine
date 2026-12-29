@@ -171,7 +171,7 @@ impl Simulator {
             let Some(u) = self.state.units().get(id) else {
                 continue;
             };
-            if self.rules.unit(u.kind).flags.is_trader {
+            if u.hp > 0 && self.rules.unit(u.kind).flags.is_trader {
                 // Dispatch already consumed the first step. Recheck the
                 // live edge in case an earlier operation recalled the unit.
                 let route = self.state.trade_routes().iter().find_map(|(key, route)| {
@@ -181,10 +181,12 @@ impl Simulator {
                     .then_some(key)
                 });
                 if let Some(key) = route {
+                    let can_move = !u.movement.is_zero();
                     crate::economy::trade::settle_route(
                         &self.rules,
                         &mut self.state.world_mut(&mut self.deltas),
                         key,
+                        can_move,
                     );
                     self.publish_unit_arrivals();
                     continue;
