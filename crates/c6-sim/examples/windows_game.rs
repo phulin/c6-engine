@@ -398,6 +398,21 @@ impl Game {
         self.orders += 1;
         Ok(())
     }
+    // A replacement request clears the current operation even when it
+    // cannot start. XP2 retains the new request if movement was spent
+    // (Standard seed 42 swap 74096 and seed 46 ranged attack 22846).
+    fn replace_unavailable(&mut self, actor: PlayerId, unit: UnitId, request: &Value) -> Check<()> {
+        let u = self.sim.state().units().get(unit).unwrap();
+        let spent = u.movement < u.movement_start;
+        if u.has_pending_operation() {
+            self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+        }
+        if spent {
+            self.waiting
+                .insert(unit, request["handler"].as_i64().unwrap());
+        }
+        Ok(())
+    }
     fn civic(&self, key: &Value) -> Check<c6_core::CivicKind> {
         let key = key
             .as_str()
@@ -890,6 +905,10 @@ impl Game {
                         Command::Combat(c6_sim::CombatOrder::PlunderTradeRoute { unit }),
                     );
                 }
+                // FinishMoves spends the balance without replacing the queue.
+                if name == "finish_moves" {
+                    return self.issue(actor, Command::Movement(Move::FinishMoves { unit }));
+                }
                 let previous = self.waiting.remove(&unit);
                 if key == "UNITOPERATION_MAKE_TRADE_ROUTE"
                     && (b["moves"] == 0 || previous == Some(18))
@@ -980,12 +999,11 @@ impl Game {
                             attacker: unit,
                             plot: plot(p),
                         });
-                        // A distant target is sometimes submitted even when
-                        // the AI lost sight of it (Online 34423). Verify
-                        // rejection here and unchanged stats at the return.
+                        // A distant target may already be out of sight.
+                        // Validate rejection before handling the queue.
                         if matches!(self.sim.validate(actor,&attack), Err(c6_sim::CommandError::Combat(reason)) if reason=="NotVisible" || reason=="OutOfRange")
                         {
-                            return Ok(());
+                            return self.replace_unavailable(actor, unit, a);
                         }
                         attack
                     }
@@ -1227,19 +1245,7 @@ impl Game {
                             });
                         let Some(command) = matches.next() else {
                             drop(matches);
-                            // A replacement request cancels a pending MoveTo
-                            // even if there is no valid partner at the goal.
-                            let u = self.sim.state().units().get(unit).unwrap();
-                            let spent = u.movement < u.movement_start;
-                            if u.has_pending_operation() {
-                                self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
-                            }
-                            // An unavailable swap stays pending if this unit
-                            // already moved (Standard 74096, then 74099).
-                            if spent {
-                                self.waiting.insert(unit, a["handler"].as_i64().unwrap());
-                            }
-                            return Ok(());
+                            return self.replace_unavailable(actor, unit, a);
                         };
                         if matches.next().is_some() {
                             return Err("ambiguous swap".into());
@@ -1312,7 +1318,6 @@ impl Game {
                         return Ok(());
                     }
                     "UNITOPERATION_FORTIFY" => Command::Movement(Move::FortifyUnit { unit }),
-                    "finish_moves" => Command::Movement(Move::FinishMoves { unit }),
                     _ => return Err(format!("untranslated {key}")),
                 }
             }
