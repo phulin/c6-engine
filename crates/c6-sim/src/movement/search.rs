@@ -450,6 +450,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         Target::Scout | Target::ExplorationReach(_) | Target::Explore(..)
     ) || u.standing_order == c6_state::StandingOrder::AutomateExploration;
     let ordinary = matches!(target, Target::MoveTo(..));
+    let issued_move = matches!(target, Target::MoveTo(_, Some(_)));
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
@@ -614,6 +615,21 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     else {
         return false;
     };
+    // An attack into fog becomes an ordinary move. Check the actual
+    // explored destination before expanding the route, even if it was
+    // completed after the last sighting (Standard 46, 146124).
+    if issued_move
+        && let Some(goal) = goal
+        && state.board().district(goal).is_some()
+        && mode.is_some_and(|m| m.revealed.contains(goal.index()))
+        && let Some(hostile) = super::zoc::Site::live(r, state, goal)
+            .guarded(u.owner, |owner| state.is_at_war(u.owner, owner))
+        && profile
+            .moving_members()
+            .any(|m| m.blocked_district(Some(hostile)))
+    {
+        return false;
+    }
     if nav.prepare(r, state, u.owner, view).is_none() {
         return false;
     }

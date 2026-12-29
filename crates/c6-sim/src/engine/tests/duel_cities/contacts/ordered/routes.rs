@@ -211,6 +211,56 @@ fn projected_order_checks_new_borders_in_fog_without_changing_preview() {
     }
 }
 
+// Standard 46, 146124. A scout requests an attack on an encampment
+// completed in fog. The request ends before the scout spends any moves.
+#[test]
+fn attack_into_fog_checks_a_new_encampment_only_on_issue() {
+    let (r, ids) = stock_rules();
+    let (mut sim, goal) = field();
+    let start = shift(goal, -4);
+    let city = capital(sim.state(), CHINA);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, CHINA);
+    w.set_war(ROME, CHINA, true);
+    let unit = spawn_unit(r, &mut w, ROME, ids.scout, shift(goal, -1), None);
+    publish(&mut sim);
+    sim.state.world_mut(&mut sim.deltas).move_unit(unit, start);
+    publish(&mut sim);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.claim_plot_for_city(city, goal);
+    economy::complete_item(
+        r,
+        &mut w,
+        &sim.runtime,
+        city,
+        ProductionItem::District {
+            kind: ids.encampment,
+            plot: goal,
+        },
+    );
+    publish(&mut sim);
+    let viewer = sim.state.players().get(ROME).unwrap();
+    assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
+    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    assert!(q.ordered_route(unit, goal).is_some());
+    let before = sim.state.units().get(unit).unwrap().movement;
+    assert!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::AttackMove {
+                unit,
+                destination: goal
+            })
+        )
+        .is_empty()
+    );
+    let scout = sim.state.units().get(unit).unwrap();
+    assert_eq!(
+        (scout.plot, scout.movement, scout.standing_order),
+        (start, before, StandingOrder::None)
+    );
+}
+
 #[test]
 fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
     let (r, ids) = stock_rules();
