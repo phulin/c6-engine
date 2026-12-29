@@ -2079,9 +2079,12 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
 #[cfg(test)]
 fn check_opening(speed: &str, saves: u32) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/windows-xp2");
-    let latest = root.join("trades/standard-42/game.jsonl");
+    let latest = root.join("full-standard/seed-42/game.jsonl");
+    let trades = root.join("trades/standard-42/game.jsonl");
     let path = if speed == "standard" && latest.try_exists().unwrap() {
         latest
+    } else if speed == "standard" && trades.try_exists().unwrap() {
+        trades
     } else {
         root.join(format!("draws-{speed}/game.jsonl"))
     };
@@ -2091,7 +2094,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 86);
+    check_opening("standard", 88);
 }
 
 #[test]

@@ -147,7 +147,7 @@ then compares the turn, winner, victory and shared unit fields.
 ## Replay from the opening
 
 For Standard seed 42, use the latest complete Windows recording in
-`artifacts/windows-xp2/trades/standard-42`. It includes trade terms, orders,
+`artifacts/windows-xp2/full-standard/seed-42`. It includes trade terms, orders,
 random draws and saves from one game. The Online recording is in
 `artifacts/windows-xp2/draws-online`. The Rust simulator still stops before
 victory in both games.
@@ -157,7 +157,7 @@ prepares `game.jsonl` and checks the hash of every Windows save. You only need
 to repeat it after changing how the recording is read.
 
 ```sh
-run=artifacts/windows-xp2/trades/standard-42
+run=artifacts/windows-xp2/full-standard/seed-42
 python3 -B scripts/native/windows/game.py "$run"
 cargo run -q -p c6-sim --features native-replay --example windows_game -- "$run/game.jsonl"
 ```
@@ -252,11 +252,11 @@ The program treats those as effects. Some choices must be inferred from
 events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
-The Standard opening test reads `trades/standard-42/game.jsonl` under
-`artifacts/windows-xp2`. It falls back to `draws-standard/game.jsonl` only
-when the current file is absent. Older recordings can lack trade terms
-needed to reach the checkpoint. To check Standard through the start of
-turn 86, run
+The Standard opening test reads `full-standard/seed-42/game.jsonl` under
+`artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
+then `draws-standard`. Older recordings may lack the Diplomatic Favor
+amount needed on turn 86. To check Standard through the start of
+turn 88, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -269,7 +269,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 86, event 287382 | 13,393 | At 287863 the recording lacks the amount for a diplomatic favor trade from Brazil to China. |
+| Standard | Turn 88, event 296165 | 13,818 | At 297045 the replay could not translate the Brazilian Apostle’s Evangelize Belief order. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

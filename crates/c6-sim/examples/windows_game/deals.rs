@@ -22,7 +22,7 @@ impl Game {
     fn deal_terms(&self, a: &Value) -> Check<Terms> {
         let items = a["items"]
             .as_array()
-            .ok_or("missing working deal, prepare with game.py --deals-from")?;
+            .ok_or("missing working deal, index a recording containing deals.jsonl with game.py")?;
         if let Some(effect) = a["effects"].as_array().and_then(|effects| effects.first()) {
             return Err(format!("unsupported deal effect {effect}"));
         }
