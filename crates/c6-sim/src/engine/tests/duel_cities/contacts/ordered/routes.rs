@@ -383,3 +383,46 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
         assert_eq!(sim.state.units().get(blocker).unwrap().hp, 100);
     }
 }
+
+#[test]
+fn only_an_issued_attack_prices_unexplored_terrain() {
+    let (r, ids) = stock_rules();
+    for (terrain, feature, remaining) in [
+        (Terrain::Grassland, Feature::None, MovementPoints::ONE),
+        (Terrain::Plains, Feature::Rainforest, MovementPoints::ZERO),
+        (Terrain::Coast, Feature::None, MovementPoints::ZERO),
+    ] {
+        let (mut sim, start) = field();
+        let neighbors = sim.state.board().geometry().neighbors_raw(start);
+        let rivers = sim.state.board().edge_masks(start).0;
+        let dir = (0..6).find(|i| rivers & (1 << i) == 0).unwrap();
+        let middle = neighbors[dir];
+        let goal = sim.state.board().geometry().neighbors_raw(middle)[dir];
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        for p in neighbors {
+            if p != middle {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(middle, terrain, false);
+        w.set_feature(middle, feature);
+        let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+        publish(&mut sim);
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .update_player_sight(ROME, |s, _, _| {
+                s.discovered.remove(middle.index());
+                s.visible.remove(middle.index());
+                s.discovered.insert(goal.index());
+                s.visible.insert(goal.index());
+            });
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        assert_eq!(
+            q.attack_route(unit, goal).unwrap()[0].remaining,
+            MovementPoints::ONE
+        );
+        let first = q.attack_leg(unit, goal).unwrap()[0];
+        assert_eq!(first.plot, middle);
+        assert_eq!(first.remaining, remaining);
+    }
+}

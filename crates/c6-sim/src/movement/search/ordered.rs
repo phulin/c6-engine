@@ -8,6 +8,7 @@ use c6_core::BitSet;
 pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
+    pub attack_terrain: Option<&'a c6_state::Board>,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
     pub avoid_hostile: bool,
@@ -236,12 +237,30 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             if controlled && !defended {
                 continue;
             }
+            // Standard 30016. An issued attack prices hills and vegetation
+            // before discovery. A land unit unable to embark still projects
+            // one step per turn across unknown water, including the exit.
+            let mut water_stop = false;
+            if let Some(board) = mode.attack_terrain
+                && !mode.revealed.contains(to.index())
+                && !q.profile.naval_lead()
+            {
+                water_stop = !q.profile.lead.can_embark
+                    && (board.terrain(to).is_water()
+                        || !mode.revealed.contains(p.index()) && board.terrain(p).is_water());
+                if mode.revealed.contains(p.index()) && !board.terrain(to).is_water() {
+                    edge.to = tile.with_roughness(board.feature(to), board.is_hills(to));
+                }
+            }
             q.traverse::<false, false, true>(
                 node.at,
                 node.parent == NONE,
                 to,
                 edge,
                 |mut at, mut cost| {
+                    if water_stop {
+                        at.remaining = Mp::ZERO;
+                    }
                     if planning {
                         if defended {
                             cost = cost + at.remaining;

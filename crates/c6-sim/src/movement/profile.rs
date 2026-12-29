@@ -49,6 +49,19 @@ impl TileNav {
             ..Self::default()
         }
     }
+    fn roughness(f: Feature, hills: bool) -> u8 {
+        let feature = match f {
+            Feature::Woods | Feature::Rainforest => WOODS,
+            f if f.danger() != 0 => BURNING,
+            f if f.movement_surcharge() != 0 => ROUGH,
+            _ => 0,
+        };
+        (hills as u8) * HILLS | feature
+    }
+    pub fn with_roughness(mut self, f: Feature, hills: bool) -> Self {
+        self.bits = (self.bits & !(HILLS | FEATURE)) | Self::roughness(f, hills);
+        self
+    }
     pub fn new(
         t: Terrain,
         f: Feature,
@@ -60,18 +73,11 @@ impl TileNav {
         canal: bool,
         district_shores: Option<bool>,
     ) -> Self {
-        let feature = match f {
-            Feature::Woods | Feature::Rainforest => WOODS,
-            f if f.danger() != 0 => BURNING,
-            f if f.movement_surcharge() != 0 => ROUGH,
-            _ => 0,
-        };
         let bits = (t.is_water() as u8) * WATER
             | ((t == Terrain::Ocean) as u8) * OCEAN
             | ((t == Terrain::Mountain) as u8) * MOUNTAIN
             | ((f == Feature::Ice) as u8) * ICE
-            | (hills as u8) * HILLS
-            | feature
+            | Self::roughness(f, hills)
             | (city as u8) * CITY;
         Self {
             bits,

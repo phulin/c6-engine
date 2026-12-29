@@ -239,13 +239,13 @@ impl<'a> SpatialQueries<'a> {
         {
             return None;
         }
-        self.attack_leg(unit, goal)
+        self.route_with_policy(unit, Target::Attack(goal, self.runtime, false))
     }
 
     // The issued destination was visible. A refreshed first-turn stop
     // need not be visible and cannot grant sight of hidden occupants.
     pub(crate) fn attack_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::Attack(goal, self.runtime))
+        self.route_with_policy(unit, Target::Attack(goal, self.runtime, true))
     }
 
     /// Planning::CanReach includes visible occupied targets under
