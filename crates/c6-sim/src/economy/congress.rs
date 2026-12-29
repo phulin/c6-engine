@@ -107,26 +107,10 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
         .state()
         .cities()
         .iter()
-        .filter_map(|(id, c)| (!c.queue.is_empty()).then_some(id))
+        .filter_map(|(id, c)| (!c.queue.is_empty() || !c.suspended.is_empty()).then_some(id))
         .collect();
     for id in cities {
-        let city = w.state().cities().get(id).unwrap();
-        let mut prices = Vec::new();
-        for (index, o) in city.queue.iter().enumerate() {
-            if o.item.unit().is_some() {
-                let cost = super::city_production_cost_hundredths(r, w.state(), city, o.item);
-                if cost != o.cost {
-                    prices.push((index, cost))
-                }
-            }
-        }
-        if !prices.is_empty() {
-            w.edit_city(id, |c| {
-                for (i, cost) in prices {
-                    c.queue[i].cost = cost;
-                }
-            });
-        }
+        super::construction::refresh_city_unit_prices(r, w, id, |_| true);
     }
 }
 

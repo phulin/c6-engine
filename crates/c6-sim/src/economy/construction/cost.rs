@@ -98,33 +98,60 @@ pub fn current_unit_cost(
     state.game_speed().adjust(cost)
 }
 
-/// SetTech and SetCivic recompute unit costs before the next production
-/// credit. Keep queued quotes in sync without touching the invested work.
-pub(crate) fn refresh_research_prices(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    let Some(player) = w.state().players().get(owner) else {
+/// XP2 reads the player's live price by unit type even for an inactive
+/// order. Only the quote changes. Progress is shared by ranks and can
+/// include a signed carry from the predecessor.
+pub(crate) fn refresh_city_unit_prices(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    affected: impl Fn(UnitKind) -> bool,
+) {
+    let Some(city) = w.state().cities().get(id) else {
         return;
     };
     let mut changes = Vec::new();
-    for &id in &player.cities {
-        let Some(city) = w.state().cities().get(id) else {
-            continue;
-        };
-        for (index, order) in city.queue.iter().enumerate() {
-            if order
-                .item
-                .unit()
-                .is_some_and(|k| r.unit(k).progress_target_percent.is_some())
-            {
+    for (suspended, orders) in [(false, &city.queue), (true, &city.suspended)] {
+        for (index, order) in orders.iter().enumerate() {
+            if order.item.unit().is_some_and(&affected) {
                 let cost = city_production_cost_hundredths(r, w.state(), city, order.item);
                 if cost != order.cost {
-                    changes.push((id, index, cost));
+                    changes.push((suspended, index, cost));
                 }
             }
         }
     }
-    for (id, index, cost) in changes {
-        w.edit_city(id, |c| c.queue[index].cost = cost);
+    if !changes.is_empty() {
+        w.edit_city(id, |city| {
+            for (suspended, index, cost) in changes {
+                let orders = if suspended {
+                    &mut city.suspended
+                } else {
+                    &mut city.queue
+                };
+                orders[index].cost = cost;
+            }
+        });
     }
+}
+
+pub(super) fn refresh_unit_prices(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    affected: impl Fn(UnitKind) -> bool,
+) {
+    let Some(player) = w.state().players().get(owner) else {
+        return;
+    };
+    for id in player.cities.clone() {
+        refresh_city_unit_prices(r, w, id, &affected);
+    }
+}
+
+/// SetTech and SetCivic recompute unit costs before the next production credit.
+pub(crate) fn refresh_research_prices(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+    refresh_unit_prices(r, w, owner, |k| r.unit(k).progress_target_percent.is_some());
 }
 
 /// Production cost before city-specific discounts. Use

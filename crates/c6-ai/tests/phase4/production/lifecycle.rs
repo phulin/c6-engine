@@ -250,3 +250,66 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let order = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (quote * 100, 150));
 }
+
+#[test]
+fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
+    let (_, i) = stock_rules();
+    let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 9);
+        found(w, B, 17);
+        w.edit_age(A, |a| {
+            a.age = c6_rules::Age::Golden;
+            a.dedications
+                .insert(c6_rules::Dedication::Monumentality as usize);
+        });
+        let serfdom = stock_rules()
+            .0
+            .policies
+            .iter()
+            .find(|p| p.key == "serfdom")
+            .unwrap();
+        let mut p = w.player_mut(A).unwrap();
+        p.active_policies_mut().push(serfdom.kind);
+        p.set_faith(7000);
+        (city, other)
+    });
+    let item = Train(i.builder);
+    set(&mut sim, other, item);
+    credit(&mut sim, other, 350);
+    set(&mut sim, other, Train(i.warrior));
+    set(&mut sim, city, Train(i.warrior));
+    queue(&mut sim, city, item);
+    queue(&mut sim, city, item);
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchaseFaith {
+            city,
+            unit: i.builder,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
+    let (_, builder) = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == i.builder)
+        .unwrap();
+    assert_eq!(builder.charges, 5);
+    assert!(builder.movement.is_zero());
+    let orders = &sim.state().cities().get(city).unwrap().queue;
+    assert_eq!(
+        orders.iter().map(|o| o.cost).collect::<Vec<_>>(),
+        [4000, 5400, 5400]
+    );
+    let stored = sim.state().cities().get(other).unwrap().suspended[0];
+    assert_eq!(
+        (stored.item, stored.progress, stored.cost),
+        (item, 350, 5400)
+    );
+    set(&mut sim, other, item);
+    assert_eq!(credit(&mut sim, other, 4650), None);
+    assert_eq!(credit(&mut sim, other, 400), Some(item));
+    assert_eq!(sim.state().cities().get(city).unwrap().queue[2].cost, 5800);
+}

@@ -263,3 +263,96 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires volcanoes_227.py with the two Player Units vectors"]
+fn gotm_227_pantheon_and_civilian_prices() {
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let c = &pair["cities"][0];
+    w.set_turn(num(&c["founded"]));
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        A,
+        UnitId::NONE,
+        PlotId::new(num(&c["plot"])),
+        String::new(),
+    );
+    let dates: Vec<_> = pair["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x[1] == "TRAIN_SETTLER")
+        .map(|x| num(&x[0]))
+        .collect();
+    assert_eq!(&dates[..3], &[24, 27, 46]);
+    assert_eq!(dates.len(), 13);
+    assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_SETTLER"], 14);
+    // Supply one constructed copy on 24 and a waiting order behind a Monument.
+    // The dated signals do not identify the origin of every Settler.
+    w.player_mut(A).unwrap().record_training(i.settler);
+    w.set_turn(27);
+    let pop = num(&report(&pair, c)["Population"]["27"]) as u16;
+    w.edit_city(city, |c| c.population = pop);
+    order(&mut w, city, ProductionItem::Building(i.monument));
+    let item = ProductionItem::Unit(i.settler);
+    let cost = economy::production_cost_hundredths(r, w.state(), A, item);
+    assert_eq!(cost, 11000);
+    economy::queue::place_order(
+        r,
+        &mut w,
+        city,
+        c6_state::ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        true,
+    );
+    let earned: i64 = pair["graphs"]["FAITHPERTURN"].as_array().unwrap()[..27]
+        .iter()
+        .map(|x| (x[1].as_f64().unwrap() * 256.) as i64)
+        .sum();
+    assert_eq!(earned, 7066);
+    w.player_mut(A).unwrap().set_faith_precise(earned * TICK);
+    assert!(economy::faith_purchase_cost_hundredths(r, w.state(), city, i.settler).is_err());
+    w.set_pantheon_founder(Some(A));
+    religion::can_found_pantheon(r, w.state(), A, i.belief_religious_settlements).unwrap();
+    religion::apply_found_pantheon(&mut w, A, i.belief_religious_settlements);
+    assert_eq!(
+        w.state().players().get(A).unwrap().faith_precise(),
+        666 * TICK
+    );
+    let capital = w.state().cities().get(city).unwrap();
+    assert_eq!((capital.population, capital.queue[1].cost), (pop, 14000));
+    // Supply the final research counts. Only the larger completion percentage
+    // enters the Trader price, independent of the particular discoveries.
+    let last = &pair["turns"][220];
+    let mut p = w.player_mut(A).unwrap();
+    for t in r.techs.iter().take(num(&last["techs"]) as usize) {
+        p.insert_tech(t.kind);
+    }
+    for t in r.civics.iter().take(num(&last["civics"]) as usize) {
+        p.insert_civic(t.kind);
+    }
+    for (name, kind, count, price) in [
+        ("SETTLER", i.settler, 12, 440),
+        ("BUILDER", i.builder, 97, 438),
+        ("TRADER", i.trader, 15, 156),
+    ] {
+        let row = &pair["civilian_costs"][name];
+        assert_eq!(row[0], count);
+        assert_eq!(row[1], price);
+        let mut p = w.player_mut(A).unwrap();
+        for _ in p.unit_built_count(kind)..count {
+            p.record_training(kind);
+        }
+        assert_eq!(economy::current_unit_cost(r, w.state(), A, kind), price);
+    }
+}

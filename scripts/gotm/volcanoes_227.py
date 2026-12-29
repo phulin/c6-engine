@@ -139,6 +139,20 @@ def placement(core, save, pair, moments, reader):
                     "FIELD_CANNON", "GREAT_ADMIRAL", "KNIGHT", "TANK", "CUIRASSIER",
                 )
             }
+            # Player Units stores current costs immediately before the Q8
+            # multipliers. Both tables use the Stats collection order.
+            marker_unit = struct.pack("<II", size, first)
+            price = core.index(marker_unit, start)
+            scale = price + 4 + size * 8
+            save.require(core.startswith(marker_unit, scale), "unit production multipliers")
+            prices = dict(struct.iter_unpack("<Ii", core[price+4:scale]))
+            scales = dict(struct.iter_unpack("<Ii", core[scale+4:scale+4+size*8]))
+            save.require(list(built) == list(prices) == list(scales), "unit vector order")
+            pair["civilian_costs"] = {
+                name: [built[key], prices[key], scales[key]]
+                for name in ("SETTLER", "BUILDER", "TRADER")
+                for key in [save.type_id("UNIT_" + name)]
+            }
             counts = dict(struct.iter_unpack("<II", core[match.start()+4:start]))
             save.require(len(counts) == 38, "duplicate project counter")
             pair["project_counts"] = {

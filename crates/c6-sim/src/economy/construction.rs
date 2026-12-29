@@ -799,14 +799,6 @@ pub(crate) fn record_training(
     // A purchase or a completed copy raises the live price in every
     // city, including another city's already funded order.
     if def.cost_progression != 0 {
-        let cities = world.state().players().get(owner).unwrap().cities.clone();
-        for id in cities {
-            if let Some(c) = world.state().cities().get(id)
-                && let Some(front) = c.active_order().filter(|o| o.item.unit() == Some(kind))
-            {
-                let cost = city_production_cost_hundredths(rules, world.state(), c, front.item);
-                world.edit_city(id, |c| c.queue[0].cost = cost);
-            }
-        }
+        cost::refresh_unit_prices(rules, world, owner, |k| k == kind);
     }
 }
