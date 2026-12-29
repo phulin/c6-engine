@@ -537,4 +537,5 @@ mod babylon;
 mod egypt;
 mod maya;
 mod norway;
+mod partners;
 mod shows;

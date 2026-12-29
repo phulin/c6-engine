@@ -397,3 +397,73 @@ def check_tourism(core, save):
     for key in ("AMPHITHEATER", "MUSEUM_ART", "BROADCAST_CENTER"):
         entry = struct.pack("<Ih", save.type_id("BUILDING_" + key), 3142)
         save.require(core.count(entry) == 1, "unexpected Niani venue")
+
+
+def check_partners(core, save):
+    events = []
+    maya = []
+    for key in ("DECLARED_FRIENDSHIP", "ALLIED", "TRADE_DEAL", "MAKE_DOW", "RECEIVE_DOW"):
+        tag = struct.pack("<I", save.type_id("GOSSIP_" + key))
+        for match in re.finditer(re.escape(tag * 2), core):
+            turn, subject, version, partner = struct.unpack_from("<4i", core, match.end())
+            if key == "ALLIED" and {subject, partner} == {6, 7}:
+                maya.append((turn, subject, partner))
+            if 0 in (subject, partner):
+                save.require(version == 6, key)
+                events.append((match.start(), turn, key, subject, partner))
+    save.require(maya == [(151, 6, 7), (184, 6, 7), (220, 6, 7)], "Maya alliances with seat 7")
+    events.sort()
+    friends = [(t, a, b) for _, t, k, a, b in events if k == "DECLARED_FRIENDSHIP"]
+    dates = {1: (135, 166, 197, 228), 2: (73, 104), 3: (44, 75, 108),
+             4: (116, 147, 178, 209), 5: (95,), 6: (59, 90), 7: (78, 109)}
+    partners = (3, 6, 2, 5, 7)
+    turns = (119, 150, 181, 212)
+    launches = [(t, p) for p, times in dates.items() for t in times]
+    launches += [(t, p) for t in turns[1:] for p in partners]
+    save.require(friends == [(t, a, b) for t, p in sorted(launches, key=lambda x: x[0])
+                             for a, b in [(0, p), (p, 0)]], "reciprocal friendship declarations")
+    allies = []
+    for index, (pos, turn, key, a, b) in enumerate(events):
+        if key == "ALLIED":
+            allies.append((turn, a, b))
+            save.require(events[index + 1] == (pos + 24, turn, "TRADE_DEAL", b, a),
+                         "alliance recipient before deal sender")
+        if {a, b} == {0, 3}:
+            save.require(key not in ("MAKE_DOW", "RECEIVE_DOW"), "Mali and Egypt at war")
+            if turn == 44:
+                save.require(key == "DECLARED_FRIENDSHIP", "extra deal on T44")
+    save.require(allies == [(t, p, 0) for t in turns for p in partners], "Mali alliances")
+    print("Mali friendship declarations", len(friends), "alliances", allies)
+    # Same slot and serial as the route's unit. The map layer also lists
+    # this unit at (35, 36) in the submission.
+    save.require(struct.unpack_from("<iiiI16xii", core, 4325080) ==
+                 (8, 28, 8388616, save.type_id("UNIT_TRADER"), 35, 36) and
+                 struct.unpack_from("<4i", core, 3347928) == (3059, 1, 65536, 8388616),
+                 "route 115 trader at Niani")
+
+
+def check_cursors(core, save, edges):
+    interrupted = []
+    for route, turn, i, path, active in sorted(edges):
+        last = len(path) - 1
+        index, outward = struct.unpack_from("<iB", core, i + 117 + len(path) * 4)
+        trader, = struct.unpack_from("<i", core, i - 28)
+        if active:
+            step = (243 - turn) % (2 * last)
+            save.require((index, outward) == (last - abs(step - last), int(0 < step <= last)),
+                         "active route cursor " + str(route))
+        elif index or outward:
+            interrupted.append((route, turn, trader, index, outward))
+        if route == 115:
+            save.require(struct.unpack_from("<HHI", core, i - 8) == (3, 2, 65536) and path ==
+                         (3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316, 3401, 3485, 3570,
+                          3654, 3739, 3823, 3824, 3825, 3826, 3827, 3828, 3829, 3830),
+                         "Niani route to Egypt")
+        if route in (85, 86, 94, 97, 102):
+            save.require([struct.unpack_from("<Ii", core, i + offset) for offset in (20, 72)]
+                         == [(save.type_id("YIELD_GOLD"), x) for x in (1024, 512)],
+                         "Economic route vectors")
+    save.require(interrupted == [(38, 99, 1245192, 3, 1), (41, 103, 1245192, 9, 0),
+                                 (111, 175, 1769484, 11, 1), (115, 183, 8388616, 20, 1)],
+                 "Mali removals away from home")
+    print("Interrupted route, start, Trader, cursor, outward", interrupted)

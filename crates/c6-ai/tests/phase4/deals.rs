@@ -175,3 +175,71 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
         base.science + 200
     );
 }
+
+#[test]
+fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
+    use c6_state::intelligence::{Contact, Gossip, Source};
+    let (sim, _) = partners();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for (p, source) in [(A, Source::Printing), (B, Source::Mission)] {
+        w.set_met(C, p);
+        w.edit_intelligence(|intel| {
+            intel.record(
+                C,
+                p,
+                Contact {
+                    since: 1,
+                    level: 1,
+                    source: Some(source),
+                    citizen: None,
+                },
+            )
+        });
+    }
+    let mut sim = Simulator::from_snapshot(s);
+    for alliance in [None, Some(c6_rules::Alliance::Research)] {
+        let terms = Terms {
+            friendship: alliance.is_none(),
+            alliance,
+            ..Default::default()
+        };
+        sim.execute(A, Command::Deal(Offer { to: B, terms }))
+            .unwrap();
+        sim = switch(&sim, B);
+        sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+        sim = switch(&sim, A);
+    }
+    let queued: Vec<_> = sim
+        .state()
+        .intelligence()
+        .pending
+        .iter()
+        .map(|item| (item.kind, item.subject, item.other))
+        .collect();
+    assert_eq!(
+        queued,
+        [
+            (Gossip::Friendship, A, Some(B)),
+            (Gossip::Friendship, B, Some(A)),
+            (Gossip::Deal, A, Some(B))
+        ]
+    );
+    let observer = PlayerView::from_simulator(&sim, C).unwrap();
+    let reports = observer.gossip_reports();
+    assert_eq!(reports.len(), 1);
+    let news = reports[0];
+    assert_eq!(
+        (news.kind, news.subject, news.other, news.contact.source),
+        (Gossip::Alliance, Some(B), Some(A), Some(Source::Mission))
+    );
+    for id in [A, B] {
+        assert!(
+            PlayerView::from_simulator(&sim, id)
+                .unwrap()
+                .gossip_reports()
+                .is_empty()
+        );
+    }
+}

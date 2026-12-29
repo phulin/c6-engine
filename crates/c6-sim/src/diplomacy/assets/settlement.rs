@@ -69,8 +69,8 @@ impl Ledger {
                     },
                     ..*d
                 });
-                notify(w, Gossip::Alliance, from, Some(to));
                 // Agreements::Enact calls SetHasAllied on the recipient.
+                notify(w, Gossip::Alliance, to, Some(from));
                 crate::visibility::grant_pair(r, w, to, from, shared);
                 for owner in [to, from] {
                     crate::progression::boost_civic(r, w, owner, ids.c_diplomatic_service);

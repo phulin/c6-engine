@@ -549,8 +549,9 @@ def main():
     import save
 
     core, seat = save.game_core(args.finish)
-    from mali_226 import check_mali, check_tourism
+    from mali_226 import check_mali, check_tourism, check_partners, check_cursors
     check_mali(core, save)
+    check_partners(core, save)
     check_maya_growth(core, save)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
     # Length-prefixed configuration values have a 1 marker before the string.
@@ -893,6 +894,7 @@ def main():
     # counters and itinerary. A reused edge only retains its last route.
     marker = struct.pack("<II", 6, save.type_id("YIELD_FOOD"))
     routes = []
+    edges = []
     vatican = []
     cahokia = []
     later = []
@@ -931,6 +933,7 @@ def main():
             print("Tawdenni to Egypt", *path)
         if path[0] in cities.values():
             routes.append((turn, route, path[0], path[-1], n, starts, finishes, active))
+            edges.append((route, turn, i, path, active))
     path = (509, 510, 594, 678, 677, 760, 844, 928, 1013, 1097, 1182, 1266, 1350,
             1434, 1519, 1603, 1688, 1772, 1773, 1690, 1606, 1523, 1438, 1354, 1269,
             1185, 1101, 1017, 932, 849)
@@ -981,6 +984,7 @@ def main():
             exceptions.append(route)
         print(*row, expiry if expiry else "after T242")
     save.require(exceptions == [115], "unexpected route timing exceptions")
+    check_cursors(core, save, edges)
 
 
 if __name__ == "__main__":

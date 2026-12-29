@@ -468,30 +468,24 @@ pub(crate) fn apply(
         d.expires = world.state().turn() + treaty_duration(world.state());
         if d.terms.alliance.is_some() && world.state().diplomacy().get(from, to).alliance {
             world.renew_alliance(from, to, d.expires);
+        } else if d.terms.friendship {
+            // SetFriend declares the same relationship from each side.
+            // Neither declaration enacts a working deal.
+            world.add_deal(d);
+            notify(world, Gossip::Friendship, from, Some(to));
+            notify(world, Gossip::Friendship, to, Some(from));
         } else {
             if d.terms.peace.is_some() {
                 super::war::peace(rules, world, from, to, events);
             }
             plan.assets.apply(rules, ids, world, &d, events);
             super::agreements::apply(rules, ids, world, &d, events);
-            if d.terms.friendship {
-                notify(world, Gossip::Friendship, from, Some(to));
-                world.add_deal(Deal {
-                    terms: Terms {
-                        friendship: true,
-                        ..Default::default()
-                    },
-                    ..d
-                });
-            }
             // OnDealEnacted follows the last item's PostEnact.
             super::congress::emergency::gift(world, &d);
             notify(world, Gossip::Deal, from, Some(to));
-            if !d.terms.friendship {
-                // EnactWorkingDeal also invokes the global cleanup. This
-                // path does not run the participant's DoTurn listeners.
-                expire(rules, world, events, Sweep::Enacted);
-            }
+            // EnactWorkingDeal also invokes the global cleanup. This
+            // path does not run the participant's DoTurn listeners.
+            expire(rules, world, events, Sweep::Enacted);
             if d.terms.demand {
                 let mut h = world.state().diplomacy().get(to, from).history;
                 h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
