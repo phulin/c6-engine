@@ -110,7 +110,8 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
     p.city_state = Some(identity);
     p.clan_origin = Some(id);
     p.start_plot = Some(plot);
-    p.era = w.state().world_era();
+    let starting_era = w.state().world_era();
+    p.era = starting_era;
     p.highest_melee_strength = 0;
     for kind in roles.into_iter().flatten() {
         let u = r.unit(kind);
@@ -119,6 +120,9 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
         p.highest_bombard_strength = p.highest_bombard_strength.max(u.bombard);
     }
     let owner = w.add_player(p);
+    // SetStartingEra dispatches even for an Ancient start. This signal
+    // precedes founding and the first activation's research-based update.
+    crate::diplomacy::intelligence::gossip::era_changed(w, owner, None, starting_era);
     w.player_mut(owner)
         .unwrap()
         .set_computer_difficulty(Some(difficulty));

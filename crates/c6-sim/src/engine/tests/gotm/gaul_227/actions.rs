@@ -64,7 +64,7 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
             Occurrence::Incident(_),
             Occurrence::EraChanged {
                 subject: A,
-                old: Era::Ancient,
+                old: Some(Era::Ancient),
                 new: Era::Classical,
                 ..
             },
@@ -259,7 +259,7 @@ fn gotm_227_private_occurrences() {
                 [Occurrence::EraChanged {
                     turn,
                     subject: A,
-                    old,
+                    old: Some(old),
                     new: era
                 }]
             );

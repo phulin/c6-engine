@@ -170,15 +170,7 @@ fn check_opening(cards: Option<&Value>) {
                 .into_iter()
                 .zip(output)
             {
-                if cards.is_some() && (47..=50).contains(&turn) && key == "Production" {
-                    eprintln!(
-                        "T{turn} {id:?} observed {}, with recorded cards {n}",
-                        record[key][&t]
-                    );
-                    assert_eq!(record[key][&t], n + 1);
-                    differences.push((turn, key));
-                    matched = false;
-                } else if record[key][&t] != n {
+                if record[key][&t] != n {
                     assert!(
                         (id == cities[0]
                             && turn == 75
@@ -237,9 +229,12 @@ fn check_opening(cards: Option<&Value>) {
             );
             gold += income.gold as f64 / 256.;
         }
-        if cards.is_some() && turn == 53 {
-            assert_eq!(differences.len(), 8);
-            assert_eq!(rate_matches, 159);
+        if cards.is_some() && turn == 54 {
+            assert!(differences.is_empty());
+            assert_eq!((city_matches, rate_matches), (78, 162));
+        }
+        if cards.is_some() && turn == 64 {
+            assert_eq!((city_matches, rate_matches), (105, 188));
             return;
         }
         if turn == 87 {
@@ -442,6 +437,7 @@ fn check_opening(cards: Option<&Value>) {
                 }
             }
         }
+        policies::discoveries(&mut w, actor, turn);
         match turn {
             1 | 29 | 55 => {
                 let entry = &pair["cities"][cities.len()];
@@ -516,11 +512,6 @@ fn check_opening(cards: Option<&Value>) {
                 // for pricing. The balance change identifies a 55 gold debit.
                 assert_eq!(row["stats"]["TechsAcquired"], 2);
                 assert_eq!(row["stats"]["CivicsAcquired"], 2);
-                let mut p = w.player_mut(actor).unwrap();
-                p.insert_tech(i.pottery);
-                p.insert_tech(i.animal_husbandry);
-                p.insert_civic(i.c_code_of_laws);
-                p.insert_civic(i.c_foreign_trade);
                 let site = PlotId::new(1508);
                 let price =
                     economy::plot_purchase_cost(r, w.state(), actor, cities[1], site).unwrap();
@@ -552,11 +543,6 @@ fn check_opening(cards: Option<&Value>) {
                 if cards.is_none() {
                     p.active_policies_mut().push(i.urban_planning);
                 }
-                p.insert_tech(i.irrigation);
-                p.insert_tech(i.mining);
-                p.insert_tech(i.writing);
-                p.insert_civic(i.c_craftsmanship);
-                p.insert_civic(i.c_early_empire);
                 assert_eq!(
                     w.state()
                         .cities()
@@ -603,8 +589,13 @@ fn check_opening(cards: Option<&Value>) {
                 w.player_mut(actor).unwrap().set_governor_titles(1);
                 w.promote_governor(actor, Connoisseur);
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 0);
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1650), 1);
+                let site = if cards.is_some() { 1503 } else { 1650 };
+                crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(site));
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(site), 1);
                 crate::climate::coast::claim(r, &mut w, cities[1], PlotId::new(1437));
+                if cards.is_some() {
+                    improve(&mut w, cities[1], 1437, i.pasture);
+                }
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1437), 1);
             }
             47 => {
@@ -632,13 +623,13 @@ fn check_opening(cards: Option<&Value>) {
                     turn
                 );
                 let mut p = w.player_mut(actor).unwrap();
-                p.insert_civic(i.c_state_workforce);
-                p.insert_civic(i.c_political_philosophy);
                 p.change_government(i.classical_republic, turn, None);
-                p.active_policies_mut()
-                    .extend([i.urban_planning, i.colonization]);
-                improve(&mut w, cities[1], 1437, i.pasture);
-                for n in [1504, 1650] {
+                p.active_policies_mut().push(i.urban_planning);
+                if cards.is_none() {
+                    p.active_policies_mut().push(i.colonization);
+                    improve(&mut w, cities[1], 1437, i.pasture);
+                }
+                for n in [1504, if cards.is_some() { 1503 } else { 1650 }] {
                     economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
                 }
                 for n in [1502, 1506] {
@@ -647,25 +638,7 @@ fn check_opening(cards: Option<&Value>) {
             }
             51 => {
                 let mut p = w.player_mut(actor).unwrap();
-                p.insert_civic(i.c_mysticism);
                 p.active_policies_mut().push(policy("inspiration"));
-                // Supply the first cultural envoy category only.
-                let minor = w.add_player(Player::new(
-                    PlayerId::NONE,
-                    String::new(),
-                    PlayerKind::CityState,
-                    w.state().board().plot_count(),
-                    r.techs.len(),
-                    r.civics.len(),
-                    r.units.len(),
-                    r.resources.len(),
-                    i.chiefdom,
-                ));
-                w.player_mut(minor)
-                    .unwrap()
-                    .set_city_state(Some(c6_rules::CityState::Vilnius));
-                w.set_met(actor, minor);
-                w.add_envoys(actor, minor, 1);
             }
             52 => {
                 let plot = PlotId::new(1653);
@@ -675,16 +648,12 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1505), 1);
             }
             56 => {
-                // Supply the prerequisite before Horseback Riding.
-                w.player_mut(actor).unwrap().insert_tech(i.archery);
                 improve(&mut w, cities[1], 1438, i.plantation);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 0);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 1);
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 1);
             }
             57 => {
-                // First Classical tech in the historic moments ledger.
-                w.player_mut(actor).unwrap().insert_tech(i.horseback_riding);
                 // The rival earned Hypatia. Supply the successor identity
                 // from the timeline, leaving the drawn Classical price intact.
                 let euclid = c6_rules::great_people::individuals()
@@ -805,19 +774,7 @@ fn check_opening(cards: Option<&Value>) {
                 );
             }
             69 => {
-                // Match both observed tree counts for the price. The save
-                // does not establish the individual advances.
-                let mut p = w.player_mut(actor).unwrap();
-                for tech in [i.currency, i.wheel, i.bronze_working, i.masonry] {
-                    p.insert_tech(tech);
-                }
-                for civic in [
-                    i.c_military_tradition,
-                    i.c_games_and_recreation,
-                    i.c_defensive_tactics,
-                ] {
-                    p.insert_civic(civic);
-                }
+                let p = w.state().players().get(actor).unwrap();
                 assert_eq!(row["stats"]["TechsAcquired"], p.techs.count());
                 assert_eq!(row["stats"]["CivicsAcquired"], p.civics.count());
                 assert_eq!(pair["cities"][0]["districts"][1]["plot"], 1653);
@@ -864,9 +821,6 @@ fn check_opening(cards: Option<&Value>) {
             }
             77 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
-                // The twelfth discovery is unidentified. Leave Mathematics
-                // open for Euclid rather than assuming it was researched.
-                w.player_mut(actor).unwrap().insert_tech(i.iron_working);
                 assert_eq!(
                     row["stats"]["TechsAcquired"],
                     w.state().players().get(actor).unwrap().techs.count()
@@ -876,16 +830,13 @@ fn check_opening(cards: Option<&Value>) {
                 }
             }
             78 => {
-                let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
-                let mut p = w.player_mut(actor).unwrap();
-                p.insert_civic(feudalism);
+                let p = w.state().players().get(actor).unwrap();
                 assert_eq!(
                     pair["turns"][78]["stats"]["CivicsAcquired"],
                     p.civics.count()
                 );
             }
             79 => {
-                w.player_mut(actor).unwrap().insert_tech(i.apprenticeship);
                 improve(&mut w, cities[2], 1797, i.mine);
                 economy::citizens::lock(r, &mut w, cities[2], PlotId::new(1799), 0);
                 economy::citizens::lock(r, &mut w, cities[2], PlotId::new(1797), 1);
@@ -925,9 +876,6 @@ fn check_opening(cards: Option<&Value>) {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 assert_eq!(records[0]["BuildingsBuiltByType"]["BUILDING_WATER_MILL"], 1);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 1);
-                w.player_mut(actor)
-                    .unwrap()
-                    .insert_civic(i.c_drama_and_poetry);
             }
             84 => order(&mut w, cities[1], ProductionItem::Building(i.ancient_walls)),
             85 => {
@@ -960,7 +908,6 @@ fn check_opening(cards: Option<&Value>) {
             86 => {
                 let k = policy("natural_philosophy");
                 let mut p = w.player_mut(actor).unwrap();
-                p.insert_civic(r.policies[k.index()].prereq_civic.unwrap());
                 p.active_policies_mut()
                     .retain(|&k| k != i.urban_planning && k != policy("corvee"));
                 p.active_policies_mut().extend([k, i.colonization]);
@@ -969,6 +916,9 @@ fn check_opening(cards: Option<&Value>) {
         }
         if let Some(records) = cards {
             policies::apply_enactments(&mut w, actor, turn, records);
+        }
+        if turn == 51 {
+            policies::caguana(&mut w, actor, cards.is_some(), 0);
         }
     }
     assert_eq!((city_matches, rate_matches), (162, 231));

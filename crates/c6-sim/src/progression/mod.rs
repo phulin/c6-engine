@@ -60,7 +60,7 @@ pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Play
     if era != p.era {
         let old = p.era;
         world.player_mut(actor).unwrap().set_era(era);
-        gossip::era_changed(world, actor, old, era);
+        gossip::era_changed(world, actor, Some(old), era);
         crate::economy::routes::upgrade(rules, world, actor, era);
     }
 }

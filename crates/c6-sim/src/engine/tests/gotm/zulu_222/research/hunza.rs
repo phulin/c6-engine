@@ -247,3 +247,190 @@ fn gotm_222_hunza() {
         i64::from(num(&ratings["civics"][20]["progress_q8"]["3"])) * TICK
     );
 }
+
+fn begin_archive(w: &mut WorldMut<'_>) {
+    use c6_state::intelligence::Contact;
+    let [a, b] = [0, 1].map(PlayerId::new);
+    w.set_met(a, b);
+    w.edit_intelligence(|intel| {
+        intel.record(
+            a,
+            b,
+            Contact {
+                since: 1,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        )
+    });
+}
+
+fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {
+    use c6_state::intelligence::Occurrence;
+    s.intelligence()
+        .occurrences()
+        .iter()
+        .filter_map(|item| match *item {
+            Occurrence::EraChanged {
+                turn,
+                subject,
+                old,
+                new,
+            } if subject == player => Some(serde_json::json!([
+                turn,
+                subject.index(),
+                old.map(|e| e as u8),
+                new as u8
+            ])),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn ancient_conversion_has_one_initial_era_after_reload() {
+    let (r, i) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add(&mut w, PlayerKind::Major);
+    add(&mut w, PlayerKind::Major);
+    let barb = add(&mut w, PlayerKind::Barbarian);
+    begin_archive(&mut w);
+    w.set_turn(80);
+    let site = PlotId::new(34);
+    reserve(&mut w, site, 120);
+    let mut rt = SimRuntime::rebuild(&s);
+    world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    let owner = s.city_at_plot(site).unwrap().1.owner;
+    progression::activate_era(r, &mut s.world_mut(&mut log), owner);
+    assert_eq!(
+        era_signals(&s, owner),
+        [serde_json::json!([80, 3, null, 0])]
+    );
+    assert!(s.intelligence().reports(PlayerId::new(0)).is_empty());
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair, dated ratings and clans"]
+fn gotm_222_seven_initial_eras_and_shaka() {
+    use CityState::*;
+    let read = |k| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let clans = read("C6_GOTM_222_CLANS");
+    let actions = &ratings["actions"];
+    let ledger = actions["eras"].as_array().unwrap();
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    // Independent conversions on recorded camp sites. No assumptions
+    // about the interval before a lost minor regained its original city.
+    for (n, identity) in [Venice, Vilnius, Muscat, Cardiff, Yerevan, HongKong, Hunza]
+        .into_iter()
+        .enumerate()
+    {
+        let seat = 12 + n;
+        let site = num(&actions["centers"][seat.to_string()]);
+        assert_eq!(
+            clans[1]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|t| num(&t["x"]) + 74 * num(&t["y"]) == site)
+                .count(),
+            1
+        );
+        let turn = num(&ratings["declarations"]["TOTALCITIESBUILT"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x[1] == seat)
+            .unwrap()[0]);
+        let expected: Vec<_> = ledger
+            .iter()
+            .filter(|x| x[1] == seat && x[0] == turn)
+            .cloned()
+            .collect();
+        assert_eq!(expected.len(), 2);
+        let start = [
+            Era::Classical,
+            Era::Medieval,
+            Era::Medieval,
+            Era::Medieval,
+            Era::Medieval,
+            Era::Renaissance,
+            Era::Industrial,
+        ][n];
+        let mut s = opening(&pair, Leader::Shaka);
+        let mut w = s.world_mut(&mut log);
+        begin_archive(&mut w);
+        let barb = add(&mut w, PlayerKind::Barbarian);
+        while w.state().players().slot_count() < seat {
+            add(&mut w, PlayerKind::CityState);
+        }
+        w.set_turn(turn);
+        w.set_world_era(start);
+        reserve(&mut w, PlotId::new(site), 120);
+        w.set_clan_seats(vec![(identity, Difficulty::Deity)]);
+        let mut rt = SimRuntime::rebuild(&s);
+        world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
+        let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
+        assert_eq!(s.players().get(owner).unwrap().era, start);
+        assert_eq!(era_signals(&s, owner), expected[..1]);
+        progression::activate_era(r, &mut s.world_mut(&mut log), owner);
+        assert_eq!(era_signals(&s, owner), expected);
+    }
+    let mut s = opening(&pair, Leader::Shaka);
+    let mut w = s.world_mut(&mut log);
+    begin_archive(&mut w);
+    let actor = PlayerId::new(0);
+    // The T177 Steel occurrence follows an influence signal. An
+    // after-activation completion is consistent with the T178 change.
+    for turn in 1..=211 {
+        w.set_turn(turn);
+        if turn == 177 {
+            progression::activate_era(r, &mut w, actor);
+        }
+        let discoveries = |name: &str| {
+            actions["discoveries"][name]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(move |x| x[0] == turn)
+                .map(|x| num(&x[1]) as u16)
+        };
+        for n in discoveries("TechsAcquired") {
+            w.player_mut(actor).unwrap().insert_tech(
+                r.techs
+                    .iter()
+                    .find(|d| d.collection_index == n)
+                    .unwrap()
+                    .kind,
+            );
+        }
+        for n in discoveries("CivicsAcquired") {
+            w.player_mut(actor).unwrap().insert_civic(
+                r.civics
+                    .iter()
+                    .find(|d| d.collection_index == n)
+                    .unwrap()
+                    .kind,
+            );
+        }
+        if turn != 177 {
+            progression::activate_era(r, &mut w, actor);
+        }
+    }
+    assert_eq!(
+        era_signals(&s, actor),
+        ledger
+            .iter()
+            .filter(|x| x[1] == 0)
+            .cloned()
+            .collect::<Vec<_>>()
+    );
+}

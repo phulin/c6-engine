@@ -228,7 +228,8 @@ pub enum Occurrence {
     EraChanged {
         turn: u32,
         subject: PlayerId,
-        old: c6_rules::Era,
+        /// A player initialized during play has no previous era.
+        old: Option<c6_rules::Era>,
         new: c6_rules::Era,
     },
     Incident(Incident),

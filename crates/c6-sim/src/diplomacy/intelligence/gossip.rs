@@ -82,7 +82,7 @@ pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
 pub(crate) fn era_changed(
     w: &mut WorldMut<'_>,
     subject: PlayerId,
-    old: c6_rules::Era,
+    old: Option<c6_rules::Era>,
     new: c6_rules::Era,
 ) {
     if w.state().intelligence().has_contacts() {

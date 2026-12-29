@@ -46,7 +46,57 @@ def actions(core, save, pair, policies):
             target = dict(improvement=targets[imp & 0xffffffff])
         raids.append(dict(turn=turn, unit=units[key], **target))
     check(len(raids) == 10, "pillage occurrences")
-    return dict(cards=cards, changes=changes, pillages=raids, hires=hires(core, save, pair))
+    influence = [[t, seat] for t, seat, _ in occurrences("CITY_STATE_INFLUENCE")]
+    check(len(influence) == 30 and all(6 <= seat <= 18 for _, seat in influence),
+          "city-state influence")
+    settlers = []
+    for turn, unit, _ in occurrences("TRAIN_SETTLER"):
+        check(unit == save.type_id("UNIT_SETTLER"), "founder type")
+        settlers.append(turn)
+    check(len(settlers) == 6, "settler occurrences")
+
+    # Use the same collection indices as the validated research vectors.
+    # Gossip omits obsolete research. Only require complete coverage in
+    # the opening where the next sample confirms each individual increase.
+    discoveries = {}
+    for kind, field, prefix, first, size, total in [
+        ("RESEARCH_TECH", "TechsAcquired", "TECH_", "POTTERY", 77, 49),
+        ("CULTUREVATE_CIVIC", "CivicsAcquired", "CIVIC_", "CODE_OF_LAWS", 61, 37),
+    ]:
+        marker = struct.pack("<II", size, save.type_id(prefix + first))
+        pos = next(hit.start() for hit in re.finditer(re.escape(marker), core)
+                   if core.startswith(marker, hit.start() + 4 + 5 * size))
+        ids = {struct.unpack_from("<I", core, pos + 4 + n * 5)[0]: n for n in range(size)}
+        rows = [[turn, ids[key]] for turn, key, _ in occurrences(kind)]
+        check(len(rows) == total and len({n for _, n in rows}) == total, kind)
+        for row in pair["turns"][:88]:
+            check(sum(turn < row["turn"] for turn, _ in rows) == row["stats"][field],
+                  "opening " + field)
+        discoveries[field] = rows
+    era_keys = {save.type_id("ERA_" + key): n for n, key in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL MODERN ATOMIC INFORMATION FUTURE".split())}
+    marker = struct.pack("<I", save.type_id("GOSSIP_ERA_CHANGED")) * 2
+    eras = []
+    for hit in re.compile(re.escape(marker)).finditer(core, start + 8, end):
+        turn, owner, version, old, new = struct.unpack_from("<iiiII", core, hit.end())
+        check(version == 6 and 1 <= turn <= 211 and 0 <= owner < 64, "era header")
+        eras.append([turn, owner, None if old == 0xffffffff else era_keys[old], era_keys[new]])
+    check(len(eras) == 91 and sum(row[1] == 0 for row in eras) == 6, "era changes")
+    # Some capital headers record a later recovery. Use the first city
+    # graph and initial era assignment for the original conversion date.
+    centers = {}
+    for owner in range(12, 19):
+        for n, plot in enumerate(pair["end"]["plots"]):
+            if plot.get("saved_owner") != owner or not plot.get("placed"):
+                continue
+            header = struct.pack("<9i", 51, 65536, plot["x"], plot["y"], owner, owner, owner, -1, 65536)
+            if core.count(header) == 1:
+                check(owner not in centers, "multiple original capitals")
+                centers[owner] = n
+    check(len(centers) == 7, "converted capitals")
+    return dict(eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
+                hires=hires(core, save, pair), influence=influence, settlers=settlers,
+                discoveries=discoveries)
 
 
 def hires(core, save, pair):

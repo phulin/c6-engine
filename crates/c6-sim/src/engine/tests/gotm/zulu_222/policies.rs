@@ -404,6 +404,23 @@ fn gotm_222_recorded_chiefdom() {
         records["changes"][0],
         serde_json::json!([50, "classical_republic"])
     );
+    for (name, expected) in [("TechsAcquired", TECHS), ("CivicsAcquired", CIVICS)] {
+        let actual: Vec<(u32, u16)> =
+            serde_json::from_value(records["discoveries"][name].clone()).unwrap();
+        assert_eq!(
+            actual
+                .into_iter()
+                .take_while(|&(t, _)| t <= 87)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    assert_eq!(
+        records["settlers"],
+        serde_json::json!([25, 52, 87, 91, 111, 196])
+    );
+    assert_eq!(records["influence"][0], serde_json::json!([51, 11]));
+    assert_eq!(ratings["minor_slots"]["leaders"][5], "CAGUANA");
     check_opening(Some(&records["cards"]));
 }
 
@@ -429,5 +446,181 @@ pub(super) fn apply_enactments(
             active.retain(|&k| r.policy(k).slot != c6_rules::PolicySlotKind::Diplomatic);
         }
         active.extend(rows.iter().map(|v| policy(v.as_str().unwrap())));
+    }
+}
+
+// Collection indices from the two sets of research vectors. Keep the
+// opening independently runnable with just the pair. The dated test
+// below cross-checks every entry against the occurrence stream.
+const TECHS: [(u32, u16); 13] = [
+    (10, 2),
+    (17, 0),
+    (31, 1),
+    (37, 5),
+    (38, 7),
+    (44, 4),
+    (48, 6),
+    (50, 8),
+    (57, 13),
+    (63, 12),
+    (66, 9),
+    (76, 10),
+    (79, 20),
+];
+const CIVICS: [(u32, u16); 13] = [
+    (13, 0),
+    (19, 2),
+    (37, 5),
+    (38, 1),
+    (46, 4),
+    (50, 8),
+    (51, 6),
+    (52, 3),
+    (57, 7),
+    (65, 11),
+    (78, 15),
+    (83, 9),
+    (86, 12),
+];
+
+pub(super) fn discoveries(w: &mut c6_state::WorldMut<'_>, actor: PlayerId, turn: u32) {
+    let (r, _) = stock_rules();
+    if let Some(&(_, n)) = TECHS.iter().find(|&&(t, _)| t == turn) {
+        let k = r
+            .techs
+            .iter()
+            .find(|d| d.collection_index == n)
+            .unwrap()
+            .kind;
+        crate::progression::grant_technology(r, w, actor, k);
+    }
+    if let Some(&(_, n)) = CIVICS.iter().find(|&&(t, _)| t == turn) {
+        let k = r
+            .civics
+            .iter()
+            .find(|d| d.collection_index == n)
+            .unwrap()
+            .kind;
+        crate::progression::grant_civic(r, w, actor, k);
+    }
+}
+
+pub(super) fn caguana(
+    w: &mut c6_state::WorldMut<'_>,
+    actor: PlayerId,
+    league: bool,
+    opposition: u16,
+) {
+    let (r, i) = stock_rules();
+    use c6_rules::CityState::*;
+    let [_, _, _, _, _, minor] = [
+        Samarkand,
+        MohenjoDaro,
+        Kabul,
+        Jerusalem,
+        Chinguetti,
+        Caguana,
+    ]
+    .map(|key| {
+        let id = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(id).unwrap().set_city_state(Some(key));
+        id
+    });
+    assert_eq!(minor, PlayerId::new(11));
+    w.set_met(actor, minor);
+    if opposition > 0 {
+        let rival = PlayerId::new(3);
+        w.set_met(rival, minor);
+        w.add_envoys(rival, minor, opposition);
+    }
+    assert_eq!(w.state().players().get(actor).unwrap().envoys_available, 1);
+    crate::diplomacy::can_send_envoy(w.state(), actor, minor).unwrap();
+    crate::diplomacy::apply_send_envoy(w, actor, minor);
+    assert_eq!(w.state().players().get(actor).unwrap().envoys_available, 0);
+    assert_eq!(
+        w.state().effective_envoys(actor, minor),
+        if league { 2 } else { 1 }
+    );
+}
+
+#[test]
+fn caguana_first_envoy_reports_only_the_two_token_tie() {
+    use c6_state::intelligence::{Contact, Gossip, Occurrence};
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [actor, observer, ..] = [(); 6].map(|_| {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            80,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ))
+    });
+    w.set_turn(51);
+    w.set_met(actor, observer);
+    w.edit_intelligence(|intel| {
+        intel.record(
+            observer,
+            actor,
+            Contact {
+                since: 1,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        )
+    });
+    discoveries(&mut w, actor, 51);
+    let league = r
+        .policies
+        .iter()
+        .find(|p| p.key == "diplomatic_league")
+        .unwrap()
+        .kind;
+    w.player_mut(actor)
+        .unwrap()
+        .active_policies_mut()
+        .push(league);
+    // XP2 records a change reaching the maximum, even without a suzerain.
+    // The real maximum at T51 is unknown.
+    for (rival, count) in [(0, 2), (1, 2), (2, 1), (3, 0)] {
+        let mut case = s.clone();
+        caguana(&mut case.world_mut(&mut log), actor, true, rival);
+        let intel = case.intelligence();
+        let reports = intel
+            .occurrences()
+            .iter()
+            .filter(|item| {
+                matches!(item, Occurrence::Incident(i)
+                if i.turn == 51 && i.subject == actor
+                    && i.other == Some(PlayerId::new(11))
+                    && i.kind == Gossip::Influence)
+            })
+            .count();
+        assert_eq!(reports, count);
+        assert!(intel.pending.is_empty());
     }
 }
