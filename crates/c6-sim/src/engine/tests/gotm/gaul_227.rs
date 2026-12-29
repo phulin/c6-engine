@@ -657,16 +657,10 @@ fn gotm_227_final_tourism() {
         }
     }
     districts::theaters(&pair, w.state(), &cities);
+    excavations::displays(&pair, &mut w, &cities);
+    assert_eq!(cities.len(), 15);
     let mut diffs = vec![];
     for (id, c) in cities {
-        if c["districts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|d| d["type"] == "DISTRICT_THEATER")
-        {
-            continue;
-        }
         let observed = num(&report(&pair, c)["Tourism"]["221"]) as i32;
         let actual = culture::city_tourism_per_turn(r, w.state(), id).unwrap();
         if actual != observed {

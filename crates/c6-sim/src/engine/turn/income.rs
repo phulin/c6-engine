@@ -24,10 +24,7 @@ pub(in crate::engine) fn report_city_changes(
 
 /// Consume once at each settlement boundary. Nested grants can affect
 /// either player, in an order that cannot be recovered from ownership masks.
-pub(in crate::engine) fn report_progress(
-    world: &mut c6_state::WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut Vec<GameEvent>) {
     use c6_state::Delta;
     use c6_state::delta::ResearchCompletion;
     for delta in world.take_progress() {

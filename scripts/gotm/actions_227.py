@@ -127,11 +127,13 @@ def excavations(core, save, moments, pair):
     keys = {save.type_id(f"GREATWORK_ARTIFACT_{i + 1}"): i for i in range(25)}
     r = save.Reader(core, 33872392)
     save.require(r.count() == 112, "global Great Works")
+    works = []
     finds = []
     for index in range(112):
         version, key, origin, turn = r.read("iIii")
         name = r.string()
         save.require(version == 6, "Great Work version")
+        works.append((key, origin, turn, name))
         if key in keys:
             finds.append((index, key, origin, turn, name))
     tag = struct.pack("<I", save.type_id("GOSSIP_ARTIFACT_EXTRACTED"))
@@ -152,9 +154,51 @@ def excavations(core, save, moments, pair):
         if m["seat"] == 0:
             save.require(name == "LOC_CITIZEN_GAUL_MODERN_FEMALE_9", "excavator")
             rows.append([turn, plot, index, kind, origin, *sites[plot]])
-    museum = "BUILDING_MUSEUM_ARTIFACT"
-    r = save.Reader(core, 3545980)
-    save.require([c["plot"] for c in pair["cities"] if c["live_buildings"].get(museum) == 3006]
-                 == [2924] and r.read("Ii") == (save.type_id(museum), 3)
-                 and [r.read("iii") for _ in range(3)] == [(10, 1, row[2]) for row in rows],
-                 "Gaul artifact collection")
+
+    # Sequential collection rows, including all empty slots.
+    def collection(reader, building, kind, count):
+        save.require(reader.read("Ii") == (save.type_id("BUILDING_" + building), count),
+                     building)
+        slots = []
+        for _ in range(count):
+            version, slot_kind, index = reader.read("iii")
+            save.require((version, slot_kind) == (10, kind) and -1 <= index < len(works), building)
+            slots.append(index)
+        return slots
+
+    r = save.Reader(core, 3498208)
+    save.require(collection(r, "PALACE", 4, 1) == [-1] and
+                 collection(r, "AMPHITHEATER", 6, 2) == [-1, -1], "capital empty slots")
+    art = collection(r, "MUSEUM_ART", 0, 3)
+    save.require(-1 not in art and len(set(art)) == 3, "full Art Museum")
+    save.require(collection(r, "BROADCAST_CENTER", 3, 1) == [-1], "capital music")
+    r = save.Reader(core, 3545948)
+    save.require(collection(r, "AMPHITHEATER", 6, 2) == [-1, -1] and
+                 collection(r, "MUSEUM_ARTIFACT", 1, 3) == [row[2] for row in rows] and
+                 collection(r, "BROADCAST_CENTER", 3, 1) == [-1], "Gaul artifact collection")
+    for building, site, center in (("MUSEUM_ART", 3173, 3427), ("MUSEUM_ARTIFACT", 3006, 2924)):
+        save.require([c["plot"] for c in pair["cities"]
+                      if c["live_buildings"].get("BUILDING_" + building) == site] == [center],
+                     building)
+    artists = {save.type_id("GREATWORK_" + key): (person, int(key[-1]) - 1)
+               for key, person in (("TOHAKU_1", "HASEGAWA_TOHAKU"),
+                                   ("BEHZAD_2", "KAMAL_UD_DIN_BEHZAD"),
+                                   ("YING_3", "QIU_YING"))}
+    displays = pair["landscapes"] = []
+    for index in art:
+        key, origin, turn, name = works[index]
+        person, ordinal = artists[key]
+        save.require(name == "LOC_GREAT_PERSON_INDIVIDUAL_" + person + "_NAME", "artist")
+        displays.append([index, person.lower(), ordinal, origin, turn])
+
+    # Gaul's parallel civic vectors preserve Inspiration flags after completion.
+    r = save.Reader(core, 3890976)
+    vectors = []
+    for fmt in ("IB", "IB", "Ii"):
+        save.require(r.count() == 61, "civic count")
+        vectors.append([r.read(fmt) for _ in range(61)])
+    keys = [k for k, _ in vectors[0]]
+    save.require(len(set(keys)) == 61 and keys[0] == save.type_id("CIVIC_CODE_OF_LAWS")
+                 and all([k for k, _ in v] == keys for v in vectors), "Gaul civic order")
+    heritage = save.type_id("CIVIC_CULTURAL_HERITAGE")
+    pair["cultural_heritage"] = [dict(v)[heritage] for v in vectors]

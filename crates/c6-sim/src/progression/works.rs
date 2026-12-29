@@ -1,4 +1,5 @@
 //! Great Work creation, display, theming and transfers.
+use crate::GameEvent;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BuildingKind, PlayerId, UnitId, Yields};
 use c6_rules::{
@@ -620,39 +621,83 @@ pub fn validate(
 }
 
 /// Commit the selected work once for either activation command.
-pub(super) fn publish(rules: &CompiledRules, world: &mut WorldMut<'_>, work: Work) {
+pub(super) fn publish(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    work: Work,
+    events: &mut Vec<GameEvent>,
+) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
     world.edit_great_people(|g| g.created.push(id));
     world.edit_works(slot.city, |v| v.push(work));
-    inspire_if_themed(rules, world, slot);
+    report_placement(
+        rules,
+        world,
+        slot,
+        events,
+        GameEvent::GreatWorkCreated { work },
+    );
     super::great_people::activated(rules, world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
     super::great_people::finish_activation(rules, world, creator, expended);
 }
 
-pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Order) {
+/// CheckForThemedBuilding dispatches the boost synchronously. Any
+/// Inspiration, dedication or completion precedes the placement report.
+pub(super) fn report_placement(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    slot: Slot,
+    events: &mut Vec<GameEvent>,
+    report: GameEvent,
+) {
+    inspire_if_themed(rules, world, slot);
+    crate::engine::report_progress(world, events);
+    events.push(report);
+}
+
+pub(crate) fn apply(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    order: Order,
+    events: &mut Vec<GameEvent>,
+) {
     match order {
         Order::Create { creator, slot } => {
             let actor = world.state().units().get(creator).unwrap().owner;
             let work = creation(rules, world.state(), actor, creator).unwrap();
             debug_assert_eq!(work.slot, slot);
-            publish(rules, world, work);
+            publish(rules, world, work, events);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();
             let b = at(world.state(), to);
             world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
-            world.edit_works(to.city, |v| {
-                v.retain(|w| w.slot != to);
-                v.push(Work { slot: to, ..a });
-            });
+            // MOVE_GREAT_WORK checks the source collection while the
+            // destination is still empty, even within one building.
             if let Some(b) = b {
-                world.edit_works(from.city, |v| v.push(Work { slot: from, ..b }));
-                inspire_if_themed(rules, world, from);
+                world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
+                let work = Work { slot: from, ..b };
+                world.edit_works(from.city, |v| v.push(work));
+                report_placement(
+                    rules,
+                    world,
+                    from,
+                    events,
+                    GameEvent::GreatWorkMoved { from: to, work },
+                );
             }
-            inspire_if_themed(rules, world, to);
+            let work = Work { slot: to, ..a };
+            world.edit_works(to.city, |v| v.push(work));
+            report_placement(
+                rules,
+                world,
+                to,
+                events,
+                GameEvent::GreatWorkMoved { from, work },
+            );
         }
     }
 }
@@ -838,6 +883,6 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     assert!(validate(rules, world.state(), actor, order).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    apply(rules, &mut world, order);
+    apply(rules, &mut world, order, &mut Vec::new());
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

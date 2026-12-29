@@ -452,6 +452,15 @@ pub enum GameEvent {
         unit: UnitId,
         artifact: c6_state::archaeology::Artifact,
     },
+    /// The creator may retire immediately after this placement.
+    GreatWorkCreated {
+        work: c6_state::works::Work,
+    },
+    /// The work carries its new slot. A swap reports the displaced work first.
+    GreatWorkMoved {
+        from: c6_state::works::Slot,
+        work: c6_state::works::Work,
+    },
     ArtifactPlaced {
         work: c6_state::works::Work,
     },

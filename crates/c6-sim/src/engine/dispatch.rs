@@ -221,7 +221,7 @@ impl Simulator {
             }
             Plan::GreatWork(order) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::works::apply(&self.rules, &mut world, order);
+                progression::works::apply(&self.rules, &mut world, order, &mut events);
             }
             Plan::Congress(op) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

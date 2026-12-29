@@ -257,7 +257,7 @@ impl Activation {
         events: &mut Vec<GameEvent>,
     ) {
         match self.0 {
-            Plan::Publish(work) => progression::works::publish(r, w, work),
+            Plan::Publish(work) => progression::works::publish(r, w, work, events),
             Plan::SpendCharge(plan) => plan.apply(r, ids, w, rt, actor, events),
         }
     }

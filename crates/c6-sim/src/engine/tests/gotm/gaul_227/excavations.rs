@@ -316,3 +316,136 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         }
     }
 }
+
+/// Supply both inventories exactly as stored, without attributing any
+/// particular transfer orders to Gaul.
+pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::CityId, &Value)]) {
+    use c6_rules::{
+        WorkKind,
+        great_people::individuals,
+        works::{Artwork, Object, WorkId},
+    };
+    use c6_state::{
+        archaeology::Artifact,
+        works::{Authorship, Slot, Venue, Work},
+    };
+    let (r, _) = stock_rules();
+    let (city, capital) = cities[0];
+    assert_eq!(capital["plot"], 3427);
+    let art = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "museum_art")
+        .unwrap()
+        .kind;
+    w.add_city_building(city, art);
+    let venue = Venue::Building(art);
+    assert_eq!(
+        pair["landscapes"],
+        serde_json::json!([
+            [65, "hasegawa_tohaku", 0, 3, 185],
+            [19, "kamal_ud_din_behzad", 1, 3, 121],
+            [50, "qiu_ying", 2, 6, 164],
+        ])
+    );
+    for (index, row) in pair["landscapes"].as_array().unwrap().iter().enumerate() {
+        let person = individuals().find(|(_, p)| row[1] == p.key).unwrap().0;
+        let id = WorkId {
+            person,
+            ordinal: num(&row[2]) as u8,
+        };
+        assert_eq!(id.object(), Some(Object::Art(Artwork::Landscape)));
+        let turn = num(&row[4]);
+        w.edit_great_people(|g| g.created.push(id));
+        w.edit_works(city, |v| {
+            v.push(Work {
+                authorship: Some(Authorship {
+                    id,
+                    origin: PlayerId::new(num(&row[3])),
+                    turn,
+                }),
+                slot: Slot {
+                    city,
+                    venue,
+                    index: index as u8,
+                },
+                kind: WorkKind::Art,
+                creator: UnitId::NONE,
+                movable_on: turn + 10,
+                artifact: None,
+                relic: None,
+            })
+        });
+    }
+    let c = w.state().cities().get(city).unwrap();
+    assert!(works::themed(r, c, venue));
+    let (y, t) = works::owner_output(r, w.state(), c);
+    assert_eq!((y.culture, t), (1800, 20));
+    let reports = &report(pair, capital)["Tourism"];
+    assert_eq!((num(&reports["195"]) - num(&reports["194"])) as i32, t);
+    assert_eq!(pair["cultural_heritage"], serde_json::json!([1, 1, 0]));
+    // Independent control. Check the Inspiration against the stored flag
+    // without assuming when the submitted player earned it.
+    let slot = c.works[2].slot;
+    works::inspire_if_themed(r, w, slot);
+    let d = r.archaeology.unwrap();
+    assert!(
+        w.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .civic_boosts
+            .contains(d.heritage.index())
+    );
+    let (city, record) = cities[2];
+    assert_eq!(record["plot"], 2924);
+    w.add_city_building(city, d.museum);
+    let venue = Venue::Building(d.museum);
+    for (index, (source, era, opponent)) in [
+        (Source::Village, Era::Ancient, None),
+        (
+            Source::Battle,
+            Era::Medieval,
+            Some((PlayerId::new(63), Era::Medieval)),
+        ),
+        (Source::Camp, Era::Classical, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let row = &pair["excavations"][index];
+        let turn = num(&row[0]);
+        let site = Record {
+            plot: PlotId::new(num(&row[1])),
+            source,
+            actor: PlayerId::new(num(&row[6])),
+            era,
+            opponent,
+        };
+        let artifact = Artifact {
+            kind: num(&row[3]) as u8,
+            origin: PlayerId::new(num(&row[4])),
+            site,
+            turn,
+        };
+        w.edit_works(city, |v| {
+            v.push(Work {
+                authorship: None,
+                artifact: Some(artifact),
+                relic: None,
+                slot: Slot {
+                    city,
+                    venue,
+                    index: index as u8,
+                },
+                kind: WorkKind::Artifact,
+                creator: UnitId::NONE,
+                movable_on: turn,
+            })
+        });
+    }
+    let c = w.state().cities().get(city).unwrap();
+    assert!(!works::themed(r, c, venue));
+    let (y, t) = works::owner_output(r, w.state(), c);
+    assert_eq!((y.culture, t), (900, 9));
+}

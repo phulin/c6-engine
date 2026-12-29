@@ -215,7 +215,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
         to: last(b),
     };
     works::validate(r, w.state(), MALI, swap).unwrap();
-    works::apply(r, &mut w, swap);
+    works::apply(r, &mut w, swap, &mut Vec::new());
     assert_eq!(w.state().archaeology().excavations, before);
     assert_eq!([a, b].map(|city| output(w.state(), city)), [18, 9]);
     let row = pair["city_entities"]

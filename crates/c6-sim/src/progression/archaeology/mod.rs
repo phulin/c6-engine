@@ -286,8 +286,7 @@ pub(crate) fn choose(
             v.retain(|old| old.slot != work.slot);
             v.push(work);
         });
-        super::works::inspire_if_themed(r, w, work.slot);
-        events.push(GameEvent::ArtifactPlaced { work });
+        super::works::report_placement(r, w, work.slot, events, GameEvent::ArtifactPlaced { work });
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
         // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the

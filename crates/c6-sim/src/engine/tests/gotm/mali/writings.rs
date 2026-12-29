@@ -130,7 +130,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         },
     };
     works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(r, &mut w, transfer);
+    works::apply(r, &mut w, transfer, &mut Vec::new());
     // Isolate the two writings displayed at 2708 at submission. Their
     // creation dates and origins are known. Earlier display dates are not.
     for (index, key, origin, turn) in [(0, "geoffrey_chaucer", 2, 105), (1, "sun_tzu", 1, 118)] {
@@ -361,7 +361,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
                 },
             };
             works::validate(r, w.state(), actor, transfer).unwrap();
-            works::apply(r, &mut w, transfer);
+            works::apply(r, &mut w, transfer, &mut Vec::new());
             assert!(works::creation(r, w.state(), actor, composer).is_none());
         }
     }

@@ -172,11 +172,20 @@ fn purchase_dig_resume_choose_and_theme() {
             )
             .is_err()
         );
-        sim.execute(
-            A,
-            Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
-        )
-        .unwrap();
+        let report = sim
+            .execute(
+                A,
+                Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
+            )
+            .unwrap();
+        if i == 2 {
+            let position =
+                |test: fn(&GameEvent) -> bool| report.events.iter().position(test).unwrap();
+            assert!(
+                position(|e| matches!(e, GameEvent::ResearchBoosted { .. }))
+                    < position(|e| matches!(e, GameEvent::ArtifactPlaced { .. }))
+            );
+        }
         let city = sim.state().cities().get(city).unwrap();
         let artifact = city.works[i].artifact.unwrap();
         assert_eq!(artifact.origin, player);

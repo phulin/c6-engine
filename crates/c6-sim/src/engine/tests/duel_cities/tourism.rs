@@ -37,7 +37,7 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
         slot: work.slot,
     };
     works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(r, w, order);
+    works::apply(r, w, order, &mut Vec::new());
     assert!(
         w.state()
             .cities()
@@ -417,7 +417,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     let from = w.state().cities().get(next).unwrap().works[0].slot;
     let order = works::Order::Move { from, to: old };
     works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(r, &mut w, order);
+    works::apply(r, &mut w, order, &mut Vec::new());
     assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
     works::relic(r, &mut w, CHINA, UnitId::NONE);
     settle_tourism(r, &mut w, CHINA);

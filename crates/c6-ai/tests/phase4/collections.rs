@@ -67,14 +67,20 @@ pub(super) fn create(s: &mut Simulator, creator: UnitId) -> Work {
             .creatable_work(creator)
             .is_none()
     );
-    s.execute(
-        A,
-        Command::GreatWork(Order::Create {
-            creator,
-            slot: work.slot,
-        }),
-    )
-    .unwrap();
+    let report = s
+        .execute(
+            A,
+            Command::GreatWork(Order::Create {
+                creator,
+                slot: work.slot,
+            }),
+        )
+        .unwrap();
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::GreatWorkCreated { work })
+    );
     assert!(
         s.state()
             .cities()
@@ -253,7 +259,27 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
             .unwrap()
             .can_move_work(replacement.slot, sculpture.slot)
     );
-    s.execute(A, swap.clone()).unwrap();
+    let report = s.execute(A, swap.clone()).unwrap();
+    let updates: Vec<_> = report
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                GameEvent::GreatWorkMoved { .. } | GameEvent::ResearchBoosted { .. }
+            )
+        })
+        .collect();
+    assert!(
+        matches!(&updates[..], [
+        GameEvent::GreatWorkMoved { from, work: displaced },
+        GameEvent::ResearchBoosted { .. },
+        GameEvent::GreatWorkMoved { from: other, work: delivered }
+    ] if *from == sculpture.slot && *other == replacement.slot
+        && displaced.slot == replacement.slot && displaced.authorship == sculpture.authorship
+        && delivered.slot == sculpture.slot && delivered.authorship == replacement.authorship),
+        "{updates:?}"
+    );
     assert_eq!(output(&s), (1800, 12));
     assert!(
         s.state()
@@ -310,8 +336,13 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
             .can_activate_great_person(general)
     );
     let mut automatic = Simulator::from_snapshot(s.snapshot()).with_runtime_verification(true);
-    automatic.execute(A, activate).unwrap();
+    let report = automatic.execute(A, activate).unwrap();
     let work = create(&mut s, general);
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::GreatWorkCreated { work })
+    );
     assert_eq!(
         bincode::serialize(s.state()).unwrap(),
         bincode::serialize(automatic.state()).unwrap()
@@ -532,7 +563,26 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
             artist = creator(w, 4, name);
         });
     }
-    create(&mut sim, artist);
+    let report = sim
+        .execute(
+            A,
+            Command::Unit(UnitOrder::ActivateGreatPerson { unit: artist }),
+        )
+        .unwrap();
+    let updates: Vec<_> = report
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                GameEvent::GreatWorkCreated { .. } | GameEvent::ResearchBoosted { .. }
+            )
+        })
+        .collect();
+    assert!(
+        matches!(&updates[..], [GameEvent::ResearchBoosted {..}, GameEvent::GreatWorkCreated {work}] if work.creator == artist),
+        "{updates:?}"
+    );
     sim = advance(&sim, turn + 3, |_| {});
     let c = sim.state().cities().get(city).unwrap();
     assert!(works::themed(
@@ -542,4 +592,71 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
     ));
     let (y, t) = works::output(c);
     assert_eq!((y.culture, t), (1800, 24));
+}
+
+#[test]
+fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
+    use c6_rules::{WorkKind, works::WorkId};
+    use c6_state::works::{Authorship, Venue};
+    // Start with a full collection and no prior placement signal.
+    let (mut sim, (from, to)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 20);
+        let museum = venue(w, city, 4, "museum_art");
+        let slot = |index| Slot {
+            city,
+            venue: Venue::Building(museum),
+            index,
+        };
+        w.set_turn(195);
+        for (index, (name, ordinal, turn)) in [
+            ("hasegawa_tohaku", 0, 185),
+            ("kamal_ud_din_behzad", 1, 121),
+            ("qiu_ying", 2, 164),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let person = individuals().find(|(_, p)| p.key == name).unwrap().0;
+            let id = WorkId { person, ordinal };
+            w.edit_great_people(|g| g.created.push(id));
+            w.edit_works(city, |v| {
+                v.push(Work {
+                    authorship: Some(Authorship {
+                        id,
+                        origin: B,
+                        turn,
+                    }),
+                    slot: slot(index as u8),
+                    creator: UnitId::NONE,
+                    kind: WorkKind::Art,
+                    artifact: None,
+                    relic: None,
+                    movable_on: turn + 10,
+                })
+            });
+        }
+        (slot(0), slot(1))
+    });
+    let report = sim
+        .execute(A, Command::GreatWork(Order::Move { from, to }))
+        .unwrap();
+    let updates: Vec<_> = report
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                GameEvent::GreatWorkMoved { .. } | GameEvent::ResearchBoosted { .. }
+            )
+        })
+        .collect();
+    assert!(
+        matches!(&updates[..], [
+        GameEvent::GreatWorkMoved { work: first,.. },
+        GameEvent::ResearchBoosted { .. },
+        GameEvent::GreatWorkMoved { work: second,.. }
+    ] if first.slot == from && second.slot == to),
+        "{updates:?}"
+    );
 }
