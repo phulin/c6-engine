@@ -161,6 +161,7 @@ pub enum Luxury {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Action {
     pub site: Site,
+    /// XP2 processes attachment targets in enum order, then by ModifierId within each target.
     pub effects: &'static [Effect],
 }
 
@@ -292,7 +293,7 @@ impl super::Individual {
             "zheng_he" => (harbor, &[IncomingGold, Trader, TradeCapacity]),
             "francis_drake" => (Vacant, &[Retire(DrakePlunder), Spawn(Privateer, true)]),
             "yi_sun_sin" => (Vacant, &[Spawn(Ironclad, true), Retire(IroncladCoal)]),
-            "ching_shih" => (Any, &[Retire(ChingPlunder), Gold(500)]),
+            "ching_shih" => (Any, &[Gold(500), Retire(ChingPlunder)]),
             "horatio_nelson" => (
                 harbor,
                 &[
@@ -422,7 +423,7 @@ impl super::Individual {
                 ],
             ),
             "emilie_du_chatelet" => (campus, &[Eurekas(Renaissance, Industrial, 3)]),
-            "james_young" => (campus, &[RevealOil, Eurekas(Industrial, Modern, 2)]),
+            "james_young" => (campus, &[Eurekas(Industrial, Modern, 2), RevealOil]),
             "charles_darwin" => (Near(NaturalWonder), &[SurroundingScience(500)]),
             "dmitri_mendeleev" => (
                 campus,

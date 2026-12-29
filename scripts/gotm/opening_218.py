@@ -1,11 +1,13 @@
 """Join GOTM 218's village, civic and governor histories to surviving modifiers."""
 
 import json
+import re
 from pathlib import Path
 import struct
 import sys
 
 import actions_218
+import great_people
 import moments
 import research_218
 
@@ -68,6 +70,77 @@ def governor_titles(save, core, pair, research, modifiers):
                          (1944, "RESEARCHER_SCIENCE_CITIZEN")]:
         check(modifiers[serial] == (1391, name, (1391,)), "governor modifier")
     pair["title_sources"] = sorted(grants.items())
+
+
+def harbors(save, core, pair, research, ledger, modifiers, actions):
+    check = save.require
+    check([e["turn"] for e in ledger if e["seat"] == 0 and
+           e["kind"] == "MOMENT_GAME_ERA_STARTED_WITH_DARK_AGE"][0] == 47, "Classical Dark Age")
+    check([(e["turn"], e["score"]) for e in ledger if e["seat"] == 0 and
+           e["kind"] == "MOMENT_DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_HARBOR"] == [(65, 3)],
+          "Harbor moment")
+    check(any(e["turn"] == 66 and e["seat"] == 0 and e["score"] == 2
+              and e["kind"] == "MOMENT_PLAYER_GAVE_ENVOY_BECAME_SUZERAIN_FIRST_IN_WORLD"
+              and e["extra"][0][1] == 14 for e in ledger), "suzerainty")
+    check(save.Reader(core, 15522342).read("5i") == (51, 65536, 48, 40, 14)
+          and save.Reader(core, 15523465).string() == "LOC_CITY_NAME_BOLOGNA", "seat 14")
+    dates = {name: t for t, name in research}
+    check([dates[k] for k in ("TECH_CELESTIAL_NAVIGATION", "CIVIC_POLITICAL_PHILOSOPHY",
+                              "CIVIC_MILITARY_TRADITION", "CIVIC_GAMES_RECREATION")] ==
+          [48, 57, 62, 64], "opening unlocks")
+    check([(e["turn"], e["name"]) for e in actions if "name" in e and 57 <= e["turn"] < 69] ==
+          [(57, "GOVERNMENT_AUTOCRACY")] + [(t, "POLICY_CHARISMATIC_LEADER") for t in (57, 62, 64)],
+          "Autocracy and policy")
+    def opening_reports(kind):
+        marker = struct.pack("<I", save.type_id("GOSSIP_" + kind)) * 2
+        for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232):
+            turn, seat, version, payload = struct.unpack_from("<3iI", core, hit.end())
+            if not seat and turn <= 66:
+                check(version == 6, "opening report version")
+                yield turn, payload
+
+    check(list(opening_reports("FIND_NATURAL_WONDER")) ==
+          [(26, save.type_id("FEATURE_GIANTS_CAUSEWAY"))], "Causeway discovery")
+    check(list(opening_reports("TRAIN_SETTLER")) ==
+          [(t, save.type_id("UNIT_SETTLER")) for t in (23, 46, 52)], "Settler creation")
+    check(list(opening_reports("CITY_STATE_INFLUENCE")) ==
+          [(26, 14), (40, 14), (62, 12), (66, 14)], "influence reports")
+    check(774 in modifiers[1049][2] and modifiers[1049][1] == "GIANTS_CAUSEWAY_GRANT_UNIT_ABILITY",
+          "Causeway grant for first Scout")
+    sites = {c["id"]: d["plot"] for c in pair["cities"][:4] for d in c["districts"]
+             if d["type"] == "DISTRICT_HARBOR" and d["complete"]}
+    events = []
+    for kind, item in [("DISTRICT", "DISTRICT_HARBOR"), ("BUILDING", "BUILDING_LIGHTHOUSE")]:
+        marker = struct.pack("<I", save.type_id("GOSSIP_CONSTRUCT_" + kind)) * 2
+        for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232):
+            turn, seat, version, city, value = struct.unpack_from("<4iI", core, hit.end())
+            if not seat and turn <= 74 and value == save.type_id(item):
+                check(version == 6, "construction gossip")
+                events.append((turn, sites[city], item))
+    pair["harbors"] = sorted(events)
+    people = great_people.timeline(core, save)
+    check([row for row in people if row[2] in ("artemisia", "themistocles", "gaius_duilius")] ==
+          [(62, 1, "artemisia", 60), (72, 2, "themistocles", 60), (78, 0, "gaius_duilius", 60)],
+          "Classical Admirals")
+    claims = [row for row in people if row[1] == 0]
+    check(claims[0] == (78, 0, "gaius_duilius", 60) and
+          (140, 0, "james_young", 545) in claims and (143, 0, "ching_shih", 545) in claims,
+          "recruitments")
+
+    # The district reference joins the two scientists' actions to the capital Campus.
+    check(save.Reader(core, 18730999).read("iBB16x4i") == (2286, 1, 1, 2, 0, 720906, 0)
+          and save.Reader(core, 3103045).read("5iI") ==
+          (15, 720906, 37, 43, 65536, save.type_id("DISTRICT_CAMPUS")), "Campus at 3649")
+    check(modifiers[4012] == (2286, "GREATPERSON_3RENAISSANCEINDUSTRIALTECHBOOSTS", (2286,)),
+          "earlier Campus activation")
+    check(modifiers[5681] == (2286, "GREATPERSON_2INDUSTRIALMODERNTECHBOOSTS", (2286,))
+          and modifiers[5682] == (2286, "GREATPERSON_REVEAL_OIL", (2286,)), "Young order")
+    check(modifiers[5811] == (334, "GREATPERSON_CHING_SHIH_ACTIVE", (334,))
+          and modifiers[5812][:2] == (334, "GREATPERSON_CHING_SHIH_ACTIVE_PLUNDER_BONUS")
+          and len(modifiers[5812][2]) == 74, "Ching Shih order")
+    check([k for k, (_, name, _) in modifiers.items() if name == "CHING_SHIH_PLUNDER_BONUS"]
+          == list(range(5813, 5825)), "twelve naval bonuses")
+    pair["person_actions"] = [modifiers[k][1] for k in (5681, 5682, 5811, 5812)]
 
 
 def events(save, core, assets, pair):
@@ -156,8 +229,10 @@ def events(save, core, assets, pair):
                               for moment, modifier in zip((early[0], early[2]), rows[:2], strict=True)]
     pair["opening_research"] = opening
     governor_titles(save, core, pair, research, modifiers)
+    actions = actions_218.actions(save, core, assets, pair)
+    harbors(save, core, pair, research, ledger, modifiers, actions)
     pair["opening_policies"] = [[e["turn"], e["name"]]
-                                for e in actions_218.actions(save, core, assets, pair)
+                                for e in actions
                                 if e["kind"] == "POLICY_ENACTED" and e["turn"] < 57]
 
 
