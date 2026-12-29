@@ -202,7 +202,10 @@ impl Simulator {
 
     pub fn from_snapshot(mut state: GameState) -> Self {
         let (rules, stock_ids) = stock_rules();
-        state.world_mut(&mut DeltaLog::new()).extend_catalog(rules);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.extend_catalog(rules);
+        crate::world::barbarians::refresh_conversion(rules, &mut w);
         Self::from_parts(Arc::clone(rules), stock_ids, state)
     }
 

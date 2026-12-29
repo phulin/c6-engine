@@ -8,7 +8,32 @@ use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{Player, PlayerKind, WorldMut};
 
-pub(super) fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
+// XP2 refreshes all records on tribe creation, city founding and post-load.
+// Retirement alone does not stop a later payment contributing to conversion.
+pub(crate) fn refresh_conversion(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<PlayerId> {
+    w.state().clan_claim_counter()?;
+    let barb = w
+        .state()
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::Barbarian)?
+        .0;
+    for n in 0..w.state().tribes().len() {
+        let Some(clan) = w.state().tribes()[n].clan else {
+            continue;
+        };
+        let id = TribeId::from_index(n);
+        let enabled = eligible(r, w, barb, id);
+        if (clan.conversion_points >= 0) != enabled {
+            w.edit_tribe(id, |t| {
+                t.clan.as_mut().unwrap().conversion_points = if enabled { 0 } else { -1 }
+            });
+        }
+    }
+    Some(barb)
+}
+
+fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
     let s = w.state();
     let t = &s.tribes()[id.index()];
     // Conversion validity depends on the location and available seats.
@@ -27,7 +52,12 @@ pub(super) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, i
     let Some(clan) = t.clan else {
         return;
     };
-    progress(r, w, barb, id, clan);
+    if clan.conversion_points >= 0 && w.gameplay_rng().below(100) > 50 {
+        let increment = ((clan.conversion_points as f32).ln() as i32).max(1);
+        w.edit_tribe(id, |t| {
+            t.clan.as_mut().unwrap().change_conversion_points(increment)
+        });
+    }
     if w.state().clan_claim_counter().is_some() {
         if !w.state().tribes()[id.index()].bribes.is_empty() {
             w.edit_tribe(id, |t| {
@@ -41,31 +71,10 @@ pub(super) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, i
     }
 }
 
-fn progress(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    barb: PlayerId,
-    id: TribeId,
-    mut clan: c6_state::Clan,
-) {
-    if !eligible(r, w, barb, id) {
-        if clan.conversion_points == 0 {
-            return;
-        }
-        clan.conversion_points = 0;
-    } else if w.gameplay_rng().below(100) > 50 {
-        let points = clan.conversion_points;
-        clan.conversion_points += ((points as f32).ln() as u32).max(1);
-    } else {
-        return;
-    }
-    w.edit_tribe(id, |t| t.clan = Some(clan));
-}
-
 // ClansManager chooses once after every living tribe has activated, using
 // total conversion points as weights, including any overshoot.
 pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, barb: PlayerId) {
-    let threshold = w.state().game_speed().adjust(120) as u32;
+    let threshold = w.state().game_speed().adjust(120);
     let mut total = 0;
     let mut candidates = Vec::new();
     for (i, t) in w.state().tribes().iter().enumerate() {
@@ -74,7 +83,7 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
             && clan.conversion_points >= threshold
             && eligible(r, w, barb, id)
         {
-            total += clan.conversion_points;
+            total += clan.conversion_points as u32;
             candidates.push((id, total));
         }
     }
@@ -212,9 +221,23 @@ mod tests {
         w.set_terrain(CAMP, Terrain::Coast, false);
         convert(r, i, &mut w, BARB);
         assert_eq!(w.state().clan_seats().len(), 1);
+        // The live placement check vetoes conversion, but the stored
+        // balance changes only at the next refresh.
+        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 120);
+        w.set_clan_claim_counter(0);
+        refresh_conversion(r, &mut w);
+        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, -1);
+        let calls = w.gameplay_rng().call_count();
         advance(r, &mut w, BARB, id);
-        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 0);
+        let disabled = w.state().tribes()[0].clan.unwrap();
+        assert_eq!(disabled.conversion_points, -1);
+        assert_eq!(w.gameplay_rng().call_count(), calls);
         w.set_terrain(CAMP, Terrain::Grassland, false);
+        refresh_conversion(r, &mut w);
+        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 0);
+        *w.gameplay_rng() = roll(51);
+        advance(r, &mut w, BARB, id);
+        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, 1);
         let plot = PlotId::new(115);
         w.place_camp(plot, 1);
         let other = w
@@ -242,6 +265,7 @@ mod tests {
         assert_eq!(w.gameplay_rng().call_count(), 2);
         assert!(w.state().board().has_camp(CAMP));
         assert!(w.state().city_at_plot(plot).is_some());
+        assert_eq!(w.state().tribes()[0].clan.unwrap().conversion_points, -1);
         advance(r, &mut w, BARB, id);
         convert(r, i, &mut w, BARB);
         assert_eq!(w.gameplay_rng().call_count(), 2);

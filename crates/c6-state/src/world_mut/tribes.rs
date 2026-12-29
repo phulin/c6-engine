@@ -186,10 +186,10 @@ impl WorldMut<'_> {
             .find(|c| c.plot == camp && c.tribe.is_none())?;
         let tribe = TribeId::from_index(self.state.tribes.len());
         self.state.tribes.push(Tribe {
-            clan: self
-                .state
-                .clan_claim_counter
-                .map(|_| crate::Clan::default()),
+            clan: self.state.clan_claim_counter.map(|_| crate::Clan {
+                steal_cooldown: -1,
+                ..Default::default()
+            }),
             name,
             camp,
             alive: true,

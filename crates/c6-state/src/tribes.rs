@@ -5,11 +5,21 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clan {
     pub stolen: c6_core::BitMask128,
-    pub steal_cooldown: u32,
+    /// -1 until the first successful draw. Zero retries on the next activation.
+    pub steal_cooldown: i32,
     pub claims: c6_core::BitMask192,
-    pub conversion_points: u32,
+    /// -1 while disabled. Zero is enabled and rolls for progress.
+    pub conversion_points: i32,
     /// Recorded roles for imported tribes. Live clans derive these at conversion.
     pub best_units: [Option<c6_core::UnitKind>; 6],
+}
+
+impl Clan {
+    pub fn change_conversion_points(&mut self, delta: i32) {
+        if self.conversion_points >= 0 {
+            self.conversion_points = (self.conversion_points + delta).max(0);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

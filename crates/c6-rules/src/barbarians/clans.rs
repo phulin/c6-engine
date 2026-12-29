@@ -59,7 +59,7 @@ impl ClanKind {
 
     // Shared by all seven stock clans. Raid interval is in raw turns.
     pub const RAID_INTERVAL: u32 = 10;
-    pub const RAID_CONVERSION_LOSS: u32 = 10;
+    pub const RAID_CONVERSION_LOSS: i32 = 10;
     pub const DISPERSE_XP: u16 = 10;
 
     pub const ORDER: [Self; 7] = [

@@ -103,8 +103,10 @@ pub(in crate::world::barbarians) fn best(
 
 pub(super) fn steal(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
     let mut clan = w.state().tribes()[id.index()].clan.unwrap();
-    clan.steal_cooldown = clan.steal_cooldown.saturating_sub(1);
-    if clan.steal_cooldown == 0 {
+    if clan.steal_cooldown > 0 {
+        clan.steal_cooldown -= 1;
+    }
+    if clan.steal_cooldown <= 0 {
         let known = w.state().players().get(barb).unwrap().techs;
         let mut counts = [0u32; 128];
         for (_, p) in w
@@ -142,8 +144,8 @@ pub(super) fn steal(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id:
                     }
                     let speed = w.state().game_speed();
                     let variance = speed.adjust(10) as u32;
-                    clan.steal_cooldown =
-                        speed.adjust(20) as u32 - variance / 2 + w.gameplay_rng().below(variance);
+                    clan.steal_cooldown = speed.adjust(20) - (variance / 2) as i32
+                        + w.gameplay_rng().below(variance) as i32;
                     break;
                 }
                 roll -= weight;
@@ -362,6 +364,51 @@ mod tests {
     }
 
     #[test]
+    fn private_repeats_reset_theft_timer_until_shared_research_catches_up() {
+        let (r, i) = stock_rules();
+        let mut s = setup();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_clan_claim_counter(0);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Forest),
+                    number: 3,
+                },
+            )
+            .unwrap();
+        let major = PlayerId::new(1);
+        steal(r, &mut w, BARB, id);
+        assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, -1);
+        w.player_mut(major)
+            .unwrap()
+            .trigger_boost(Reward::Eureka(i.masonry));
+        for _ in 0..2 {
+            steal(r, &mut w, BARB, id);
+            let t = &w.state().tribes()[0];
+            assert_eq!(t.theft_order, [i.masonry]);
+            let timer = t.clan.unwrap().steal_cooldown;
+            assert!((15..=24).contains(&timer));
+            for _ in 1..timer {
+                steal(r, &mut w, BARB, id);
+            }
+        }
+        w.player_mut(major).unwrap().insert_tech(i.masonry);
+        world::barbarians::activate_research(r, &mut w, BARB);
+        let calls = w.gameplay_rng().call_count();
+        steal(r, &mut w, BARB, id);
+        assert_eq!(w.gameplay_rng().call_count(), calls);
+        assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, 0);
+        w.player_mut(major)
+            .unwrap()
+            .trigger_boost(Reward::Eureka(i.currency));
+        steal(r, &mut w, BARB, id);
+        assert_eq!(w.state().tribes()[0].theft_order, [i.masonry, i.currency]);
+    }
+
+    #[test]
     fn explicit_slots_and_zero_count_do_not_request_extra_candidates() {
         for count in [0, 1] {
             let mut s = setup();
@@ -377,7 +424,7 @@ mod tests {
             world::resolve_minors(&mut w, setup, 1, count, true).unwrap();
             assert!(w.state().clan_seats().is_empty());
             run(&mut s, 1);
-            assert_eq!(s.tribes()[0].clan.unwrap().conversion_points, 0);
+            assert_eq!(s.tribes()[0].clan.unwrap().conversion_points, -1);
             assert_eq!(s.clan_claim_counter(), Some(1));
         }
     }

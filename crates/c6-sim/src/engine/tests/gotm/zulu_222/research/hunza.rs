@@ -7,7 +7,7 @@ use c6_rules::{
 };
 use c6_state::{Clan, income::TICK};
 
-fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: u32) -> TribeId {
+fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
     let (r, i) = stock_rules();
     w.place_camp(plot, 1);
     let id = w
@@ -433,4 +433,104 @@ fn gotm_222_seven_initial_eras_and_shaka() {
             .cloned()
             .collect::<Vec<_>>()
     );
+}
+
+#[test]
+#[ignore = "requires the GOTM 222 pair and tribes"]
+fn gotm_222_clan_conversion_balances() {
+    use c6_rules::barbarians::ClanKind;
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ledger = read("C6_GOTM_222_CLANS");
+    let rows = ledger[1].as_array().unwrap();
+    let (r, i) = stock_rules();
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add(&mut w, PlayerKind::Barbarian);
+    w.set_turn(211);
+    w.set_clan_claim_counter(0);
+    // Only availability matters for refreshing validity.
+    w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Deity)]);
+    let mut sites = vec![];
+    for row in rows {
+        let plot = PlotId::new(num(&row["y"]) * num(&pair["end"]["width"]) + num(&row["x"]));
+        if pair["end"]["plots"][plot.index()]["saved_owner"].is_number() {
+            assert_eq!(row["conversion"], -1);
+            continue;
+        }
+        let (label, number) = row["name"].as_str().unwrap().rsplit_once('_').unwrap();
+        let kind = match label {
+            "BARBARIAN_CLAN_MELEE_HILLS" => ClanKind::Hills,
+            "BARBARIAN_CLAN_MELEE_FOREST" => ClanKind::Forest,
+            "BARBARIAN_CLAN_MELEE_OPEN" => ClanKind::Open,
+            "BARBARIAN_CLAN_CAVALRY_OPEN" => ClanKind::PlainsRiders,
+            _ => unreachable!(),
+        };
+        w.place_camp(plot, 211);
+        let id = w
+            .start_tribe(
+                plot,
+                TribeName {
+                    kind: TribeKind::Clan(kind),
+                    number: number.parse().unwrap(),
+                },
+            )
+            .unwrap();
+        if row["alive"] == 0 {
+            assert!(w.remove_camp(r, plot));
+        }
+        let points = row["conversion"].as_i64().unwrap() as i32;
+        // Supply the two accumulated balances. All other records start
+        // enabled at zero to test invalidation by the saved city sites.
+        w.edit_tribe(id, |t| {
+            t.clan.as_mut().unwrap().conversion_points = points.max(0)
+        });
+        sites.push((id, plot, points));
+    }
+    assert_eq!(sites.len(), 6);
+    assert_eq!(
+        sites
+            .iter()
+            .filter(|(_, _, n)| *n >= 0)
+            .map(|(_, p, n)| (p.index(), *n))
+            .collect::<Vec<_>>(),
+        [(546, 5), (1143, 7)]
+    );
+    // Only city spacing matters. Use one host for the saved nearby centers.
+    for c in pair["city_entities"].as_array().unwrap() {
+        let center = PlotId::new(num(&c["plot"]));
+        if w.state().city_at_plot(center).is_none()
+            && sites
+                .iter()
+                .any(|(_, p, _)| w.state().board().geometry().distance(center, *p) <= 3)
+        {
+            lifecycle::create_city(r, i, &mut w, PlayerId::new(0), None, center, String::new());
+        }
+    }
+    for &(id, _, points) in &sites {
+        assert_eq!(
+            w.state().tribes()[id.index()]
+                .clan
+                .unwrap()
+                .conversion_points,
+            points
+        );
+        // Loading must clear stale progress even on retired records.
+        if points < 0 {
+            w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 1);
+        }
+    }
+    let sim = Simulator::from_snapshot(s);
+    for (id, _, points) in sites {
+        assert_eq!(
+            sim.state().tribes()[id.index()]
+                .clan
+                .unwrap()
+                .conversion_points,
+            points
+        );
+    }
 }

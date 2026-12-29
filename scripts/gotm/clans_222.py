@@ -42,6 +42,8 @@ def ledger(save, file, names):
             cursor -= 4
         save.require(cursor >= pos and tech == len(stolen) == len(set(stolen)), "stolen techs")
         stolen.reverse()
+        cooldown, conversion = struct.unpack_from("<ii", core, end_techs)
+        save.require(-1 <= cooldown <= 24 and -1 <= conversion, "clan balances")
         timers = struct.unpack_from("<65i", core, start - 260)
         save.require(timers[0] == 64, "missing bribe timers")
         cursor = start + 4
@@ -60,7 +62,8 @@ def ledger(save, file, names):
         targets = [struct.unpack_from("<ii", core, cursor + 4 + i*8) for i in range(size)]
         end = cursor + 4 + size * 8
         rows.append(dict(index=index, name=names[key], x=x, y=y, alive=alive,
-                         bribes=bribes, targets=targets, stolen=stolen))
+                         bribes=bribes, targets=targets, stolen=stolen,
+                         cooldown=cooldown, conversion=conversion))
     if rows:
         save.require(len(rows) == count, "incomplete tribe list")
         # Preserve graph ticks. Per-turn statistics only give whole Gold.

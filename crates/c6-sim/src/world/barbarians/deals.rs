@@ -251,7 +251,6 @@ impl Plan {
         }
         *w.player_mut(actor).unwrap().gold_mut() -= 100 * i64::from(offer.gold);
         let turn = w.state().turn();
-        let valid = clans::eligible(r, w, barb, tribe);
         w.edit_tribe(tribe, |t| {
             t.transactions.push(ClanTransaction {
                 player: actor,
@@ -260,12 +259,7 @@ impl Plan {
                 unit: offer.unit,
             });
             let clan = t.clan.as_mut().unwrap();
-            clan.conversion_points = if valid {
-                clan.conversion_points
-                    .saturating_add_signed(offer.deal.conversion())
-            } else {
-                0
-            };
+            clan.change_conversion_points(offer.deal.conversion());
             match offer.deal {
                 ClanDeal::Bribe => {
                     if let Some(v) = t.bribes.iter_mut().find(|v| v.0 == actor) {
@@ -310,29 +304,9 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId
 }
 
 pub(crate) fn city_built(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    let s = w.state();
-    if s.clan_claim_counter().is_none() {
-        return;
-    }
-    let Some((barb, _)) = s
-        .players()
-        .iter()
-        .find(|(_, p)| p.kind == PlayerKind::Barbarian)
-    else {
+    let Some(barb) = clans::refresh_conversion(r, w) else {
         return;
     };
-    // A newly built city can invalidate conversion at a former camp
-    // before another player pays there. Protection survives the change.
-    for n in 0..s.tribes().len() {
-        let id = TribeId::from_index(n);
-        if w.state().tribes()[n]
-            .clan
-            .is_some_and(|c| c.conversion_points > 0)
-            && !clans::eligible(r, w, barb, id)
-        {
-            w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 0);
-        }
-    }
     for n in 0..w.state().tribes().len() {
         if w.state().tribes()[n].protection(owner) > 0 {
             expel(r, w, barb, TribeId::from_index(n), owner)
@@ -363,6 +337,7 @@ mod tests {
                 },
             )
             .unwrap();
+        clans::refresh_conversion(r, &mut w);
         *w.player_mut(actor).unwrap().gold_mut() = 50000;
         let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
         w.set_turn(181);
@@ -380,6 +355,8 @@ mod tests {
         w.set_turn(221);
         bribe(w.state()).unwrap().apply(r, &mut w);
         assert_eq!(w.state().tribes()[id.index()].protection(actor), 40);
+        let clan = w.state().tribes()[id.index()].clan.unwrap();
+        assert_eq!((clan.conversion_points, clan.steal_cooldown), (-1, -1));
     }
 
     #[test]
@@ -488,7 +465,7 @@ mod tests {
             Some(id)
         );
         let t = &w.state().tribes()[id.index()];
-        assert_eq!(t.clan.unwrap().conversion_points, 0);
+        assert_eq!(t.clan.unwrap().conversion_points, -1);
         assert_eq!(t.protection(actor), 20);
     }
 

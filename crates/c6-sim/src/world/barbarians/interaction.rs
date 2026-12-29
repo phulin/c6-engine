@@ -131,9 +131,7 @@ impl Plan {
             let turn = w.state().turn();
             w.edit_tribe(id, |t| {
                 let c = t.clan.as_mut().unwrap();
-                c.conversion_points = c
-                    .conversion_points
-                    .saturating_sub(ClanKind::RAID_CONVERSION_LOSS);
+                c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
                 t.clan_raids.push((actor, turn));
             });
         } else if super::disperse(r, w, actor, plot, Some(unit)) {

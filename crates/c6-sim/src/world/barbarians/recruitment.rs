@@ -193,6 +193,7 @@ impl Activation<'_> {
         let Some(id) = w.start_tribe(plot, name) else {
             return;
         };
+        super::clans::refresh_conversion(self.rules, &mut w);
         let defender = self.defender(id);
         let scout = self.spawn(id, kind.scout(), 3);
         self.state.world_mut(self.deltas).edit_tribe(id, |t| {
