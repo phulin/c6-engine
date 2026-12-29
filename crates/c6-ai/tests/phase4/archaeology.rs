@@ -187,6 +187,24 @@ fn purchase_dig_resume_choose_and_theme() {
             );
         }
         let city = sim.state().cities().get(city).unwrap();
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let progress = view.museum_progress(city.id, d.museum).unwrap();
+        assert_eq!(progress.slots, 3);
+        assert_eq!(progress.matching as usize, i + 1);
+        assert_eq!(progress.themed, i == 2);
+        let source = city.works[0].slot;
+        assert_eq!(
+            view.work_move_status(source),
+            Some(if i == 2 {
+                works::MoveStatus::Available
+            } else {
+                works::MoveStatus::IncompleteMuseum
+            })
+        );
+        assert_eq!(
+            view.iter_work_destinations(source).count(),
+            if i == 2 { 2 } else { 0 }
+        );
         let artifact = city.works[i].artifact.unwrap();
         assert_eq!(artifact.origin, player);
         assert_eq!(artifact.site.plot, plot(x));
@@ -232,7 +250,10 @@ fn purchase_dig_resume_choose_and_theme() {
     );
     let owner = PlayerView::from_simulator(&sim, A).unwrap();
     let other = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(other.museum_progress(city, d.museum).is_none());
     for work in &museum.works {
+        assert!(other.work_move_status(work.slot).is_none());
+        assert!(other.iter_work_destinations(work.slot).next().is_none());
         assert_eq!(
             owner.artifact_excavator(work.slot),
             Some((A, assignment.citizen))

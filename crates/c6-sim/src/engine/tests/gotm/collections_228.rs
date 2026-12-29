@@ -592,3 +592,107 @@ fn gotm_228_excavation_targets_and_classical_museum() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_museum_progress_and_artifact_exchanges() {
+    let (pair, mut state) = restored();
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let museum = r.archaeology.unwrap().museum;
+    let art = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "museum_art")
+        .unwrap()
+        .kind;
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(num(&pair["end"]["turn"]));
+    let city = |s: &GameState, q| s.city_at_plot(PlotId::new(q)).unwrap().0;
+    let progress = |s: &GameState, q, b| {
+        works::museum_progress(r, s, s.cities().get(city(s, q)).unwrap(), b).unwrap()
+    };
+    let mut slots = Vec::new();
+    for (q, turns, matching) in [
+        (2912, [171, 161, 176], 1),
+        (2741, [182, 184, 186], 3),
+        (2578, [149, 197, 173], 3),
+        (3329, [191, 193, 155], 1),
+    ] {
+        let s = w.state();
+        let id = city(s, q);
+        let result = progress(s, q, museum);
+        assert_eq!(
+            (
+                result.occupied,
+                result.slots,
+                result.matching,
+                result.themed
+            ),
+            (3, 3, matching, matching == 3)
+        );
+        for (index, turn) in turns.into_iter().enumerate() {
+            let slot = Slot {
+                city: id,
+                venue: Venue::Building(museum),
+                index: index as u8,
+            };
+            let row = pair["excavations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["excavator"] == 0 && row["turn"] == turn)
+                .unwrap();
+            let artifact = find(row);
+            if turn == 149 {
+                assert_eq!(artifact.site.plot, PlotId::new(2987));
+            }
+            let work = s
+                .cities()
+                .get(id)
+                .unwrap()
+                .works
+                .iter()
+                .find(|w| w.slot == slot)
+                .unwrap();
+            assert_eq!(work.artifact, Some(artifact));
+            assert_eq!(
+                works::move_status(r, s, actor, slot),
+                Some(works::MoveStatus::Available)
+            );
+            slots.push(slot);
+        }
+    }
+    for (q, matching) in [
+        (2905, 3),
+        (3662, 3),
+        (3586, 3),
+        (3657, 3),
+        (3151, 2),
+        (3750, 3),
+        (4090, 0),
+        (4009, 3),
+    ] {
+        let result = progress(w.state(), q, art);
+        assert_eq!((result.matching, result.themed), (matching, matching == 3));
+    }
+    for &from in &slots {
+        for &to in &slots {
+            assert_eq!(
+                works::validate(r, w.state(), actor, works::Order::Move { from, to }).is_ok(),
+                from != to
+            );
+        }
+    }
+    // Counterfactual at the finish. Removing the repeated origin at 3329
+    // makes both Ancient artifacts count, despite the intervening Industrial one.
+    let order = works::Order::Move {
+        from: slots[1],
+        to: slots[10],
+    };
+    works::apply(r, &mut w, order, &mut Vec::new());
+    assert_eq!(progress(w.state(), 3329, museum).matching, 2);
+    works::apply(r, &mut w, order, &mut Vec::new());
+    assert_eq!(progress(w.state(), 3329, museum).matching, 1);
+}

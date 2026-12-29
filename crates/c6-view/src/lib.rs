@@ -25,6 +25,7 @@ pub use production::ProductionForecast;
 mod trade;
 mod turn;
 mod workers;
+mod works;
 pub use deals::{DealAssets, OpinionModifier};
 pub use turn::{ReadyUnit, TurnReview};
 
@@ -416,37 +417,6 @@ impl<'a> PlayerView<'a> {
                 progression::parks::prepare(self.rules, self.state, self.actor, unit, north)
                     .is_some()
             })
-    }
-
-    pub fn iter_work_slots(&self) -> impl Iterator<Item = c6_state::works::Slot> + '_ {
-        self.player
-            .cities_in_slot_order()
-            .filter_map(|id| self.state.cities().get(id))
-            .flat_map(move |city| progression::works::city_slots(self.rules, self.state, city))
-    }
-
-    pub fn iter_creation_slots(
-        &self,
-        creator: UnitId,
-    ) -> impl Iterator<Item = c6_state::works::Slot> + '_ {
-        self.creatable_work(creator)
-            .map(|work| work.slot)
-            .into_iter()
-    }
-
-    pub fn creatable_work(&self, creator: UnitId) -> Option<c6_state::works::Work> {
-        progression::works::creation(self.rules, self.state, self.actor, creator)
-    }
-
-    /// Stock player choices include the art creation lock on both sides of a swap.
-    pub fn can_move_work(&self, from: c6_state::works::Slot, to: c6_state::works::Slot) -> bool {
-        progression::works::validate(
-            self.rules,
-            self.state,
-            self.actor,
-            progression::works::Order::Move { from, to },
-        )
-        .is_ok()
     }
 
     pub fn domestic_tourists(&self) -> i64 {

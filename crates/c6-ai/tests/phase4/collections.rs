@@ -242,6 +242,24 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
         to: sculpture.slot,
     });
     s = advance(&s, turn + 11, |_| {});
+    let c6_state::works::Venue::Building(museum) = sculpture.slot.venue else {
+        unreachable!()
+    };
+    let view = PlayerView::from_simulator(&s, A).unwrap();
+    assert_eq!(view.museum_progress(city, museum).unwrap().matching, 2);
+    assert_eq!(
+        view.work_move_status(replacement.slot),
+        Some(works::MoveStatus::Available)
+    );
+    assert_eq!(
+        view.work_move_status(sculpture.slot),
+        Some(works::MoveStatus::ArtLocked { turns: 1 })
+    );
+    assert!(
+        !view
+            .iter_work_destinations(replacement.slot)
+            .any(|to| to == sculpture.slot)
+    );
     assert!(
         !PlayerView::from_simulator(&s, A)
             .unwrap()
@@ -260,6 +278,12 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
             .can_move_work(replacement.slot, sculpture.slot)
     );
     let report = s.execute(A, swap.clone()).unwrap();
+    let view = PlayerView::from_simulator(&s, A).unwrap();
+    assert!(view.museum_progress(city, museum).unwrap().themed);
+    assert!(
+        view.iter_work_destinations(replacement.slot)
+            .any(|to| to == sculpture.slot)
+    );
     let updates: Vec<_> = report
         .events
         .iter()
@@ -659,4 +683,38 @@ fn same_museum_swap_waits_for_the_second_placement_to_inspire() {
     ] if first.slot == from && second.slot == to),
         "{updates:?}"
     );
+}
+
+#[test]
+fn museum_progress_uses_artist_order_and_counts_every_slot_for_automatic_themes() {
+    let (mut sim, (city, museum, artist)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 20);
+        let museum = venue(w, city, 4, "museum_art");
+        (city, museum, creator(w, 4, "donatello"))
+    });
+    let progress = |sim: &Simulator| {
+        PlayerView::from_simulator(sim, A)
+            .unwrap()
+            .museum_progress(city, museum)
+            .unwrap()
+    };
+    let turn = sim.state().turn();
+    create(&mut sim, artist);
+    sim = advance(&sim, turn + 1, |w| {
+        w.edit_unit(artist, |u| u.movement = u.movement_start);
+    });
+    create(&mut sim, artist);
+    assert_eq!(progress(&sim).matching, 1);
+    sim = advance(&sim, turn + 2, |w| {
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Kristina));
+        w.edit_unit(artist, |u| u.movement = u.movement_start);
+    });
+    assert_eq!(progress(&sim).matching, 2);
+    assert!(!progress(&sim).themed);
+    create(&mut sim, artist);
+    assert_eq!(progress(&sim).matching, 3);
+    assert!(progress(&sim).themed);
 }

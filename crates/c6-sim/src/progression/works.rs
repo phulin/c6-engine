@@ -1,4 +1,7 @@
 //! Great Work creation, display, theming and transfers.
+mod overview;
+pub use overview::{MoveStatus, MuseumProgress, move_status, museum_progress};
+
 use crate::GameEvent;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BuildingKind, PlayerId, UnitId, Yields};
@@ -598,19 +601,20 @@ pub fn validate(
                 return Err("unavailable source slot");
             }
             let work = at(state, from).ok_or("no work here")?;
-            if work.kind == WorkKind::Artifact
-                && (!full(rules, source, from.venue) || !full(rules, dest, to.venue))
+            let status = overview::status(rules, source, work, state.turn());
+            if status == MoveStatus::IncompleteMuseum
+                || (work.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
             {
                 return Err("artifacts require full museums");
             }
             if from == to
-                || (work.kind == WorkKind::Art && work.movable_on > state.turn())
+                || status != MoveStatus::Available
                 || !accepts(rules, state, dest, to, work.kind, art(&work))
             {
                 return Err("cannot move this work");
             }
             if at(state, to).is_some_and(|w| {
-                (w.kind == WorkKind::Art && w.movable_on > state.turn())
+                overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
                     || !accepts(rules, state, source, from, w.kind, art(&w))
             }) {
                 return Err("cannot swap these works");
