@@ -159,12 +159,21 @@ fn production_scale(
     let mut riverside = ONE;
     if channel == Channel::WonderProductionPercent {
         use c6_rules::{ModifierOp, Predicate, TargetKind};
+        // Heartbeat of Steam combines its era range with a Golden Age
+        // requirement. The requirement gates the same per-building effect.
+        fn era_bonus(predicate: &Predicate) -> bool {
+            match predicate {
+                Predicate::WonderEraAtMost(_) | Predicate::WonderEraBetween(..) => true,
+                Predicate::All(rows) => rows.iter().any(era_bonus),
+                _ => false,
+            }
+        }
         for m in modifiers::matching_modifiers(rules, state, TargetKind::City, channel, &ctx) {
             let ModifierOp::AddPercent(pct) = m.def.op else {
                 continue;
             };
             let slot = match m.def.predicate {
-                Predicate::WonderEraAtMost(_) | Predicate::WonderEraBetween(..) => &mut building,
+                ref predicate if era_bonus(predicate) => &mut building,
                 Predicate::ProducingNearRiver => &mut riverside,
                 _ => &mut scale,
             };

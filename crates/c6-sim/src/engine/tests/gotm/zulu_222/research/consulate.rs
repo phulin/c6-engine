@@ -407,6 +407,41 @@ fn gotm_222_consulate_and_oasis_after_growth() {
         w.transfer_territory(city, q);
         locks.push(q);
     }
+    for key in [
+        "apprenticeship",
+        "industrialization",
+        "steel",
+        "scientific_theory",
+    ] {
+        let tech = r.techs.iter().find(|d| d.key == key).unwrap();
+        assert!(
+            ratings["techs"][0]["known"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == tech.collection_index)
+        );
+        w.player_mut(a).unwrap().insert_tech(tech.kind);
+    }
+    let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap();
+    w.player_mut(a).unwrap().insert_civic(feudalism.kind);
+    for &plot in &locks {
+        let tile = &pair["end"]["plots"][plot.index()];
+        let key = tile["im"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("IMPROVEMENT_")
+            .to_lowercase();
+        let kind = r.improvements.iter().find(|d| d.key == key).unwrap().kind;
+        w.set_improvement(plot, kind);
+        if let Some(name) = tile["r"].as_str() {
+            let key = name.trim_start_matches("RESOURCE_").to_lowercase();
+            w.set_resource(
+                plot,
+                r.resources.iter().find(|d| d.key == key).unwrap().kind,
+            );
+        }
+    }
     let oasis = PlotId::new(2321);
     w.transfer_territory(city, oasis);
     assert_eq!(locks.len(), 7);
@@ -431,7 +466,22 @@ fn gotm_222_consulate_and_oasis_after_growth() {
         .find(|c| c["plot"] == 2322)
         .unwrap();
     let graph = report(&pair, row);
+    let queue = &saved["queue"];
+    assert_eq!(queue["orders"], serde_json::json!([[1, queue["lab"]]]));
+    assert_eq!(queue["lab_progress"], 9798);
+    assert_eq!(queue["consulate_progress"], 0);
+    assert_eq!(queue["bonuses"], serde_json::json!([2, 2, 2]));
+    let industrial = minor(&mut w, Cardiff);
+    w.add_envoys(a, industrial, 3);
+    let production = |s: &GameState| economy::city_output_whole(r, s, city)[1];
+    assert_eq!(
+        production(w.state()),
+        num(&graph["Production"]["208"]) as i32
+    );
+    heartbeat(&mut w, a);
     let before = economy::city_output_whole(r, w.state(), city);
+    assert_eq!(before[1], num(&graph["Production"]["209"]) as i32);
+    assert_eq!(before[1], num(&graph["Production"]["210"]) as i32);
     assert_eq!(graph["Population"]["210"], 7);
     assert_eq!(graph["Population"]["211"], 8);
     economy::create_building(r, &mut w, city, building("consulate"));
@@ -442,9 +492,23 @@ fn gotm_222_consulate_and_oasis_after_growth() {
         c.worked_plots.push(oasis);
     });
     amenities(&mut w, city, 1);
+    // The account records accumulated progress, not its start turn.
+    assert_eq!(production(w.state()), before[1]);
+    let lab = ProductionItem::Building(i.research_lab);
+    let amount = num(&queue["lab_progress"]) as i32 * 25;
+    w.edit_city(city, |c| {
+        c.queue.push(c6_state::ProductionOrder {
+            item: lab,
+            cost: r.building(i.research_lab).cost * 100,
+            progress: amount / 64,
+            fraction: (amount % 64) as u8,
+        })
+    });
     let after = economy::city_output_whole(r, w.state(), city);
+    assert_eq!(after[1], num(&graph["Production"]["211"]) as i32);
     for (idx, key) in [
         (0, "Food"),
+        (1, "Production"),
         (2, "Gold"),
         (3, "Science"),
         (4, "Culture"),
@@ -513,4 +577,134 @@ fn gotm_222_consulate_war_and_peace_at_transfer() {
         output(w.state(), late),
         100 * num(&rows["2267"]["consulate"]["faith"]) as i32
     );
+}
+
+fn heartbeat(w: &mut WorldMut<'_>, actor: PlayerId) {
+    w.edit_age(actor, |a| {
+        a.age = Age::Heroic;
+        a.dedications.insert(Dedication::HeartbeatOfSteam as usize);
+    });
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with City v51 and BuildQueue v16"]
+fn gotm_222_production_categories_and_heartbeat() {
+    use ProductionItem::*;
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let (r, i) = stock_rules();
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    heartbeat(&mut w, a);
+    // The production changes fix counts at each threshold, but cannot
+    // distinguish which industrial state supplies the medium grant.
+    for (kind, n) in [
+        (CityState::Kabul, 6),
+        (CityState::Cardiff, 3),
+        (CityState::HongKong, 1),
+    ] {
+        let id = minor(&mut w, kind);
+        w.add_envoys(a, id, n);
+    }
+    let mut counts = [0; 3];
+    for row in pair["cities"].as_array().unwrap() {
+        let q = num(&row["plot"]);
+        let id = found(&mut w, 0, q);
+        let data = &ratings["production"]["science"][q.to_string()]["queue"];
+        let orders = data["orders"].as_array().unwrap();
+        let idx = orders.first().map_or(2, |o| num(&o[0]) as usize);
+        counts[idx] += 1;
+        // Only the operating buildings participate in the flat schedule.
+        for key in data["intact"].as_array().unwrap() {
+            let k = building(key.as_str().unwrap());
+            w.edit_city(id, |c| {
+                c.buildings.insert(k.index());
+            });
+        }
+        let schedule = economy::envoys::Schedule::new(r, w.state(), a);
+        let c = w.state().cities().get(id).unwrap();
+        for (index, item) in [
+            Unit(i.warrior),
+            Building(i.research_lab),
+            District {
+                kind: i.campus,
+                plot: PlotId::NONE,
+            },
+            Project(r.projects[0].kind),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let expected = if index < 3 {
+                num(&data["bonuses"][index]) as i32
+            } else {
+                0
+            };
+            assert_eq!(
+                schedule.yields(r, c, Some(item)).0.production,
+                100 * expected,
+                "{q} {item:?}"
+            );
+        }
+        for key in ["forbidden_city", "ruhr_valley", "eiffel_tower"] {
+            let wonder = r.wonders.iter().find(|d| d.key == key).unwrap();
+            let item = Wonder {
+                kind: wonder.kind,
+                plot: PlotId::NONE,
+            };
+            let factor = num(&data["wonders"][key]) as i32;
+            assert_eq!(factor, if key == "forbidden_city" { 256 } else { 281 });
+            assert_eq!(
+                economy::production_turns_q8(r, w.state(), c, item, 256, 0),
+                Some((wonder.cost * 256 + factor - 1) / factor),
+                "{q} {key}"
+            );
+        }
+    }
+    assert_eq!(counts, [3, 24, 1]);
+}
+
+#[test]
+fn heartbeat_stacks_with_skyscrapers_before_brussels() {
+    let (r, _) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = add(&mut w, PlayerKind::Major);
+    let city = found(&mut w, 0, 11);
+    heartbeat(&mut w, a);
+    let wonder = r.wonders.iter().find(|d| d.key == "eiffel_tower").unwrap();
+    let item = ProductionItem::Wonder {
+        kind: wonder.kind,
+        plot: PlotId::new(12),
+    };
+    let steel = r.techs.iter().find(|d| d.key == "steel").unwrap();
+    let card = r.policies.iter().find(|d| d.key == "skyscrapers").unwrap();
+    let mut p = w.player_mut(a).unwrap();
+    p.insert_tech(steel.kind);
+    p.active_policies_mut().push(card.kind);
+    order(&mut w, city, item);
+    let brussels = minor(&mut w, CityState::Brussels);
+    for (n, factor) in [(0, 319), (3, 319 * 294 / 256)] {
+        if n > 0 {
+            w.add_envoys(a, brussels, n);
+        }
+        let c = w.state().cities().get(city).unwrap();
+        let prior = c.queue[0];
+        let done = (prior.progress * 64 + i32::from(prior.fraction)) / 25;
+        let left = wonder.cost * 256 - done;
+        assert_eq!(
+            economy::production_turns_q8(r, w.state(), c, item, 256, 0),
+            Some((left + factor - 1) / factor)
+        );
+        let rt = SimRuntime::rebuild(w.state());
+        economy::credit_production(r, &mut w, &rt, city, 100);
+        let after = w.state().cities().get(city).unwrap().queue[0];
+        assert_eq!(
+            after.progress * 64 + i32::from(after.fraction),
+            (done + factor) * 25
+        );
+    }
 }

@@ -167,6 +167,45 @@ def check_marsh_routes(core, save, pair):
     return incoming[0]
 
 
+def queue_222(core, save, start, end, locations, damage):
+    # City v51 stores the three flat production changes immediately before
+    # its yield vectors. BuildQueue v16 ends at Buildings v10. This save
+    # has at most two orders and four extra bytes on a training front.
+    bonuses = struct.unpack_from("<3i", core, start + 315)
+    save.require(struct.unpack_from("<iI", core, start + 333) ==
+                 (6, save.type_id("YIELD_FOOD")), "city yield vector")
+    (pos, count, train), = [
+        (pos, n, unit) for unit in (0, 1) for n in range(3)
+        for pos in [end - 10227 - 36*n - 4*unit]
+        if struct.unpack_from("<2i", core, pos) == (16, n)
+    ]
+    orders = [struct.unpack_from("<i4xI", core, pos + 20 + 36*i) for i in range(count)]
+    save.require(train == bool(orders and orders[0][0] == 0) and all(
+        (t == 1 and k in locations) or (t == 0 and k in [
+            save.type_id("UNIT_" + name) for name in ("TANK", "BUILDER", "TRADER")
+        ]) for t, k in orders), "production orders")
+
+    def table(offset):
+        r = save.Reader(core, end - offset)
+        rows = dict(r.read("Ii") for _ in range(r.count()))
+        save.require(list(rows) == list(locations), "building account keys")
+        return rows
+
+    factors = table(5455)
+    progress = table(9371)
+
+    def building(key):
+        return save.type_id("BUILDING_" + key.upper())
+
+    kinds = "stable barracks armory military_academy workshop factory coal_power_plant consulate".split()
+    intact = [k for k in kinds if locations[building(k)] >= 0 and not damage[building(k)]]
+    return dict(bonuses=bonuses, orders=orders, intact=intact,
+                lab=building("research_lab"), lab_progress=progress[building("research_lab")],
+                consulate_progress=progress[building("consulate")],
+                wonders={k: factors[building(k)] for k in
+                         ("oracle", "petra", "forbidden_city", "ruhr_valley", "eiffel_tower")})
+
+
 def strategic_production(core, pair, save):
     from faith_218 import job_plots
     import fertility
@@ -227,6 +266,7 @@ def strategic_production(core, pair, save):
         original, previous, liberator = struct.unpack_from("<3i", core, start + 20)
         science[c["plot"]] = dict(original=original, occupied=core[start + 58],
                                  percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
+        science[c["plot"]]["queue"] = queue_222(core, save, start, base-8, locations, damage)
         consulate = save.type_id("BUILDING_CONSULATE")
         faith = save.type_id("YIELD_FAITH")
         def grants(rows, building, yields):
@@ -279,6 +319,8 @@ def strategic_production(core, pair, save):
         science[c["plot"]]["locked"] = [q for q, n in zip(
             job_plots(c["plot"], pair["end"]["width"]), jobs[38:-1], strict=True)
             for _ in range(n)]
+        if c["plot"] == 2322:
+            save.require(all(q not in extra for q in worked + [2322]), "2322 disaster yields")
         if c["plot"] in (1510, 1762, 1833, 1543, 2602):
             save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [c["plot"]]),
                          "worked Science from disasters")
@@ -329,6 +371,9 @@ def strategic_production(core, pair, save):
                 key, value = struct.unpack_from("<Ii", core, pos + 153 + 4 + 3*8)
                 save.require(key == y, "Campus Science")
                 science[c["plot"]]["adjacency_percent"] = value
+                mirror = struct.unpack_from("<iiII", core, pos + 325)
+                save.require(mirror == (1, 15, y, save.type_id("YIELD_PRODUCTION")),
+                             "one Campus Science to Production mirror")
             if d["plot"] not in (1344, 2237, 2249, 2323, 1657, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
