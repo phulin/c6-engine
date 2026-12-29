@@ -92,6 +92,7 @@ pub(crate) fn post(
 /// change the set of boosts available for the next city-state quest.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Discovery {
+    geography: Option<c6_core::PlotId>,
     continent: Option<u8>,
     wonder: Option<NaturalWonderKind>,
     witness: Option<UnitId>,
@@ -100,6 +101,11 @@ pub(crate) struct Discovery {
 
 impl Discovery {
     pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+        // Naming consumes a synchronized draw. Process it in sight order,
+        // after contact on this tile (Standard 44, 253608).
+        if let Some(plot) = self.geography {
+            crate::world::geography::discover(r, w, actor, plot);
+        }
         let quest = |w: &mut WorldMut<'_>| {
             super::quests::award(r, w, actor, c6_state::EraQuest::MapDiscovery)
         };
@@ -177,7 +183,6 @@ impl Discovery {
 pub(crate) struct Discoveries {
     minor: bool,
     wonders: BitMask64,
-    geographic_sites: Vec<c6_core::PlotId>,
     continents: [BitMask64; 4],
     #[cfg(test)]
     pending: Vec<Discovery>,
@@ -208,14 +213,12 @@ impl Discoveries {
         witness: Option<UnitId>,
     ) -> Option<Discovery> {
         let plot = c6_core::PlotId::new(i as u32);
-        if !self.minor
+        let geography = (!self.minor
             && witness.is_some()
             && (b.has_any_river(plot)
                 || b.feature(plot) == c6_rules::Feature::Volcano
-                || b.territory(plot).is_some_and(|t| t.name.is_none()))
-        {
-            self.geographic_sites.push(plot);
-        }
+                || b.territory(plot).is_some_and(|t| t.name.is_none())))
+        .then_some(plot);
         // Mapping can discover wonders. Continents require visibility,
         // including on previously surveyed terrain.
         let c = b.continent(plot);
@@ -245,12 +248,14 @@ impl Discoveries {
                 .natural_wonder(plot)
                 .filter(|k| self.wonders.insert(k.index()));
         }
-        (continent.is_some() || wonder.is_some() || circumnavigated).then_some(Discovery {
-            circumnavigated,
-            continent,
-            wonder,
-            witness,
-        })
+        (geography.is_some() || continent.is_some() || wonder.is_some() || circumnavigated)
+            .then_some(Discovery {
+                geography,
+                circumnavigated,
+                continent,
+                wonder,
+                witness,
+            })
     }
 
     #[cfg(test)]
@@ -266,11 +271,8 @@ impl Discoveries {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn finish(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-        for plot in self.geographic_sites {
-            crate::world::geography::discover(r, w, actor, plot);
-        }
-        #[cfg(test)]
         for found in self.pending {
             found.apply(r, w, actor);
         }

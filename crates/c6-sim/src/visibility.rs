@@ -538,7 +538,7 @@ fn rebuild_paths(
     detection: &mut BitSet,
     sources: Option<&mut [Option<units::Source>]>,
     mut contacts: Option<&mut contacts::Batch>,
-) -> (Option<Discoveries>, Vec<c6_core::DistrictId>) {
+) -> Vec<c6_core::DistrictId> {
     let mut districts_seen = Vec::new();
     let mut discoveries = sources
         .as_ref()
@@ -606,7 +606,7 @@ fn rebuild_paths(
             detection.insert(plot.index());
         }
     }
-    (discoveries, districts_seen)
+    districts_seen
 }
 
 fn add_sources(
@@ -727,7 +727,7 @@ pub(crate) fn refresh_changed(
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
-        let (discoveries, districts_seen) = rebuild_paths(
+        let districts_seen = rebuild_paths(
             rules,
             world.state(),
             player,
@@ -778,9 +778,6 @@ pub(crate) fn refresh_changed(
         });
         for district in districts_seen {
             crate::combat::history::revealed(rules, world, pid, district);
-        }
-        if let Some(found) = discoveries {
-            found.finish(rules, world, pid);
         }
     }
     runtime

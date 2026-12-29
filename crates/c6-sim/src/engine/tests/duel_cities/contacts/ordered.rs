@@ -336,6 +336,50 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
     assert_eq!((early.fortified_turns, late.fortified_turns), (2, 2));
 }
 
+// Standard 44, 253608. First sight of a city-state and an unnamed
+// desert on the same move rolls the quest before choosing the name.
+#[test]
+fn city_state_contact_precedes_naming_the_revealed_tile() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mover = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -1), None);
+    let frontier = shift(at, 2);
+    spawn_unit(r, &mut w, BOLOGNA, ids.warrior, frontier, None);
+    w.set_terrain(frontier, Terrain::Desert, false);
+    let mut territories = vec![0; w.state().board().plot_count()];
+    territories[frontier.index()] = 1;
+    w.set_territories(territories, vec![c6_rules::TerritoryClass::Desert]);
+    publish(&mut sim);
+    assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
+    // The first draw selects SendTradeRoute. The second would select
+    // a quest requiring another draw to choose a target.
+    *sim.state.world_mut(&mut sim.deltas).gameplay_rng() = c6_core::StockRng::from_seed(0);
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: mover,
+            to: at,
+        }),
+    );
+    assert_eq!(
+        sim.state.quest(ROME, BOLOGNA),
+        Some(c6_state::quests::Quest::SendTradeRoute)
+    );
+    assert_eq!(
+        sim.state
+            .board()
+            .territory(frontier)
+            .unwrap()
+            .name
+            .unwrap()
+            .1,
+        ROME
+    );
+    assert_eq!(sim.state.rng().gameplay.call_count(), 2);
+}
+
 #[test]
 fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest() {
     let (r, ids) = stock_rules();

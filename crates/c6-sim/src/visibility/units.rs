@@ -936,9 +936,6 @@ pub(crate) fn publish(
             for district in districts_seen {
                 crate::combat::history::revealed(rules, world, PlayerId::from_index(i), district);
             }
-            if let Some(found) = discoveries {
-                found.finish(rules, world, PlayerId::from_index(i));
-            }
         }
         if let Some(src) = ch.after {
             if ch.id.is_some() {

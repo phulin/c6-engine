@@ -14,7 +14,7 @@ fn collect(
     mut plots: impl Iterator<Item = usize>,
     direct: Option<&BitSet>,
     observations: &mut Vec<(usize, Observation)>,
-) -> Option<Discoveries> {
+) {
     let mut discoveries = Discoveries::start(w.state(), observer);
     // AddOutgoingVisibility visits each newly visible plot in map order,
     // including units on known terrain. A fog-only reveal sees only land.
@@ -102,7 +102,6 @@ fn collect(
     if changed {
         w.mark_map_surveyed(observer);
     }
-    discoveries.filter(|_| changed)
 }
 
 /// ChangeVisibilityCount handles the source and direct recipients before
@@ -121,20 +120,14 @@ fn survey<I: Iterator<Item = usize>>(
         c6_core::BitMask64::EMPTY
     };
     let mut observations = Vec::new();
-    let mut discoveries = Vec::new();
     for viewer in std::iter::once(actor).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        if let Some(found) = collect(r, w, viewer, plots(), direct, &mut observations) {
-            discoveries.push((viewer, found));
-        }
+        collect(r, w, viewer, plots(), direct, &mut observations);
     }
     if recipients.0 != 0 {
         observations.sort_by_key(|&(order, _)| order);
     }
     for (_, event) in observations {
         event.apply(r, w);
-    }
-    for (viewer, found) in discoveries {
-        found.finish(r, w, viewer);
     }
 }
 
