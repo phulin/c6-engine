@@ -170,7 +170,9 @@ its own payer and recipient. Settlement calls such as declaring war or
 moving units when peace takes effect stay attached to the deal. Indexing
 preserves these records and replay stops at unsupported effects.
 Rust issues a proposal and a reply through the simulator.
-It supports luxury resources, recurring gold and open borders. Missing
+A duration of zero denotes a single gold or strategic resource payment.
+A 30-turn term covers luxury copies and recurring gold. A single offer can
+include both forms of gold. Open borders uses the treaty duration. Missing
 terms or other item types stop the replay when reached. For example,
 on Standard turn 44 Scythia offered America open borders and five gold
 per turn in exchange for salt. The simulator assigns the luxury, recalculates
