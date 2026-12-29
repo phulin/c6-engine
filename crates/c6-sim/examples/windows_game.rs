@@ -38,6 +38,21 @@ fn coordinates(x: &Value, y: &Value) -> PlotId {
     assert!(x < 74 && y < 46);
     PlotId::new(y * 74 + x)
 }
+// XP2's three city wall types retain their database names in build
+// and purchase requests (Standard seed 44, 183853).
+fn building_kind(rules: &c6_rules::CompiledRules, key: &str) -> Option<c6_core::BuildingKind> {
+    let key = match key {
+        "WALLS" => "ancient_walls",
+        "CASTLE" => "medieval_walls",
+        "STAR_FORT" => "renaissance_walls",
+        other => other,
+    };
+    rules
+        .buildings
+        .iter()
+        .find(|d| d.key.eq_ignore_ascii_case(key))
+        .map(|d| d.kind)
+}
 fn seat(n: u32) -> PlayerId {
     PlayerId::new(match n {
         63 => 15,
@@ -1012,8 +1027,8 @@ impl Game {
                             .kind,
                     )
                 } else if let Some(k) = item.strip_prefix("BUILDING_") {
-                    if let Some(d) = r.buildings.iter().find(|d| d.key.eq_ignore_ascii_case(k)) {
-                        ProductionItem::Building(d.kind)
+                    if let Some(kind) = building_kind(r, k) {
+                        ProductionItem::Building(kind)
                     } else {
                         let kind = r
                             .wonders
@@ -1828,6 +1843,21 @@ fn only_identical_training_pairs_bind_in_report_order() {
     assert_eq!(game.unit(&request(2), key), Ok(a));
     w.edit_unit(a, |u| u.hp -= 1);
     assert!(bind(w.state()).unit(&request(1), key).is_err());
+}
+
+#[test]
+fn city_wall_requests_resolve_to_their_construction_tiers() {
+    let (rules, ids) = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    for (key, expected) in [
+        ("WALLS", ids.ancient_walls),
+        ("CASTLE", ids.medieval_walls),
+        ("STAR_FORT", ids.renaissance_walls),
+        ("MONUMENT", ids.monument),
+    ] {
+        assert_eq!(building_kind(&rules, key), Some(expected));
+    }
+    // Wonders share the BUILDING_ prefix and use a separate lookup.
+    assert_eq!(building_kind(&rules, "GREAT_LIBRARY"), None);
 }
 
 #[test]
