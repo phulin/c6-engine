@@ -48,16 +48,8 @@ pub struct Unit {
 impl Unit {
     pub const MAX_HP: i16 = 100;
 
-    pub fn restore_movement(&mut self, allowance: MovementPoints) {
-        self.movement = allowance;
-        self.movement_start = allowance;
-        self.has_moved = false;
-        self.moved_into_zoc = false;
-        self.acted_this_turn = false;
-    }
-
     /// Negative damage heals. The caller resolves a lethal hit and removal.
-    pub fn change_damage(&mut self, amount: i16) {
+    pub(crate) fn change_damage(&mut self, amount: i16) {
         self.hp = self.hp.saturating_sub(amount).min(Self::MAX_HP);
     }
 

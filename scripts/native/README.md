@@ -5,7 +5,7 @@ private builds, game data, rules databases, traces and captures outside Git.
 
 ## Six native AIs on Windows XP2
 
-See [Windows capture and simulator replay](windows/README.md) for the 2024
+See [Windows capture and save import](windows/README.md) for the 2024
 DLL, full-game seed 42 recordings, saved states and action indexes.
 
 ## Capture the README Duel

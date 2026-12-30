@@ -7,7 +7,7 @@ use c6_rules::{CompiledRules, Domain, FormationClass as Class};
 
 /// FinishMoves spends only this member's points. A nonzero debit
 /// synchronizes the formation's moved flag even on a fresh replacement.
-pub fn finish_unit_moves(world: &mut crate::WorldMut<'_>, id: UnitId) {
+pub(crate) fn finish_unit_moves(world: &mut crate::WorldMut<'_>, id: UnitId) {
     finish_member(world, id, true);
 }
 

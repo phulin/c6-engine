@@ -78,7 +78,11 @@ impl Simulator {
             world.take_waypoints(id);
         }
         world.edit_unit(id, |u| {
-            u.restore_movement(max_mp);
+            u.movement = max_mp;
+            u.movement_start = max_mp;
+            u.has_moved = false;
+            u.moved_into_zoc = false;
+            u.acted_this_turn = false;
             u.attacks_remaining = attacks;
             u.eligible_to_heal = eligible;
             if !wake {

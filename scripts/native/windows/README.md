@@ -93,7 +93,6 @@ python3 -B scripts/native/windows/audit.py "$run"
 python3 -B scripts/native/windows/reload.py "$run" -1
 python3 -B scripts/native/windows/formations.py "$run"
 grep -F '"event_index":580213,' "$run/units.jsonl"
-C6_WINDOWS_UNITS="$PWD/$run/units.jsonl" cargo test -p c6-sim --lib windows_replay -- --include-ignored --nocapture
 python3 -B scripts/native/windows/windows_test.py
 ```
 
