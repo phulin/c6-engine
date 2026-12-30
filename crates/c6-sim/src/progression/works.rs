@@ -841,9 +841,16 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     world.edit_works(city, |v| v.push(work));
     world.set_turn(turn + 3);
     let order = Order::Move { from, to };
-    assert!(validate(rules, world.state(), actor, order).is_err());
+    assert!(prepare(rules, world.state(), actor, order).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    apply(&mut world, order);
+    apply(
+        &mut world,
+        Placement::Move {
+            work,
+            to,
+            swap: None,
+        },
+    );
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

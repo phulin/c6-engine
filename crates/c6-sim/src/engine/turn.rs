@@ -573,13 +573,7 @@ impl Simulator {
             }
             // XP2 dispatches plants after production and ownership transfers.
             economy::power::dispatch_with_notices(&mut w, actor, Some(extracted));
-            let rules = w.rules();
-            let (state, rt) = w.split();
-            economy::stockpile::check_notifications(
-                rules,
-                state.players().get(actor).unwrap(),
-                &mut rt.output.events,
-            );
+            economy::stockpile::check_notifications(&mut w, actor);
             economy::trade::check_capacity_notification(&mut w, actor);
             self.runtime.scratch.opening = cities;
         } else {

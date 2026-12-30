@@ -148,8 +148,9 @@ fn gotm_222_strategic_balances() {
     let extracted = stockpile::collect(&mut w, a);
     power::military_upkeep(&mut w, a);
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
-    let mut events = vec![];
-    stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
+    w.runtime_mut().clear_reports();
+    stockpile::check_notifications(&mut w, a);
+    let events = w.runtime().events();
     assert!(events.is_empty());
     let mut prior = w.state().climate().account(a).unwrap().clone();
     assert_eq!(prior.fuels.len(), 2);
@@ -293,8 +294,9 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     p.power_fuel.push((ResourceKind::Coal, 4));
     p.extracted_resources
         .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
-    let mut events = vec![];
-    stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
+    w.runtime_mut().clear_reports();
+    stockpile::check_notifications(&mut w, a);
+    let events = w.runtime().events();
     assert_eq!(
         events,
         [ResourceKind::Coal, ResourceKind::Oil].map(|resource| {
@@ -307,7 +309,8 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     let mut p = w.player_mut(a).unwrap();
     p.extracted_resources[0].1 = 12;
     p.extracted_resources[1].1 = 4;
-    events.clear();
-    stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
+    w.runtime_mut().clear_reports();
+    stockpile::check_notifications(&mut w, a);
+    let events = w.runtime().events();
     assert!(events.is_empty());
 }

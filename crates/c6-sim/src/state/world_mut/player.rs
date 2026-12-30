@@ -3,9 +3,7 @@ use super::{Output, Player, PlayerId, WorldMut};
 use crate::state::governors::GovernorEvent;
 use crate::state::reports::ResearchCompletion;
 use c6_core::Precise;
-use c6_core::{
-    BitMask128, CityId, CivicKind, GovernmentKind, PlotId, PolicyKind, ResourceKind, TechKind,
-};
+use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
 use std::ops::Deref;
 
 /// Edit ordinary fields directly. Use WorldMut for membership and visibility changes.
@@ -19,54 +17,6 @@ mod promotion;
 mod research;
 
 impl WorldMut<'_> {
-    pub fn report_enterprise_opportunity(
-        &mut self,
-        player: PlayerId,
-        resource: ResourceKind,
-        opportunity: crate::state::reports::EnterpriseOpportunity,
-    ) {
-        self.runtime
-            .output
-            .events
-            .push(crate::GameEvent::EnterpriseOpportunity {
-                player,
-                resource,
-                opportunity,
-            });
-    }
-
-    pub fn report_resource_consumption(
-        &mut self,
-        player: PlayerId,
-        resource: ResourceKind,
-        amount: i32,
-    ) {
-        self.runtime
-            .output
-            .events
-            .push(crate::GameEvent::ResourceConsumed {
-                player,
-                resource,
-                amount,
-            });
-    }
-
-    pub fn report_resource_discovery(
-        &mut self,
-        player: PlayerId,
-        plot: PlotId,
-        resource: ResourceKind,
-    ) {
-        self.runtime
-            .output
-            .events
-            .push(crate::GameEvent::ResourceDiscovered {
-                player,
-                plot,
-                resource,
-            });
-    }
-
     pub fn report_government(
         &mut self,
         player: PlayerId,

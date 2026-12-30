@@ -131,7 +131,10 @@ impl Plan {
                 t.clan_raids.push((actor, turn));
             });
         } else if super::disperse(w, actor, plot, Some(unit)) {
-            w.report_camp_cleared(actor, plot);
+            w.notify(crate::GameEvent::CampCleared {
+                player: actor,
+                plot,
+            });
         }
     }
 }

@@ -43,12 +43,14 @@ pub(crate) fn route_post(w: &mut WorldMut<'_>, player: PlayerId, city: CityId, i
     let Some(plot) = establish_post(w, player, city) else {
         return;
     };
-    w.report_trading_post(crate::state::reports::TradingPostReport {
-        player,
-        city,
-        plot,
-        immediate,
-    });
+    w.notify(crate::GameEvent::TradingPostCreated(
+        crate::state::reports::TradingPostReport {
+            player,
+            city,
+            plot,
+            immediate,
+        },
+    ));
 }
 
 pub(crate) fn establish_post(

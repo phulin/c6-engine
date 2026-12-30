@@ -179,14 +179,14 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
             w.check_promotion_notification(u.id);
         }
         if let Some(trigger) = trigger {
-            w.report_village_reward(VillageReward {
+            w.notify(crate::GameEvent::VillageReward(VillageReward {
                 player: owner,
                 plot,
                 trigger,
                 category: *category,
                 reward,
                 nearest_city,
-            });
+            }));
         }
     }
     w.take_goody(plot)
@@ -397,6 +397,9 @@ pub(crate) fn meteor(
         experience::recon(w, u.id, table.recon_experience);
         w.check_promotion_notification(u.id);
     }
-    w.report_meteor_claimed(owner, plot);
+    w.notify(crate::GameEvent::MeteorClaimed {
+        player: owner,
+        plot,
+    });
     true
 }

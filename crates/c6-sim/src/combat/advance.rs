@@ -108,7 +108,10 @@ impl Advance {
             };
             movement::move_and_spend(w, plan);
             if crate::world::barbarians::enter_camp(w, to, attacker) {
-                w.report_camp_cleared(owner, to);
+                w.notify(crate::GameEvent::CampCleared {
+                    player: owner,
+                    plot: to,
+                });
             }
             return movement::villages::enter(w, to, attacker);
         }
@@ -169,7 +172,10 @@ pub(super) fn civilian(
     {
         let outcome = movement::apply_step(w, step);
         if outcome.cleared_camp {
-            w.report_camp_cleared(owner, to);
+            w.notify(crate::GameEvent::CampCleared {
+                player: owner,
+                plot: to,
+            });
         }
         claimed_village = outcome.claimed_village;
     }

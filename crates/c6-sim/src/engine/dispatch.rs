@@ -159,6 +159,14 @@ impl Simulator {
         }
         // A transfer or turn advance can update cities and villages of other seats.
         report.events.retain(|event| match event {
+            GameEvent::DisasterNotice(notice) => notice.recipient == actor,
+            GameEvent::VolcanoActivityNotice { recipient, .. }
+            | GameEvent::EruptionNotice { recipient, .. }
+            | GameEvent::WeatherNotice { recipient, .. }
+            | GameEvent::FloodNotice { recipient, .. }
+            | GameEvent::FloodAvoided { recipient, .. }
+            | GameEvent::CulturalDominanceNotice { recipient, .. }
+            | GameEvent::CultureVictorySoon { recipient, .. } => *recipient == actor,
             GameEvent::VillageReward(reward) => reward.player == actor,
             GameEvent::CityPlot(report) => report.player == actor,
             GameEvent::ResearchBoosted { player, .. }
@@ -187,7 +195,6 @@ impl Simulator {
             && !self.verify_runtime
             && !self.runtime.output.supply_changed
             && !self.runtime.output.roster_changed
-            && !self.runtime.output.site_changed
             && !self.runtime.output.eliminated
         {
             self.runtime.output.reset_changes();

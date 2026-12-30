@@ -382,19 +382,20 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
 
 /// Resources::CheckNotifications runs after all power conversions. The
 /// advisor excludes direct grants, city-state transfers and existing stock.
-pub(crate) fn check_notifications(
-    rules: &CompiledRules,
-    player: &Player,
-    events: &mut Vec<crate::GameEvent>,
-) {
+pub(crate) fn check_notifications(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+    let rules = w.rules();
+    let (s, rt) = w.split();
+    let player = s.players().get(actor).unwrap();
     for &resource in &rules.resource_order {
         if rules.resource(resource).class == ResourceClass::Strategic
             && player.resource_rate(resource).net() < 0
         {
-            events.push(crate::GameEvent::NegativeResourceRate {
-                player: player.id,
-                resource,
-            });
+            rt.output
+                .events
+                .push(crate::GameEvent::NegativeResourceRate {
+                    player: player.id,
+                    resource,
+                });
         }
     }
 }

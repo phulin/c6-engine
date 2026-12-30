@@ -143,7 +143,11 @@ pub(crate) fn reveal_resource(
             crate::economy::stockpile::discover(w, actor, plot, resource.kind);
         }
         crate::progression::boosts::resource_revealed(w, actor, resource.kind, plot);
-        w.report_resource_discovery(actor, plot, resource.kind);
+        w.notify(crate::GameEvent::ResourceDiscovered {
+            player: actor,
+            plot,
+            resource: resource.kind,
+        });
     }
 }
 

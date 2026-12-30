@@ -66,7 +66,6 @@ pub struct Output {
     pub(crate) civic_choices: Vec<(PlayerId, c6_core::CivicKind)>,
     #[cfg(feature = "native-replay")]
     pub(crate) policy_choices: c6_core::BitMask64,
-    pub site_changed: bool,
     pub eliminated: bool,
 
     pub supply_changed: bool,
@@ -90,7 +89,6 @@ impl Output {
     }
 
     pub(crate) fn reset_changes(&mut self) {
-        self.site_changed = false;
         self.eliminated = false;
         self.supply_changed = false;
         self.roster_changed = false;
