@@ -5,49 +5,43 @@ use c6_core::DistrictId;
 use std::sync::Arc;
 
 mod air;
-mod archaeology_ops;
+mod archaeology;
+mod cities;
 mod city_combat;
 mod city_effects;
-mod city_ops;
-mod cityfixtures_ops;
-mod climate_ops;
-mod congress_ops;
-mod espionage_ops;
-mod facts_ops;
-mod grants;
-mod great_people_ops;
-mod grievances;
-mod player_ops;
-#[cfg(test)]
-mod player_tests;
-mod religion_ops;
-mod scenarios_ops;
-mod sight_ops;
-mod tribe_ops;
-mod unit_ops;
-mod works_ops;
-pub use grants::UnitGrants;
-mod archaeology;
+mod climate;
 mod coast;
+mod congress;
 mod disasters;
 pub mod escorts;
 mod espionage;
 mod first_impressions;
+mod grants;
+mod great_people;
+mod grievances;
 mod levy;
 mod opinion;
 mod orders;
 mod pantheon;
 mod player;
+mod player_actions;
+mod player_facts;
+#[cfg(test)]
+mod player_tests;
 mod regions;
+mod religion;
 mod retaliation;
+mod sight;
 mod structures;
 mod terrain;
 mod trade;
 mod tribes;
+mod unit_actions;
 mod units;
 mod victory;
 mod war;
 mod war_history;
+mod works;
 use crate::state::air::Base;
 use crate::state::{
     board::RememberedPlot,
@@ -60,9 +54,10 @@ use c6_core::{
     UnitId, WonderKind,
 };
 use c6_rules::Era;
+pub use grants::UnitGrants;
 pub use war::TeamSetupError;
 
-/// Dirty flags used by the simulation to reconcile an action.
+/// Tracks which end-of-action rules (defeat, supply and treaties) apply.
 #[derive(Default, Debug, Clone)]
 pub(crate) struct Changes {
     pub eliminated: bool,
@@ -650,7 +645,7 @@ impl<'a> WorldMut<'a> {
             .iter()
             .any(|e| e.0 == city.plot)
         {
-            self.clear_last_holy_majority(city.plot);
+            self.clear_congress_holy_majority(city.plot);
         }
         self.plot_changed(city.plot, true);
         self.state.refresh_cities();
@@ -815,6 +810,65 @@ impl<'a> WorldMut<'a> {
                 .diplomacy_changed(&mut self.state.derived, a, b);
             self.state.refresh_bonuses();
         }
+    }
+
+    fn payment_changed(&mut self, a: PlayerId, b: PlayerId) {
+        self.state.diplomacy.refresh_agreements(a, b);
+        self.state.waypoints.clear();
+        self.runtime
+            .changes
+            .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
+    }
+
+    pub(crate) fn expire_deal_payment(&mut self, index: usize, payer: PlayerId, preceding: usize) {
+        let d = &mut self.state.diplomacy.deals[index];
+        let payment = if payer == d.from {
+            &mut d.terms.give
+        } else {
+            &mut d.terms.request
+        };
+        payment.gold_per_turn = 0;
+        payment.resources.drain(..preceding);
+        let (a, b) = (d.from, d.to);
+        self.payment_changed(a, b);
+    }
+
+    pub(crate) fn revoke_deal_open_borders(&mut self, index: usize, payer: PlayerId) {
+        let d = &mut self.state.diplomacy.deals[index];
+        if payer == d.from {
+            d.terms.give.open_borders = false;
+        } else {
+            d.terms.request.open_borders = false;
+        }
+        let (a, b) = (d.from, d.to);
+        self.payment_changed(a, b);
+    }
+
+    pub(crate) fn append_deal_item(
+        &mut self,
+        index: usize,
+        payer: PlayerId,
+        kind: Option<crate::state::diplomacy::Exchange>,
+        item: crate::diplomacy::assets::Item,
+    ) {
+        use crate::diplomacy::assets::Item;
+        let d = &mut self.state.diplomacy.deals[index];
+        assert!(d.active && (payer == d.from || payer == d.to));
+        d.terms.exchange_order.extend(kind);
+        let payment = if payer == d.from {
+            &mut d.terms.give
+        } else {
+            &mut d.terms.request
+        };
+        match item {
+            Item::Income(n) => payment.gold_per_turn = n,
+            Item::Access => payment.open_borders = true,
+            Item::Resource(k, n) => payment.resources.push((k, n)),
+            _ => unreachable!("instant item is not a recurring payment"),
+        }
+        let (a, b) = (d.from, d.to);
+        self.payment_changed(a, b);
     }
 
     pub fn add_deal(&mut self, deal: crate::state::diplomacy::Deal) {

@@ -334,3 +334,20 @@ impl WorldMut<'_> {
         }
     }
 }
+
+impl WorldMut<'_> {
+    pub(crate) fn resume_trade_route(&mut self, id: TradeRouteId, path: Vec<PlotId>, turn: u32) {
+        let Some(route) = self.state.trade_routes.get(id) else {
+            return;
+        };
+        let old = (route.owner, route.path.clone());
+        if let Some(route) = self.state.trade_routes.get_mut(id) {
+            route.turns_remaining = 0;
+            route.path = path.clone();
+            route.started_turn = turn;
+        }
+        self.update_trade_traffic(old.0, &old.1, false);
+        self.update_trade_traffic(old.0, &path, true);
+        self.state.refresh_trade(old.0);
+    }
+}

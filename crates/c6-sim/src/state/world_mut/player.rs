@@ -466,7 +466,7 @@ impl Player {
         }
     }
     /// Unpositioned scenario grants use automatic placement on the next rebuild.
-    pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
+    pub(super) fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
         self.detach_specialty_policies(|_| false);
         self.policy_positions.clear();
         self.facts.restored_policies.clear();
