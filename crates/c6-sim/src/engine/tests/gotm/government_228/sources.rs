@@ -319,8 +319,8 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         });
     }
     let market = economy::trade::ForeignMarket::observe(r, w.state(), from, to).unwrap();
-    let ordinary = market
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), actor))
+    let ordinary = crate::economy::trade::Search::new(r, w.state(), actor)
+        .bid(from, to, Some(&market))
         .unwrap();
     w.update_player_sight(actor, |p, _, _| {
         p.visible.remove(2395);
@@ -330,8 +330,8 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         a.dedications.insert(Dedication::ReformTheCoinage as usize);
     });
     let golden = economy::trade::route_yields(r, w.state(), from, to);
-    let remembered = market
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), actor))
+    let remembered = crate::economy::trade::Search::new(r, w.state(), actor)
+        .bid(from, to, Some(&market))
         .unwrap();
     assert_eq!(remembered.dispatched_q8.hundredths(), golden);
     assert_eq!(

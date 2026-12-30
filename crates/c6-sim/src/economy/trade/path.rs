@@ -57,10 +57,10 @@ const UNSEEN: Label = Label {
 
 /// Live terrain as one player's traders cross it. PathValid treats every
 /// plot as visible, and only asks whether a major has revealed it.
-struct Map<'a> {
-    state: &'a GameState,
-    rules: &'a CompiledRules,
-    player: &'a Player,
+pub(super) struct Map<'a> {
+    pub(super) state: &'a GameState,
+    pub(super) rules: &'a CompiledRules,
+    pub(super) player: &'a Player,
     water: bool,
     sea_range: u32,
     /// Each tile is resolved on first use. None within is impassable.
@@ -388,7 +388,7 @@ impl Itinerary<'_> {
 /// All trade paths of one player in one state. Reuse it across cities:
 /// the terrain is shared, and so are searches from the same origin.
 pub struct Search<'a> {
-    map: Map<'a>,
+    pub(super) map: Map<'a>,
     restrict_land: bool,
     /// Domestic and other destinations, which may differ in land range.
     floods: [Flood; 2],
@@ -427,15 +427,6 @@ impl<'a> Search<'a> {
         }
     }
 
-    pub(super) fn rules(&self) -> &'a CompiledRules {
-        self.map.rules
-    }
-    pub(super) fn state(&self) -> &'a GameState {
-        self.map.state
-    }
-    pub(super) fn player(&self) -> &'a Player {
-        self.map.player
-    }
     /// Fresh movement test, independent of active itineraries, capacity,
     /// contact and Congress. Enemy centers still block physical movement.
     pub fn connected(&mut self, origin: CityId, destination: CityId) -> bool {

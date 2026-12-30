@@ -223,7 +223,12 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     let r = stock_rules();
     let route = |sim: &Simulator, yes| {
         let s = sim.state();
-        assert_eq!(trade::offer(r, s, city, port).is_some(), yes);
+        assert_eq!(
+            trade::Search::new(r, s, s.cities().get(city).unwrap().owner)
+                .bid(city, port, None)
+                .is_some(),
+            yes
+        );
         assert_eq!(trade::prepare_route(r, s, ROME, trader, port).is_ok(), yes);
     };
     check_access(&sim, city, false);

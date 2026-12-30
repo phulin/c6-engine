@@ -23,7 +23,9 @@ pub struct ForeignMarket {
     plot: PlotId,
     survey: crate::modifiers::TradeDestination,
     terms: income::Potential,
-    received: income::Receipt,
+    owner: PlayerId,
+    received: c6_core::Yields,
+    rates: income::Rates,
 }
 
 impl ForeignMarket {
@@ -35,85 +37,110 @@ impl ForeignMarket {
     ) -> Option<Self> {
         let orig = state.cities().get(origin)?;
         let dest = state.cities().get(destination)?;
-        (orig.owner != dest.owner
-            && state
+        if orig.owner == dest.owner
+            || !state
                 .players()
                 .get(orig.owner)?
                 .visible
-                .contains(dest.plot.index()))
-        .then(|| {
-            let survey = crate::modifiers::TradeDestination::observe(rules, state, dest);
-            Self {
-                actor: orig.owner,
-                survey,
-                origin,
-                destination,
-                plot: dest.plot,
-                terms: income::potential(rules, state, orig, dest, true),
-                received: income::Receipt::observe(rules, state, orig, dest, false),
-            }
+                .contains(dest.plot.index())
+        {
+            return None;
+        }
+        Some(Self {
+            actor: orig.owner,
+            origin,
+            destination,
+            owner: dest.owner,
+            plot: dest.plot,
+            survey: crate::modifiers::TradeDestination::observe(rules, state, dest),
+            terms: income::potential(rules, state, orig, dest, true),
+            received: income::route_modifiers(
+                rules,
+                state,
+                dest,
+                orig,
+                c6_rules::Channel::TradeReceived,
+            ),
+            rates: income::Rates::new(rules, state, dest, true),
         })
-    }
-
-    pub fn quote(&self, search: &mut Search<'_>) -> Option<Offer> {
-        let (rules, state, player) = (search.rules(), search.state(), search.player());
-        let actor = player.id;
-        if actor != self.actor
-            || !player.cities.contains(&self.origin)
-            || player.cities.contains(&self.destination)
-            || state.is_at_war(actor, self.received.owner)
-        {
-            return None;
-        }
-        if player.visible.contains(self.plot.index()) {
-            let dest = state.cities().get(self.destination)?;
-            if dest.plot != self.plot || dest.owner != self.received.owner {
-                return None;
-            }
-            return quote(search, self.origin, self.destination);
-        }
-        let memory = player.remembered.get(self.plot.index())?;
-        if memory.district_city != Some(self.destination)
-            || memory.owner() != Some(self.received.owner)
-        {
-            return None;
-        }
-        let orig = state.cities().get(self.origin)?;
-        let terms = self
-            .terms
-            .reprice(rules, state, orig, self.received.owner, self.survey);
-        price(
-            search,
-            orig,
-            self.destination,
-            self.plot,
-            terms,
-            self.received,
-        )
     }
 }
 
 impl Search<'_> {
-    /// In fog only a matching observed market can be priced.
+    /// Never read a foreign city's current state when pricing a remembered market.
     pub fn bid(
         &mut self,
         origin: CityId,
         destination: CityId,
         market: Option<&ForeignMarket>,
     ) -> Option<Offer> {
-        if let Some(m) = market {
-            if (m.origin, m.destination) != (origin, destination) {
-                return None;
-            }
-            return m.quote(self);
-        }
-        let dest = self.state().cities().get(destination)?;
-        if dest.owner != self.player().id && !self.player().visible.contains(dest.plot.index()) {
+        let (rules, state, player) = (self.map.rules, self.map.state, self.map.player);
+        let orig = state.cities().get(origin)?;
+        if origin == destination || orig.owner != player.id {
             return None;
         }
-        quote(self, origin, destination)
+        if let Some(m) = market
+            && ((m.actor, m.origin, m.destination) != (player.id, origin, destination)
+                || player.cities.contains(&destination)
+                || !player.cities.contains(&origin)
+                || state.is_at_war(player.id, m.owner))
+        {
+            return None;
+        }
+        let (owner, plot, terms, received, rates) = if let Some(m) = market
+            && !player.visible.contains(m.plot.index())
+        {
+            let memory = player.remembered.get(m.plot.index())?;
+            if memory.district_city != Some(destination) || memory.owner() != Some(m.owner) {
+                return None;
+            }
+            (
+                m.owner,
+                m.plot,
+                m.terms.reprice(rules, state, orig, m.owner, m.survey),
+                m.received,
+                m.rates,
+            )
+        } else {
+            let dest = state.cities().get(destination)?;
+            if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot)
+                || dest.owner != player.id && !player.visible.contains(dest.plot.index())
+            {
+                return None;
+            }
+            (
+                dest.owner,
+                dest.plot,
+                income::potential(rules, state, orig, dest, false),
+                income::route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived),
+                income::Rates::new(rules, state, dest, orig.owner != dest.owner),
+            )
+        };
+        if !player.discovered.contains(orig.plot.index())
+            || !player.discovered.contains(plot.index())
+        {
+            return None;
+        }
+        let route = self.route(origin, destination, plot).ok()?;
+        let established = matches!(route, path::Itinerary::Forward(_));
+        let path = route.plots();
+        let (forecast_q8, dispatched_q8, bonus) = terms.origin(rules, state, orig, owner, &path);
+        let received_q8 = rates.apply(
+            received + income::sent_to_partner(rules, state, orig, owner) + bonus,
+            0,
+        );
+        let connected_by_road = orig.owner == owner
+            && established
+            && path
+                .iter()
+                .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
+        Some(Offer {
+            forecast_q8,
+            dispatched_q8,
+            received_q8,
+            connected_by_road,
+        })
     }
-
     /// Dispatch requires a current record as well as a legal live route.
     pub fn can_send(
         &mut self,
@@ -122,81 +149,18 @@ impl Search<'_> {
         owner: PlayerId,
         plot: PlotId,
     ) -> bool {
-        self.state()
+        self.map
+            .state
             .cities()
             .get(destination)
             .is_some_and(|c| c.owner == owner && c.plot == plot)
-            && self.player().discovered.contains(plot.index())
+            && self.map.player.discovered.contains(plot.index())
             && self
-                .player()
+                .map
+                .player
                 .remembered
                 .get(plot.index())
                 .is_some_and(|m| m.owner() == Some(owner) && m.district_city == Some(destination))
             && self.can_establish(trader, destination)
     }
-}
-
-fn price(
-    search: &mut Search<'_>,
-    orig: &crate::state::City,
-    destination: CityId,
-    plot: PlotId,
-    terms: income::Potential,
-    received: income::Receipt,
-) -> Option<Offer> {
-    let (rules, state, player) = (search.rules(), search.state(), search.player());
-    // Even a cached quote must pass the same dispatch gate. A forecast
-    // additionally requires a surveyed destination for non-majors.
-    if !path::endpoints_revealed(player, orig.plot, plot)
-        || !player.discovered.contains(plot.index())
-    {
-        return None;
-    }
-    let route = search.route(orig.id, destination, plot).ok()?;
-    let established = matches!(route, path::Itinerary::Forward(_));
-    let path = route.plots();
-    let connected_by_road = orig.owner == received.owner
-        && established
-        && path
-            .iter()
-            .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
-    let (forecast_q8, dispatched_q8, bonus) =
-        terms.origin(rules, state, orig, received.owner, &path);
-    Some(Offer {
-        forecast_q8,
-        dispatched_q8,
-        received_q8: received.price(rules, state, orig, bonus),
-        connected_by_road,
-    })
-}
-
-pub fn offer(
-    rules: &CompiledRules,
-    state: &GameState,
-    origin: CityId,
-    destination: CityId,
-) -> Option<Offer> {
-    let actor = state.cities().get(origin)?.owner;
-    quote(&mut Search::new(rules, state, actor), origin, destination)
-}
-
-/// The origin must belong to the player conducting the search.
-fn quote(search: &mut Search<'_>, origin: CityId, destination: CityId) -> Option<Offer> {
-    if origin == destination {
-        return None;
-    }
-    let (rules, state) = (search.rules(), search.state());
-    let orig = state.cities().get(origin)?;
-    let dest = state.cities().get(destination)?;
-    if orig.owner != search.player().id {
-        return None;
-    }
-    price(
-        search,
-        orig,
-        destination,
-        dest.plot,
-        income::potential(rules, state, orig, dest, false),
-        income::Receipt::observe(rules, state, orig, dest, false),
-    )
 }

@@ -272,7 +272,11 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
             .path,
         path
     );
-    assert!(trade::offer(r, w.state(), origin, destination).is_some());
+    assert!(
+        trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+            .bid(origin, destination, None)
+            .is_some()
+    );
     w.update_player_sight(ACTOR, |s, _, _| {
         s.discovered.remove(path[0].index());
         s.visible.remove(path[0].index());
@@ -280,7 +284,11 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     // A physical search can leave the root without a survey. An offer
     // or a dispatch must still reject the origin.
     assert!(trade::Search::new(r, w.state(), ACTOR).connected(origin, destination));
-    assert!(trade::offer(r, w.state(), origin, destination).is_none());
+    assert!(
+        trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+            .bid(origin, destination, None)
+            .is_none()
+    );
     assert_eq!(
         trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap_err(),
         "city is undiscovered"

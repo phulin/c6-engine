@@ -295,7 +295,7 @@ pub(crate) fn plunder(world: &mut WorldMut<'_>, unit: &crate::state::Unit, trade
         )
     {
         let sent = income::origin_yields(rules, state, origin, destination, &route.path);
-        let received = income::destination_yields(rules, state, origin, destination, true);
+        let received = income::destination_yields(rules, state, origin, destination);
         let value_q8 = sent.plunder_value() + received.plunder_value();
         // Halve the adjusted base duration with integer division.
         let turns = state.game_speed().adjust(20) / 2;
@@ -345,4 +345,4 @@ pub(super) fn can_train(
 
 mod planning;
 pub use path::Search;
-pub use planning::{ForeignMarket, Offer, offer};
+pub use planning::{ForeignMarket, Offer};

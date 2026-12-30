@@ -39,8 +39,8 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
         .techs
         .insert(TechKind::BronzeWorking.index());
     policy(&mut w, ROME, "market_economy");
-    let old = first
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let old = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&first))
         .unwrap();
     assert_eq!(
         old.forecast_q8.hundredths(),
@@ -50,8 +50,8 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let refreshed = observe(&mut w, origin, port);
     w.set_resource(row(9), ResourceKind::NONE);
     policy(&mut w, ROME, "letters_of_marque");
-    let priced = refreshed
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let priced = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(priced.dispatched_q8.gold, 15 * 128);
     assert_eq!(priced.forecast_q8.gold, 9 * 128);
@@ -67,8 +67,8 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().active_policies_mut().clear();
     policy(&mut w, ROME, "trade_confederation");
-    let revised = refreshed
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let revised = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(
         revised.dispatched_q8.hundredths(),
@@ -114,8 +114,8 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
         trade::settle_routes(&mut w, ROME);
         let s = w.state();
         let alliance = step <= 16;
-        let offer = market
-            .quote(&mut crate::economy::trade::Search::new(r, s, ROME))
+        let offer = crate::economy::trade::Search::new(r, s, ROME)
+            .bid(origin, port, Some(&market))
             .unwrap();
         let bonus = if alliance {
             Yields::whole(2, 2, 4, 0, 0, 0)
@@ -163,8 +163,8 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     let s = sim.state();
     assert!(s.trade_routes().is_empty());
     assert!(
-        market
-            .quote(&mut crate::economy::trade::Search::new(r, s, ROME))
+        crate::economy::trade::Search::new(r, s, ROME)
+            .bid(origin, port, Some(&market))
             .is_none()
     );
     assert_eq!(s.units().get(trader).unwrap().plot, row(37));
@@ -187,28 +187,36 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
         unlock(&mut w);
         trade::establish_post(&mut w, ROME, port);
         let market = observe(&mut w, origin, port);
-        assert!(trade::offer(r, w.state(), origin, inland).is_some());
+        assert!(
+            trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+                .bid(origin, inland, None)
+                .is_some()
+        );
         w.transfer_city(port, PlayerId::new(2));
         // The terms are those of the last survey. The post went with
         // the transfer, and the live path sees that.
         assert_eq!(
-            market
-                .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+            crate::economy::trade::Search::new(r, w.state(), ROME)
+                .bid(origin, port, Some(&market))
                 .unwrap()
                 .dispatched_q8
                 .hundredths()
                 .gold,
             1200
         );
-        assert!(trade::offer(r, w.state(), origin, inland).is_none());
+        assert!(
+            trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+                .bid(origin, inland, None)
+                .is_none()
+        );
         if visible {
             w.update_player_sight(ROME, |p, _, _| {
                 p.visible.insert(row(10).index());
             });
             survey(&mut w, std::iter::once(row(10)));
             assert!(
-                market
-                    .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+                crate::economy::trade::Search::new(r, w.state(), ROME)
+                    .bid(origin, port, Some(&market))
                     .is_none()
             );
             w.update_player_sight(ROME, |p, _, _| {
@@ -223,8 +231,8 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
             // A satellite reveals unexplored territory only. The center
             // was already charted before the unseen transfer.
             assert_eq!(
-                market
-                    .quote(&mut crate::economy::trade::Search::new(r, s, ROME))
+                crate::economy::trade::Search::new(r, s, ROME)
+                    .bid(origin, port, Some(&market))
                     .unwrap()
                     .dispatched_q8
                     .hundredths()
@@ -241,8 +249,8 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
             continue;
         }
         assert!(
-            market
-                .quote(&mut crate::economy::trade::Search::new(r, s, ROME))
+            crate::economy::trade::Search::new(r, s, ROME)
+                .bid(origin, port, Some(&market))
                 .is_none()
         );
         assert!(
@@ -253,7 +261,8 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
                 .contains(&(port, row(10)))
         );
         assert_eq!(
-            trade::offer(r, s, origin, port)
+            trade::Search::new(r, s, s.cities().get(origin).unwrap().owner)
+                .bid(origin, port, None)
                 .unwrap()
                 .dispatched_q8
                 .hundredths()
@@ -272,8 +281,8 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     let market = observe(&mut w, origin, port);
-    let ordinary = market
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let ordinary = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&market))
         .unwrap();
     // Complete a second specialty out of sight. A pillaged specialty still
     // qualifies. An unfinished district never enters either count.
@@ -292,8 +301,8 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         a.age = Age::Golden;
         a.dedications.insert(Dedication::ReformTheCoinage as usize);
     });
-    let fog = market
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let fog = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&market))
         .unwrap();
     assert_eq!(fog.forecast_q8.gold - ordinary.forecast_q8.gold, 3 * 256);
     assert_eq!(
@@ -305,8 +314,8 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         ordinary.dispatched_q8.hundredths().science
     );
     let refreshed = observe(&mut w, origin, port);
-    let live = refreshed
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let live = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(live.dispatched_q8.gold - fog.dispatched_q8.gold, 3 * 256);
     assert_eq!(
@@ -314,8 +323,8 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         trade::route_yields(r, w.state(), origin, port)
     );
     w.edit_age(ROME, |a| a.age = Age::Normal);
-    let normal = refreshed
-        .quote(&mut crate::economy::trade::Search::new(r, w.state(), ROME))
+    let normal = crate::economy::trade::Search::new(r, w.state(), ROME)
+        .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(normal.forecast_q8.gold, ordinary.forecast_q8.gold);
     assert_eq!(normal.dispatched_q8.gold, ordinary.dispatched_q8.gold);

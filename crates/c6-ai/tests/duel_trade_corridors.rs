@@ -117,7 +117,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let mut sim = reload(w.state());
         let v = PlayerView::from_simulator(&sim, b).unwrap();
         let market = v.foreign_market(home, dest).unwrap();
-        let offer = market.quote(&mut v.trade_search()).unwrap();
+        let offer = v.trade_search().bid(home, dest, Some(&market)).unwrap();
         assert_eq!(
             offer.dispatched_q8.hundredths(),
             trade::route_yields(r, sim.state(), home, dest)
@@ -231,7 +231,9 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     }
     w.remember_itinerary(dest, home, path.iter().rev().copied().collect());
     reveal(&mut w, ROME);
-    let offer = trade::offer(r, w.state(), home, dest).unwrap();
+    let offer = trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+        .bid(home, dest, None)
+        .unwrap();
     assert!(!offer.connected_by_road);
     assert_eq!(offer.dispatched_q8.hundredths().gold, 100);
     let mut sim = reload(w.state());
@@ -240,7 +242,9 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut w = s.world_mut(&mut context);
     w.set_route_pillaged(path[1], true);
     reveal(&mut w, ROME);
-    let current = trade::offer(r, w.state(), home, dest).unwrap();
+    let current = trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+        .bid(home, dest, None)
+        .unwrap();
     assert!(current.connected_by_road);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), home),
@@ -248,7 +252,8 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     );
     w.set_route(path[1], RouteTier::None);
     assert!(
-        !trade::offer(r, w.state(), home, dest)
+        !trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+            .bid(home, dest, None)
             .unwrap()
             .connected_by_road
     );

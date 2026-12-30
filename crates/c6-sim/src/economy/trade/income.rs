@@ -109,7 +109,7 @@ impl Potential {
         path: &[PlotId],
     ) -> (RouteYieldsQ8, RouteYieldsQ8, Yields) {
         let (bonus, q8) = transport(rules, state, orig, path, self.district_gold);
-        let rates = Rates::new(rules, state, orig, orig.owner != partner, false);
+        let rates = Rates::new(rules, state, orig, orig.owner != partner);
         let route = route_bonus(rules, state, orig, partner);
         let mut base = self.base(state);
         if orig.owner != partner {
@@ -224,7 +224,7 @@ fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, partner: P
     total
 }
 
-fn sent_to_partner(
+pub(super) fn sent_to_partner(
     rules: &CompiledRules,
     state: &GameState,
     orig: &City,
@@ -286,71 +286,31 @@ impl Potential {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct Receipt {
-    pub(super) owner: PlayerId,
-    fixed: Yields,
-    rates: Rates,
-}
-impl Receipt {
-    pub(super) fn observe(
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        dest: &City,
-        settlement: bool,
-    ) -> Self {
-        // The scalar destination expression compares cities. Vector
-        // previews compare owners, including for domestic routes.
-        let international = if settlement {
-            orig.id != dest.id
-        } else {
-            orig.owner != dest.owner
-        };
-        Self {
-            owner: dest.owner,
-            fixed: route_modifiers(rules, state, dest, orig, Channel::TradeReceived),
-            rates: Rates::new(rules, state, dest, international, settlement),
-        }
-    }
-    pub(super) fn price(
-        self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        bonus: Yields,
-    ) -> RouteYieldsQ8 {
-        self.rates.apply(
-            self.fixed + sent_to_partner(rules, state, orig, self.owner) + bonus,
-            0,
-        )
-    }
-}
-
 pub(super) fn destination_yields(
     rules: &CompiledRules,
     state: &GameState,
     orig: &City,
     dest: &City,
-    settlement: bool,
 ) -> RouteYieldsQ8 {
-    Receipt::observe(rules, state, orig, dest, settlement).price(
-        rules,
-        state,
-        orig,
-        route_bonus(rules, state, orig, dest.owner),
+    // XP2's settled scalar compares cities and applies the two multipliers
+    // in reverse order. The vector preview compares owners instead.
+    let Rates(general, foreign) = Rates::new(rules, state, dest, orig.id != dest.id);
+    let base = route_modifiers(rules, state, dest, orig, Channel::TradeReceived);
+    Rates(foreign, general).apply(
+        base + sent_to_partner(rules, state, orig, dest.owner)
+            + route_bonus(rules, state, orig, dest.owner),
+        0,
     )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-struct Rates(i32, i32);
+pub(super) struct Rates(i32, i32);
 impl Rates {
-    fn new(
+    pub(super) fn new(
         rules: &CompiledRules,
         state: &GameState,
         city: &City,
         international: bool,
-        destination_scalar: bool,
     ) -> Self {
         let pct = crate::modifiers::sum_i32(
             rules,
@@ -370,17 +330,10 @@ impl Rates {
         } else {
             0
         };
-        // Rules::Economic scales the scalar destination in reverse order.
-        // Factor conversion and both fixed-point products each truncate.
         let factor = |pct: i32| 256 + Q8::from_hundredths(i64::from(pct)).0;
-        let (first, second) = if destination_scalar {
-            (factor(foreign_pct), factor(pct))
-        } else {
-            (factor(pct), factor(foreign_pct))
-        };
-        Self(first as i32, second as i32)
+        Self(factor(pct) as i32, factor(foreign_pct) as i32)
     }
-    fn apply(self, sum: Yields, transport_gold_q8: i32) -> RouteYieldsQ8 {
+    pub(super) fn apply(self, sum: Yields, transport_gold_q8: i32) -> RouteYieldsQ8 {
         let (first, second) = (i64::from(self.0), i64::from(self.1));
         let scaled = |n: i32, extra: i32| {
             let raw = Q8::from_hundredths(i64::from(n)).0 + i64::from(extra);
@@ -443,7 +396,7 @@ fn transport(
     (bonus, base_gold * ratio / 100)
 }
 
-fn route_modifiers(
+pub(super) fn route_modifiers(
     rules: &CompiledRules,
     state: &GameState,
     city: &crate::state::City,
@@ -484,7 +437,7 @@ pub(crate) fn city_income(
         let income = if r.origin == city_id {
             origin_yields(rules, state, orig, dest, &r.path)
         } else {
-            destination_yields(rules, state, orig, dest, true)
+            destination_yields(rules, state, orig, dest)
         };
         total.food += income.food;
         total.production += income.production;
