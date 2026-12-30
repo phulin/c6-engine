@@ -588,6 +588,17 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             let venue = found(w, B, 10);
             found(w, C, 18);
             slot(w, &["flower_power"]);
+            // Concert results are archived once a player has an intelligence contact.
+            w.intelligence_mut().record(
+                B,
+                A,
+                c6_sim::state::intelligence::Contact {
+                    since: 1,
+                    level: 0,
+                    source: None,
+                    citizen: None,
+                },
+            );
             w.set_met(A, B);
             if war {
                 w.set_war(B, C, true);
@@ -660,20 +671,19 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         let save = serde_json::to_vec(sim.state()).unwrap();
         let mut restored = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         let before = sim.state().players().get(A).unwrap().ages.era_score;
-        let events = sim.trace_decision(A, play.clone()).unwrap();
+        sim.execute(A, play.clone()).unwrap();
         assert_eq!(
             sim.state().players().get(A).unwrap().ages.era_score,
             before + 3
         );
-        assert_eq!(events, restored.trace_decision(A, play.clone()).unwrap());
+        restored.execute(A, play.clone()).unwrap();
+        assert_eq!(sim.state(), restored.state());
         let stars = sim.state().intelligence().concerts.last().unwrap().stars;
         let retired = c6_rules::ConcertResult::STOCK[6 - stars as usize].retires;
-        let tourism = sim.state().players().get(A).unwrap().cumulative_tourism[B.index()] as i32;
         let base = [0, 375, 1000, 375, 1250, 500, 1500][stars as usize];
-        assert_eq!(tourism, if war { base } else { base * 3 / 2 });
         assert_eq!(
             sim.state().players().get(A).unwrap().cumulative_tourism[B.index()],
-            i64::from(tourism)
+            if war { base } else { base * 3 / 2 }
         );
         assert_eq!(sim.state().units().get(unit).is_none(), retired);
         assert!(sim.validate(A, &play).is_err());
