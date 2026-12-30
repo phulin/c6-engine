@@ -4,7 +4,6 @@ pub mod actions;
 pub(crate) mod military;
 mod pool;
 use super::ages::Recruitment;
-use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::Evaluation;
@@ -79,34 +78,13 @@ pub(crate) fn unused_faith_q8(
 /// and reserve or recruit the highest eligible claimant on each change.
 pub fn settle_great_people(world: &mut WorldMut<'_>, actor: PlayerId) {
     initialize(world);
-    accrue(world, actor, Activation::Live);
-}
-
-impl Activation<'_> {
-    fn credit_person_points(
-        self,
-        world: &mut WorldMut<'_>,
-        actor: PlayerId,
-        class: Class,
-        amount: i64,
-    ) {
-        match self {
-            Self::Live => change_precise(world, actor, class, amount),
-            Self::Forecast { .. } => {
-                world.change_person_points_precise(actor, class, amount);
-            }
-        }
-    }
-}
-
-pub(crate) fn accrue(world: &mut WorldMut<'_>, actor: PlayerId, settlement: Activation) {
     let Some(gains) = record_earnings(world, actor) else {
         return;
     };
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
         if amount > 0 {
-            settlement.credit_person_points(world, actor, class, i64::from(amount) * TICK);
+            change_precise(world, actor, class, i64::from(amount) * TICK);
         }
     }
 }
@@ -272,13 +250,7 @@ fn recurring_points(
     Some(gains)
 }
 
-pub(crate) fn project_points(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: Class,
-    points: i32,
-    settlement: Activation,
-) {
+pub(crate) fn project_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, points: i32) {
     let rules = w.rules();
     let mut ctx = Evaluation::for_player(rules, w.state(), actor);
     ctx.great_person = Some(class);
@@ -289,7 +261,7 @@ pub(crate) fn project_points(
         let amount = &mut p.gp_earned[class as usize];
         *amount = amount.saturating_add(points);
     }
-    settlement.credit_person_points(w, actor, class, i64::from(points) * CENT);
+    change_precise(w, actor, class, i64::from(points) * CENT);
 }
 
 pub use crate::economy::Currency;

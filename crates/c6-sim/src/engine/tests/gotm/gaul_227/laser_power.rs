@@ -193,7 +193,7 @@ fn gotm_227_harvest_lasers_and_power() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.buildings_constructed - baseline, 8);
     assert_eq!(p.project_completions(ProjectKind::TerrestrialLaser), 8);
-    let power = |w: &WorldMut<'_>| power::CityPower::current(r, w.state(), city).unwrap();
+    let power = |w: &WorldMut<'_>| crate::engine::tests::load(r, w.state(), city);
     assert_eq!((power(&w).free, power(&w).missing), (27, 13));
     for source in &pair["laser_sources"].as_array().unwrap()[1..] {
         let site = num(&source[3]);

@@ -114,7 +114,7 @@ fn gotm_228_second_campus() {
         item,
     );
     assert_eq!(cost, 100 * num(&campus["cost"]) as i32);
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         boston,
         ProductionOrder {
@@ -124,6 +124,7 @@ fn gotm_228_second_campus() {
             fraction: 0,
         },
         false,
+        None,
     );
     assert_eq!(w.state().board().resource(plot), None);
     let id = w.state().board().district(plot).unwrap();

@@ -133,103 +133,21 @@ pub fn city_pressure_q8(
 }
 
 pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let _ = spread(w, actor, None);
-}
-
-struct Catchment {
-    cities: c6_core::BitSet,
-    opaque_sources: c6_core::BitSet,
-}
-
-/// Close the owner's catchment over both local and trade links *before*
-/// inspecting a majority. A new convert can spread to a later city on
-/// this very pass. Only the traversal order comes from city slots.
-pub(crate) fn project_pressure(w: &mut WorldMut<'_>, actor: PlayerId) -> Option<()> {
     let rules = w.rules();
     let s = w.state();
-    let p = s.players().get(actor)?;
-    let Some(faith) = p.religion else {
-        return Some(());
+    let Some(faith) = s.players().get(actor).and_then(|p| p.religion) else {
+        return;
     };
-    let range = radius(rules, s, actor) as u16;
-    let mut catchment = c6_core::BitSet::new(s.cities().slot_count());
-    let mut work = p.cities.clone();
-    // A remote conversion can pay an owner's quest even if its
-    // pressure can never reach an owned city.
-    for q in s.quests().active() {
-        if q.actor == actor && q.objective == crate::state::quests::Quest::ConvertCapital(faith) {
-            work.push(s.players().get(q.minor)?.capital);
-        }
-    }
-    let mut opaque_sources = c6_core::BitSet::new(s.cities().slot_count());
-    while let Some(id) = work.pop() {
-        let c = s.cities().get(id)?;
-        if !catchment.insert(id.index()) {
-            continue;
-        }
-        if !p.visible.contains(c.plot.index()) {
-            return None;
-        }
-        if c.owner != actor {
-            let host = s.players().get(c.owner)?;
-            // The religion lens shows followers, accumulated pressure and
-            // an existing source's outgoing pressure. It cannot predict
-            // a third party's project or governor effects after conversion.
-            // Citadel of God can block incoming pressure. Even a
-            // minor with a Holy Site could be running Prayers.
-            if host.kind == PlayerKind::Major && host.religion.is_some() {
-                return None;
-            }
-            if c.majority_religion() != Some(faith)
-                && (host.kind == PlayerKind::Major || has_holy_site(rules, s, id))
-            {
-                opaque_sources.insert(id.index());
-            }
-        }
-        for plot in s.board().geometry().neighborhood(c.plot, range) {
-            if !p.visible.contains(plot.index()) {
-                return None;
-            }
-            if let Some((next, _)) = s.city_at_plot(plot) {
-                work.push(next);
-            }
-        }
-        // The observed city lists routes in both directions. Require
-        // visibility of the remote endpoint before reading its faith.
-        for (_, route) in s.trade_routes().iter() {
-            if route.origin == id {
-                work.push(route.destination);
-            } else if route.destination == id {
-                work.push(route.origin);
-            }
-        }
-    }
-    spread(
-        w,
-        actor,
-        Some(&Catchment {
-            cities: catchment,
-            opaque_sources,
-        }),
-    )
-}
-
-fn spread(w: &mut WorldMut<'_>, actor: PlayerId, projection: Option<&Catchment>) -> Option<()> {
-    let rules = w.rules();
-    let s = w.state();
-    let faith = s.players().get(actor)?.religion?;
-    let religion = s.religions().get(faith)?;
+    let Some(religion) = s.religions().get(faith) else {
+        return;
+    };
     let holy = religion.holy_city;
     let range = radius(rules, s, actor);
 
     // Only the order is stable. Read the actual majority when visiting each city.
     let mut cities = Vec::with_capacity(s.cities().len());
     for (_, player) in s.players().iter() {
-        cities.extend(
-            player
-                .cities_in_slot_order()
-                .filter(|id| projection.is_none_or(|mask| mask.cities.contains(id.index()))),
-        );
+        cities.extend(player.cities_in_slot_order());
     }
     let mut trade = if s.trade_routes().is_empty() {
         Vec::new()
@@ -243,9 +161,6 @@ fn spread(w: &mut WorldMut<'_>, actor: PlayerId, projection: Option<&Catchment>)
         };
         if source.majority_religion() != Some(faith) {
             continue;
-        }
-        if projection.is_some_and(|mask| mask.opaque_sources.contains(from.index())) {
-            return None;
         }
         let plot = source.plot;
         let mut base = local_pressure(rules, s, source, holy);
@@ -295,5 +210,4 @@ fn spread(w: &mut WorldMut<'_>, actor: PlayerId, projection: Option<&Catchment>)
             }
         }
     }
-    Some(())
 }

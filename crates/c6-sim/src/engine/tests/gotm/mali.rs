@@ -355,7 +355,7 @@ fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionIte
         w.state().cities().get(city).unwrap(),
         item,
     );
-    economy::queue::place_order(
+    economy::queue::place_request(
         w,
         city,
         crate::state::ProductionOrder {
@@ -365,6 +365,7 @@ fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionIte
             fraction: 0,
         },
         false,
+        None,
     );
     w.edit_city(city, |c| {
         c.production_overflow = 0;

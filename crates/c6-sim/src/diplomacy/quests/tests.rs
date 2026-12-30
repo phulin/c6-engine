@@ -3,7 +3,7 @@ use crate::state::{
     Board, Player, ProductionItem, Religion,
     diplomacy::{Deal, Terms},
 };
-use crate::{SimRuntime, economy, progression, world::spawn_unit};
+use crate::{economy, progression, world::spawn_unit};
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_core::{CivicKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
@@ -440,7 +440,6 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     economy::trade::apply_establish_route(&mut s.world_with_rules(r, &mut context), route);
     assert_eq!(s.effective_envoys(A, M), 1);
 }
-mod projection;
 
 #[test]
 fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {

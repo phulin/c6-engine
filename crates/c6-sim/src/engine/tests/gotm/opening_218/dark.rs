@@ -81,7 +81,7 @@ pub(super) fn pause(w: &mut WorldMut<'_>, city: CityId, placement: ProductionIte
         economy::can_produce(r, w.state(), city, item).unwrap();
         let c = w.state().cities().get(city).unwrap();
         let cost = economy::city_production_cost_hundredths(r, w.state(), c, item);
-        economy::queue::place_order(
+        economy::queue::place_request(
             w,
             city,
             crate::state::ProductionOrder {
@@ -91,6 +91,7 @@ pub(super) fn pause(w: &mut WorldMut<'_>, city: CityId, placement: ProductionIte
                 fraction: 0,
             },
             false,
+            None,
         );
     }
 }

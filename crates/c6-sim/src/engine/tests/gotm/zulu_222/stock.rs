@@ -201,7 +201,7 @@ fn gotm_222_strategic_balances() {
         let plot = num(&row["plot"]);
         let oracle = &data["power"][plot.to_string()];
         let c = w.state().cities().get(city).unwrap();
-        let panel = power::CityPower::current(r, w.state(), city).unwrap();
+        let panel = crate::engine::tests::load(r, w.state(), city);
         assert_eq!(panel.free, 0);
         assert_eq!(c.ever_generated_power, oracle["ever"], "{plot}");
         let loads = panel

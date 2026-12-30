@@ -271,7 +271,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
             economy::district_progress_q8(r, w.state(), c, kind),
             98 * 256
         );
-        economy::queue::place_order(
+        economy::queue::place_request(
             &mut w,
             city,
             crate::state::ProductionOrder {
@@ -281,6 +281,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
                 fraction: 0,
             },
             false,
+            None,
         );
     }
     w.set_turn(147);
@@ -369,7 +370,7 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
         let item = ProductionItem::Unit(UnitKind::Warrior);
         if train {
             let cost = r.unit(UnitKind::Warrior).cost * 100;
-            economy::queue::place_order(
+            economy::queue::place_request(
                 &mut w,
                 city,
                 ProductionOrder {
@@ -379,6 +380,7 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
                     fraction: 0,
                 },
                 false,
+                None,
             );
             // A saved production credit can finish even with suppressed yields.
             w.edit_city(city, |c| c.production_salvage = cost);

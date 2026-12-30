@@ -33,7 +33,6 @@ pub fn religious_healing(
 mod forecast;
 pub(crate) use forecast::update_forecasts;
 mod pressure;
-pub(crate) use pressure::project_pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};
 
 use crate::WorldMut;

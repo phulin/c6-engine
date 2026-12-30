@@ -435,57 +435,6 @@ fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
         .clamp(0, 100)
 }
 
-/// The owner sees current aggregate identity pressure, not the separate
-/// foreign inputs. Recalculating a ratio after a domestic population or
-/// project change could disclose the strength of an unseen rival city.
-pub(crate) fn can_project(
-    before: &GameState,
-    world: crate::World<'_>,
-    city: CityId,
-    output: economy::OpeningYields,
-) -> bool {
-    let r = world.rules;
-    let after = world.state;
-    let c = before.cities().get(city).unwrap();
-    let actor = c.owner;
-    if !before.players().iter().any(|(id, p)| {
-        id != actor
-            && p.kind == PlayerKind::Major
-            && before.diplomacy().has_met(actor, id)
-            && !before.same_team(actor, id)
-            && before.diplomacy().get(actor, id).alliance_kind != Some(Alliance::Cultural)
-    }) {
-        return true;
-    }
-    let old = pressure(r, before, c);
-    let c = after.cities().get(city).unwrap();
-    // IsAlwaysFullyLoyal overrides even an unknown pressure ratio. Use
-    // the live status after this city's production (including a new Statue).
-    if loyalty_floor(r, after, c) == 100 {
-        return true;
-    }
-    let new = pressure(r, after, c);
-    if old.domestic == new.domestic {
-        return true;
-    }
-    // +20 net of our governors is possible only with a saturated
-    // ratio and no direct foreign penalties. Foreign pressure is then
-    // at most one third of our old pressure. Both extremes must clamp
-    // to the same score before we can publish the new balance.
-    if old.delta() - old.friendly != 20 * ONE {
-        return false;
-    }
-    let minimum = Pressure {
-        domestic: new.domestic,
-        foreign: old.domestic / 3,
-        direct: new.friendly,
-        ..Default::default()
-    }
-    .delta();
-    minimum == 20 * ONE + new.friendly
-        || c.loyalty_q8() + minimum + local(r, after, Some(world.runtime), c, output) >= 100 * ONE
-}
-
 /// AdjustCityAlwaysLoyal recalculates affected cities on both attachment
 /// and removal. Compare the actual rule results so unrelated cities keep
 /// their cached timer through a change of wonder ownership.

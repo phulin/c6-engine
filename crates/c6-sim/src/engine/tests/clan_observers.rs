@@ -10,7 +10,6 @@ use c6_rules::{
     barbarians::{ClanKind, TribeKind, TribeName},
 };
 
-
 struct Frontier {
     state: GameState,
     payer: PlayerId,
@@ -198,8 +197,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
                 w.set_improvement_pillaged(farm, true);
             }
             w.move_unit(scout, at);
-            if split {
-            }
+            if split {}
             let mut w = sim.world_mut();
             // Lose sight before the site changes again.
             w.move_unit(scout, PlotId::new(109));

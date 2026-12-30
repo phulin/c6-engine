@@ -562,7 +562,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         w.state().cities().get(city).unwrap(),
         item,
     );
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         city,
         ProductionOrder {
@@ -572,6 +572,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
             fraction: 0,
         },
         false,
+        None,
     );
     assert_eq!(economy::credit_production(&mut w, city, 25600), None);
     assert_eq!(

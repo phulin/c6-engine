@@ -153,20 +153,6 @@ impl SimRuntime {
         std::mem::take(&mut self.notices)
     }
 
-    /// Copy only occupancy for a hypothetical turn. Forecasts have their
-    /// own scratch and reports and never run discovery or contact effects.
-    pub(crate) fn projection(&self) -> Self {
-        Self {
-            plot_count: self.plot_count,
-            plot_unit_head: self.plot_unit_head.clone(),
-            plot_unit_tail: self.plot_unit_tail.clone(),
-            occupied: self.occupied.clone(),
-            unit_prev: self.unit_prev.clone(),
-            unit_next: self.unit_next.clone(),
-            scratch: SearchScratch::new(self.plot_count),
-            ..Self::default()
-        }
-    }
     /// Build a scenario without running gameplay effects. The first world
     /// borrow initializes the position index from the supplied state.
     pub fn setup() -> Self {

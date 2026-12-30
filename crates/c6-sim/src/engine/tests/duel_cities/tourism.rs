@@ -473,7 +473,7 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(100);
 
-    opening_income(&mut w, ROME, &mut vec![], crate::Activation::Live);
+    opening_income(&mut w, ROME, &mut vec![]);
     assert_eq!(
         w.state().players().get(ROME).unwrap().tourism.last_domestic,
         1

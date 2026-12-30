@@ -48,7 +48,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         assert_eq!(stock(w.state()), 3);
         let item = ProductionItem::Unit(def.kind);
         economy::can_produce(r, w.state(), city, item).unwrap();
-        economy::queue::place_order(
+        economy::queue::place_request(
             &mut w,
             city,
             ProductionOrder {
@@ -58,6 +58,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
                 fraction: 0,
             },
             false,
+            None,
         );
         assert_eq!(
             economy::stockpile::available(w.state().players().get(owner).unwrap(), oil),
@@ -163,7 +164,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 w.state().cities().get(city).unwrap(),
                 item,
             );
-            economy::queue::place_order(
+            economy::queue::place_request(
                 w,
                 city,
                 ProductionOrder {
@@ -173,6 +174,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                     fraction: 0,
                 },
                 append,
+                None,
             );
         };
         // No Niter. Steel makes the Trebuchet obsolete and the unlocked chain skips Bombard.

@@ -83,7 +83,7 @@ fn gotm_228_philadelphia_wonders() {
             economy::city_production_cost_hundredths(r, w.state(), c, item),
             cost
         );
-        economy::queue::place_order(
+        economy::queue::place_request(
             w,
             city,
             ProductionOrder {
@@ -93,6 +93,7 @@ fn gotm_228_philadelphia_wonders() {
                 fraction: 0,
             },
             false,
+            None,
         );
     };
     w.set_turn(num(&history[0]["start"]));

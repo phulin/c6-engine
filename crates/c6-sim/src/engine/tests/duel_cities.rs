@@ -84,7 +84,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         let item = ProductionItem::Building(building);
         economy::can_produce(r, w.state(), id, item).unwrap();
         let cost = r.building(building).cost * 100;
-        economy::queue::place_order(
+        economy::queue::place_request(
             &mut w,
             id,
             ProductionOrder {
@@ -94,6 +94,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
                 fraction: 0,
             },
             false,
+            None,
         );
         w.edit_city(id, |c| c.queue[0].progress = cost - 100);
         assert_eq!(economy::settle_city_activation(&mut w, id), Some(item));
@@ -131,7 +132,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
         let mut opening =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-        economy::settle_opening(&mut w, id, opening, crate::Activation::Live);
+        economy::settle_opening(&mut w, id, opening);
         let c = w.state().cities().get(id).unwrap();
         // Happy +10% adds 25 Q8 ticks. Halving 281 then quartering leaves 35.
         assert_eq!(
@@ -144,7 +145,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-    economy::settle_opening(&mut w, id, opening, crate::Activation::Live);
+    economy::settle_opening(&mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.food_stored * 64 + i32::from(c.food_fraction), 4 * 35 * 25);
 }
@@ -322,7 +323,7 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     assert_eq!(opening.amenities, -1);
     opening.food_q8 = 4 * 256;
-    economy::settle_opening(&mut w, id, opening, crate::Activation::Live);
+    economy::settle_opening(&mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     // (+51 Surplus Logistics -38 displeased +256) * 3/4 = 201 ticks.
     assert_eq!(
@@ -408,7 +409,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let item = ProductionItem::Building(BuildingKind::Monument);
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         id,
         ProductionOrder {
@@ -418,6 +419,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
             fraction: 0,
         },
         false,
+        None,
     );
     w.player_mut(CHINA).unwrap().free_luxuries =
         vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];

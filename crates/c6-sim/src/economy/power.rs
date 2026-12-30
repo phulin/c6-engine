@@ -8,8 +8,6 @@ use c6_rules::CompiledRules;
 
 mod harbors;
 pub(crate) use harbors::{Cardiff, building_change};
-mod activation;
-pub use activation::*;
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.

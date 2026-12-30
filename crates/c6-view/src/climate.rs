@@ -78,38 +78,6 @@ impl PlayerView<'_> {
         }
     }
 
-    pub fn city_power(&self, city: CityId) -> Option<c6_sim::economy::power::CityPower> {
-        self.own_city(city)?;
-        c6_sim::economy::power::CityPower::current(self.rules(), self.world.state(), city)
-    }
-
-    /// One dispatch after all current queues, growth and citizen assignment.
-    /// Pass a legal regional building, power, recapture, expedition or
-    /// laser order to replace the front and finish on the host city's
-    /// production step. The forecast separates opening income and travel
-    /// from each city's production and the rates after dispatch.
-    /// Includes research, taxation, disbands and
-    /// policy expiry, observed religious spread, governors and loyalty. Unknown
-    /// pressure, border draws or resource reveals preclude a forecast.
-    /// See PowerForecast for which other turn components are held fixed.
-    pub fn power_forecast(
-        &self,
-        order: Option<(CityId, c6_sim::state::ProductionItem)>,
-    ) -> Option<c6_sim::economy::power::PowerForecast> {
-        c6_sim::economy::power::forecast(self.world, self.actor, order)
-    }
-
-    /// Production and purchase gates after the current queues, growth,
-    /// loyalty transfers and power dispatch. Uses the same visibility and
-    /// randomness restrictions as power_forecast(None).
-    pub fn activation_order_forecast(
-        &self,
-        city: CityId,
-        item: c6_sim::state::ProductionItem,
-    ) -> Option<c6_sim::economy::power::OrderForecast> {
-        c6_sim::economy::power::forecast_order(self.world, self.actor, city, item)
-    }
-
     /// Turn of initial ignition. Unseen plots never expose burning or regrowth.
     pub fn fire_started(&self, plot: PlotId) -> Option<u32> {
         if !self.is_visible(plot) || !self.world.board().feature(plot).fire_affected() {

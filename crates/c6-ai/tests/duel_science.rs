@@ -309,7 +309,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         // while the existing stations need power.
         if !(home.terrestrial_lasers > 0
             && (home.powered_by_project(r)
-                || v.city_power(capital).is_some_and(|power| power.missing > 0)))
+                || (!home.powered_by_project(r)
+                    && home
+                        .required_power(r)
+                        .saturating_sub(home.temporary_power())
+                        > v.free_city_power(capital).unwrap_or(0).max(0) as u16)))
             && home
                 .queue
                 .first()
@@ -530,7 +534,11 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     // building another station that would add to the shortfall.
     let needs_power = rome
         && town.terrestrial_lasers > 0
-        && v.city_power(city).is_some_and(|power| power.missing > 0);
+        && (!town.powered_by_project(r)
+            && town
+                .required_power(r)
+                .saturating_sub(town.temporary_power())
+                > v.free_city_power(city).unwrap_or(0).max(0) as u16);
     let score = |&item: &c6_sim::state::ProductionItem| match item {
         Project(k)
             if needs_power

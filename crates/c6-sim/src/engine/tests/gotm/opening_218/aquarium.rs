@@ -78,7 +78,7 @@ fn gotm_218_opening_aquarium_balance() {
         economy::can_produce(r, s, id, item).unwrap();
         let cost =
             economy::city_production_cost_hundredths(r, s, s.cities().get(id).unwrap(), item);
-        economy::queue::place_order(
+        economy::queue::place_request(
             w,
             id,
             ProductionOrder {
@@ -88,6 +88,7 @@ fn gotm_218_opening_aquarium_balance() {
                 fraction: 0,
             },
             false,
+            None,
         );
     };
     // Seed the two recorded accounts. The switch date and payments are unknown.

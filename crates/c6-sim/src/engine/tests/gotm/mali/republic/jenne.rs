@@ -125,7 +125,7 @@ fn jenne(with_grants: bool) {
                 assert_eq!((c.production_overflow, c.overflow_fraction), (200, 0));
                 economy::can_produce(r, w.state(), city, grants).unwrap();
                 let cost = economy::city_production_cost_hundredths(r, w.state(), c, grants);
-                economy::queue::place_order(
+                economy::queue::place_request(
                     &mut w,
                     city,
                     crate::state::ProductionOrder {
@@ -135,6 +135,7 @@ fn jenne(with_grants: bool) {
                         fraction: 0,
                     },
                     false,
+                    None,
                 );
             }
             69 => {

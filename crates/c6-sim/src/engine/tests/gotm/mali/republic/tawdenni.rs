@@ -187,7 +187,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                 );
                 economy::can_produce(r, w.state(), origin, item).unwrap();
                 let cost = economy::city_production_cost_hundredths(r, w.state(), city, item);
-                economy::queue::place_order(
+                economy::queue::place_request(
                     &mut w,
                     origin,
                     crate::state::ProductionOrder {
@@ -197,6 +197,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                         fraction: 0,
                     },
                     false,
+                    None,
                 );
             }
             85 => cahokia(&pair, &mut w, origin),

@@ -74,7 +74,6 @@ pub(super) fn finish(
     city_id: CityId,
     owner: PlayerId,
     kind: ProjectKind,
-    turn: crate::Activation,
 ) {
     let rules = world.rules();
     // PostCreateProject increments the owner's count before dispatching
@@ -116,7 +115,7 @@ pub(super) fn finish(
         crate::climate::recapture(world, owner, amount, favor);
     }
     if let Some(activity) = &pdef.activity {
-        crate::economy::production::award_points(world, owner, activity, turn);
+        crate::economy::production::award_points(world, owner, activity);
     }
     if let Some(project) = pdef.weapon {
         if let c6_rules::WeaponProject::Unlock(device) = project

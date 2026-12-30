@@ -499,7 +499,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         origin,
         ProductionOrder {
@@ -509,6 +509,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
             fraction: 0,
         },
         false,
+        None,
     );
     let growth = economy::growth_forecast(r, w.state(), origin).unwrap();
     let opening =

@@ -207,7 +207,7 @@ fn gotm_222_hunza() {
             .unwrap();
             p.set_current_civic(Some(next));
         }
-        crate::engine::opening_income(&mut w, owner, &mut vec![], crate::Activation::Live);
+        crate::engine::opening_income(&mut w, owner, &mut vec![]);
         progression::activate_era(&mut w, owner);
         // Supply the growth and building after income. Their yield steps
         // are observable in the next global turn's summary.

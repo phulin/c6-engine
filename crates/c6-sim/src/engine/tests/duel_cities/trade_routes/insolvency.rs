@@ -256,7 +256,7 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
     w.edit_district(campus, |d| d.completed = true);
     let item = ProductionItem::Building(BuildingKind::Library);
     let cost = r.building(BuildingKind::Library).cost * 100;
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         city,
         ProductionOrder {
@@ -266,6 +266,7 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
             fraction: 0,
         },
         false,
+        None,
     );
     assert_eq!(bill(w.state()), 100);
     w.edit_city(city, |c| c.queue.clear());

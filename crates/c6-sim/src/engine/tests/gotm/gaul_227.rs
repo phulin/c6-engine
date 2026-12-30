@@ -163,7 +163,7 @@ fn district_forecast_uses_the_optional_factor_once() {
         }
     };
     check(w.state());
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         id,
         crate::state::ProductionOrder {
@@ -173,6 +173,7 @@ fn district_forecast_uses_the_optional_factor_once() {
             fraction: 0,
         },
         false,
+        None,
     );
     assert_eq!(
         w.state()

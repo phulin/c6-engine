@@ -153,52 +153,6 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
 }
 
 #[test]
-fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey() {
-    let r = stock_rules();
-    for minor in [MOHENJO, BOLOGNA] {
-        let mut s = duel();
-        let mut context = crate::SimRuntime::setup();
-        let mut w = s.world_mut(&mut context);
-        let city = stage(&mut w, minor);
-        let home = capital(w.state(), CHINA);
-        // A previous delegation already paid for the border, so no new
-        // randomized annexation is due at the third effective envoy.
-        diplomacy::influence::grant(&mut w, ROME, minor, 3);
-        w.remove_envoys(ROME, minor, 3);
-        w.add_envoys(CHINA, minor, 1);
-        let forecast = |s: &GameState| {
-            economy::power::forecast(
-                crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-                CHINA,
-                None,
-            )
-        };
-        assert!(forecast(w.state()).is_none());
-        w.player_mut(minor).unwrap().free_luxuries =
-            vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
-        assert!(forecast(w.state()).is_none());
-        let live = w.state().clone();
-        observe(&mut w, CHINA);
-        let before = w.state().clone();
-        let projection = forecast(w.state()).unwrap();
-        assert_eq!(w.state(), &before);
-        assert_eq!(projection.activation[0].before_production.city, home);
-        let (sim, _) = activate(&live);
-        let s = sim.state();
-        assert_eq!(s.suzerain(minor), Some(CHINA));
-        assert_eq!(s.cities().get(city).unwrap().owner, minor);
-        assert_eq!(
-            projection.cities[0],
-            economy::power::CityPower::current(r, s, home).unwrap()
-        );
-        assert_eq!(
-            projection.activation[0].housing,
-            economy::city_housing(r, s, home)
-        );
-    }
-}
-
-#[test]
 fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
@@ -211,7 +165,7 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         minor: MOHENJO,
         objective: Quest::TrainUnit(UnitKind::Warrior),
     });
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         home,
         ProductionOrder {
@@ -221,6 +175,7 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
             fraction: 0,
         },
         false,
+        None,
     );
     let food = |s: &GameState| {
         let (sim, _) = activate(s);

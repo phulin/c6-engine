@@ -142,7 +142,7 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
         economy::create_building(&mut w, id, BuildingKind::ResearchLab);
     }
     let panel = |w: &WorldMut<'_>, city| {
-        let p = economy::power::CityPower::current(r, w.state(), city).unwrap();
+        let p = crate::engine::tests::load(r, w.state(), city);
         (p.free, p.required, p.missing)
     };
     for _ in 0..4 {
@@ -190,7 +190,7 @@ fn renewable_loads_follow_active_sources_only() {
         .kind;
     let site = PlotId::new(43);
     let panel = |w: &WorldMut<'_>| {
-        let p = economy::power::CityPower::current(r, w.state(), city).unwrap();
+        let p = crate::engine::tests::load(r, w.state(), city);
         (p.free, p.required, p.missing)
     };
     w.player_mut(A).unwrap().set_governor_titles(4);
@@ -290,7 +290,7 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     w.player_mut(A).unwrap().space.space_stage = 4;
     w.set_turn(218);
     let power = |s: &GameState| {
-        let p = economy::power::CityPower::current(r, s, city).unwrap();
+        let p = crate::engine::tests::load(r, s, city);
         (p.free, p.required, p.missing, space::speed(r, s, A))
     };
     for launch in data["lasers"]

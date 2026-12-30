@@ -208,7 +208,7 @@ fn gotm_222_bombard_balance() {
         cost: bombard.cost * 100,
     };
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::queue::place_order(&mut w, city, order, false);
+    economy::queue::place_request(&mut w, city, order, false, None);
     economy::credit_production(&mut w, city, 1200);
     w.player_mut(actor)
         .unwrap()
@@ -241,7 +241,7 @@ fn gotm_222_bombard_balance() {
         0
     );
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::queue::place_order(&mut w, city, order, false);
+    economy::queue::place_request(&mut w, city, order, false, None);
     assert_eq!(
         economy::stockpile::available(w.state().players().get(actor).unwrap(), ResourceKind::Niter),
         40

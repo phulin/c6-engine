@@ -1,5 +1,4 @@
 //! Production accounting for turn yields, chops and harvests.
-use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::Evaluation;
@@ -48,13 +47,12 @@ pub(super) fn award_points(
     w: &mut WorldMut<'_>,
     owner: c6_core::PlayerId,
     activity: &c6_rules::DistrictActivity,
-    settlement: Activation,
 ) {
     let rules = w.rules();
     let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
     for &(class, base) in &activity.points {
         let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
-        crate::progression::great_people::project_points(w, owner, class, points * 100, settlement);
+        crate::progression::great_people::project_points(w, owner, class, points * 100);
     }
 }
 
@@ -378,13 +376,12 @@ pub fn production_turns_q8(
     Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
 }
 
-pub(super) enum Credit<'a> {
+pub(super) enum Credit {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
-        turn: Activation<'a>,
         production_q8: i64,
         overflow_cap_q8: i64,
     },
@@ -510,18 +507,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         pause_after_credit(w, id, order, progress + credit);
         return None;
     }
-    let funded = match gain {
-        Credit::Turn {
-            turn: Activation::Forecast { order, .. },
-            ..
-        } => order,
-        _ => None,
-    };
-    if let Credit::Turn {
-        turn: Activation::Live,
-        ..
-    } = gain
-    {
+    if let Credit::Turn { .. } = gain {
         rt.observe(crate::Observation::ProductionCredited {
             city: id,
             item,
@@ -574,7 +560,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     let completed = if repair {
         super::defenses::repair(w, id, Precise(progress + credit).trunc_q8().0)
     } else {
-        credit >= remaining || funded == Some((id, item))
+        credit >= remaining
     };
     if completed && matches!(item, ProductionItem::Project(_)) {
         // CheckIfProjectFinished clears the project account before

@@ -240,9 +240,6 @@ fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
     });
 }
 
-#[path = "dispatch/operations.rs"]
-mod operations;
-
 #[test]
 fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
     use c6_sim::state::intelligence::{Contact, Gossip, Source};

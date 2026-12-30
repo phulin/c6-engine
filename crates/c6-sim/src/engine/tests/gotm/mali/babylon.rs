@@ -772,7 +772,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 economy::forecast_turns(r, w.state(), c, item, 0),
                 Some(turns)
             );
-            economy::queue::place_order(
+            economy::queue::place_request(
                 &mut w,
                 city,
                 crate::state::ProductionOrder {
@@ -782,6 +782,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                     fraction: 0,
                 },
                 false,
+                None,
             );
         }
         let actual = economy::city_output_whole(r, w.state(), city);

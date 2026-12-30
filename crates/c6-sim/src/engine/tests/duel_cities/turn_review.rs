@@ -78,7 +78,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
-        economy::queue::place_order(
+        economy::queue::place_request(
             &mut w,
             city,
             ProductionOrder {
@@ -88,6 +88,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
                 fraction: 0,
             },
             false,
+            None,
         );
         let mut sim = resume(&state);
         sim.execute(ROME, Command::Movement(MovementOrder::FortifyUnit { unit }))

@@ -321,7 +321,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     let mut w = s.world_mut(&mut context);
     let id = capital(w.state(), CHINA);
     let item = ProductionItem::Building(c6_core::BuildingKind::Monument);
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         id,
         ProductionOrder {
@@ -331,6 +331,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
             fraction: 0,
         },
         false,
+        None,
     );
     w.change_weariness(CHINA, ROME, 450);
     // The previous two luxuries lift the capital into the happy band.

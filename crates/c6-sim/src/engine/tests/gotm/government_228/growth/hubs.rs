@@ -202,7 +202,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         }
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let y = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-            let step = economy::settle_opening(&mut w, id, y, crate::Activation::Live).unwrap();
+            let step = economy::settle_opening(&mut w, id, y).unwrap();
             assert_eq!(
                 step.completed,
                 match (turn, id == capital) {
@@ -885,7 +885,7 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         ] {
             assert_eq!(v / 256, e[key][&t], "{key} T{turn}");
         }
-        economy::settle_opening(w, city, y, crate::Activation::Live).unwrap();
+        economy::settle_opening(w, city, y).unwrap();
         if turn == 78 {
             w.move_unit(builder, mill);
             w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
@@ -943,11 +943,11 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     );
     let mut roster = Vec::new();
     let mut events = Vec::new();
-    crate::engine::opening_income(&mut w, actor, &mut roster, crate::Activation::Live);
+    crate::engine::opening_income(&mut w, actor, &mut roster);
     events.extend(w.runtime_mut().take_trace());
     assert!(events.iter().any(|e| matches!(e, crate::Observation::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
     let output = roster.into_iter().find(|(id, _)| *id == city).unwrap().1;
-    let step = economy::settle_opening(&mut w, city, output, crate::Activation::Live).unwrap();
+    let step = economy::settle_opening(&mut w, city, output).unwrap();
     assert_eq!(step.food_change_q8, 384);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.population, c.food_stored, c.food_fraction), (2, 0, 0));

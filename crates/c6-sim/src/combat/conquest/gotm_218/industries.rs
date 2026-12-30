@@ -464,7 +464,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
         economy::production_turns(&r, w.state(), c, item, 2000),
         Some(3)
     );
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         home,
         ProductionOrder {
@@ -474,6 +474,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
             fraction: 0,
         },
         false,
+        None,
     );
     economy::credit_production(&mut w, home, 100);
     let order = w

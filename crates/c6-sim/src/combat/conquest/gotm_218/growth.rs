@@ -35,7 +35,7 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
         amenities: -1,
         ..Default::default()
     };
-    economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
+    economy::settle_opening(&mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!((c.population, c.food_stored), (8, 8800));
     let expected = GrowthNotices {
@@ -51,7 +51,7 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     for turn in [149, 150, 154, 155, 156, 157] {
         w.set_turn(turn);
         opening.food_q8 = (if turn <= 155 { 16 } else { 15 }) * 256;
-        economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
+        economy::settle_opening(&mut w, id, opening).unwrap();
         match turn {
             150 => expected.amenities = Some(turn),
             155 => expected.food_focus = Some(turn),
@@ -79,7 +79,7 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
         food_q8: i64::from(2 * pop + 1) * 256,
         ..Default::default()
     };
-    economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
+    economy::settle_opening(&mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.population, pop + 1);
     assert_eq!(c.growth_notices.housing, Some(130));
@@ -90,7 +90,7 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
     opening.food_q8 += 512;
     for turn in [139, 140] {
         w.set_turn(turn);
-        let step = economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
+        let step = economy::settle_opening(&mut w, id, opening).unwrap();
         assert_eq!(step.food_change_q8, 0);
         let notices = w.state().cities().get(id).unwrap().growth_notices;
         assert_eq!(notices.housing, Some(if turn == 139 { 130 } else { 140 }));

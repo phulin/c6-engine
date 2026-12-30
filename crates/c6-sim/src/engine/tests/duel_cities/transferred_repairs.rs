@@ -20,7 +20,7 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
     let r = stock_rules();
     economy::can_produce(r, w.state(), id, item).unwrap();
     let cost = price(w.state(), id, item);
-    economy::queue::place_order(
+    economy::queue::place_request(
         w,
         id,
         ProductionOrder {
@@ -30,6 +30,7 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
             fraction: 0,
         },
         append,
+        None,
     );
 }
 

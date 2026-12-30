@@ -221,15 +221,6 @@ fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
     });
 }
 
-pub(crate) fn place_order(
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    order: ProductionOrder,
-    append: bool,
-) {
-    place_request(world, city, order, append, None)
-}
-
 pub(crate) fn place_request(
     world: &mut WorldMut<'_>,
     city: CityId,

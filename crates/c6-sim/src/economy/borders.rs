@@ -1,6 +1,5 @@
 //! Automatic annexations use the same influence contest for founding,
 //! completed wonders, received envoys and culture.
-use crate::Activation;
 use crate::WorldMut;
 use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, PlayerKind};
@@ -321,20 +320,13 @@ pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u3
     (rate > 0).then(|| ((remaining(s, c).max(1) + rate - 1) / rate) as u32)
 }
 
-pub(super) fn activate(
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    owner: PlayerId,
-    culture: i64,
-    turn: Activation,
-) -> Option<()> {
-    let forecast = !turn.is_live();
+pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, owner: PlayerId, culture: i64) {
     let s = w.state();
     if s.congress()
         .outcome(crate::state::congress::Target::Borders(owner))
         == Some(false)
     {
-        return Some(());
+        return;
     }
     if s.players()
         .get(owner)
@@ -350,22 +342,9 @@ pub(super) fn activate(
         } else {
             Precise::from_parts(c.culture_stored, c.culture_fraction).0 + gain
         };
-        // A cached site is an owner observation. Check sight before
-        // testing whether a rival has taken it. Drawing a replacement
-        // or projecting new sight would require private information.
-        let mut preview = c.next_culture_plot;
-        if excess >= 0 {
-            if forecast {
-                let plot = preview?;
-                if !s.players().get(owner)?.visible.contains(plot.index()) {
-                    return None;
-                }
-            }
-            preview = preview.filter(|&p| s.board().owner(p).is_none());
-            if forecast && preview.is_none() {
-                return None;
-            }
-        }
+        let preview = c
+            .next_culture_plot
+            .filter(|&p| s.board().owner(p).is_none());
         w.edit_city(city, |c| {
             (c.culture_stored, c.culture_fraction) = Precise(stored).parts_i32();
         });
@@ -378,14 +357,9 @@ pub(super) fn activate(
             });
         }
     }
-    // The next random preview only matters on a subsequent turn.
-    if forecast {
-        return Some(());
-    }
     // Even civilization levels unable to expand culturally draw a preview.
     let next = pick(w, city);
     w.edit_city(city, |c| c.next_culture_plot = next);
-    Some(())
 }
 
 /// Economic::Manager receives the city-transfer signal before ownership

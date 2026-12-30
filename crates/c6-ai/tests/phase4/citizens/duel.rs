@@ -398,7 +398,6 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut checks = [0; 2];
-    let mut credits = [None; 2];
     let mut growths = [0; 2];
     let mut expansions = [0; 2];
     let mut trained = [0; 2];
@@ -428,15 +427,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                         growths[k] += 1;
                         assert_eq!(c.population, pop + 1);
                     }
-                    // When the activation is predictable, check the credit
-                    // even on turns when the displayed growth rate changes.
-                    let expected = credits[k]
-                        .take()
-                        .or_else(|| (rate.change_q8 == change).then_some(change));
-                    if c.population == pop
-                        && let Some(change) = expected
-                        && change >= 0
-                    {
+                    if c.population == pop && rate.change_q8 == change && change >= 0 {
                         // A settler can consume a citizen before growth restores
                         // the starting population in the same activation.
                         let spent = if settler_completed[k] {
@@ -472,30 +463,9 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         } else {
             npc.decide(&sim)
         };
-        let cmd = decision.command().clone();
         // Growth uses assignments after production, before the city
         // works any new tiles. The displayed rates on either side of
         // that step can agree even when the intervening rate differs.
-        if cmd == Command::EndTurn {
-            let next = sim
-                .state()
-                .players()
-                .iter()
-                .find_map(|(id, p)| (id > actor && p.alive).then_some(id))
-                .unwrap_or(A);
-            if matches!(next, A | B) && previous[next.index()].is_some() {
-                let incoming = PlayerView::from_simulator(&sim, next).unwrap();
-                let city = incoming.player().capital;
-                if let Some(forecast) = incoming.power_forecast(None)
-                    && let Some(step) = forecast
-                        .activation
-                        .iter()
-                        .find(|s| s.before_production.city == city)
-                {
-                    credits[next.index()] = Some(step.food_change_q8);
-                }
-            }
-        }
         let events = sim.trace_decision(actor, decision).unwrap();
         for event in events {
             if let c6_sim::Observation::ProductionCompleted { city, item } = event

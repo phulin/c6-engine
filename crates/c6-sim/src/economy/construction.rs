@@ -4,7 +4,6 @@ mod improvements;
 mod products;
 mod projects;
 use super::{queue, stockpile};
-use crate::Activation;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::Evaluation;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
@@ -556,16 +555,6 @@ pub(super) fn finish_funded(
     city_id: CityId,
     item: ProductionItem,
 ) -> Option<UnitId> {
-    finish_order(world, city_id, item, Activation::Live)
-}
-
-pub(super) fn finish_order(
-    world: &mut WorldMut<'_>,
-
-    city_id: CityId,
-    item: ProductionItem,
-    turn: Activation,
-) -> Option<UnitId> {
     let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
@@ -630,7 +619,7 @@ pub(super) fn finish_order(
                 }
                 return None;
             }
-            super::wonder_construction::finish(world, city_id, kind, plot, turn);
+            super::wonder_construction::finish(world, city_id, kind, plot);
             world
                 .player_mut(owner)
                 .unwrap()
@@ -654,12 +643,7 @@ pub(super) fn finish_order(
             // player and boost managers. In particular Oxford draws from
             // the technologies available before the wonder boosts Flight.
             super::wonders::reward(world, city_id, kind, plot);
-            match turn {
-                Activation::Live => crate::progression::boosts::wonder(world, owner, def.era),
-                Activation::Forecast { .. } => {
-                    crate::progression::boosts::wonder_triggers(world, owner, def.era)
-                }
-            }
+            crate::progression::boosts::wonder(world, owner, def.era);
             crate::progression::ages::record(
                 world,
                 owner,
@@ -667,7 +651,7 @@ pub(super) fn finish_order(
             );
         }
         ProductionItem::Project(kind) => {
-            projects::finish(world, city_id, owner, kind, turn);
+            projects::finish(world, city_id, owner, kind);
         }
     }
     None

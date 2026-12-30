@@ -195,7 +195,7 @@ fn gotm_227_imported_resources() {
             economy::power::free_power(r, w.state(), city) * 256 / 3,
             "{center}"
         );
-        let status = economy::power::CityPower::current(r, w.state(), *id).unwrap();
+        let status = crate::engine::tests::load(r, w.state(), *id);
         let load = &pair["city_power"][&center];
         assert_eq!(u32::from(status.required) * 256, num(&load[2]));
         assert_eq!(num(&load[1]), u32::from(status.temporary) * 256);
@@ -284,7 +284,7 @@ fn gotm_227_imported_resources() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
-    let step = economy::settle_opening(&mut w, id, opening, crate::Activation::Live).unwrap();
+    let step = economy::settle_opening(&mut w, id, opening).unwrap();
     assert_eq!(step.food_change_q8, 22 * 172);
     assert_eq!(
         w.state().cities().get(id).unwrap().growth_notices.housing,
@@ -557,7 +557,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         let mut y =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         y.food_q8 = food * 256;
-        economy::settle_opening(&mut w, id, y, crate::Activation::Live).unwrap();
+        economy::settle_opening(&mut w, id, y).unwrap();
         let mut events = Vec::new();
         events.extend_from_slice(context.notices());
         if t == 19 {
@@ -597,7 +597,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_cardiff_rechecks_harbor_loads() {
-    use crate::{diplomacy::influence, economy::power::CityPower};
+    use crate::diplomacy::influence;
     let data = pair();
     let r = stock_rules();
     let mut s = opening(&data, Leader::Ambiorix);
@@ -664,7 +664,7 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
         w.edit_city(id, |c| c.ever_generated_power = true);
         economy::create_building(&mut w, id, BuildingKind::ResearchLab);
     }
-    let panel = |w: &WorldMut<'_>, city| CityPower::current(r, w.state(), city).unwrap();
+    let panel = |w: &WorldMut<'_>, city| crate::engine::tests::load(r, w.state(), city);
     influence::grant(&mut w, A, cardiff, 1);
     assert_eq!(w.state().suzerain(cardiff), None);
     for &(id, _) in &cities {

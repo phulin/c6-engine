@@ -61,7 +61,6 @@ pub(crate) struct Changes {
     pub eliminated: bool,
     pub supply_changed: bool,
     pub roster_changed: bool,
-    pub random_access: bool,
     pub diplomacy: c6_core::BitMask64,
 }
 
@@ -165,19 +164,16 @@ impl<'a> WorldMut<'a> {
     }
     #[inline]
     pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
-        self.runtime.changes.random_access = true;
         &mut self.state.rng.gameplay
     }
 
     #[inline]
     pub fn map_rng(&mut self) -> &mut c6_core::StockRng {
-        self.runtime.changes.random_access = true;
         &mut self.state.rng.map
     }
 
     #[inline]
     pub fn policy_rng(&mut self) -> &mut Rng {
-        self.runtime.changes.random_access = true;
         &mut self.state.rng.policy
     }
 

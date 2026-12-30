@@ -139,27 +139,18 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
     assert_eq!(visiting_tourists(w.state(), actor), 66);
     assert_eq!(domestic_tourists(w.state(), id(2)), 66);
     assert!(lifecycle::activation_victory(r, w.state(), actor).is_none());
-    let mut forecast = Forecast::default();
-    let out = sampled(w.state());
-    apply_output(&mut w, actor, out, Some(&mut forecast));
-    assert_eq!(forecast.international.len(), 7);
-    assert_eq!(visiting_tourists(w.state(), actor), 66);
-    assert_eq!(domestic_tourists(w.state(), id(2)), 66);
-    let out = sampled(w.state());
-    apply_output(&mut w, actor, out, None);
+    let sampled_snapshot = sampled(w.state());
+    apply_output(&mut w, actor, sampled_snapshot);
     let s = w.state();
     let p = s.players().get(actor).unwrap();
-    for row in forecast.international {
-        let i = row.source.index();
+    for i in 1..8 {
         let flow = p.tourism.from[i];
-        assert_eq!(row.gain_q8, gains[i]);
         assert_eq!(
             p.cumulative_tourism[i] * 256 + i64::from(flow.fraction_q8),
             totals[i]
         );
-        assert_eq!(row.visitors, flow.visitors);
-        assert_eq!(row.visitors, [0, 11, 11, 9, 10, 11, 10, 11][i]);
-        assert!(row.dominant && p.tourism.dominant_over.contains(i));
+        assert_eq!(flow.visitors, [0, 11, 11, 9, 10, 11, 10, 11][i]);
+        assert!(p.tourism.dominant_over.contains(i));
     }
     assert_eq!(visiting_tourists(s, actor), 73);
     for (i, n) in [184, 25, 65, 20, 26, 27, 53, 58].into_iter().enumerate() {
@@ -223,7 +214,7 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     assert_eq!(after.gold.incoming, 9300);
     assert_eq!(after.sample().excluding_trade, before.total.gold * TICK);
     assert_eq!(after.sample().net - before.sample().net, 93 * 256 * TICK);
-    engine::opening_income(&mut w, actor, &mut vec![], crate::Activation::Live);
+    engine::opening_income(&mut w, actor, &mut vec![]);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.treasury_income, after.sample());
     assert_eq!(p.gold_precise(), opening * TICK + after.sample().net);

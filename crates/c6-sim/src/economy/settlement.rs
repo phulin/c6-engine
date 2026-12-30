@@ -2,7 +2,6 @@
 
 use super::production::Credit;
 use super::{amenity_modifiers, city_housing, housing_growth_percent, reassign_citizens};
-use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, Evaluation};
@@ -49,7 +48,7 @@ pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Opti
         &mut modifiers::YieldBatch::new(rules, world.state()),
         city_id,
     );
-    let step = settle_opening(world, city_id, opening, Activation::Live)?;
+    let step = settle_opening(world, city_id, opening)?;
     if let Some(target) = finish_city(world, city_id, step.output) {
         crate::lifecycle::ownership::rebel(world, city_id, target);
     }
@@ -62,14 +61,13 @@ pub(crate) fn settle_opening(
     world: &mut WorldMut<'_>,
     city_id: CityId,
     opening: super::OpeningYields,
-    turn: Activation,
 ) -> Option<CityStep> {
     let rules = world.rules();
-    let mut step = production_and_growth(world, city_id, opening, turn)?;
+    let mut step = production_and_growth(world, city_id, opening)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
     let owner = c.owner;
-    super::borders::activate(world, city_id, c.owner, step.output.income.culture, turn)?;
+    super::borders::activate(world, city_id, c.owner, step.output.income.culture);
 
     // Annexation reallocates workers. Otherwise loyalty can use the same
     // live, post-growth yields that Culture just read. Completions always
@@ -107,8 +105,9 @@ pub(crate) fn finish_city(
 }
 
 pub(crate) struct CityStep {
-    pub completed: Option<ProductionItem>,
+    #[cfg(test)]
     pub food_change_q8: i64,
+    pub completed: Option<ProductionItem>,
     pub output: super::OpeningYields,
 }
 
@@ -119,7 +118,6 @@ fn production_and_growth(
     world: &mut WorldMut<'_>,
     city_id: CityId,
     opening: super::OpeningYields,
-    turn: Activation,
 ) -> Option<CityStep> {
     let rules = world.rules();
     // (a) Production.
@@ -140,19 +138,16 @@ fn production_and_growth(
         world,
         city_id,
         Credit::Turn {
-            turn,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },
     );
 
     if let Some(item) = completed_item {
-        if turn.is_live() {
-            world.observe(crate::Observation::ProductionCompleted {
-                city: city_id,
-                item,
-            });
-        }
+        world.observe(crate::Observation::ProductionCompleted {
+            city: city_id,
+            item,
+        });
         // Connecting or repairing a resource changes allocations before
         // this city's growth and the next city's production.
         allocate(world, owner, false);
@@ -204,9 +199,7 @@ fn production_and_growth(
     let mut warn = |last: &mut Option<u32>, warning| {
         if last.is_none_or(|t| now.saturating_sub(t) >= 10) {
             *last = Some(now);
-            if turn.is_live() {
-                world.report_growth_warning(city_id, warning);
-            }
+            world.report_growth_warning(city_id, warning);
         }
     };
     if food_change_q8 < 0 {
@@ -224,8 +217,9 @@ fn production_and_growth(
         world.edit_city(city_id, |c| c.growth_notices = notices);
     }
     Some(CityStep {
-        completed: completed_item,
+        #[cfg(test)]
         food_change_q8,
+        completed: completed_item,
         output,
     })
 }
@@ -518,10 +512,6 @@ pub(super) fn apply_production(
     {
         discard_invalid_orders(world, city_id);
     }
-    let turn = match gain {
-        Credit::Turn { turn, .. } => turn,
-        _ => Activation::Live,
-    };
     let instant_yield = matches!(gain, Credit::Yield(_));
     let finished = super::production::invest(world, city_id, gain);
     if let Some(completion) = finished {
@@ -529,7 +519,7 @@ pub(super) fn apply_production(
         if let Some(kind) = item.unit() {
             trained_yields(world, city_id, kind);
         }
-        let trained = super::construction::finish_order(world, city_id, item, turn);
+        let trained = super::construction::finish_funded(world, city_id, item);
         completion.pop_district(world, city_id);
         let report = |world: &mut WorldMut<'_>, trained| {
             // A harvest can finish training after activation. The new unit

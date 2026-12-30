@@ -464,18 +464,11 @@ pub(crate) fn after_tax(world: &mut WorldMut<'_>) -> bool {
     expire(world, Sweep::AfterTax)
 }
 
-/// A private activation evaluates only the owner's scheduled items. Never
-/// inspect other players' agreements or simulate their border expulsions.
-pub(crate) fn forecast_after_tax(world: &mut WorldMut<'_>, actor: PlayerId) -> bool {
-    expire(world, Sweep::Forecast(actor))
-}
-
 #[derive(Clone, Copy)]
 enum Sweep {
     Round,
     Enacted,
     AfterTax,
-    Forecast(PlayerId),
 }
 
 // RemoveExpiredItems signals the first expired item only. Standalone
@@ -561,14 +554,6 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
     let mut i = 0;
     while let Some(d) = world.state().diplomacy().deals().get(i) {
         let war = d.active && world.state().diplomacy().at_war(d.from, d.to);
-        if let Sweep::Forecast(actor) = sweep
-            && (!d.active
-                || d.partner(actor).is_none()
-                || (!war && d.expires > world.state().turn()))
-        {
-            i += 1;
-            continue;
-        }
         let (from, to, expires) = (d.from, d.to, d.expires);
         let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
         let living = || {
@@ -583,8 +568,8 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
             i += 1;
             continue;
         }
-        let valid = matches!(sweep, Sweep::Forecast(_))
-            || super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
+        let valid =
+            super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
         let due = (world.state().turn() == expires || war) && (!d.active || manager);
         if !valid || world.state().turn() > expires || due {
             let active = d.active;
@@ -593,13 +578,6 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
             let give = d.active && d.terms.give.open_borders;
             let request = d.active && d.terms.request.open_borders;
             changed |= d.active;
-            if let Sweep::Forecast(actor) = sweep {
-                world.remove_deal(i);
-                if luxury {
-                    crate::economy::allocate_luxuries(world, actor);
-                }
-                continue;
-            }
             if war {
                 if matches!(sweep, Sweep::AfterTax)
                     && d.partner(world.state().active_player()).is_some()

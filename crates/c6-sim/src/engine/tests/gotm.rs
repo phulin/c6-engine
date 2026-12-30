@@ -385,7 +385,7 @@ fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem)
     assert!(city.queue.is_empty());
     crate::economy::can_produce(r, w.state(), id, item).unwrap();
     let cost = crate::economy::city_production_cost_hundredths(r, w.state(), city, item);
-    crate::economy::queue::place_order(
+    crate::economy::queue::place_request(
         w,
         id,
         crate::state::ProductionOrder {
@@ -395,6 +395,7 @@ fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem)
             fraction: 0,
         },
         false,
+        None,
     );
 }
 

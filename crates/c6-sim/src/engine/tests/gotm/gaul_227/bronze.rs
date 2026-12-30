@@ -298,7 +298,7 @@ fn gotm_227_pantheon_and_civilian_prices() {
     let item = ProductionItem::Unit(UnitKind::Settler);
     let cost = economy::production_cost_hundredths(r, w.state(), A, item);
     assert_eq!(cost, 11000);
-    economy::queue::place_order(
+    economy::queue::place_request(
         &mut w,
         city,
         crate::state::ProductionOrder {
@@ -308,6 +308,7 @@ fn gotm_227_pantheon_and_civilian_prices() {
             fraction: 0,
         },
         true,
+        None,
     );
     let earned: i64 = pair["graphs"]["FAITHPERTURN"].as_array().unwrap()[..27]
         .iter()

@@ -549,35 +549,6 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-/// Owner's international ledger against a living major already contacted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TourismProjection {
-    pub source: PlayerId,
-    /// This activation's international Tourism, in 1/256 units.
-    pub gain_q8: i64,
-    /// Total visitors from this source after allocation.
-    pub visitors: i32,
-    pub dominant: bool,
-}
-
-#[derive(Default)]
-pub(crate) struct Forecast {
-    pub locations: Vec<(c6_core::PlotId, i32)>,
-    pub international: Vec<TourismProjection>,
-}
-
-/// Only the new dominance flags affect subsequent owner yields. Preserve
-/// historical locations, visitor counts and every foreign player's clocks.
-pub(crate) fn forecast(world: &mut WorldMut<'_>, actor: PlayerId) -> Forecast {
-    let mut prediction = Forecast::default();
-    apply_tourism(world, actor, Some(&mut prediction));
-    prediction
-}
-
-pub fn settle_tourism(world: &mut WorldMut<'_>, actor: PlayerId) {
-    apply_tourism(world, actor, None)
-}
-
 /// GetTurnsUntilVictory uses the slowest living opponent. An unknown
 /// estimate for even one rival prevents a victory warning.
 pub fn turns_until_culture_victory(s: &GameState, actor: PlayerId) -> Option<u32> {
@@ -646,7 +617,7 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-fn apply_tourism(world: &mut WorldMut<'_>, actor: PlayerId, forecast: Option<&mut Forecast>) {
+pub fn settle_tourism(world: &mut WorldMut<'_>, actor: PlayerId) {
     let r = world.rules();
     let s = world.state();
     let Some(p) = s
@@ -657,23 +628,17 @@ fn apply_tourism(world: &mut WorldMut<'_>, actor: PlayerId, forecast: Option<&mu
         return;
     };
     let out = output(r, s, p, true);
-    apply_output(world, actor, out, forecast);
+    apply_output(world, actor, out);
 }
 
-fn apply_output(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    out: Output,
-    mut forecast: Option<&mut Forecast>,
-) {
+fn apply_output(world: &mut WorldMut<'_>, actor: PlayerId, out: Output) {
     let r = world.rules();
     let s = world.state();
     let p = s.players().get(actor).unwrap();
     // The cultural alliance adds its share after all destination modifiers.
     // GetTourismFromAlliances uses city output, excluding reciprocal sharing.
     let shared_q8 = alliance_tourism_q8(r, s, actor);
-    if forecast.is_none()
-        && out.cities.is_empty()
+    if out.cities.is_empty()
         && out.records.entries.is_empty()
         && p.tourism.locations.is_empty()
         && p.tourism.alliance_q8 == 0
@@ -691,9 +656,8 @@ fn apply_output(
     for other in rivals(s, actor) {
         targets.insert(other.id.index());
     }
-    if forecast.is_none()
-        && (!out.records.entries.is_empty()
-            || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8))
+    if !out.records.entries.is_empty()
+        || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8)
     {
         let p = world.player_mut(actor).unwrap();
         let progress = &mut p.tourism;
@@ -702,7 +666,6 @@ fn apply_output(
             progress.alliance_q8 = shared_q8;
         }
     }
-    let mut departures = [0; 64];
     for i in targets.iter_ones() {
         let s = world.state();
         let id = PlayerId::new(i as u32);
@@ -711,30 +674,10 @@ fn apply_output(
         };
         let trading = crate::economy::trade::connected(s, actor, id);
         let gain = gain_q8(r, s, p, other, &out, protected, trading) + shared_q8;
-        if let Some(prediction) = forecast.as_deref_mut() {
-            let (_, flow, delta) = projected_flow(s, p, other, gain);
-            departures[i] = delta;
-            prediction.international.push(TourismProjection {
-                source: id,
-                gain_q8: gain,
-                visitors: flow.visitors,
-                dominant: false,
-            });
-        } else {
-            credit(world, actor, id, gain);
-        }
+        credit(world, actor, id, gain);
     }
     let s = world.state();
-    let visitors = forecast.as_ref().map_or_else(
-        || visiting_tourists(s, actor),
-        |prediction| {
-            prediction
-                .international
-                .iter()
-                .map(|row| i64::from(row.visitors))
-                .sum()
-        },
-    );
+    let visitors = visiting_tourists(s, actor);
     let previous = &s.players().get(actor).unwrap().tourism;
     let last = i64::from(previous.last_visitors);
     let mut mask = previous.dominant_over;
@@ -746,7 +689,7 @@ fn apply_output(
         }
         let i = id.index();
         let old = previous.from.get(i).and_then(|f| f.turns_until_dominant);
-        let domestic = domestic_tourists(s, id) - i64::from(departures[i]);
+        let domestic = domestic_tourists(s, id);
         let known = !s.same_team(actor, id) && s.diplomacy().has_met(actor, id);
         if known && visitors > domestic {
             mask.insert(i);
@@ -764,16 +707,6 @@ fn apply_output(
         if timers[i] != old {
             changed.insert(i);
         }
-    }
-    if let Some(prediction) = forecast {
-        prediction.locations = out.records.entries;
-        for row in &mut prediction.international {
-            row.dominant = mask.contains(row.source.index());
-        }
-        if previous.dominant_over != mask {
-            world.player_mut(actor).unwrap().tourism.dominant_over = mask;
-        }
-        return;
     }
     if !changed.is_empty()
         || last != visitors

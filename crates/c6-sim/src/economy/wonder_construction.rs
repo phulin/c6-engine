@@ -1,7 +1,6 @@
 //! A wonder reserves its plot separately from the district roster. The board
 //! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
-use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, Player, ProductionItem, WonderSite};
@@ -174,20 +173,11 @@ pub(crate) fn abandon(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-pub(super) fn finish(
-    w: &mut WorldMut<'_>,
-
-    city: CityId,
-    kind: WonderKind,
-    plot: PlotId,
-    turn: Activation,
-) {
+pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: PlotId) {
     let rules = w.rules();
     start(w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
-    if turn.is_live() {
-        super::borders::acquire(w, city, 2);
-    }
+    super::borders::acquire(w, city, 2);
     super::construction::completion_yields(w, city, rules.wonder(kind).cost, true);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
@@ -219,12 +209,8 @@ pub(super) fn finish(
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.
     let same = |item| matches!(item, ProductionItem::Wonder { kind: k, .. } if k == kind);
-    // A private projection cannot settle rival queues. In particular, the
-    // current seat may differ from the observer and receive instant salvage.
     let owner = w.state().cities().get(city).unwrap().owner;
-    if turn.is_live() {
-        w.report_wonder_completion(owner, kind, plot);
-    }
+    w.report_wonder_completion(owner, kind, plot);
     // RemoveWonderFromCities walks living players and their local city
     // lists. Immediate salvage can complete the next order, so read each
     // site and investment only when the traversal reaches that city.
@@ -232,7 +218,7 @@ pub(super) fn finish(
         .state()
         .players()
         .iter()
-        .filter(|(id, p)| p.alive && (turn.is_live() || *id == owner))
+        .filter(|(_, p)| p.alive)
         .flat_map(|(id, p)| p.cities_in_slot_order().map(move |c| (id, c)))
         .filter(|&(_, c)| c != city)
         .collect();
@@ -285,9 +271,7 @@ pub(super) fn finish(
                 });
             }
             // The account keeps half points. Only the notification uses AsInt().
-            if turn.is_live() {
-                w.report_wonder_loss(id, kind, salvage / 100);
-            }
+            w.report_wonder_loss(id, kind, salvage / 100);
         }
     }
 }

@@ -338,3 +338,38 @@ fn snapshot_restores_pack_selection_without_replaying_setup() {
         content
     );
 }
+
+struct Load {
+    requirements: Vec<(Option<c6_core::BuildingKind>, u16)>,
+    free: u16,
+    temporary: u16,
+    required: u16,
+    missing: u16,
+    last_power_notice: u32,
+}
+fn load(r: &c6_rules::CompiledRules, s: &crate::state::GameState, id: c6_core::CityId) -> Load {
+    let c = s.cities().get(id).unwrap();
+    let free = crate::economy::power::free_power(r, s, c).max(0) as u16;
+    let temporary = c.temporary_power();
+    let required = c.required_power(r);
+    let mut requirements: Vec<_> = c
+        .power_consumers(r)
+        .map(|b| (Some(b.kind), b.power_demand))
+        .collect();
+    requirements.sort_unstable_by_key(|(k, _)| r.building(k.unwrap()).power_order);
+    if c.modifier_power() > 0 {
+        requirements.push((None, c.modifier_power()));
+    }
+    Load {
+        requirements,
+        free,
+        temporary,
+        required,
+        missing: if c.powered_by_project(r) {
+            0
+        } else {
+            required.saturating_sub(temporary).saturating_sub(free)
+        },
+        last_power_notice: c.last_power_notice,
+    }
+}
