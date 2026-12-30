@@ -71,10 +71,9 @@ impl SpatialQueries<'_> {
                 let Some(dir) = map.neighbors_raw(plot).iter().position(|&p| p == target) else {
                     continue;
                 };
-                let Some(step) =
-                    self.scratch
-                        .nav
-                        .step::<false>(&profile, plot, target, dir, at.embarked)
+                let Some(step) = self
+                    .terrain()
+                    .and_then(|nav| nav.step::<false>(&profile, plot, target, dir, at.embarked))
                 else {
                     continue;
                 };

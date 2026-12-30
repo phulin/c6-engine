@@ -43,7 +43,7 @@ fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
             })
             .collect::<Vec<_>>();
         assert_eq!(displaced, [guard, early, late]);
-        rt.sync_spatial(&s, &mut log);
+        rt.sync_spatial(r, &s, &mut log);
         rt.verify_matches_rebuild(&s).unwrap();
     }
 }
@@ -198,7 +198,7 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let mut rt = SimRuntime::rebuild(&s);
     let mut log = DeltaLog::new();
     placement::place_valid_prefix(r, &mut s.world_mut(&mut log), worker, p);
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(rt.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
     assert_eq!(s.formation_plot(s.units().get(worker).unwrap()), p);
@@ -259,7 +259,7 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     let mut rt = SimRuntime::rebuild(&s);
     combat::air::opening(r, &mut s.world_mut(&mut log), CHINA);
     assert_eq!(s.flight(unit).unwrap().base, Base::Carrier(earlier));
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(
         rt.units_at(port).collect::<Vec<_>>(),

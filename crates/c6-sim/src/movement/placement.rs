@@ -507,6 +507,7 @@ pub(crate) fn can_teleport(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId
 pub(crate) fn retreat(
     r: &CompiledRules,
     s: &GameState,
+    rt: &crate::SimRuntime,
     u: &Unit,
     candidates: [PlotId; 3],
 ) -> Option<PlotId> {
@@ -523,6 +524,7 @@ pub(crate) fn retreat(
             }) && search::run::<false>(
                 r,
                 s,
+                rt,
                 &mut nav,
                 &mut paths,
                 u,

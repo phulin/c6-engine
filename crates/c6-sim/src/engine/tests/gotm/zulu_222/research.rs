@@ -298,7 +298,7 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
     let mut rt = SimRuntime::rebuild(&s);
     log.clear();
     crate::world::barbarians::activate_research(r, &mut s.world_mut(&mut log), barb);
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     rt.verify_matches_rebuild(&s).unwrap();
     let p = s.players().get(barb).unwrap();
     assert_eq!((p.techs.count(), p.civics.count()), (43, 31));

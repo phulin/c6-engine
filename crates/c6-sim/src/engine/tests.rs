@@ -318,7 +318,8 @@ fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
         sim.state.world_mut(&mut sim.deltas).move_unit(uid, to);
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         assert!(
             sim.runtime
                 .dirty_visibility_mask(&sim.state, &sim.deltas)
@@ -391,7 +392,8 @@ fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
         owner: minor,
         plot,
     });
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     let (mask, memory) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
     for player in [major, minor] {
         assert!(mask.contains(player.index()) && memory.contains(player.index()));

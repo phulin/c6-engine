@@ -65,7 +65,7 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     let mut log = DeltaLog::new();
     let mut rt = SimRuntime::rebuild(&s);
     s.world_mut(&mut log).remove_unit(carrier);
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     rt.verify_matches_rebuild(&s).unwrap();
     assert!(s.units().get(plane).is_none() && s.flights().is_empty());
 }

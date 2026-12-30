@@ -54,11 +54,9 @@ impl<'a> ReachPlan<'_, 'a> {
             };
             total = total.saturating_add(next.q8().max(MovementPoints::ONE.q8()));
         }
-        q.observe();
-        let nav = &mut q.scratch.nav;
-        if nav.prepare_bound(q.rules, q.state, q.actor).is_none() {
-            return 0;
-        }
+        // Terrain alone. Don't project an army just to rule out
+        // destinations too far away.
+        let Some(nav) = q.terrain() else { return 0 };
         let minimum = nav.minimum_per_hex();
         if nav.has_portals() {
             // A jump can skip the entire approach to the first discounted tile.

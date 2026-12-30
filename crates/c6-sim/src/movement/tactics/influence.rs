@@ -263,7 +263,11 @@ impl SpatialQueries<'_> {
                     return;
                 }
                 if let Some(m) = &melee {
-                    let nav = &self.scratch.nav;
+                    let nav = self
+                        .scratch
+                        .nav
+                        .view(r, s, rt, u.owner, NavView::Observed(actor))
+                        .expect("observing player");
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                         if p.is_none() || !player.discovered.contains(p.index()) {
                             continue;

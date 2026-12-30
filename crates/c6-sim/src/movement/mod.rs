@@ -238,13 +238,10 @@ pub(crate) fn allowance_in(
     let (owner, feature) = view
         .observer()
         .and_then(|id| state.players().get(id))
-        .filter(|p| !p.visible.contains(plot.index()))
+        .filter(|p| !p.discovered.contains(plot.index()))
         .map_or_else(
             || (state.board().owner(plot), state.board().feature(plot)),
-            |p| {
-                let m = p.remembered[plot.index()];
-                (m.owner(), m.feature)
-            },
+            |_| (None, c6_rules::Feature::None),
         );
     ctx.unit_ground = Some((feature.vegetation(), owner == Some(u.owner)));
     let territory = borders::territory_of(state, u.owner, owner);
@@ -861,7 +858,7 @@ pub fn has_friendly_formation_conflict(
     })
 }
 
-/// Use the observer's remembered bridge and terrain for proposed placements.
+/// Proposed placements use the current bridge on explored water.
 pub(crate) fn projected_embarked(
     r: &CompiledRules,
     s: &GameState,

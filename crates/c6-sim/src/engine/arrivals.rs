@@ -239,7 +239,8 @@ mod tests {
         let id = spawn(&mut sim, START);
         sim.state.world_mut(&mut sim.deltas).move_unit(id, ENTRY);
         let calls = sim.state.rng().gameplay.call_count();
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         sim.publish_sight();
         sim.publish_sight();
         assert!(sim.deltas.pending_sight().is_empty());
@@ -272,7 +273,8 @@ mod tests {
         sim.resolve_arrivals();
         assert_eq!(sim.deltas.entries().len(), n);
         assert!(!sim.deltas.pending_sight().is_empty());
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         sim.publish_sight();
         sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
         assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
@@ -376,7 +378,8 @@ mod tests {
         sim.state.world_mut(&mut sim.deltas).edit_unit(ship, |u| {
             u.movement = c6_core::MovementPoints::from_whole(1)
         });
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         sim.publish_sight();
         assert!(!sim.state.diplomacy().has_met(A, B));
         let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);

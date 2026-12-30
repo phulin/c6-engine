@@ -13,12 +13,13 @@ pub fn tactical_reach<'a>(
     let Some(u) = state.units().get(unit) else {
         return &[];
     };
-    let success = match turns {
+    with_runtime(rt, |rt, nav, paths| match turns {
         1 => run::<true>(
             r,
             state,
-            &mut rt.nav,
-            &mut rt.scratch.paths,
+            rt,
+            nav,
+            paths,
             u,
             view,
             Target::Reach(1),
@@ -27,19 +28,17 @@ pub fn tactical_reach<'a>(
         2 => run::<false>(
             r,
             state,
-            &mut rt.nav,
-            &mut rt.scratch.paths,
+            rt,
+            nav,
+            paths,
             u,
             view,
             Target::Reach(2),
             usize::MAX,
         ),
         _ => false,
-    };
-    if !success {
-        return &[];
-    }
-    &rt.scratch.paths.results
+    })
+    .unwrap_or_default()
 }
 
 pub fn reachable_plots(
@@ -64,17 +63,20 @@ pub fn route<'a>(
     view: NavView,
     max_expansions: usize,
 ) -> Option<&'a [Arrival]> {
-    run::<false>(
-        r,
-        state,
-        &mut rt.nav,
-        &mut rt.scratch.paths,
-        state.units().get(unit)?,
-        view,
-        Target::Plot(goal),
-        max_expansions,
-    )
-    .then_some(&rt.scratch.paths.results)
+    let u = state.units().get(unit)?;
+    with_runtime(rt, |rt, nav, paths| {
+        run::<false>(
+            r,
+            state,
+            rt,
+            nav,
+            paths,
+            u,
+            view,
+            Target::Plot(goal),
+            max_expansions,
+        )
+    })
 }
 
 pub fn find_path(

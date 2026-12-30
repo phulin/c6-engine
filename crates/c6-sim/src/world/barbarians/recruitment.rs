@@ -233,7 +233,8 @@ impl Activation<'_> {
             .world_mut(self.deltas)
             .spawn_placed(self.rules, recruit);
         // A second recruit in this activation must see this occupant.
-        self.runtime.sync_spatial(self.state, self.deltas);
+        self.runtime
+            .sync_spatial(self.rules, self.state, self.deltas);
         Some(id)
     }
 
@@ -341,7 +342,7 @@ pub(crate) fn activate(
     owner: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    runtime.sync_spatial(state, deltas);
+    runtime.sync_spatial(rules, state, deltas);
     let mut turn = Activation {
         rules,
         state,
@@ -462,7 +463,7 @@ pub(crate) fn reprisals(
         }
         let id = TribeId::from_index(i);
         let camp = t.camp;
-        a.runtime.sync_spatial(a.state, a.deltas);
+        a.runtime.sync_spatial(a.rules, a.state, a.deltas);
         if a.runtime.units_at(camp).next().is_none() {
             continue;
         }
@@ -483,7 +484,7 @@ pub(crate) fn reprisals(
                 unit,
             );
         }
-        a.runtime.sync_spatial(a.state, a.deltas);
+        a.runtime.sync_spatial(a.rules, a.state, a.deltas);
         if let Some(defender) = a.defender(id) {
             a.state
                 .world_mut(a.deltas)

@@ -305,7 +305,8 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
             .world_mut(&mut sim.deltas)
             .move_unit(unit, PlotId::new(q));
         sim.resolve_arrivals();
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
         assert_eq!(rate(&sim), initial + extra * 256, "{unit:?} at {q}");
         let saved = serde_json::to_vec(sim.state()).unwrap();

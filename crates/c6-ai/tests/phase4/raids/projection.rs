@@ -36,14 +36,14 @@ fn visible_defender_at_only_predecessor_allows_future_projection_but_no_ordinary
     let mut q = v.spatial_queries();
     assert!(q.route(u, plot(5)).is_none());
     assert!(q.route(u, plot(2)).is_none());
-    let hint = [plot(8), plot(7), plot(6), plot(5)];
-    for prefix in [&[][..], &hint[..]] {
-        let path = q.projected_route(u, plot(5), None, prefix).unwrap();
-        assert_eq!(path.iter().map(|a| a.plot).collect::<Vec<_>>(), hint);
-        assert_eq!(path[0].turn, 0);
-        assert_eq!(path[1].turn, 0);
-        assert!(path[2].turn > 0);
-    }
+    let path = q.known_route(u, plot(5), None).unwrap();
+    assert_eq!(
+        path.iter().map(|a| a.plot).collect::<Vec<_>>(),
+        [plot(8), plot(7), plot(6), plot(5)]
+    );
+    assert_eq!(path[0].turn, 0);
+    assert_eq!(path[1].turn, 0);
+    assert!(path[2].turn > 0);
     assert!(q.route(u, plot(5)).is_none());
     assert!(q.observed_stop(u, plot(6)).is_none());
     assert!(
@@ -54,13 +54,10 @@ fn visible_defender_at_only_predecessor_allows_future_projection_but_no_ordinary
     let mut exposure = vec![0; 192];
     exposure[plot(6).index()] = 1;
     assert!(
-        q.projected_route(u, plot(5), Some((&exposure, false)), &hint)
+        q.known_route(u, plot(5), Some((&exposure, false)))
             .is_none()
     );
-    assert!(
-        q.projected_route(u, plot(5), Some((&exposure, true)), &hint)
-            .is_some()
-    );
+    assert!(q.known_route(u, plot(5), Some((&exposure, true))).is_some());
 }
 
 #[test]
@@ -85,11 +82,8 @@ fn immediate_enemies_noncombatants_and_real_terrain_barriers_stay_blocked() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let mut q = v.spatial_queries();
-        assert!(q.projected_route(u, plot(5), None, &[]).is_none());
-        assert!(
-            q.projected_route(u, plot(5), None, &[plot(8), plot(7), plot(6), plot(5)])
-                .is_none()
-        );
+        assert!(q.known_route(u, plot(5), None).is_none());
+        assert!(q.known_route(u, plot(5), None).is_none());
         assert!(q.route(u, plot(5)).is_none());
     }
 }
@@ -109,7 +103,7 @@ fn ignored_future_stack_stays_illegal_on_the_current_turn() {
     let mut q = v.spatial_queries();
     assert!(!v.can_step(u, plot(8)));
     assert!(q.route(u, plot(5)).is_none());
-    let projected = q.projected_route(u, plot(5), None, &[]).unwrap();
+    let projected = q.known_route(u, plot(5), None).unwrap();
     assert_eq!(projected[0].turn, 0);
     assert!(!projected[0].can_stop);
     let last = projected.last().unwrap();
@@ -137,7 +131,7 @@ fn observed_city_gate_preserves_ranged_and_bombard_district_restrictions() {
         let mut q = v.spatial_queries();
         assert!(v.is_visible(plot(6)));
         assert!(q.route(u, plot(5)).is_none());
-        assert_eq!(q.projected_route(u, plot(5), None, &[]).is_some(), allowed);
+        assert_eq!(q.known_route(u, plot(5), None).is_some(), allowed);
     }
 }
 
@@ -158,7 +152,7 @@ fn hidden_units_do_not_change_projection() {
         assert!(!v.is_visible(plot(5)));
         let path = v
             .spatial_queries()
-            .projected_route(u, plot(4), None, &[])
+            .known_route(u, plot(4), None)
             .unwrap()
             .to_vec();
         path
@@ -248,7 +242,7 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
         assert!(v.is_visible(plot(6)));
         let mut q = v.spatial_queries();
         assert!(q.route(u, plot(5)).is_none());
-        assert_eq!(q.projected_route(u, plot(5), None, &[]).is_some(), ship);
+        assert_eq!(q.known_route(u, plot(5), None).is_some(), ship);
     }
 }
 
@@ -272,7 +266,7 @@ fn defender_on_expensive_first_edge_needs_a_real_refill_not_a_voluntary_wait() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let mut q = v.spatial_queries();
-        let projected = q.projected_route(u, plot(7), None, &[]);
+        let projected = q.known_route(u, plot(7), None);
         if partial {
             let path = projected.unwrap();
             assert_eq!((path[0].plot, path[0].turn), (plot(8), 1));

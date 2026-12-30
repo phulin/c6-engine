@@ -18,11 +18,11 @@ impl SpatialQueries<'_> {
         if self.planned == Some((u.id, self.scratch.paths.generation)) {
             return true;
         }
-        self.observe();
         if self.rules.unit(u.kind).domain == Domain::Air
             || !search::run::<false>(
                 self.rules,
                 self.state,
+                self.runtime,
                 &mut self.scratch.nav,
                 &mut self.scratch.paths,
                 u,
@@ -75,10 +75,10 @@ impl SpatialQueries<'_> {
         self.indexed_reach = false;
         self.last_path = None;
         self.last_reach = None;
-        self.observe();
         if !search::run::<false>(
             self.rules,
             self.state,
+            self.runtime,
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,

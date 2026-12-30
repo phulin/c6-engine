@@ -2,7 +2,7 @@
 use super::{
     NavView,
     frontier::{Bound, Frontiers, borders_fog},
-    navigation::Navigation,
+    navigation::{Nav, Navigation},
     profile::{Edge, TileNav, UnitMoveProfile},
     queue::{Dial, Heap},
 };
@@ -246,7 +246,7 @@ impl PathScratch {
 pub(super) enum Target<'a> {
     Plan,
     CampPatrol,
-    MoveTo(PlotId, Option<&'a SimRuntime>),
+    MoveTo(PlotId),
     Reach(u32),
     /// Scout capture danger uses the personal movement budget through control.
     ScoutCaptureReach,
@@ -258,17 +258,17 @@ pub(super) enum Target<'a> {
     RangedInfluence,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    // The final flag enables frontier costs only when executing an attack order.
-    Attack(PlotId, &'a SimRuntime, bool),
-    ProjectedLeg(PlotId, &'a SimRuntime, Option<&'a [u16]>),
-    Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
-    Explore(
-        PlotId,
-        bool,
-        bool,
-        Option<&'a [u16]>,
-        Option<&'a SimRuntime>,
-    ),
+    // The final flag lets ranged units approach their target.
+    Attack(PlotId, bool),
+    /// MoveTo with 0x1000. The final flag (0x1) rejects a path continuing
+    /// beyond the first unexplored tile.
+    Projected(PlotId, Option<(&'a [u16], bool)>, bool),
+    Explore {
+        goal: PlotId,
+        avoid_territory: bool,
+        ignore_future: bool,
+        exposure: Option<&'a [u16]>,
+    },
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate {
         end: PlotId,
@@ -286,7 +286,7 @@ struct Query<'a> {
     projection: Option<Projection<'a>>,
     avoid: Option<(&'a [u16], bool)>,
     field: Option<Bound<'a>>,
-    nav: &'a Navigation,
+    nav: Nav<'a>,
     geom: &'a HexGeometry,
     commanders: Vec<commanders::Source>,
     pub(super) emergencies: Vec<(c6_core::PlayerId, i32)>,
@@ -442,6 +442,7 @@ pub(super) use setup::{Start, run};
 pub(super) fn run_prepared<const SINGLE: bool>(
     r: &CompiledRules,
     state: &GameState,
+    rt: &SimRuntime,
     nav: &mut Navigation,
     s: &mut PathScratch,
     u: &Unit,
@@ -452,10 +453,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
 ) -> bool {
     let automated = matches!(
         target,
-        Target::Scout | Target::ExplorationReach(_) | Target::Explore(..)
+        Target::Scout | Target::ExplorationReach(_) | Target::Explore { .. }
     ) || u.standing_order == c6_state::StandingOrder::AutomateExploration;
     let ordinary = matches!(target, Target::MoveTo(..));
-    let issued_move = matches!(target, Target::MoveTo(_, Some(_)));
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
@@ -497,36 +497,31 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         | Target::Scout
         | Target::MoveTo(..)
         | Target::Attack(..)
-        | Target::ProjectedLeg(..)
         | Target::Projected(..)
-        | Target::Explore(..) => {
-            let goal = match target {
-                Target::Plan | Target::CampPatrol | Target::Scout => None,
-                Target::MoveTo(p, _)
-                | Target::Attack(p, ..)
-                | Target::ProjectedLeg(p, ..)
-                | Target::Projected(p, ..)
-                | Target::Explore(p, ..) => Some(p),
-                _ => unreachable!(),
-            };
+        | Target::Explore { .. } => {
             let (explore, avoid_hostile, future) = match target {
                 Target::Scout => (true, false, false),
-                Target::Plan | Target::CampPatrol | Target::MoveTo(..) | Target::Attack(..) => {
-                    (false, false, false)
-                }
-                Target::ProjectedLeg(_, _, risk) => {
-                    avoid = risk.map(|r| (r, false));
-                    (false, false, true)
-                }
-                Target::Projected(_, exposure, ..) => {
+                Target::Projected(_, exposure, _) => {
                     avoid = exposure;
                     (false, false, true)
                 }
-                Target::Explore(_, avoid_territory, allow_future, exposure, _) => {
+                Target::Explore {
+                    avoid_territory,
+                    ignore_future,
+                    exposure,
+                    ..
+                } => {
                     avoid = exposure.map(|e| (e, false));
-                    (true, avoid_territory, allow_future)
+                    (true, avoid_territory, ignore_future)
                 }
-                _ => unreachable!(),
+                _ => (false, false, false),
+            };
+            let goal = match target {
+                Target::MoveTo(p)
+                | Target::Attack(p, _)
+                | Target::Projected(p, ..)
+                | Target::Explore { goal: p, .. } => Some(p),
+                _ => None,
             };
             if avoid.is_some_and(|(e, _)| e.len() != state.board().plot_count()) {
                 return false;
@@ -536,11 +531,11 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             };
             projection = Some(Projection {
                 attack: match target {
-                    Target::Attack(_, runtime, issued) => Some(projection::Attack {
+                    Target::Attack(_, issued) => Some(projection::Attack {
                         issued,
                         r,
                         state,
-                        runtime,
+                        runtime: rt,
                         u,
                     }),
                     _ => None,
@@ -553,28 +548,12 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             mode = Some(ordered::Mode {
                 owner: u.owner,
                 revealed: &player.discovered,
-                frontier_terrain: matches!(
-                    target,
-                    Target::Attack(_, _, true)
-                        | Target::ProjectedLeg(..)
-                        | Target::Projected(_, _, Some(_))
-                        | Target::Explore(.., Some(_))
-                        | Target::MoveTo(_, Some(_))
-                )
-                .then_some(state),
-                live_stacks: match target {
-                    Target::MoveTo(_, Some(rt))
-                    | Target::Explore(.., Some(rt))
-                    | Target::ProjectedLeg(_, rt, _)
-                    | Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
-                    _ => None,
-                },
-                issued_move,
-                known_only: matches!(
-                    target,
-                    Target::Projected(_, _, Some(_)) | Target::CampPatrol
-                ),
-                patrol: matches!(target, Target::CampPatrol).then_some((r, state)),
+                rules: r,
+                state,
+                runtime: rt,
+                beyond: matches!(view, NavView::Explore(..)),
+                known_only: matches!(target, Target::Projected(.., true) | Target::CampPatrol),
+                patrol: matches!(target, Target::CampPatrol),
                 explore,
                 avoid_hostile,
                 prefer_land: (automated || player.human_difficulty.is_none())
@@ -631,40 +610,25 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     if capture_reach {
         profile.zoc = false;
     }
-    // An attack into fog becomes an ordinary move. Check the actual
-    // explored destination before expanding the route, even if it was
-    // completed after the last sighting (Standard 46, 146124).
-    if issued_move
-        && let Some(goal) = goal
-        && state.board().district(goal).is_some()
-        && mode.is_some_and(|m| m.revealed.contains(goal.index()))
-        && let Some(hostile) = super::zoc::Site::live(r, state, goal)
-            .guarded(u.owner, |owner| state.is_at_war(u.owner, owner))
-        && profile
-            .moving_members()
-            .any(|m| m.blocked_district(Some(hostile)))
-    {
+    let Some((nav, regions)) = nav.open(r, state, rt, u.owner, view) else {
         return false;
-    }
-    if nav.prepare(r, state, u.owner, view).is_none() {
-        return false;
-    }
+    };
     if let Some(g) = goal
         && landing.is_none()
         && g != start
         && if projection.is_some() && !ordinary {
-            !nav.connected_terrain(geom, &profile, start, g)
+            !regions.connected_terrain(geom, &nav, &profile, start, g)
         } else {
-            !nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g)
+            !regions.connected(geom, &nav, &profile, start, g) || nav.conflict(&profile, g)
         }
     {
         return false;
     }
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
-    let mut min_edge = nav.minimum(&profile, start);
+    let mut min_edge = regions.minimum(&nav, &profile, start);
     if let Some((land, _)) = landing.as_deref() {
-        min_edge = min_edge.min(nav.minimum(land, start));
+        min_edge = min_edge.min(regions.minimum(&nav, land, start));
     }
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
@@ -700,7 +664,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             if fields.boundary(geom, seen).is_none() {
                 return false;
             }
-            let Some(field) = fields.distances(geom, nav, &profile, start, cap) else {
+            let Some(field) = fields.distances(geom, &nav, regions, &profile, start, cap) else {
                 return false;
             };
             Some(field)
@@ -752,9 +716,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         tunnel: false,
         // A new search can start partway through a friendly stack. The
         // formation must leave it before refilling (Standard 46, 265946).
-        can_stop: !mode
-            .and_then(|m| m.live_stacks)
-            .is_some_and(|(rules, state, rt)| super::orders::crowded(rules, state, rt, u)),
+        can_stop: mode.is_none() || goal.is_none() || !super::orders::crowded(r, state, rt, u),
         land_remaining,
     };
     let capacity = maximum
@@ -914,7 +876,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         for (dir, to) in geom.neighbors_raw(a.plot).into_iter().enumerate() {
             visit(dir, to);
         }
-        for &to in nav.portals(a.plot) {
+        for to in nav.portals(a.plot) {
             visit(6, to);
         }
     }
@@ -922,7 +884,6 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
 }
 
 /// Ordinary MoveTo reuses the simulator's navigation and queue storage.
-/// Unlike the route preview, execution prices the first step into unknown terrain.
 pub(crate) fn move_to<'a>(
     r: &CompiledRules,
     state: &GameState,
@@ -930,19 +891,31 @@ pub(crate) fn move_to<'a>(
     u: &Unit,
     goal: PlotId,
 ) -> Option<&'a [Arrival]> {
-    // Keep access to the spatial index while reusing both search buffers.
+    let view = super::exploration_view(r, state, u);
+    with_runtime(rt, |rt, nav, paths| {
+        run::<false>(
+            r,
+            state,
+            rt,
+            nav,
+            paths,
+            u,
+            view,
+            Target::MoveTo(goal),
+            usize::MAX,
+        )
+    })
+}
+
+/// Lend the runtime's own search buffers to a query that also reads its
+/// spatial index.
+fn with_runtime(
+    rt: &mut SimRuntime,
+    search: impl FnOnce(&SimRuntime, &mut Navigation, &mut PathScratch) -> bool,
+) -> Option<&[Arrival]> {
     let mut nav = std::mem::take(&mut rt.nav);
     let mut paths = std::mem::take(&mut rt.scratch.paths);
-    let found = run::<false>(
-        r,
-        state,
-        &mut nav,
-        &mut paths,
-        u,
-        super::exploration_view(r, state, u),
-        Target::MoveTo(goal, Some(rt)),
-        usize::MAX,
-    );
+    let found = search(rt, &mut nav, &mut paths);
     rt.nav = nav;
     rt.scratch.paths = paths;
     found.then_some(&rt.scratch.paths.results)

@@ -679,7 +679,8 @@ impl Simulator {
                 unit,
                 to,
             );
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             self.publish_sight();
             for (unit, from) in origins {
                 if from != to && self.state.units().get(unit).is_some_and(|u| u.plot == to) {

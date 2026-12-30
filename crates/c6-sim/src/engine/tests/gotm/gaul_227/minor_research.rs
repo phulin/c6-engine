@@ -151,7 +151,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     for _ in 0..2 {
         log.clear();
         barbarians::activate_research(r, &mut s.world_mut(&mut log), barb);
-        rt.sync_spatial(&s, &mut log);
+        rt.sync_spatial(r, &s, &mut log);
         rt.verify_matches_rebuild(&s).unwrap();
         let p = s.players().get(barb).unwrap();
         assert_eq!((p.techs.count(), p.civics.count()), (50, 33));

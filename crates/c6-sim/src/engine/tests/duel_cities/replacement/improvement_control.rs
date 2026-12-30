@@ -300,7 +300,8 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             let mut w = game.state.world_mut(&mut game.deltas);
             w.set_turn(300 + phase);
             climate::advance(r, &mut w, &mut Vec::new());
-            game.runtime.sync_spatial(&game.state, &mut game.deltas);
+            game.runtime
+                .sync_spatial(&game.rules, &game.state, &mut game.deltas);
             game.publish_sight();
             game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }

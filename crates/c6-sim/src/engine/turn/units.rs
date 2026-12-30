@@ -33,9 +33,11 @@ impl Simulator {
 
     pub(super) fn publish_unit_arrivals(&mut self) {
         self.resolve_arrivals();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.publish_sight();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
     }
 
     pub(super) fn activate_units(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {

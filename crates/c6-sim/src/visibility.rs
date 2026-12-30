@@ -761,10 +761,7 @@ pub(crate) fn refresh_changed(
             ) {
                 let plot = PlotId::from_index(i);
                 let memory = report(rules, b, districts, &p, plot);
-                if p.remembered[i] != memory {
-                    runtime.terrain.changed(pid, plot);
-                    p.remembered[i] = memory;
-                }
+                p.remembered[i] = memory;
             }
             if !all {
                 for &plot in &runtime.scratch.seen_changes {

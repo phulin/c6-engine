@@ -1,6 +1,6 @@
 //! Observer-local lower bounds for exact nearest-frontier search.
 use super::{
-    navigation::Navigation,
+    navigation::{Nav, Regions},
     profile::{Member, UnitMoveProfile},
 };
 use c6_core::{BitSet, HexGeometry, PlotId};
@@ -133,7 +133,8 @@ impl Frontiers {
     pub fn distances(
         &mut self,
         g: &HexGeometry,
-        nav: &mut Navigation,
+        nav: &Nav<'_>,
+        regions: &Regions,
         profile: &UnitMoveProfile,
         start: PlotId,
         cap: u32,
@@ -144,7 +145,7 @@ impl Frontiers {
             }
             self.checked = true;
         }
-        let components = nav.labeled_components(profile);
+        let components = regions.labeled(nav, profile);
         let component = components.get(start.index()).copied().filter(|&id| id != 0);
         let matches = |field: &Field| {
             (field.component.is_none() || field.component == component)
@@ -229,7 +230,7 @@ impl Field {
     /// distance offered to *every* predecessor. Offers are nondecreasing,
     /// so the first one fixes the distance without a decrease-key.
     #[inline]
-    fn discover(&mut self, nav: &Navigation, profile: &UnitMoveProfile, p: PlotId, next: u8) {
+    fn discover(&mut self, nav: &Nav<'_>, profile: &UnitMoveProfile, p: PlotId, next: u8) {
         let Some(cost) = nav.minimum_entry(profile, p) else {
             self.distance[p.index()] = BLOCKED;
             return;
@@ -374,7 +375,8 @@ mod tests {
                     let success = search::run::<false>(
                         rules,
                         &state,
-                        &mut Navigation::default(),
+                        &rt,
+                        &mut crate::movement::navigation::Navigation::default(),
                         &mut paths,
                         u,
                         NavView::Observed(actor),

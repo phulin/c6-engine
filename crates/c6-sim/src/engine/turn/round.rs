@@ -16,7 +16,8 @@ impl Simulator {
         if world.state().great_people().past.len() != past {
             self.align_minor_changes(0, false, events);
             self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             self.publish_contact_effects(events);
         }
 
@@ -35,7 +36,8 @@ impl Simulator {
         // active. Publish them before the diplomacy component removes it.
         self.align_minor_changes(after_claims, false, events);
         self.resolve_arrivals();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.publish_contact_effects(events);
         let before_deals = self.deltas.entries().len();
         let mut world = self.state.world_mut(&mut self.deltas);
@@ -44,7 +46,8 @@ impl Simulator {
         // Inherited wars must cancel opposing quests before era refresh.
         self.align_minor_changes(before_deals, false, events);
         self.resolve_arrivals();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.publish_contact_effects(events);
         crate::economy::luxuries::monopolies::record(
             &self.rules,

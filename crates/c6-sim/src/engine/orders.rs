@@ -167,7 +167,8 @@ impl Simulator {
                 movement::orders::clear(&mut w, other, true);
             }
         }
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         let projection =
             projection.or_else(|| u.avoid_capture.then_some(RouteOrder::KnownProjected(true)));
         let player = self.state.players().get(actor).unwrap();
@@ -266,9 +267,11 @@ impl Simulator {
         unit: UnitId,
         events: &mut Vec<GameEvent>,
     ) {
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.publish_sight();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         let mut forbidden = Vec::new();
         loop {
             let Some(u) = self.state.units().get(unit) else {
@@ -345,14 +348,14 @@ impl Simulator {
             if order == RouteOrder::Attack {
                 query.attack_leg(cursor.id, goal)
             } else if let RouteOrder::ExploreTo(ignore_future) = order {
-                query.exploration_leg(cursor.id, goal, ignore_future)
+                query.exploration_route(cursor.id, goal, false, ignore_future)
             } else if order == RouteOrder::KnownProjected(false) {
                 // Standard 46, 248375. The galley's 0x1001 order can
                 // enter threatened coastal water. Land units receive
                 // 0x9001, which checks danger on embarked steps.
                 let influence = (self.rules.unit(cursor.kind).domain == c6_rules::Domain::Land)
                     .then(|| query.take_observed_influence());
-                query.known_move_to(cursor.id, goal, influence.as_deref().map(|v| (v, true)))
+                query.known_route(cursor.id, goal, influence.as_deref().map(|v| (v, true)))
             } else if order.avoids_capture() {
                 let calculated;
                 #[cfg(feature = "native-replay")]
@@ -370,12 +373,12 @@ impl Simulator {
                     &calculated
                 };
                 if order == RouteOrder::Projected(true) {
-                    query.projected_safe_move_to(cursor.id, goal, risk)
+                    query.projected_safe_route(cursor.id, goal, risk)
                 } else {
-                    query.known_move_to(cursor.id, goal, Some((&risk.for_goal(goal), false)))
+                    query.known_route(cursor.id, goal, Some((&risk.for_goal(goal), false)))
                 }
             } else if order == RouteOrder::Projected(false) {
-                query.projected_leg(cursor.id, goal)
+                query.projected_route(cursor.id, goal, None)
             } else {
                 query.exploration_route(cursor.id, goal, true, true)
             }
@@ -396,7 +399,8 @@ impl Simulator {
         let exploring = order == RouteOrder::Explore;
         let attacking = order == RouteOrder::Attack;
         let mut unit = unit;
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         let mut steps = {
             let mut world = self.state.world_mut(&mut self.deltas);
             world.invalidate_waypoints();
@@ -585,7 +589,7 @@ impl Simulator {
                     // A newly visible stop gets the first attempt (Standard
                     // 19624). If a lake blocks it, retry the original goal
                     // on known terrain (Standard 13035).
-                    // In transit the preview would allow a wait on the
+                    // In transit the search would allow a wait on the
                     // stack. Replan below with live occupancy instead.
                     if steps.is_empty()
                         && order == RouteOrder::Projected(false)
@@ -598,8 +602,7 @@ impl Simulator {
                             &self.runtime,
                             actor,
                         );
-                        if let Some(path) = query.projected_route(cursor.id, destination, None, &[])
-                        {
+                        if let Some(path) = query.known_route(cursor.id, destination, None) {
                             cache_route(
                                 &mut steps,
                                 path,
@@ -621,7 +624,8 @@ impl Simulator {
                         &mut self.runtime,
                         c6_core::BitMask64::bit(actor.index()),
                     );
-                    self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                    self.runtime
+                        .sync_spatial(&self.rules, &self.state, &mut self.deltas);
                 }
                 self.route_to(&cursor, destination, order, &mut steps);
                 if steps.is_empty() {
@@ -712,7 +716,8 @@ impl Simulator {
                     step,
                 );
                 self.resolve_arrivals();
-                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                self.runtime
+                    .sync_spatial(&self.rules, &self.state, &mut self.deltas);
                 // Reveal every crossed footprint, including transit-only
                 // friendly stacks. Never strand a formation on a stack.
                 self.publish_contact_effects(events);
@@ -800,7 +805,8 @@ impl Simulator {
                 to,
             );
             self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             self.publish_contact_effects(events);
             events.push(GameEvent::UnitMoved { unit, from, to });
             complete = true;

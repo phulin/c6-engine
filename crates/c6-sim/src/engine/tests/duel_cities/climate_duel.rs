@@ -107,7 +107,8 @@ fn phase(sim: &mut Simulator, phase: u8) {
         c.disasters.history.last().unwrap().severity,
         Severity::Phase(phase)
     );
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     sim.publish_sight();
     sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
 }
@@ -671,7 +672,8 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
             &mut game.state.world_mut(&mut game.deltas),
             zone.submerge_phase(),
         );
-        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime
+            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
         game.publish_sight();
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
     }

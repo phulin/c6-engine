@@ -4,8 +4,12 @@
 //! strictly via `WorldMut`'s `DeltaLog`. Cloning `GameState` never leaks
 //! runtime tracking state, and `verify_matches_rebuild` checks equivalence in O(N).
 
+use crate::movement::navigation::LiveMap;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId, UnitId};
+use c6_rules::CompiledRules;
 use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
+use std::sync::{Arc, OnceLock};
+
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
@@ -18,6 +22,7 @@ pub struct SearchScratch {
     pub(crate) sight_changes: Vec<crate::visibility::units::Change>,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) seen_changes: Vec<PlotId>,
+    map_changes: Vec<PlotId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
     pub(crate) detection_buf: BitSet,
@@ -35,6 +40,7 @@ impl SearchScratch {
             sight_changes: Vec::new(),
             spotted: Vec::new(),
             seen_changes: Vec::new(),
+            map_changes: Vec::new(),
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
             detection_buf: BitSet::new(plot_count),
@@ -47,7 +53,9 @@ impl SearchScratch {
 #[derive(Clone, Debug)]
 pub struct SimRuntime {
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
-    pub(crate) terrain: crate::movement::navigation::TerrainJournal,
+    /// Shared by every player and by forks until one of them changes it.
+    /// Built by the first movement query, then updated with every sync.
+    map: OnceLock<Arc<LiveMap>>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
@@ -70,7 +78,7 @@ impl SimRuntime {
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
             camp_map: None,
-            terrain: Default::default(),
+            map: OnceLock::new(),
             nav: Default::default(),
             plot_count,
             unit_sight: Vec::new(),
@@ -151,10 +159,17 @@ impl SimRuntime {
 
     /// Incrementally synchronize derived spatial indexes from `WorldMut`'s `DeltaLog`.
     /// Idempotent: advances `deltas`'s spatial cursor so each delta is applied exactly once.
-    pub fn sync_spatial(&mut self, state: &GameState, deltas: &mut DeltaLog) {
+    pub fn sync_spatial(
+        &mut self,
+        rules: &CompiledRules,
+        state: &GameState,
+        deltas: &mut DeltaLog,
+    ) {
+        let mut changed = std::mem::take(&mut self.scratch.map_changes);
+        changed.clear();
         for &delta in deltas.take_unsynced_spatial() {
             self.nav.invalidate(&delta);
-            self.terrain.record(delta);
+            changed.extend(LiveMap::affected(&delta));
             match delta {
                 Delta::FullRebuild => {
                     *self = Self::rebuild(state);
@@ -173,6 +188,22 @@ impl SimRuntime {
                 _ => {}
             }
         }
+        // The state already holds the outcome of the entire batch.
+        if let Some(map) = self.map.get_mut() {
+            changed.sort_unstable();
+            changed.dedup();
+            changed.retain(|&p| map.stale(rules, state, p));
+            if !changed.is_empty() {
+                Arc::make_mut(map).refresh(rules, state, &changed);
+            }
+        }
+        self.scratch.map_changes = changed;
+    }
+
+    /// Terrain, sites and portals as they stand, for every player.
+    pub(crate) fn live_map(&self, rules: &CompiledRules, state: &GameState) -> &LiveMap {
+        self.map
+            .get_or_init(|| Arc::new(LiveMap::build(rules, state)))
     }
 
     /// Iterate units in order of arrival in O(k) time with zero allocations.
@@ -201,10 +232,13 @@ impl SimRuntime {
     /// Also check the populated, rules-dependent navigation layers.
     pub fn verify_navigation(
         &self,
-        rules: &c6_rules::CompiledRules,
+        rules: &CompiledRules,
         state: &GameState,
     ) -> Result<(), String> {
-        self.nav.verify(rules, state)
+        if let Some(map) = self.map.get() {
+            map.verify(rules, state)?;
+        }
+        self.nav.verify(rules, state, self)
     }
 
     /// Fast oracle check: verifies that incremental spatial tracking matches a fresh rebuild.
@@ -255,7 +289,7 @@ impl SimRuntime {
 
     pub(crate) fn sight_updates_with_rules(
         &self,
-        rules: &c6_rules::CompiledRules,
+        rules: &CompiledRules,
         state: &GameState,
         deltas: &DeltaLog,
     ) -> (BitMask64, BitMask64) {

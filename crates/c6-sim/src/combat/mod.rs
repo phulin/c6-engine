@@ -636,7 +636,7 @@ pub fn apply_unit_attack(
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
     let primary_hit = nums.defender_damage;
-    let retreat = retreat::prepare(rules, world, plan, &mut nums);
+    let retreat = retreat::prepare(rules, world, runtime, plan, &mut nums);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;

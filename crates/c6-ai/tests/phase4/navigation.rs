@@ -43,7 +43,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     });
     w.set_terrain(plot(5), Terrain::Grassland, false);
     w.set_feature(plot(5), Feature::None);
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     let path = route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(
         path.iter().map(|a| a.turn).collect::<Vec<_>>(),
@@ -51,13 +51,13 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     );
     let mut w = s.world_mut(&mut log);
     w.move_unit(enemy, plot(4));
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
     rt.verify_matches_rebuild(&s).unwrap();
 }
 
 #[test]
-fn observed_search_remembers_edges_and_does_not_see_hidden_units_or_changes() {
+fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
     let (r, ids) = stock_rules();
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
@@ -101,8 +101,8 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
     let mut log = DeltaLog::new();
     let mut rt = SimRuntime::rebuild(&s);
     let mut check = |s: &GameState, log: &mut DeltaLog, expected: Mp| {
-        rt.sync_spatial(s, log);
-        rt.sync_spatial(s, log);
+        rt.sync_spatial(r, s, log);
+        rt.sync_spatial(r, s, log);
         rt.verify_matches_rebuild(s).unwrap();
         let p = movement::prepare_step(r, s, &rt, A, u, plot(4)).unwrap();
         let reached = tactical_reach(r, s, &mut rt, u, NavView::Actual, 1)
@@ -345,7 +345,7 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     state
         .world_mut(&mut log)
         .set_improvement_pillaged(plot(6), true);
-    rt.sync_spatial(&state, &mut log);
+    rt.sync_spatial(r, &state, &mut log);
     assert!(route(r, &state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
     sim.execute(
         A,

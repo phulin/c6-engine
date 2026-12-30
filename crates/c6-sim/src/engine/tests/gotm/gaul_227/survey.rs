@@ -249,14 +249,9 @@ fn gotm_227_survey_does_not_quote_hidden_roads() {
     for s in [w.state(), &restored] {
         let mut runtime = SimRuntime::rebuild(s);
         let moves = s.units().get(unit).unwrap().movement;
-        assert_eq!(
-            remaining(s, &mut runtime, NavView::Actual),
-            moves - Mp::ONE - Mp::HALF
-        );
-        assert_eq!(
-            remaining(s, &mut runtime, NavView::Observed(A)),
-            moves - Mp::from_whole(2)
-        );
+        for view in [NavView::Actual, NavView::Observed(A)] {
+            assert_eq!(remaining(s, &mut runtime, view), moves - Mp::ONE - Mp::HALF);
+        }
         runtime.verify_navigation(r, s).unwrap();
     }
     w.move_unit(unit, next);
@@ -275,9 +270,11 @@ fn gotm_227_survey_does_not_quote_hidden_roads() {
 }
 
 fn publish(sim: &mut Simulator) {
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     sim.publish_sight();
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
 }
 
 #[test]

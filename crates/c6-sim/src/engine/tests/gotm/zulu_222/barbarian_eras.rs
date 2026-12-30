@@ -671,9 +671,11 @@ fn gotm_222_clan_replacement_sight() {
         let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
         assert!(w.state().units().get(guard).is_none());
         assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());
-        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime
+            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
         game.publish_sight();
-        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime
+            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
         assert_eq!(
             game.state().tribes()[first.index()].incite_targets,

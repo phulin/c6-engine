@@ -415,7 +415,7 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
     let mut rt = SimRuntime::rebuild(&state);
     let mut deltas = DeltaLog::new();
     state.world_mut(&mut deltas).move_unit(builder, plot(9));
-    rt.sync_spatial(&state, &mut deltas);
+    rt.sync_spatial(stock_rules().0, &state, &mut deltas);
     rt.verify_matches_rebuild(&state).unwrap();
     assert_eq!(rt.units_at(plot(9)).collect::<Vec<_>>(), [support, builder]);
     let wire = bincode::serialize(&state).unwrap();

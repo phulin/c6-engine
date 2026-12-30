@@ -180,7 +180,7 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
 // Standard 46, 141407. A city-state warrior plans across land that
 // another player has claimed since the warrior last saw it.
 #[test]
-fn projected_order_checks_new_borders_in_fog_without_changing_preview() {
+fn projected_order_checks_new_borders_in_fog() {
     let (r, ids) = stock_rules();
     for closed in [false, true] {
         let (mut sim, start) = field();
@@ -203,10 +203,10 @@ fn projected_order_checks_new_borders_in_fog_without_changing_preview() {
             s.visible.remove(middle.index());
         });
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        assert_eq!(q.projected_move_to(unit, goal).unwrap()[0].plot, middle);
-        let leg = q.projected_leg(unit, goal).unwrap();
+        let leg = q.projected_route(unit, goal, None).unwrap();
         assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
     }
 }
@@ -214,7 +214,7 @@ fn projected_order_checks_new_borders_in_fog_without_changing_preview() {
 // Standard 46, 146124. A scout requests an attack on an encampment
 // completed in fog. The request ends before the scout spends any moves.
 #[test]
-fn attack_into_fog_checks_a_new_encampment_only_on_issue() {
+fn attack_into_fog_checks_a_new_encampment() {
     let (r, ids) = stock_rules();
     let (mut sim, goal) = field();
     let start = shift(goal, -4);
@@ -242,7 +242,7 @@ fn attack_into_fog_checks_a_new_encampment_only_on_issue() {
     let viewer = sim.state.players().get(ROME).unwrap();
     assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert!(q.ordered_route(unit, goal).is_some());
+    assert!(q.ordered_route(unit, goal).is_none());
     let before = sim.state.units().get(unit).unwrap().movement;
     assert!(
         leg(
@@ -634,42 +634,23 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
                 s.visible.insert(goal.index());
             });
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        assert_eq!(
-            q.attack_route(unit, goal).unwrap()[0].remaining,
-            MovementPoints::ONE
-        );
-        assert_eq!(
-            q.projected_move_to(unit, goal).unwrap()[0].remaining,
-            MovementPoints::ONE
-        );
-        assert_eq!(
-            q.ordered_route(unit, goal).unwrap()[0].remaining,
-            MovementPoints::ONE
-        );
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
-            assert!(q.projected_leg(unit, goal).is_none());
+            assert!(q.projected_route(unit, goal, None).is_none());
             assert!(q.attack_leg(unit, goal).is_none());
             middle
         } else {
             goal
         };
-        let first = q.projected_leg(unit, target).unwrap()[0];
+        let first = q.projected_route(unit, target, None).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
         let first = q.attack_leg(unit, target).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
 
-        let first = crate::movement::search::move_to(
-            r,
-            &sim.state,
-            &mut sim.runtime,
-            sim.state.units().get(unit).unwrap(),
-            target,
-        )
-        .unwrap()[0];
+        let first = q.ordered_route(unit, target).unwrap()[0];
         assert_eq!((first.plot, first.remaining), (middle, remaining));
 
         // Beyond that first unexplored step, a hidden coast does not

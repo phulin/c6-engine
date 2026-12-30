@@ -49,9 +49,11 @@ fn shift(p: PlotId, n: i32) -> PlotId {
 }
 
 fn publish(sim: &mut Simulator) {
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     sim.publish_sight();
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
 }
 
 fn replay(sim: &Simulator) -> Simulator {

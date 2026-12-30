@@ -734,7 +734,6 @@ pub(crate) fn publish(
                             _ => unreachable!(),
                         }
                     });
-                    rt.terrain.changed(viewer, plot);
                 }
             }
             continue;
@@ -756,7 +755,6 @@ pub(crate) fn publish(
                             .into_option()
                             .map_or(RememberedPlot::NONE_OWNER, |id| id.raw() as u8);
                     });
-                    rt.terrain.changed(viewer, plot);
                 }
             }
             continue;
@@ -886,10 +884,7 @@ pub(crate) fn publish(
                             {
                                 districts_seen.push(d);
                             }
-                            if p.remembered[i] != memory {
-                                rt.terrain.changed(p.id, plot);
-                                p.remembered[i] = memory;
-                            }
+                            p.remembered[i] = memory;
                         }
                     });
                 }

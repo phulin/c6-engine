@@ -212,7 +212,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
                 w.remove_unit(id);
             }
         }
-        rt.sync_spatial(&state, &mut log);
+        rt.sync_spatial(r, &state, &mut log);
         let mask = rt.dirty_visibility_mask(&state, &log);
         assert!(super::units::plan(
             r,

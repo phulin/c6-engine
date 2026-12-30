@@ -41,7 +41,8 @@ fn solo_and_group_loops_agree_on_every_label() {
         let u = state.units().get(id).unwrap();
         let profile = UnitMoveProfile::new(r, &state, u).unwrap();
         let mut nav = Navigation::default();
-        nav.prepare(r, &state, actor, NavView::Actual).unwrap();
+        let rt = SimRuntime::rebuild(&state);
+        let (nav, regions) = nav.open(r, &state, &rt, actor, NavView::Actual).unwrap();
         let geom = state.board().geometry();
         for (bound, goal) in [
             (Some(1), None),
@@ -55,7 +56,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                     avoid_hostile: false,
                     avoid: None,
                     projection:None,
-                    nav: &nav,
+                    nav,
                     geom,
                     commanders: vec![],
                     emergencies: vec![],
@@ -65,7 +66,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                     bound,
                     field: None,
                     max_mp: profile.maximum().q8(),
-                    min_edge: nav.minimum(&profile, u.plot).min(mp),
+                    min_edge: regions.minimum(&nav, &profile, u.plot).min(mp),
                     fresh: mp == profile.maximum().q8(),
                     pack_tie: mp <= u16::MAX as u32,
                     attack_reach: false,

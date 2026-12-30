@@ -36,7 +36,8 @@ impl Simulator {
         self.state
             .world_mut(&mut self.deltas)
             .close_first_meetings(|_| true);
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.deltas.clear();
 
         let first = self.state.active_player();
@@ -75,7 +76,8 @@ impl Simulator {
             );
         }
         // 1. Sync spatial index from command deltas.
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
 
         // 2. City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and publish each elimination once.
@@ -114,7 +116,8 @@ impl Simulator {
 
         // 4. Resolve arrival effects and sync new moves and removals.
         self.resolve_arrivals();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
 
         self.publish_contact_effects(events);
         self.state
@@ -167,7 +170,8 @@ impl Simulator {
         loop {
             let since = self.deltas.entries().len();
             self.publish_sight();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             if !self.align_minor_changes(since, false, events) {
                 break;
             }
@@ -176,7 +180,8 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
             );
             self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         }
     }
 
@@ -618,7 +623,8 @@ impl Simulator {
                     &mut self.state.world_mut(&mut self.deltas),
                     uid,
                 );
-                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                self.runtime
+                    .sync_spatial(&self.rules, &self.state, &mut self.deltas);
                 continue;
             }
             let heal = super::healing::recovery(&self.rules, &self.state, &self.runtime, u);
@@ -841,7 +847,8 @@ impl Simulator {
             progression::activate_era(&self.rules, &mut world, actor);
             // Rebase and capture improvements after era changes, before cities.
             crate::combat::air::opening(&self.rules, &mut world, actor);
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
 
             // 5. Settle production, growth, borders, loyalty and citizen assignments.
             let mut rebellions = Vec::new();
@@ -860,7 +867,8 @@ impl Simulator {
                 ) else {
                     continue;
                 };
-                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                self.runtime
+                    .sync_spatial(&self.rules, &self.state, &mut self.deltas);
                 events.extend(step.receipt.take());
                 if let Some(item) = step.completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
@@ -898,7 +906,8 @@ impl Simulator {
                         previous_owner: actor,
                         new_owner,
                     });
-                    self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                    self.runtime
+                        .sync_spatial(&self.rules, &self.state, &mut self.deltas);
                 }
             }
             // XP2 dispatches plants after production and ownership transfers.
@@ -977,7 +986,8 @@ impl Simulator {
 
         if human || player_kind == PlayerKind::Barbarian {
             self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             self.publish_sight();
             self.state
                 .world_mut(&mut self.deltas)

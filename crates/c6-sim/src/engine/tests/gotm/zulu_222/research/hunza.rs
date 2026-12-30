@@ -160,7 +160,7 @@ fn gotm_222_hunza() {
     }
     let mut rt = SimRuntime::rebuild(&s);
     world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
-    rt.sync_spatial(&s, &mut log);
+    rt.sync_spatial(r, &s, &mut log);
     rt.verify_matches_rebuild(&s).unwrap();
     let mut w = s.world_mut(&mut log);
     let city = w.state().city_at_plot(plot).unwrap().0;

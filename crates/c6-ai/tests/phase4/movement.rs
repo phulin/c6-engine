@@ -224,7 +224,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     let mut w = state.world_mut(&mut log);
     w.edit_district(canal, |d| d.pillaged = true);
     w.remove_unit(guard);
-    navigation.sync_spatial(&state, &mut log);
+    navigation.sync_spatial(r, &state, &mut log);
     assert!(
         route(
             r,
@@ -322,7 +322,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
                 .player_mut(A)
                 .unwrap()
                 .insert_tech(t.kind);
-            rt.sync_spatial(&state, &mut log);
+            rt.sync_spatial(rules, &state, &mut log);
         }
         assert_eq!(
             c6_sim::movement::max_movement(rules, &state, unit),
@@ -562,7 +562,7 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
                 .player_mut(A)
                 .unwrap()
                 .insert_tech(ids.mathematics);
-            rt.sync_spatial(&state, &mut log);
+            rt.sync_spatial(r, &state, &mut log);
         }
         for (id, mp) in units.into_iter().zip(moves) {
             let path = route(r, &state, &mut rt, id, plot(4), NavView::Actual, 32).unwrap();

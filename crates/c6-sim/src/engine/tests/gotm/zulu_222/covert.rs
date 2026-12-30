@@ -308,7 +308,8 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
             .world_mut(&mut sim.deltas)
             .move_unit(unit, PlotId::new(q));
         sim.resolve_arrivals();
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         assert_eq!(losing(sim.state()), decline);
         assert_eq!(
             sim.state()

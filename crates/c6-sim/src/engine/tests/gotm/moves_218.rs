@@ -84,7 +84,8 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
         &mut sim.state.world_mut(&mut sim.deltas),
         &mut sim.runtime,
     );
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     assert!(
         sim.state()
             .players()
@@ -243,7 +244,8 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
             &mut sim.state.world_mut(&mut sim.deltas),
             &mut sim.runtime,
         );
-        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime
+            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
         sim.execute(actor, Command::ForceEndTurn).unwrap();
         assert_eq!(sim.state().units().get(trader).unwrap().plot, p(40));
         assert_eq!(

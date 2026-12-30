@@ -12,6 +12,7 @@ use c6_state::{Unit, WorldMut};
 pub(super) fn prepare(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
     plan: AttackPlan,
     exchange: &mut CombatForecast,
 ) -> Option<(UnitId, PlotId)> {
@@ -37,6 +38,7 @@ pub(super) fn prepare(
     if let Some(to) = placement::retreat(
         r,
         s,
+        rt,
         d,
         [ring[away], ring[(away + 1) % 6], ring[(away + 5) % 6]],
     ) {

@@ -544,7 +544,7 @@ fn nonspatial_writes_are_logged_without_replaying_a_move() {
     let mut runtime = c6_sim::SimRuntime::rebuild(&state);
     let mut log = DeltaLog::new();
     state.world_mut(&mut log).move_unit(unit, to);
-    runtime.sync_spatial(&state, &mut log);
+    runtime.sync_spatial(sim.rules(), &state, &mut log);
     let mut w = state.world_mut(&mut log);
     *w.player_mut(actor).unwrap().gold_mut() += 100;
     w.set_turn(10);
@@ -555,8 +555,8 @@ fn nonspatial_writes_are_logged_without_replaying_a_move() {
     );
     assert!(log.entries().contains(&Delta::TurnChanged));
     assert!(log.entries().contains(&Delta::GameplayRngAccessed));
-    runtime.sync_spatial(&state, &mut log);
-    runtime.sync_spatial(&state, &mut log);
+    runtime.sync_spatial(sim.rules(), &state, &mut log);
+    runtime.sync_spatial(sim.rules(), &state, &mut log);
     assert!(log.take_unsynced_spatial().is_empty());
     runtime.verify_matches_rebuild(&state).unwrap();
 }

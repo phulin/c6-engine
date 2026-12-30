@@ -49,9 +49,7 @@ impl Routes {
         goal: PlotId,
         exposure: Option<(&[u16], bool)>,
     ) -> Option<&'a [Arrival]> {
-        self.select(u, Some(goal), |hint| {
-            q.projected_route(u.id, goal, exposure, hint)
-        })
+        self.select(u, Some(goal), |_| q.known_route(u.id, goal, exposure))
     }
 
     fn select<'a>(

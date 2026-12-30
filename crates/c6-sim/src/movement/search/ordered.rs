@@ -8,14 +8,35 @@ use c6_core::BitSet;
 pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
-    pub frontier_terrain: Option<&'a GameState>,
-    pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
+    pub rules: &'a CompiledRules,
+    pub state: &'a GameState,
+    pub runtime: &'a SimRuntime,
+    /// Continue into unexplored terrain.
+    pub beyond: bool,
     pub known_only: bool,
-    pub issued_move: bool,
-    pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
+    pub patrol: bool,
     pub explore: bool,
     pub avoid_hostile: bool,
     pub prefer_land: bool,
+}
+
+impl Mode<'_> {
+    fn stacked(&self, mask: u8, p: PlotId) -> bool {
+        let mut occupants = crate::movement::profile::Occupants::default();
+        for u in self
+            .runtime
+            .units_at(p)
+            .filter_map(|id| self.state.units().get(id))
+        {
+            occupants.add(
+                self.rules.unit(u.kind),
+                u.owner == self.owner,
+                self.state.is_at_war(self.owner, u.owner),
+                false,
+            );
+        }
+        occupants.conflict(mask)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -91,23 +112,12 @@ fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
             if q.nav.owner(p) != Some(mode.owner) {
                 extras += 3;
             }
-            // Standard seed 43, event 25060. A peaceful foreign warrior
-            // in fog adds the same stop penalty as one in sight. This is
-            // only a cost check, never a source of hostile control or sight.
+            // GetFriendlyUnitsOfTypeCount ignores sight. A peaceful warrior
+            // in fog adds the same stop penalty as one in view (Standard
+            // seed 43, 25060). It never supplies control or sight.
             if !q.planning()
-                && (q.nav.conflict(&q.profile, p)
-                    || mode.live_stacks.is_some_and(|(r, state, rt)| {
-                        let mut occupants = crate::movement::profile::Occupants::default();
-                        for u in rt.units_at(p).filter_map(|id| state.units().get(id)) {
-                            occupants.add(
-                                r.unit(u.kind),
-                                u.owner == mode.owner,
-                                state.is_at_war(mode.owner, u.owner),
-                                false,
-                            );
-                        }
-                        occupants.conflict(q.profile.formations)
-                    }))
+                && mode.runtime.has_any_unit(p)
+                && (q.nav.conflict(&q.profile, p) || mode.stacked(q.profile.formations, p))
             {
                 extras += 1_000_000;
             }
@@ -227,137 +237,83 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             .neighbors_raw(p)
             .into_iter()
             .enumerate()
-            .chain(q.nav.portals(p).iter().map(|&p| (6, p)))
+            .chain(q.nav.portals(p).map(|p| (6, p)))
         {
             if to.is_none() || to == origin.plot {
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
+            let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
             // Preserve the observed occupancy and control masks.
-            let tile = match mode.patrol {
-                Some((rules, state)) if !mode.revealed.contains(to.index()) => {
-                    TileNav::live(rules, state, to)
-                }
-                _ => q.nav.tile(to),
+            let tile = if mode.patrol && !known {
+                q.nav.beyond(to)
+            } else {
+                q.nav.tile(to)
             };
-            // A ranged unit cannot project a future attack into a hostile
-            // city (Standard 44, 131934 and 45, 204042) or an encampment
-            // (43, 215626) in fog, even as part of an escort.
-            // The same search admits an unexplored city as a frontier node.
-            if (mode.known_only || mode.issued_move)
-                && mode.revealed.contains(to.index())
-                && q.profile.moving_members().any(|m| m.ranged_dominant)
-                && mode.live_stacks.is_some_and(|(rules, state, _)| {
-                    super::super::zoc::Site::live(rules, state, to)
-                        .guarded(mode.owner, |host| state.is_at_war(mode.owner, host))
-                        == Some(true)
-                })
-            {
-                continue;
-            }
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
             let mut edge = q.nav.edge_tiles(p, from, tile, to, dir);
-            // A remembered hostile city in fog can be an intermediate
-            // step for both exploration (Standard 55583) and an ordinary
-            // move (69854). Live placement still requires legal entry.
-            if q.goal.is_some()
-                && q.goal != Some(to)
-                && !planning
+            // PathValid blocks at a hostile city or defender only in sight.
+            // One in fog can be an intermediate step (Standard 55583 and
+            // 69854), but not for a ranged unit, which IsValidLocation
+            // rejects anywhere explored (Standard 44, 131934 and 45, 204042),
+            // even at an encampment (43, 215626) or as part of an escort.
+            if !planning
                 && edge.guarded == Some(true)
                 && q.projection
                     .is_some_and(|v| !v.visible.contains(to.index()))
             {
-                edge.guarded = None;
+                if q.profile.moving_members().any(|m| m.ranged_dominant) {
+                    continue;
+                }
+                if q.goal != Some(to) {
+                    edge.guarded = None;
+                }
             }
             let defended = planning
                 && (edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations));
             if controlled && !defended {
                 continue;
             }
-            // The first step out of explored territory prices the actual
-            // terrain. Deeper steps retain its domain until returning to
-            // explored terrain (Standard 17434, 30016 and 32891).
-            // On re-entering explored ground, the destination's known
-            // river edge supplies the crossing (Standard seed 45, 58378).
-            if mode.frontier_terrain.is_some()
-                && !mode.revealed.contains(p.index())
-                && mode.revealed.contains(to.index())
-                && dir < 6
-                && tile.river((dir + 3) % 6)
-            {
-                edge.from = from.with_river(dir);
-            }
             let mut water_stop = false;
-            if let Some(state) = mode.frontier_terrain
-                && !q.profile.naval_lead()
-            {
-                if mode.revealed.contains(to.index()) {
-                    // PathValid checks a landing on revealed ground even
-                    // when the preceding coast was unexplored (Standard
-                    // seed 46, 109868). The public preview keeps its
-                    // assumed domain for the unexplored step.
-                    if !mode.revealed.contains(p.index())
-                        && !tile.water()
-                        && dir < 6
-                        && state.board().terrain(p).is_water()
-                        && !q.profile.can_land_from_frontier(tile, dir)
-                    {
-                        continue;
-                    }
-                    // Issued movement prices a cleared forest in fog at
-                    // its current cost (Standard seed 46, 94097). A road
-                    // laid since the last sighting also changes the edge
-                    // price at both ends (Standard seed 42, 144661),
-                    // as does a new city bridging a river (44, 207878).
-                    if q.projection
-                        .is_some_and(|v| !v.visible.contains(to.index()))
-                    {
-                        // A border can expand over previously unclaimed tiles
-                        // in fog. The issued order checks current access even
-                        // before it reaches sight range (Standard 46, 141407).
-                        edge.owner = state.board().owner(to);
-                        edge.closed = !q.nav.allows_owner(edge.owner);
-                        edge.to = tile
-                            .with_live_roughness(state, to)
-                            .with_live_route_and_city(state, to);
-                        // An issued exploration route avoids new peaceful
-                        // foreign cities even with open borders (Standard
-                        // 42, 382963). Keep the usual hostile-city exception.
-                        if mode.explore
-                            && edge.to.city()
-                            && edge.owner.is_some_and(|owner| {
-                                owner != mode.owner && !state.is_at_war(mode.owner, owner)
-                            })
+            if mode.beyond && dir < 6 {
+                // CalculateMovementPoints prices the real board if either
+                // end is explored. Deeper steps retain the domain of the
+                // first one (Standard 17434, 30016 and 32891).
+                match (mode.revealed.contains(p.index()), known) {
+                    (false, true) => {
+                        // Seed 45, 58378. A known river on the way back.
+                        if tile.river((dir + 3) % 6) {
+                            edge.from = from.with_river(dir);
+                        }
+                        // PathValid checks a landing on explored ground even
+                        // from an unexplored coast (Standard seed 46, 109868).
+                        if !q.profile.naval_lead()
+                            && !tile.water()
+                            && q.nav.beyond(p).water()
+                            && !q.profile.can_land_from_frontier(tile, dir)
                         {
-                            edge.guarded = Some(false);
+                            continue;
                         }
                     }
-                    if mode.revealed.contains(p.index())
-                        && q.projection.is_some_and(|v| !v.visible.contains(p.index()))
-                    {
-                        edge.from = edge.from.with_live_route_and_city(state, p);
+                    (true, false) if !q.profile.naval_lead() => {
+                        let live = q.nav.beyond(to);
+                        if !live.water() {
+                            // Standard 44, 287455. A road into unexplored
+                            // rainforest.
+                            edge.to = live.across_frontier(tile);
+                        } else if q.profile.lead.can_embark {
+                            // Standard 45, 236361. A builder pays embarkation
+                            // on the first unknown coast, whatever its depth.
+                            edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
+                        } else {
+                            water_stop = true;
+                        }
                     }
-                } else if !mode.revealed.contains(p.index()) {
-                    water_stop = node.water_stop;
-                } else if state.board().terrain(to).is_water() {
-                    // Standard 45, 236361. A builder pays embarkation on
-                    // the first unknown coast. The order checks the
-                    // crossing without using depth or features.
-                    if q.profile.lead.can_embark {
-                        edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
-                    } else {
-                        water_stop = true;
-                    }
-                } else {
-                    // Standard 44, 287455. The issued move follows a road
-                    // into unexplored rainforest. The preview and deeper
-                    // unexplored edges still use the assumed terrain.
-                    edge.to = tile
-                        .with_live_roughness(state, to)
-                        .with_live_route_and_city(state, to);
+                    (false, false) => water_stop = node.water_stop,
+                    _ => {}
                 }
             }
             let mut blocked_goal = false;

@@ -526,9 +526,11 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
 #[ignore = "requires C6_GOTM_218_OPENING with explicit hidden layers"]
 fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     fn publish(game: &mut Simulator) {
-        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime
+            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
         game.publish_sight();
-        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime
+            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
     }
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
@@ -633,9 +635,9 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     w.reset_wars_on_defeat(z);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let publish = |g: &mut Simulator| {
-        g.runtime.sync_spatial(&g.state, &mut g.deltas);
+        g.runtime.sync_spatial(&g.rules, &g.state, &mut g.deltas);
         g.publish_sight();
-        g.runtime.sync_spatial(&g.state, &mut g.deltas);
+        g.runtime.sync_spatial(&g.rules, &g.state, &mut g.deltas);
     };
     let [old, new] = [1808, 1812].map(PlotId::new);
     let mut w = sim.state.world_mut(&mut sim.deltas);

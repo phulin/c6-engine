@@ -255,7 +255,8 @@ impl Simulator {
         let actor = self.state.active_player();
         assert!(self.external_ai && self.finished_orders.is_none());
         self.finish_orders_and_contacts(actor, &mut Vec::new());
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.runtime
+            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
         self.finished_orders = Some(actor);
     }
 

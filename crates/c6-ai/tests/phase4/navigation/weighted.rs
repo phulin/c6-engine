@@ -38,7 +38,7 @@ fn first(sim: &Simulator, unit: UnitId) -> PlotId {
     let mut q = v.spatial_queries();
     assert!(q.can_cross_tunnel(unit, plot(9)));
     assert!(q.can_cross_tunnel(unit, plot(34)));
-    let route = q.projected_route(unit, plot(10), None, &[]).unwrap();
+    let route = q.known_route(unit, plot(10), None).unwrap();
     assert_eq!(route.len(), 2);
     assert!(route[0].tunnel);
     route[0].plot
@@ -47,21 +47,13 @@ fn first(sim: &Simulator, unit: UnitId) -> PlotId {
 #[test]
 fn equal_cost_links_use_activation_order_including_repair_and_snapshot_restore() {
     for (reverse, reopen, exit) in [(false, false, 34), (true, false, 9), (false, true, 9)] {
-        let (sim, u) = fork(reverse, reopen, true);
-        assert_eq!(first(&sim, u), plot(exit));
-        let data = serde_json::to_vec(&sim.snapshot()).unwrap();
-        let restored = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap());
-        assert_eq!(first(&restored, u), plot(exit));
-    }
-}
-
-#[test]
-fn remembered_exits_do_not_leak_hidden_activation_order() {
-    let (sim, u) = fork(false, false, false);
-    let before = first(&sim, u);
-    for (reverse, reopen) in [(true, false), (false, true)] {
-        let (sim, u) = fork(reverse, reopen, false);
-        assert_eq!(first(&sim, u), before);
+        for visible in [false, true] {
+            let (sim, u) = fork(reverse, reopen, visible);
+            assert_eq!(first(&sim, u), plot(exit));
+            let data = serde_json::to_vec(&sim.snapshot()).unwrap();
+            let restored = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap());
+            assert_eq!(first(&restored, u), plot(exit));
+        }
     }
 }
 

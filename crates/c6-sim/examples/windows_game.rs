@@ -1877,8 +1877,8 @@ impl Game {
                                 "event {} unit {unit:?} from {:?} to {destination:?} visible={visible} flags={flags:x}, known {:?}, projected {:?}, attack {:?}, ordered {:?}",
                                 a["event_index"],
                                 u.plot,
-                                describe(q.projected_route(unit, destination, None, &[])),
-                                describe(q.projected_move_to(unit, destination)),
+                                describe(q.known_route(unit, destination, None)),
+                                describe(q.projected_route(unit, destination, None)),
                                 describe(q.attack_route(unit, destination)),
                                 describe(q.ordered_route(unit, destination))
                             );

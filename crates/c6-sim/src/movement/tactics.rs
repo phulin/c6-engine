@@ -12,7 +12,7 @@ mod planning;
 use super::{
     Arrival, NavView,
     frontier::{Frontiers, borders_fog},
-    navigation::Navigation,
+    navigation::{Nav, Navigation},
     search::{self, PathScratch, Target},
 };
 use crate::{SimRuntime, combat};
@@ -52,8 +52,8 @@ impl CivilianDanger {
     }
 }
 
-/// Reusable query storage. Each new batch checks remembered terrain against
-/// the current observer and rebuilds visibility, occupancy and control.
+/// Reusable query storage. Each new batch projects occupancy and control
+/// for the current observer over the shared live map.
 #[derive(Default)]
 pub struct SpatialScratch {
     nav: Navigation,
@@ -85,7 +85,6 @@ pub struct SpatialQueries<'a> {
     indexed_reach: bool,
     last_reach: Option<(UnitId, u32)>,
     next_activation: bool,
-    published: Option<&'a crate::Simulator>,
 }
 
 impl<'a> SpatialQueries<'a> {
@@ -105,7 +104,7 @@ impl<'a> SpatialQueries<'a> {
         actor: PlayerId,
         mut scratch: SpatialScratch,
     ) -> Self {
-        scratch.nav.clear_observations();
+        scratch.nav.reset();
         scratch.frontiers.clear();
         scratch.paths.exhausted = None;
         scratch.danger.clear();
@@ -120,7 +119,6 @@ impl<'a> SpatialQueries<'a> {
             indexed_reach: false,
             last_reach: None,
             next_activation: false,
-            published: None,
         }
     }
 
@@ -129,23 +127,29 @@ impl<'a> SpatialQueries<'a> {
         actor: PlayerId,
         scratch: SpatialScratch,
     ) -> Self {
-        let mut batch = Self::with_scratch(sim.rules(), sim.state(), sim.runtime(), actor, scratch);
-        batch.published = Some(sim);
-        batch
+        Self::with_scratch(sim.rules(), sim.state(), sim.runtime(), actor, scratch)
     }
 
-    fn observe(&mut self) {
-        if let Some(sim) = self.published.take() {
-            self.scratch
-                .nav
-                .observe(self.rules, self.state, self.runtime, self.actor);
-            if sim.verify_runtime {
-                self.scratch
-                    .nav
-                    .verify(self.rules, self.state)
-                    .expect("observed terrain drifted");
-            }
-        }
+    /// The actor's own occupancy, borders and control over explored ground.
+    fn nav(&mut self) -> Option<Nav<'_>> {
+        self.scratch.nav.prepare(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            NavView::Observed(self.actor),
+        )
+    }
+
+    /// Explored ground alone, or also the occupancy of the last search.
+    fn terrain(&self) -> Option<Nav<'_>> {
+        self.scratch.nav.view(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            NavView::Observed(self.actor),
+        )
     }
 
     /// Return the batch's storage, optionally including a detached danger map.
@@ -176,12 +180,12 @@ impl<'a> SpatialQueries<'a> {
         }
         self.last_reach = None;
         self.last_path = None;
-        self.observe();
         let view = NavView::Observed(self.actor);
         let ok = match turns {
             Some(1) => search::run_prepared::<true>(
                 self.rules,
                 self.state,
+                self.runtime,
                 &mut self.scratch.nav,
                 &mut self.scratch.paths,
                 u,
@@ -193,6 +197,7 @@ impl<'a> SpatialQueries<'a> {
             Some(2) | None => search::run_prepared::<false>(
                 self.rules,
                 self.state,
+                self.runtime,
                 &mut self.scratch.nav,
                 &mut self.scratch.paths,
                 u,
@@ -231,17 +236,9 @@ impl<'a> SpatialQueries<'a> {
         if u.movement.is_zero() || gap == 0 {
             return !u.movement.is_zero();
         }
-        self.observe();
-        let nav = &mut self.scratch.nav;
-        if nav
-            .prepare(
-                self.rules,
-                self.state,
-                self.actor,
-                NavView::Observed(self.actor),
-            )
-            .is_none()
-            || gap.saturating_mul(nav.minimum_per_hex()) >= u.movement.q8()
+        if self
+            .terrain()
+            .is_none_or(|nav| gap.saturating_mul(nav.minimum_per_hex()) >= u.movement.q8())
         {
             return false;
         }
@@ -269,16 +266,9 @@ impl<'a> SpatialQueries<'a> {
         let Some(profile) = super::profile::UnitMoveProfile::new(self.rules, self.state, u) else {
             return false;
         };
-        self.observe();
-        let nav = &mut self.scratch.nav;
-        nav.prepare(
-            self.rules,
-            self.state,
-            self.actor,
-            NavView::Observed(self.actor),
-        )
-        .is_some()
-            && nav.in_control_zone(&profile, self.state.formation_plot(u), u.embarked)
+        let at = self.state.formation_plot(u);
+        self.nav()
+            .is_some_and(|nav| nav.in_control_zone(&profile, at, u.embarked))
     }
 
     /// Upper bound on hex displacement of any stop in reach(unit, turns).
@@ -425,12 +415,12 @@ impl<'a> SpatialQueries<'a> {
                 return false;
             }
         }
-        self.observe();
         self.last_reach = None;
         self.last_path = None;
         search::run::<false>(
             self.rules,
             self.state,
+            self.runtime,
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,
@@ -730,14 +720,8 @@ impl SpatialQueries<'_> {
             .plot;
         let player = self.state.players().get(self.actor)?;
         let profile = super::profile::UnitMoveProfile::new(self.rules, self.state, u)?;
-        self.observe();
-        let nav = &mut self.scratch.nav;
-        nav.prepare(
-            self.rules,
-            self.state,
-            self.actor,
-            NavView::Observed(self.actor),
-        )?;
+        let b = self.state.board();
+        let nav = self.nav()?;
         let valid = |p: PlotId| {
             player.discovered.contains(p.index())
                 && (u.plot == p || nav.passable(&profile, p) && !nav.conflict(&profile, p))
@@ -745,7 +729,6 @@ impl SpatialQueries<'_> {
         if valid(center) {
             return Some(center);
         }
-        let b = self.state.board();
         let area = crate::lifecycle::settlement::landmass(b, center, Some(player));
         super::placement::ranked(
             b.geometry(),

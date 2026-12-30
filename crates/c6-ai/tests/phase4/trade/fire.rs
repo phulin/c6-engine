@@ -73,10 +73,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
                     .any(|a| a.plot == CROSSING)
             );
         }
-        assert_eq!(
-            q.projected_route(id, plot(6), Option::None, &[]).is_none(),
-            blocked
-        );
+        assert_eq!(q.known_route(id, plot(6), Option::None).is_none(), blocked);
         assert_eq!(q.reach(id, 2).iter().any(|a| a.plot == CROSSING), !blocked);
         assert_eq!(q.observed_influence()[CROSSING.index()], 80);
         let cooled = observe(&sim, BurntWoods, true);

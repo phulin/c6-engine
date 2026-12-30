@@ -296,7 +296,8 @@ impl Simulator {
         {
             // Preserve what was seen on arrival even if a later operation
             // or city transfer removes the source this turn.
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.runtime
+                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
             self.publish_contact_effects(events);
         }
         extracted

@@ -273,7 +273,7 @@ impl Pass {
                 }));
             }
             if let Some(cmd) = q
-                .projected_route(id, to, Some((danger, false)), &[])
+                .known_route(id, to, Some((danger, false)))
                 .and_then(|path| tactics::movement(v, u, path))
             {
                 return Some(cmd);

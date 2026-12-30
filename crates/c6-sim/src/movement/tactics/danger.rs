@@ -36,7 +36,6 @@ impl SpatialQueries<'_> {
         self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
-        self.observe();
         // A projected activation already has its restored formation
         // balance. Re-reading the live escorts would reapply last turn's
         // expenses and attack lock.
@@ -46,6 +45,7 @@ impl SpatialQueries<'_> {
         search::run_prepared::<true>(
             self.rules,
             self.state,
+            self.runtime,
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,
@@ -70,6 +70,7 @@ impl SpatialQueries<'_> {
         self.scratch.attackers.clear();
         self.scratch.danger.resize(g.plot_count(), 0);
         self.scratch.attackers.resize(g.plot_count(), 0);
+        let view = NavView::Observed(self.actor);
         let mut source = 0;
         // Danger adds distinct attackers, so grouping by owner preserves the
         // result and materializes each hostile occupancy/ZoC layer once.
@@ -82,9 +83,12 @@ impl SpatialQueries<'_> {
             }
         }
         let minimum = if let Some(include) = local {
-            self.observe();
-            let nav = &mut self.scratch.nav;
-            let cost = nav.direct_minimum(self.actor);
+            let nav = self
+                .scratch
+                .nav
+                .view(self.rules, self.state, self.runtime, self.actor, view);
+            let nav = nav.expect("observing player");
+            let cost = nav.direct_minimum();
             if let Some(cost) = cost {
                 self.scratch.interests.clear();
                 self.scratch
@@ -111,11 +115,14 @@ impl SpatialQueries<'_> {
         } else {
             None
         };
+        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let relevant = |scratch: &SpatialScratch, origin: PlotId, range: u32, movement: u32| {
             minimum.is_none_or(|cost| {
                 // A threat must retain positive movement after its last step.
                 let moves = scratch
                     .nav
+                    .view(r, s, rt, actor, view)
+                    .expect("observing player")
                     .step_bound(g, origin, movement.saturating_sub(1), cost);
                 let radius = range.saturating_add(moves);
                 scratch
@@ -132,7 +139,6 @@ impl SpatialQueries<'_> {
             let Some(u) = self.state.units().get(id) else {
                 continue;
             };
-            let view = NavView::Observed(self.actor);
             let mut preview = *u;
             preview.plot = combat::air::position(self.rules, self.state, u);
             if next {
@@ -184,6 +190,11 @@ impl SpatialQueries<'_> {
                 } else {
                     None
                 };
+                let nav =
+                    self.scratch
+                        .nav
+                        .view(self.rules, self.state, self.runtime, u.owner, view);
+                let nav = nav.expect("observing player");
                 let mut scatter =
                     |origin: PlotId, embarked: bool, parked: bool, movement: MovementPoints| {
                         let at = Unit {
@@ -210,22 +221,13 @@ impl SpatialQueries<'_> {
                             }
                         };
                         if let Some(member) = &melee {
-                            let tile = |p| {
-                                if mobile {
-                                    self.scratch.nav.tile(p)
-                                } else {
-                                    crate::movement::navigation::observed_tile(
-                                        self.rules, self.state, player, p,
-                                    )
-                                }
-                            };
-                            let from = tile(origin);
+                            let from = nav.tile(origin);
                             for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
                                 if p.is_some()
                                     && player.discovered.contains(p.index())
                                     && member.can_attack(
                                         if mobile {
-                                            self.scratch.nav.edge(origin, p, dir)
+                                            nav.edge(origin, p, dir)
                                         } else {
                                             crate::movement::navigation::attack_edge(
                                                 self.rules, self.state, player, u.owner, from, p,

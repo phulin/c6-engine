@@ -143,7 +143,7 @@ fn a_shared_tunnel_cannot_bypass_adjacent_terrain() {
 }
 
 #[test]
-fn unseen_pillage_invalidates_execution_without_changing_the_observed_crossing() {
+fn pillage_closes_a_tunnel_exit_in_fog() {
     let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         passage(w, 12);
         reveal(w, 12);
@@ -152,12 +152,11 @@ fn unseen_pillage_invalidates_execution_without_changing_the_observed_crossing()
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.is_visible(plot(11)));
-    assert!(v.can_cross_tunnel(u, plot(12)));
+    assert!(!v.can_cross_tunnel(u, plot(12)));
     assert!(
         v.spatial_queries()
-            .projected_route(u, plot(12), None, &[])
-            .unwrap()[0]
-            .tunnel
+            .known_route(u, plot(12), None)
+            .is_none_or(|path| !path[0].tunnel)
     );
     assert!(sim.execute(A, cross(u, 12)).is_err());
     assert_eq!(sim.state().units().get(u).unwrap().plot, plot(2));
@@ -179,7 +178,7 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.can_cross_tunnel(u, plot(10)));
     let mut q = v.spatial_queries();
-    let path = q.projected_route(u, plot(11), None, &[]).unwrap();
+    let path = q.known_route(u, plot(11), None).unwrap();
     assert!(path[0].tunnel && !path[0].can_stop);
     assert_eq!(path.last().unwrap().remaining, Mp::from_whole(2) - Mp::HALF);
     assert!(sim.execute(A, cross(u, 10)).is_err());

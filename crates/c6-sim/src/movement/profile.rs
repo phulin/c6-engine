@@ -58,21 +58,14 @@ impl TileNav {
         };
         (hills as u8) * HILLS | feature
     }
-    pub fn with_live_city(mut self, s: &GameState, p: PlotId) -> Self {
-        if s.city_at_plot(p).is_some() {
-            self.bits |= CITY;
+    /// Price the first step beyond the frontier. The path pays for the real
+    /// ground and road, but PathValid only rejects terrain it has explored.
+    pub fn across_frontier(self, assumed: Self) -> Self {
+        Self {
+            bits: assumed.bits | self.bits & (HILLS | FEATURE | CITY),
+            route: self.route,
+            ..assumed
         }
-        self
-    }
-    pub fn with_live_route_and_city(mut self, s: &GameState, p: PlotId) -> Self {
-        self.route = s.board().route(p);
-        self.with_live_city(s, p)
-    }
-    pub fn with_live_roughness(mut self, s: &GameState, p: PlotId) -> Self {
-        let f = s.board().feature(p);
-        let hills = s.board().is_hills(p);
-        self.bits = (self.bits & !(HILLS | FEATURE)) | Self::roughness(f, hills);
-        self
     }
     pub fn new(
         t: Terrain,
@@ -121,7 +114,7 @@ impl TileNav {
         )
         .with_landmark(b.landmark(p))
     }
-    pub fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
+    fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
         if let Some(s) = landmark {
             if s.teleport {
                 self.cliffs |= NO_TRANSIT;

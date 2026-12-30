@@ -435,7 +435,8 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
         .world_mut(&mut sim.deltas)
         .move_unit(apostle, center);
     sim.resolve_arrivals();
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     assert_eq!(net(sim.state()), base + 1);
     let rate = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)

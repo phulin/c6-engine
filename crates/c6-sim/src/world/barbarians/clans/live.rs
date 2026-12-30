@@ -351,7 +351,7 @@ mod tests {
                 break;
             }
         }
-        rt.sync_spatial(&s, &mut log);
+        rt.sync_spatial(r, &s, &mut log);
         rt.verify_matches_rebuild(&s).unwrap();
         assert_eq!(s.clan_seats(), &reserved[1..]);
         let p = s

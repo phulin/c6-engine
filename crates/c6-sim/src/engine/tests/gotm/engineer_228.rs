@@ -51,7 +51,8 @@ fn gotm_228_engineer_path() {
         &mut sim.state.world_mut(&mut sim.deltas),
         &mut sim.runtime,
     );
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);
     let path = query.attack_route(unit, destination).unwrap();
     let forecast: Vec<_> = path

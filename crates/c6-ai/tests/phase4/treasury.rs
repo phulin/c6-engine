@@ -31,6 +31,6 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     }
     assert_eq!(s.players().get(A).unwrap().gold, 100);
     let mut runtime = SimRuntime::rebuild(sim.state());
-    runtime.sync_spatial(&s, &mut log);
+    runtime.sync_spatial(rules, &s, &mut log);
     runtime.verify_matches_rebuild(&s).unwrap();
 }

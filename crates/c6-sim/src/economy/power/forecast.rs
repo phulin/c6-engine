@@ -487,7 +487,7 @@ fn project(
     // Tax can vacate a training site before even the first city acts.
     for (city, _) in roster {
         if check_projection(r, state, &w, actor, &mut checked)? {
-            spatial.to_mut().sync_spatial(&projected, &mut log);
+            spatial.to_mut().sync_spatial(r, &projected, &mut log);
             w = projected.world_mut(&mut log);
         }
         let s = w.state();
@@ -506,7 +506,7 @@ fn project(
         }
         // Include a newly trained garrison even for the last city.
         if check_projection(r, state, &w, actor, &mut checked)? {
-            spatial.to_mut().sync_spatial(&projected, &mut log);
+            spatial.to_mut().sync_spatial(r, &projected, &mut log);
             w = projected.world_mut(&mut log);
         }
         if !loyalty::can_project(r, state, w.state(), city, &spatial, step.output) {

@@ -52,11 +52,13 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
                 u.movement_start = Mp::from_q8(768);
             });
             let s = w.state();
+            let rt = SimRuntime::rebuild(s);
             let unit = s.units().get(id).unwrap();
             let mut collect = |target| {
                 assert!(run::<true>(
                     rules,
                     s,
+                    &rt,
                     &mut nav,
                     &mut paths,
                     unit,

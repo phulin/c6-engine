@@ -10,9 +10,11 @@ use c6_rules::{
 use c6_state::{Board, Player};
 
 fn publish(sim: &mut Simulator) {
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     sim.publish_sight();
-    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    sim.runtime
+        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }
 
