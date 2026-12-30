@@ -29,14 +29,13 @@ fn duel_first_two_camps_follow_the_opening_draws() {
         (2, 433, TribeKind::Naval, 1, 942, 1470285147),
     ] {
         let mut draws = Vec::new();
-        runner
-            .run_until_decisions(turn, |actor, _, decision, forced| {
-                assert!(!forced);
-                for &(bound, roll) in decision.draws() {
-                    draws.push((actor.index(), bound, roll));
-                }
-            })
-            .unwrap();
+        drive(&mut runner, turn, |actor, _, _, forced, log| {
+            assert!(!forced);
+            for &(bound, roll) in log {
+                draws.push((actor.index(), bound, roll));
+            }
+        })
+        .unwrap();
         assert_eq!(draws, selectors[turn as usize - 1]);
         let s = runner.sim.state();
         assert_eq!(s.camps().len(), turn as usize);
@@ -118,3 +117,7 @@ fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
     }
     assert_eq!(checked, 20);
 }
+
+#[path = "support/drive.rs"]
+mod offline;
+use offline::drive;

@@ -257,12 +257,11 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
         ],
     );
     let mut orders = expected.into_iter();
-    replay
-        .run_until_decisions(72, |actor, _, cmd, forced| {
-            assert!(!forced);
-            assert_eq!(orders.next(), Some((actor, cmd.clone())));
-        })
-        .unwrap();
+    crate::offline::drive(&mut replay, 72, |actor, _, cmd, forced, _| {
+        assert!(!forced);
+        assert_eq!(orders.next(), Some((actor, cmd.clone())));
+    })
+    .unwrap();
     assert!(orders.next().is_none());
     assert_eq!(runner.sim.state(), replay.sim.state());
     assert_eq!(runner.npc_driver.state(), replay.npc_driver.state());

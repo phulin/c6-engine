@@ -87,7 +87,11 @@ impl NpcDriver {
         self.decide_from_view(v, None).command().clone()
     }
 
-    pub fn decide_from_view(&mut self, v: &PlayerView<'_>, log: Option<&mut Vec<(u16,u16)>>) -> c6_sim::Decision {
+    pub fn decide_from_view(
+        &mut self,
+        v: &PlayerView<'_>,
+        log: Option<&mut Vec<(u16, u16)>>,
+    ) -> c6_sim::Decision {
         v.preview_decision(log, |rng| self.dispatch_command(v, rng))
             .unwrap_or_else(|| {
                 self.finish_major(v);

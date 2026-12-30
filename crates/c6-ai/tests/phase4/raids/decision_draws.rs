@@ -49,7 +49,8 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
         let mut cold = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
         );
-        let mut log=vec![];let d = driver.decide_with_log(&sim,Some(&mut log));
+        let mut log = vec![];
+        let d = driver.decide_with_log(&sim, Some(&mut log));
         let mut copy = Simulator::from_snapshot(before.clone());
         assert_eq!(cold.decide(&copy), d);
         assert_eq!(before, *sim.state());
@@ -65,11 +66,13 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
             );
             issued += 1;
         }
-        let saved = Decision::preview(copy.state(),C,None, |rng| {
-            for &(bound,roll) in &log {assert_eq!(rng.below(bound.into()),u32::from(roll));}
+        let saved = Decision::preview(copy.state(), C, None, |rng| {
+            for &(bound, roll) in &log {
+                assert_eq!(rng.below(bound.into()), u32::from(roll));
+            }
             d.command().clone()
         });
-        assert_eq!(d,saved);
+        assert_eq!(d, saved);
         sim.validate_decision(C, &d).unwrap();
         assert_eq!(before, *sim.state());
         sim.execute_decision(C, d).unwrap();
@@ -132,7 +135,10 @@ fn major_policy_cannot_preview_or_commit_gameplay_draws() {
         spawn(w, A, UnitKind::Warrior, 10)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.preview_decision(None, |_| panic!("major cursor")).is_none());
+    assert!(
+        view.preview_decision(None, |_| panic!("major cursor"))
+            .is_none()
+    );
     let decision = Decision::preview(sim.state(), A, None, |rng| {
         rng.below(2);
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })

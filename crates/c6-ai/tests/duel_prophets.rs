@@ -922,3 +922,6 @@ fn qin_converts_rome() {
 
 #[path = "duel_prophets/score_campaign.rs"]
 mod score_campaign;
+
+#[path = "support/drive.rs"]
+mod offline;

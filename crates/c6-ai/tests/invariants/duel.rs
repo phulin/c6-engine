@@ -89,22 +89,22 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
     );
     let limit = state.turn_limit();
     let mut expected = Vec::new();
-    let full = direct
-        .run_until_observed(limit, |actor, _, command, forced| {
-            expected.push((actor, command.clone()));
-            assert!(
-                !forced,
-                "{actor:?} hit the activation limit at order {}",
-                expected.len()
-            );
-        })
-        .unwrap_or_else(|err| {
-            panic!(
-                "Turn {}, {:?}: {err:?}",
-                direct.sim.state().turn(),
-                expected.last()
-            )
-        });
+    let full = crate::offline::drive(&mut direct, limit, |actor, _, decision, forced, _| {
+        let command = decision.command();
+        expected.push((actor, command.clone()));
+        assert!(
+            !forced,
+            "{actor:?} hit the activation limit at order {}",
+            expected.len()
+        );
+    })
+    .unwrap_or_else(|err| {
+        panic!(
+            "Turn {}, {:?}: {err:?}",
+            direct.sim.state().turn(),
+            expected.last()
+        )
+    });
     assert_eq!(full.commands_executed, expected.len() as u64);
     check_result(&direct.sim);
 
@@ -114,21 +114,21 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
     let mut orders = expected.iter();
     for turn in 1..=limit {
         assert_eq!(replay.sim.state().turn(), turn);
-        let stats = replay
-            .run_until_observed(turn, |actor, _, command, forced| {
-                assert!(!forced, "Turn {turn}, {actor:?} hit the activation limit");
-                assert_eq!(
-                    orders.next(),
-                    Some(&(actor, command.clone())),
-                    "Turn {turn}, {actor:?}"
-                );
-            })
-            .unwrap_or_else(|err| {
-                panic!(
-                    "Turn {turn}, {:?}: {err:?}",
-                    replay.sim.state().active_player()
-                )
-            });
+        let stats = crate::offline::drive(&mut replay, turn, |actor, _, decision, forced, _| {
+            let command = decision.command();
+            assert!(!forced, "Turn {turn}, {actor:?} hit the activation limit");
+            assert_eq!(
+                orders.next(),
+                Some(&(actor, command.clone())),
+                "Turn {turn}, {actor:?}"
+            );
+        })
+        .unwrap_or_else(|err| {
+            panic!(
+                "Turn {turn}, {:?}: {err:?}",
+                replay.sim.state().active_player()
+            )
+        });
         if turn == full.turns_completed / 2 {
             assert!(stats.victory.is_none());
             let snapshot = replay.snapshot();

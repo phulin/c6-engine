@@ -199,16 +199,19 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut before = [0; 2];
     for turn in 391..421 {
         let mut orders = Vec::new();
-        game.run_until_observed(turn, |id, _, cmd, forced| {
+        crate::offline::drive(&mut game, turn, |id, _, decision, forced, _| {
+            let cmd = decision.command();
             assert!(!forced);
             orders.push((id, cmd.clone()));
         })
         .unwrap();
         if let Some(other) = &mut replay {
             let mut repeated = Vec::new();
-            other
-                .run_until_observed(turn, |id, _, cmd, _| repeated.push((id, cmd.clone())))
-                .unwrap();
+            crate::offline::drive(other, turn, |id, _, decision, _, _| {
+                let cmd = decision.command();
+                repeated.push((id, cmd.clone()))
+            })
+            .unwrap();
             assert_eq!(orders, repeated);
             assert_eq!(other.snapshot(), game.snapshot());
         }

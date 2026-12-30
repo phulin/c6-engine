@@ -401,7 +401,8 @@ impl Report {
                     frame(&sim);
                     last = Some(actor);
                 }
-                let mut draws=Vec::new();let d = npc.decide_with_log(&sim,Some(&mut draws));
+                let mut draws = Vec::new();
+                let d = npc.decide_with_log(&sim, Some(&mut draws));
                 println!(
                     "npc {} {actor:?} {:?} rng={} decision draws {:?}",
                     self.npc,

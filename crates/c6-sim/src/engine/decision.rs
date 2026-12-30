@@ -19,13 +19,16 @@ struct Advance {
 
 impl From<Command> for Decision {
     fn from(command: Command) -> Self {
-        Self {command, advance: None}
+        Self {
+            command,
+            advance: None,
+        }
     }
 }
 
 pub struct DecisionDraws<'a> {
     cursor: StockRng,
-    log: Option<&'a mut Vec<(u16,u16)>>,
+    log: Option<&'a mut Vec<(u16, u16)>>,
 }
 
 impl DecisionDraws<'_> {
@@ -48,24 +51,41 @@ impl Decision {
         &self.command
     }
 
-
-    pub fn has_draws(&self) -> bool {self.advance.is_some()}
+    pub fn has_draws(&self) -> bool {
+        self.advance.is_some()
+    }
 
     pub fn preview(
-        state: &GameState, actor: PlayerId, log: Option<&mut Vec<(u16,u16)>>,
+        state: &GameState,
+        actor: PlayerId,
+        log: Option<&mut Vec<(u16, u16)>>,
         choose: impl FnOnce(&mut DecisionDraws) -> Command,
     ) -> Self {
         let start = state.rng().gameplay;
-        let mut rng = DecisionDraws {cursor: start,log};
+        let mut rng = DecisionDraws { cursor: start, log };
         let command = choose(&mut rng);
-        let advance = (rng.cursor != start).then_some(Advance {actor,turn:state.turn(),start,end:rng.cursor});
-        Self {command,advance}
+        let advance = (rng.cursor != start).then_some(Advance {
+            actor,
+            turn: state.turn(),
+            start,
+            end: rng.cursor,
+        });
+        Self { command, advance }
     }
 
-    fn cursor(&self, state:&GameState, actor:PlayerId) -> Result<Option<StockRng>,CommandError> {
-        let Some(a) = &self.advance else { return Ok(None) };
-        if a.actor != actor || state.active_player()!=actor || a.turn != state.turn()
-            || a.start != state.rng().gameplay || state.players().get(actor).is_none_or(|p|p.kind==PlayerKind::Major) {
+    fn cursor(&self, state: &GameState, actor: PlayerId) -> Result<Option<StockRng>, CommandError> {
+        let Some(a) = &self.advance else {
+            return Ok(None);
+        };
+        if a.actor != actor
+            || state.active_player() != actor
+            || a.turn != state.turn()
+            || a.start != state.rng().gameplay
+            || state
+                .players()
+                .get(actor)
+                .is_none_or(|p| p.kind == PlayerKind::Major)
+        {
             return Err(CommandError::Rule("invalid or stale decision draws".into()));
         }
         Ok(Some(a.end))

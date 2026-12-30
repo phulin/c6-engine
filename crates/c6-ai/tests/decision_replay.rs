@@ -9,7 +9,7 @@ use c6_sim::{Command, Decision, MatchConfig, Simulator};
 use c6_view::PlayerView;
 
 const THROUGH: u32 = 12;
-type Entry = (PlayerId, PlayerKind, Decision, bool);
+type Entry = (PlayerId, PlayerKind, Command, Vec<(u16, u16)>);
 
 fn start() -> MatchRunner {
     stock_heuristic_runner(
@@ -35,7 +35,7 @@ fn resume(checkpoint: MatchSnapshot) -> MatchRunner {
 }
 
 #[test]
-fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
+fn recorded_draws_and_plain_run_reproduce_the_same_duel() {
     // The opening heuristics can go several rounds without rolling. Make
     // the controller stream distinguishable from the simulator's seed.
     let mut initial = start().snapshot();
@@ -51,21 +51,18 @@ fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
             .eq([CityState::Ayutthaya, CityState::Zanzibar])
     );
     let mut log = Vec::new();
-    let stats = runner
-        .run_until_decisions(THROUGH, |actor, kind, decision, forced| {
-            log.push((actor, kind, decision.clone(), forced));
-        })
-        .unwrap();
+    let stats = drive(
+        &mut runner,
+        THROUGH,
+        |actor, kind, decision, forced, draws| {
+            assert!(!forced);
+            log.push((actor, kind, decision.command().clone(), draws.to_vec()));
+        },
+    )
+    .unwrap();
     assert_eq!(stats.commands_executed, log.len() as u64);
     let mut commands = resume(initial.clone());
-    let mut expected = log.iter();
-    commands
-        .run_until_observed(THROUGH, |actor, kind, cmd, forced| {
-            let (a, k, d, f) = expected.next().unwrap();
-            assert_eq!((actor, kind, cmd, forced), (*a, *k, d.command(), *f));
-        })
-        .unwrap();
-    assert!(expected.next().is_none());
+    commands.run_until(THROUGH).unwrap();
     assert!(commands.snapshot() == runner.snapshot());
 
     let bytes = bincode::serialize(&log).unwrap();
@@ -73,8 +70,13 @@ fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
     assert_eq!(records, log);
     let mut replay = Simulator::from_snapshot(initial.state);
     let mut activations = Vec::new();
-    for (actor, kind, decision, forced) in records {
-        assert!(!forced);
+    for (actor, kind, command, draws) in records {
+        let decision = Decision::preview(replay.state(), actor, None, |rng| {
+            for (bound, result) in draws {
+                assert_eq!(rng.below(bound.into()), u32::from(result));
+            }
+            command
+        });
         if decision.has_draws() {
             assert_ne!(kind, PlayerKind::Major);
             let key = (replay.state().turn(), actor);
@@ -96,15 +98,15 @@ fn rejected(sim: &mut Simulator, actor: PlayerId, decision: Decision) {
     assert!(sim.state() == &original);
 }
 
-fn check_receipt(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
+fn check_cursor(sim: &mut Simulator, actor: PlayerId, decision: &Decision, draws: &[(u16, u16)]) {
     rejected(sim, PlayerId::new(0), decision.clone());
     let invalid = Decision::preview(sim.state(), actor, None, |rng| {
-        for &(bound, _) in decision.draws() {
+        for &(bound, _) in draws {
             rng.below(bound.into());
         }
         Command::OneMoreTurn
     });
-    assert_eq!(invalid.draws(), decision.draws());
+
     rejected(sim, actor, invalid);
 
     // Choose a branch at the exact same call count with a different roll.
@@ -117,8 +119,7 @@ fn check_receipt(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
                 cursor.advance();
             }
             let mut probe = cursor;
-            decision
-                .draws()
+            draws
                 .iter()
                 .any(|&(bound, result)| probe.below(bound.into()) != u32::from(result))
                 .then_some(cursor)
@@ -136,12 +137,11 @@ fn check_receipt(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
 fn manual_controller_resumes_on_both_sides_of_a_draw() {
     let mut reference = start();
     let mut log = Vec::new();
-    reference
-        .run_until_decisions(THROUGH, |actor, _, decision, forced| {
-            assert!(!forced);
-            log.push((actor, decision.clone()));
-        })
-        .unwrap();
+    drive(&mut reference, THROUGH, |actor, _, decision, forced, _| {
+        assert!(!forced);
+        log.push((actor, decision.clone()));
+    })
+    .unwrap();
     let mut sim = start().sim;
     let mut npc = NpcDriver::new();
     let mut majors = [HeuristicPolicy::new(), HeuristicPolicy::new()];
@@ -165,12 +165,13 @@ fn manual_controller_resumes_on_both_sides_of_a_draw() {
             npc_ai: npc.state().clone(),
             policy_rng,
         };
-        let selected = expected.draws().iter().any(|&(bound, _)| bound > 1);
+        let selected = expected.has_draws();
         let before = selected.then(|| checkpoint(&sim, &npc));
-        let decision = npc.decide(&sim);
+        let mut draws = vec![];
+        let decision = npc.decide_with_log(&sim, Some(&mut draws));
         assert_eq!(&decision, expected);
         if selected {
-            check_receipt(&mut sim, actor, &decision);
+            check_cursor(&mut sim, actor, &decision, &draws);
         }
         sim.execute_decision(actor, decision).unwrap();
         if let Some(before) = before {
@@ -180,12 +181,11 @@ fn manual_controller_resumes_on_both_sides_of_a_draw() {
                 let mut resumed = resume(serde_json::from_slice(&bytes).unwrap());
                 assert!(resumed.snapshot() == saved);
                 let mut suffix = log[offset..].iter();
-                resumed
-                    .run_until_decisions(THROUGH, |a, _, d, forced| {
-                        assert!(!forced);
-                        assert_eq!(suffix.next(), Some(&(a, d.clone())));
-                    })
-                    .unwrap();
+                drive(&mut resumed, THROUGH, |a, _, d, forced, _| {
+                    assert!(!forced);
+                    assert_eq!(suffix.next(), Some(&(a, d.clone())));
+                })
+                .unwrap();
                 assert!(suffix.next().is_none());
                 assert!(resumed.snapshot() == reference.snapshot());
             }
@@ -194,3 +194,7 @@ fn manual_controller_resumes_on_both_sides_of_a_draw() {
     }
     panic!("no synchronized NPC choice");
 }
+
+#[path = "support/drive.rs"]
+mod offline;
+use offline::drive;

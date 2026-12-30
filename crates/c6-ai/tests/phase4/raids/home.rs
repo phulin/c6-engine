@@ -542,9 +542,10 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut draws = Vec::new();
     for (turn, calls, scout) in [(1, 928, 807), (2, 942, 760), (3, 955, 758)] {
-        runner
-            .run_until_decisions(turn, |_, _, d, _| draws.extend_from_slice(d.draws()))
-            .unwrap();
+        crate::offline::drive(&mut runner, turn, |_, _, _, _, log| {
+            draws.extend_from_slice(log)
+        })
+        .unwrap();
         let s = runner.sim.state();
         assert_eq!(s.rng().gameplay.call_count(), calls);
         let tribe = &s.tribes()[0];

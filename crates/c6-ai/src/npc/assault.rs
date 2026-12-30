@@ -95,7 +95,11 @@ impl NpcDriver {
         self.decide_with_log(sim, None)
     }
 
-    pub fn decide_with_log(&mut self, sim: &Simulator, log:Option<&mut Vec<(u16,u16)>>) -> c6_sim::Decision {
+    pub fn decide_with_log(
+        &mut self,
+        sim: &Simulator,
+        log: Option<&mut Vec<(u16, u16)>>,
+    ) -> c6_sim::Decision {
         let v =
             PlayerView::from_simulator(sim, sim.state().active_player()).expect("active player");
         self.observe_city_targets(sim, &v);

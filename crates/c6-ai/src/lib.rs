@@ -82,6 +82,8 @@ pub struct MatchRunner {
     pub npc_driver: NpcDriver,
     major_policies: Vec<Option<Box<dyn Policy>>>,
     policy_rng: Rng,
+    activation: Option<(u32, c6_core::PlayerId)>,
+    issued: u32,
 }
 
 impl MatchRunner {
@@ -101,6 +103,8 @@ impl MatchRunner {
             sim,
             npc_driver: NpcDriver::new(),
             major_policies: slots,
+            activation: None,
+            issued: 0,
             policy_rng,
         }
     }
@@ -124,92 +128,77 @@ impl MatchRunner {
     /// Play through `max_turns` or until the game finishes. At the calendar
     /// limit this includes any Congress votes needed for adjudication.
     pub fn run_until(&mut self, max_turns: u32) -> Result<MatchStats, CommandError> {
-        self.run_until_observed(max_turns, |_, _, _, _| {})
-    }
-
-    /// As `run_until`, calling `observe` before each attempted command. The final
-    /// argument marks EndTurn forced by the activation limit.
-    pub fn run_until_observed(
-        &mut self,
-        max_turns: u32,
-        mut observe: impl FnMut(c6_core::PlayerId, PlayerKind, &Command, bool),
-    ) -> Result<MatchStats, CommandError> {
-        self.run_until_decisions(max_turns, |actor, kind, d, forced| {
-            observe(actor, kind, d.command(), forced)
-        })
-    }
-
-    /// Record complete replayable decisions including synchronized draws.
-    pub fn run_until_decisions(
-        &mut self,
-        max_turns: u32,
-        mut observe: impl FnMut(c6_core::PlayerId, PlayerKind, &c6_sim::Decision, bool),
-    ) -> Result<MatchStats, CommandError> {
-        let mut commands_executed = 0u64;
-        let mut safety_per_turn = 0u32;
-        let mut last_turn_actor = (self.sim.state().turn(), self.sim.state().active_player());
-
-        while self.sim.state().phase() != Phase::Finished {
-            let state = self.sim.state();
-            // Turn-start victories wait for the final inter-round ballot.
-            // Earlier checkpoints and extended play keep their usual cutoff.
-            if state.turn() > max_turns {
-                let end = u64::from(max_turns) + 1;
-                if u64::from(state.turn()) != end
-                    || state.end_turn() != Some(end)
-                    || state.victory().is_some()
-                    || state.congress().agenda.is_empty()
-                {
-                    break;
-                }
-            }
-            let actor = self.sim.state().active_player();
-            let turn = self.sim.state().turn();
-            if (turn, actor) != last_turn_actor {
-                last_turn_actor = (turn, actor);
-                safety_per_turn = 0;
-            }
-            safety_per_turn += 1;
-
-            let kind = self
-                .sim
-                .state()
-                .players()
-                .get(actor)
-                .map_or(PlayerKind::Major, |p| p.kind);
-
-            let forced = safety_per_turn > 128;
-            let decision = if forced {
-                Command::EndTurn.into()
-            } else if kind == PlayerKind::Major {
-                let view = PlayerView::from_simulator(&self.sim, actor)
-                    .ok_or(CommandError::PlayerEliminated)?;
-                self.npc_driver.observe_major(&view);
-                self.major_policies
-                    .get_mut(actor.index())
-                    .and_then(Option::as_mut)
-                    .map_or(Command::EndTurn, |pol| {
-                        pol.choose_command(&view, &mut self.policy_rng)
-                    })
-                    .into()
-            } else {
-                self.npc_driver.decide(&self.sim)
-            };
-            if kind == PlayerKind::Major && *decision.command() == Command::EndTurn {
-                let view = PlayerView::from_simulator(&self.sim, actor)
-                    .ok_or(CommandError::PlayerEliminated)?;
-                self.npc_driver.finish_major(&view);
-            }
-            observe(actor, kind, &decision, forced);
+        let mut commands_executed = 0;
+        while let Some((actor, _, decision, _)) = self.next_decision(max_turns, None)? {
             self.sim.execute_decision(actor, decision)?;
             commands_executed += 1;
         }
-
         Ok(MatchStats {
             turns_completed: self.sim.state().turn(),
             commands_executed,
             victory: self.sim.state().victory(),
         })
+    }
+
+    /// Advances the controller only. Execute the decision before requesting another.
+    /// Offline tools can supply a buffer for synchronized (bound, result) pairs.
+    pub fn next_decision(
+        &mut self,
+        max_turns: u32,
+        log: Option<&mut Vec<(u16, u16)>>,
+    ) -> Result<Option<(c6_core::PlayerId, PlayerKind, c6_sim::Decision, bool)>, CommandError> {
+        if self.sim.state().phase() == Phase::Finished {
+            return Ok(None);
+        }
+        let state = self.sim.state();
+        // Turn-start victories wait for the final inter-round ballot.
+        // Earlier checkpoints and extended play keep their usual cutoff.
+        if state.turn() > max_turns {
+            let end = u64::from(max_turns) + 1;
+            if u64::from(state.turn()) != end
+                || state.end_turn() != Some(end)
+                || state.victory().is_some()
+                || state.congress().agenda.is_empty()
+            {
+                return Ok(None);
+            }
+        }
+        let actor = state.active_player();
+        let turn = state.turn();
+        if self.activation != Some((turn, actor)) {
+            self.activation = Some((turn, actor));
+            self.issued = 0;
+        }
+        self.issued += 1;
+
+        let kind = state
+            .players()
+            .get(actor)
+            .map_or(PlayerKind::Major, |p| p.kind);
+
+        let forced = self.issued > 128;
+        let decision = if forced {
+            Command::EndTurn.into()
+        } else if kind == PlayerKind::Major {
+            let view = PlayerView::from_simulator(&self.sim, actor)
+                .ok_or(CommandError::PlayerEliminated)?;
+            self.npc_driver.observe_major(&view);
+            self.major_policies
+                .get_mut(actor.index())
+                .and_then(Option::as_mut)
+                .map_or(Command::EndTurn, |pol| {
+                    pol.choose_command(&view, &mut self.policy_rng)
+                })
+                .into()
+        } else {
+            self.npc_driver.decide_with_log(&self.sim, log)
+        };
+        if kind == PlayerKind::Major && *decision.command() == Command::EndTurn {
+            let view = PlayerView::from_simulator(&self.sim, actor)
+                .ok_or(CommandError::PlayerEliminated)?;
+            self.npc_driver.finish_major(&view);
+        }
+        Ok(Some((actor, kind, decision, forced)))
     }
 }
 

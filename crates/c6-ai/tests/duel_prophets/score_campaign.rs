@@ -218,9 +218,9 @@ fn qin_wins_on_score_after_500_complete_rounds() {
                 vec![Box::new(Capital), Box::new(Capital)],
             );
             assert_eq!(runner.run_until(499).unwrap().commands_executed, 0);
-            let end = runner
-                .run_until_observed(500, |_, _, _, forced| assert!(!forced))
-                .unwrap();
+            let end =
+                crate::offline::drive(&mut runner, 500, |_, _, _, forced, _| assert!(!forced))
+                    .unwrap();
             assert_eq!(end.victory, Some(result));
             replay = Some(runner.snapshot());
         }

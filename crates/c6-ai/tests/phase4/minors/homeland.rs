@@ -553,7 +553,8 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
     });
     let mut ai = NpcDriver::new();
     let mut expected = sim.state().rng().gameplay;
-    let mut log=vec![];let decision = ai.decide_with_log(&sim,Some(&mut log));
+    let mut log = vec![];
+    let decision = ai.decide_with_log(&sim, Some(&mut log));
     assert_eq!(log, &[(50, expected.below(50) as u16)]);
     assert_eq!(
         *decision.command(),
@@ -659,7 +660,8 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
         spawn(w, C, UnitKind::Settler, 10);
     });
     let mut ai = NpcDriver::new();
-    let mut log=vec![];let decision = ai.decide_with_log(&sim,Some(&mut log));
+    let mut log = vec![];
+    let decision = ai.decide_with_log(&sim, Some(&mut log));
     assert_eq!(*decision.command(), Command::EndTurn);
     assert_eq!(log, &[(0, 0)]);
     let cached = ai.decide(&sim);

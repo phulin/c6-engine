@@ -26,23 +26,23 @@ fn bench_profile(name: &str, cfg: MatchConfig, turns: u32) {
     let mut counts = Vec::<Census>::new();
     let t_run = Instant::now();
     #[cfg(feature = "command-census")]
-    let stats = runner
-        .run_until_observed(turns, |actor, kind, cmd, forced| {
-            use c6_sim::{Command, ProgressionOrder};
-            // Record the seat while active. Free Cities can appear mid-game.
-            if actor.index() >= counts.len() {
-                counts.resize(actor.index() + 1, Census::default());
-            }
-            let seat = &mut counts[actor.index()];
-            seat.kind = Some(kind);
-            seat.commands += 1;
-            seat.assignments += u64::from(matches!(
-                cmd,
-                Command::Progression(ProgressionOrder::AssignGovernor { .. })
-            ));
-            seat.cap_hits += u64::from(forced);
-        })
-        .expect("match ran cleanly");
+    let stats = offline::drive(&mut runner, turns, |actor, kind, decision, forced, _| {
+        let cmd = decision.command();
+        use c6_sim::{Command, ProgressionOrder};
+        // Record the seat while active. Free Cities can appear mid-game.
+        if actor.index() >= counts.len() {
+            counts.resize(actor.index() + 1, Census::default());
+        }
+        let seat = &mut counts[actor.index()];
+        seat.kind = Some(kind);
+        seat.commands += 1;
+        seat.assignments += u64::from(matches!(
+            cmd,
+            Command::Progression(ProgressionOrder::AssignGovernor { .. })
+        ));
+        seat.cap_hits += u64::from(forced);
+    })
+    .expect("match ran cleanly");
     #[cfg(not(feature = "command-census"))]
     let stats = runner.run_until(turns).expect("match ran cleanly");
     let run_s = t_run.elapsed().as_secs_f64();
@@ -118,3 +118,7 @@ fn main() {
         150,
     );
 }
+
+#[cfg(feature = "command-census")]
+#[path = "../tests/support/drive.rs"]
+mod offline;

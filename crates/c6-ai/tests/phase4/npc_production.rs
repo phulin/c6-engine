@@ -37,7 +37,8 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
     let mut prior = Simulator::from_snapshot(sim.snapshot());
     let mut ai = NpcDriver::new();
     for _ in 0..16 {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap(), None);
+        let decision =
+            ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap(), None);
         match decision.command() {
             Command::City(
                 CityOrder::Produce { append: false, .. } | CityOrder::SetCitizenFocus { .. },

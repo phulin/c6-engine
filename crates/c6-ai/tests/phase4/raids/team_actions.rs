@@ -249,26 +249,26 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     let mut checkpoint = None;
     let mut expected = Vec::new();
     for turn in 60..=120 {
-        runner
-            .run_until_observed(turn, |actor, kind, cmd, forced| {
-                if checkpoint.is_some() {
-                    expected.push((actor, cmd.clone(), forced));
+        crate::offline::drive(&mut runner, turn, |actor, kind, decision, forced, _| {
+            let cmd = decision.command();
+            if checkpoint.is_some() {
+                expected.push((actor, cmd.clone(), forced));
+            }
+            if kind != PlayerKind::Barbarian {
+                return;
+            }
+            assert!(!forced, "turn {turn}");
+            if let Command::Raid(order) = cmd {
+                match order {
+                    RaidOrder::AbandonScoutReport { .. } => abandoned += 1,
+                    RaidOrder::DeliverScoutReport { .. } => delivered += 1,
+                    RaidOrder::AdvanceExpedition { .. } => arrivals += 1,
+                    RaidOrder::ReturnRaid { .. } => returns += 1,
+                    _ => (),
                 }
-                if kind != PlayerKind::Barbarian {
-                    return;
-                }
-                assert!(!forced, "turn {turn}");
-                if let Command::Raid(order) = cmd {
-                    match order {
-                        RaidOrder::AbandonScoutReport { .. } => abandoned += 1,
-                        RaidOrder::DeliverScoutReport { .. } => delivered += 1,
-                        RaidOrder::AdvanceExpedition { .. } => arrivals += 1,
-                        RaidOrder::ReturnRaid { .. } => returns += 1,
-                        _ => (),
-                    }
-                }
-            })
-            .unwrap();
+            }
+        })
+        .unwrap();
         let s = runner.sim.state();
         for (i, t) in s.tribes().iter().enumerate() {
             if t.expedition.is_none() {
@@ -300,11 +300,11 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     );
     let mut orders = expected.iter();
     assert!(!expected.is_empty());
-    replay
-        .run_until_observed(120, |actor, _, command, forced| {
-            assert_eq!(orders.next(), Some(&(actor, command.clone(), forced)));
-        })
-        .unwrap();
+    crate::offline::drive(&mut replay, 120, |actor, _, decision, forced, _| {
+        let command = decision.command();
+        assert_eq!(orders.next(), Some(&(actor, command.clone(), forced)));
+    })
+    .unwrap();
     assert_eq!(orders.next(), None);
     assert!(replay.snapshot() == runner.snapshot());
     assert!(

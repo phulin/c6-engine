@@ -100,7 +100,10 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
     );
     sim.execute_decision(C, decision).unwrap();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(driver.decide_from_view(&view, None), Command::EndTurn.into());
+    assert_eq!(
+        driver.decide_from_view(&view, None),
+        Command::EndTurn.into()
+    );
     assert_eq!(sim.state().rng().gameplay, before);
 }
 

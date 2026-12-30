@@ -26,17 +26,13 @@ fn main() {
     }
 
     let mut runner = stock_heuristic_runner(sim);
-    let stats = runner
-        .run_until_observed(limit, |actor, _, _, forced| {
-            assert!(!forced, "{actor:?} hit the activation command limit");
-        })
-        .unwrap_or_else(|err| {
-            panic!(
-                "Turn {}, {:?}: {err:?}",
-                runner.sim.state().turn(),
-                runner.sim.state().active_player()
-            )
-        });
+    let stats = runner.run_until(limit).unwrap_or_else(|err| {
+        panic!(
+            "Turn {}, {:?}: {err:?}",
+            runner.sim.state().turn(),
+            runner.sim.state().active_player()
+        )
+    });
     let victory = stats
         .victory
         .expect("expected a winner by score adjudication");

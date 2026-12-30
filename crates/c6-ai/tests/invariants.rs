@@ -565,3 +565,6 @@ fn sync_random_stream_is_raw_seeded_and_round_trips_without_touching_map_or_poli
         assert_eq!((saved.map, saved.policy), (original.map, original.policy));
     }
 }
+
+#[path = "support/drive.rs"]
+mod offline;
