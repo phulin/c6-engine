@@ -105,12 +105,10 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         assert_eq!(current.dispatched_q8.hundredths().gold > 300, !damaged);
     }
     w.set_plot_visible(rome, center, false);
-    w.edit_congress(|congress| {
-        congress.resolutions.push(Resolution {
+    { w.push_congress_resolution(Resolution {
             target: Target::CityStates(CityState::Ayutthaya.category()),
             support: true,
-        })
-    });
+        }); };
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, rome).unwrap();
     assert!(view.foreign_market(origin, dest).is_none());

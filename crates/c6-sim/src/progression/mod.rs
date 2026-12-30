@@ -638,89 +638,42 @@ pub fn can_promote_when_clear(
         && choices::eligible(rules, class, &unit.promotions, promotion)
 }
 
-fn assign_progress<K: Copy + Eq>(entries: &mut Vec<(K, i64)>, kind: K, amount: i64) -> i64 {
-    if let Some((_, previous)) = entries.iter_mut().find(|(k, _)| *k == kind) {
-        (amount - std::mem::replace(previous, amount)).max(0)
-    } else {
-        entries.push((kind, amount));
-        amount
-    }
-}
-
 fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i32) {
-    catch_up(
-        world,
-        actor,
-        |p| p.has_tech(tech),
-        |pending| {
-            assign_progress(
-                &mut pending.technologies,
-                tech,
-                i64::from(cost - 100) * CENT,
-            );
-        },
-        |p| {
-            // The stock setter assigns directly, including a fractional last point.
-            p.set_tech_progress_precise(tech.index(), i64::from(cost - 100) * CENT);
-        },
-    );
+    let Some(minors) = catch_up(world, actor, |p| p.has_tech(tech)) else { return };
+    let target = i64::from(cost - 100) * CENT;
+    if !world.state().players().iter().any(|(_, p)| p.kind == crate::state::PlayerKind::FreeCities) {
+        world.share_free_city_tech_progress(tech, target);
+    }
+    for id in minors { world.edit_player(id, |p| p.set_tech_progress_precise(tech.index(), target)); }
 }
 
 fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost: i32) {
-    catch_up(
-        world,
-        actor,
-        |p| p.has_civic(civic),
-        |pending| {
-            pending.lifetime_culture +=
-                assign_progress(&mut pending.civics, civic, i64::from(cost - 100) * CENT);
-        },
-        |p| {
-            let target = i64::from(cost - 100) * CENT;
+    let Some(minors) = catch_up(world, actor, |p| p.has_civic(civic)) else { return };
+    let target = i64::from(cost - 100) * CENT;
+    if !world.state().players().iter().any(|(_, p)| p.kind == crate::state::PlayerKind::FreeCities) {
+        world.share_free_city_civic_progress(civic, target);
+    }
+    for id in minors {
+        world.edit_player(id, |p| {
             let delta = (target - p.civic_progress_precise(civic.index())).max(0);
             p.set_civic_progress_precise(civic.index(), target);
             p.set_lifetime_culture_precise(p.lifetime_culture_precise() + delta);
-        },
-    );
+        });
+    }
 }
 
-/// OnPlayerTechResearched / OnPlayerCivicCulturevated give minors a head
-/// start, without awarding the discovery or changing their research queue.
 fn catch_up(
-    w: &mut WorldMut<'_>,
+    w: &WorldMut<'_>,
     actor: PlayerId,
     knows: impl Fn(&crate::state::Player) -> bool,
-    dormant: impl FnOnce(&mut crate::state::game::FreeCityResearch),
-    apply: impl Fn(&mut crate::state::Player),
-) {
+) -> Option<Vec<PlayerId>> {
     use crate::state::PlayerKind::*;
-    let players = w.state().players();
-    if !players.get(actor).is_some_and(|p| p.kind == Major) {
-        return;
-    }
-    let mut living = 0usize;
-    let mut completed = 0;
-    for (_, p) in players.iter().filter(|(_, p)| p.alive && p.kind == Major) {
-        living += 1;
-        completed += usize::from(knows(p));
-    }
-    if completed < living.div_ceil(2).max(1) {
-        return;
-    }
-    let slots = players.slot_count();
-    if !players.iter().any(|(_, p)| p.kind == FreeCities) {
-        w.edit_free_city_research(dormant);
-    }
-    for i in 0..slots {
-        let id = PlayerId::new(i as u32);
-        if w.state()
-            .players()
-            .get(id)
-            .is_some_and(|p| matches!(p.kind, CityState | FreeCities) && !knows(p))
-        {
-            w.edit_player(id, |p| apply(p));
-        }
-    }
+    let players=w.state().players();
+    if !players.get(actor).is_some_and(|p|p.kind==Major) { return None; }
+    let mut living=0usize; let mut completed=0;
+    for (_,p) in players.iter().filter(|(_,p)|p.alive&&p.kind==Major) {living+=1;completed+=usize::from(knows(p));}
+    if completed < living.div_ceil(2).max(1) { return None; }
+    Some(players.iter().filter_map(|(id,p)| (matches!(p.kind,CityState|FreeCities)&&!knows(p)).then_some(id)).collect())
 }
 
 /// SetTech and SetCivic refresh district prices and resolve team boosts

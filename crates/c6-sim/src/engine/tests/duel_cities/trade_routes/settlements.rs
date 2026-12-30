@@ -5,13 +5,10 @@ use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
 
 fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
     {
-        w.edit_congress(|session| {
-            session.resolutions.clear();
-            session.resolutions.push(Resolution {
+        { w.clear_congress_resolutions(); w.push_congress_resolution(Resolution {
                 target: Target::CityStates(CityState::MohenjoDaro.category()),
                 support,
-            });
-        });
+            }); };
     };
 }
 

@@ -145,8 +145,7 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
             spawn(w, A, UnitKind::Scout, 10);
             spawn(w, B, UnitKind::Warrior, 9);
             for kind in [EmergencyKind::Military, EmergencyKind::Nuclear] {
-                w.edit_congress(|congress| {
-                    congress.emergencies.push(Emergency {
+                { w.push_emergency(Emergency {
                         key: EmergencyKey { kind, target: B },
                         stage: Stage::Active,
                         objective: Some(plot(20)),
@@ -160,8 +159,7 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
                             player: A,
                             score: 0,
                         }],
-                    })
-                });
+                    }); };
             }
             unit
         });

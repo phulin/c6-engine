@@ -288,12 +288,10 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
         (spawn(w, C, UnitKind::Trader, 8), city)
     });
     let restricted = edit(&sim, 0, |w| {
-        w.edit_congress(|congress| {
-            congress.resolutions.push(Resolution {
+        { w.push_congress_resolution(Resolution {
                 target: Target::Trade(A),
                 support: false,
-            })
-        })
+            }); }
     });
     let send = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader,

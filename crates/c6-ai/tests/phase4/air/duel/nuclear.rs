@@ -6,7 +6,7 @@ use c6_sim::combat::weapons::{Launcher, Strike, forecast};
 use c6_sim::state::diplomacy::WarCause;
 
 pub(super) fn arm(w: &mut WorldMut<'_>, target: PlotId) {
-    w.edit_arsenal(A, |a| a.weapons = [2, 1]);
+    w.set_weapon_counts(A, [2, 1]);
     w.set_plot_discovered(A, target, true);
 }
 

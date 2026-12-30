@@ -59,7 +59,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
     climate::coast::claim(w, origin, plot);
     w.set_improvement(plot, c6_core::ImprovementKind::MissileSilo);
     w.set_war(CHINA, ROME, true);
-    w.edit_arsenal(CHINA, |a| a.weapons = [1, 0]);
+    w.set_weapon_counts(CHINA, [1, 0]);
     w.set_plot_discovered(CHINA, target, true);
     let rt = SimRuntime::rebuild(w.state());
     let attack = Strike {

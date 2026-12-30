@@ -31,7 +31,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
             if device == Device::Thermonuclear {
                 assert!(economy::can_produce(rules, w.state(), home, program).is_err());
-                w.edit_arsenal(A, |a| a.weapon_programs[Device::Nuclear as usize] = true);
+                w.set_weapon_program(A, Device::Nuclear, true);
             }
             assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
             economy::complete_item(w, home, program);
@@ -104,7 +104,7 @@ fn kind(key: &str) -> UnitKind {
         .kind
 }
 fn arm(w: &mut WorldMut<'_>) {
-    w.edit_arsenal(A, |a| a.weapons = [2, 1]);
+    w.set_weapon_counts(A, [2, 1]);
     for x in 1..23 {
             w.set_plot_discovered(A, plot(x), true);
         };

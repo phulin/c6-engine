@@ -60,7 +60,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
-    w.edit_congress(|congress| congress.next_session = 331);
+    { w.set_congress_next_session(331); };
     w.set_turn(330);
     congress::advance(&mut w);
     assert_eq!(w.state().congress().next_session, 331);
@@ -124,7 +124,7 @@ fn negative_resolution_precedes_agreement_and_survives_recovery() {
         w.set_met(A, B);
         w.set_world_era(Era::Modern);
         w.set_turn(turn);
-        w.edit_congress(|congress| congress.agenda = vec![Issue::DiplomaticVictory]);
+        { w.set_congress_agenda(vec![Issue::DiplomaticVictory]); };
         let mut sim = restore(&s);
         let baseline = sim.state().players().get(B).unwrap().ages.era_score;
         for actor in [A, B] {
@@ -150,7 +150,7 @@ fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     w.set_turn(331);
     w.set_diplomatic_victory_points(A, 18);
     let targets = [Target::Trade(A), Target::Borders(B), Target::Player(A)];
-    w.edit_congress(|congress| congress.agenda = targets.map(Target::issue).to_vec());
+    { w.set_congress_agenda(targets.map(Target::issue).to_vec()); };
     let mut sim = restore(&s);
     for actor in [A, B] {
         for target in targets {

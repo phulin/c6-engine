@@ -2,7 +2,7 @@
 //! the routes it recalls from the fresh orders it prohibits.
 use super::*;
 use crate::combat::occupation::Action as Occupation;
-use crate::state::congress::{Issue, Resolution, Target, Vote};
+use crate::state::congress::{Issue, Target};
 use c6_core::{BuildingKind, UnitKind};
 
 fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
@@ -48,21 +48,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     let old = visibility(w.state());
     let minor_income = trade::city_trade_route_yields(r, w.state(), market);
     {
-        w.edit_congress(|session| {
-            session.agenda = vec![Issue::TradeTreaty];
-            for actor in [ROME, CHINA] {
-                session.ballots.push((
-                    actor,
-                    Vote {
-                        choice: Resolution {
-                            target: Target::Trade(ROME),
-                            support: false,
-                        },
-                        votes: 1,
-                    },
-                ));
-            }
-        })
+        { w.set_congress_agenda(vec![Issue::TradeTreaty]); }
     };
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
@@ -110,7 +96,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     }
     w.remove_unit(local);
     assert!(trade::prepare_route(r, w.state(), ROME, spare, domestic).is_ok());
-    w.edit_congress(|congress| congress.resolutions.clear());
+    { w.clear_congress_resolutions(); };
     let mut sim = checkpoint(w.state());
     send(&mut sim, spare, port);
     assert_eq!(sim.state().units().get(spare).unwrap().plot, row(38));

@@ -87,12 +87,6 @@ impl Ledger {
                 } else {
                     (&mut self.payments, fixed)
                 };
-                let append = |p: &mut Payment| match item {
-                    Item::Income(n) => p.gold_per_turn = n,
-                    Item::Access => p.open_borders = true,
-                    Item::Resource(k, n) => p.resources.push((k, n)),
-                    _ => unreachable!(),
-                };
                 // The first surviving item is the sole reneging signal.
                 // Preserve custom insertion order even after instant items vanish.
                 let custom = d.terms.exchange_order.iter().any(|k| {
@@ -107,7 +101,7 @@ impl Ledger {
                     )
                 });
                 if let Some(index) = *index {
-                    w.append_deal_item(index, from, custom.then_some(kind), append);
+                    w.append_deal_item(index, from, custom.then_some(kind), item);
                 } else {
                     let mut terms = Terms {
                         demand: d.terms.demand,
@@ -116,11 +110,13 @@ impl Ledger {
                     if custom {
                         terms.exchange_order.push(kind);
                     }
-                    append(if from == d.from {
-                        &mut terms.give
-                    } else {
-                        &mut terms.request
-                    });
+                    let payment = if from == d.from { &mut terms.give } else { &mut terms.request };
+                    match item {
+                        Item::Income(n) => payment.gold_per_turn = n,
+                        Item::Access => payment.open_borders = true,
+                        Item::Resource(k, n) => payment.resources.push((k, n)),
+                        _ => unreachable!("instant item is not a recurring payment"),
+                    }
                     *index = Some(w.state().diplomacy().deals().len());
                     w.add_deal(Deal {
                         terms,

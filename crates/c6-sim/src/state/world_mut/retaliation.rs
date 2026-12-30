@@ -7,19 +7,12 @@ impl Retaliation {
 }
 
 impl WorldMut<'_> {
-    pub fn edit_free_city_research<T>(
-        &mut self,
-        edit: impl FnOnce(&mut crate::state::game::FreeCityResearch) -> T,
-    ) -> T {
-        edit(&mut self.state.free_city_research)
-    }
-
     pub fn activate_free_city_research(&mut self, owner: PlayerId) {
         assert_eq!(
             self.state.players.get(owner).unwrap().kind,
             crate::state::PlayerKind::FreeCities
         );
-        let progress = self.edit_free_city_research(std::mem::take);
+        let progress = self.take_free_city_research();
         self.edit_player(owner, |p| {
             for (tech, amount) in progress.technologies {
                 p.set_tech_progress_precise(tech.index(), amount);

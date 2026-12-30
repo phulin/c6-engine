@@ -1,6 +1,7 @@
 //! One-shot exchanges are checked as a group so outgoing works can make
 //! room for incoming ones without applying any part of a rejected deal.
 mod settlement;
+pub(crate) use settlement::Item;
 use crate::WorldMut;
 use crate::state::{
     GameState, PlayerKind,
@@ -10,7 +11,7 @@ use crate::state::{
 use crate::{espionage, progression::works};
 use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
-use settlement::{Item, Ledger};
+use settlement::Ledger;
 
 pub fn tradable_city(s: &GameState, id: CityId, from: PlayerId, to: PlayerId, peace: bool) -> bool {
     let Some(city) = s.cities().get(id) else {

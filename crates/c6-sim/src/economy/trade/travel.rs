@@ -146,11 +146,7 @@ fn resume(world: &mut WorldMut<'_>, id: TradeRouteId) -> Option<()> {
     let mut search = Search::new(rules, s, r.owner);
     let path = search.trace(r.origin, r.destination, end).ok()?;
     let turn = s.turn();
-    world.edit_trade_route(id, |r| {
-        r.turns_remaining = 0;
-        r.path = path;
-        r.started_turn = turn;
-    });
+    world.resume_trade_route(id, path, turn);
     Some(())
 }
 

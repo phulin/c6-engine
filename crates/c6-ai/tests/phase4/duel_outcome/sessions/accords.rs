@@ -41,9 +41,7 @@ fn session() -> Simulator {
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
     {
-        w.edit_congress(|c| {
-            c.next_session = 391;
-            c.competitions.push(Competition {
+        { w.set_congress_next_session(391); w.propose_competition(Competition {
                 kind: Kind::WorldGames,
                 stage: Stage::Completed,
                 start: 361,
@@ -58,8 +56,7 @@ fn session() -> Simulator {
                         score: 0,
                     },
                 ],
-            });
-        });
+            }); };
     };
     for actor in [A, B] {
         let city = capital(w.state(), actor);

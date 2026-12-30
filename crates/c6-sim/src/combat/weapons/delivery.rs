@@ -181,7 +181,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike)
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     world.set_gameplay_rng(rng);
-    world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
+    world.consume_weapon(actor, strike.device);
     match strike.launcher {
         Launcher::Silo(plot) => {
             if !world.state().silo_fired(plot) {

@@ -235,12 +235,10 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);
-        w.edit_congress(|congress| {
-            congress.resolutions.push(Resolution {
+        { w.push_congress_resolution(Resolution {
                 target: Target::District(DistrictKind::Campus),
                 support: false,
-            })
-        });
+            }); };
     });
     let other = sim.state().players().get(A).unwrap().cities[1];
     // Isolate the building bonus before the second city's amenity penalty.

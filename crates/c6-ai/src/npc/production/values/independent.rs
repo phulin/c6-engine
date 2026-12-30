@@ -63,12 +63,7 @@ fn independent(
     w.grant_tech(actor, TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
-        w.edit_congress(|congress| {
-            congress.resolutions.push(Resolution {
-                target: Target::District(DistrictKind::CityCenter),
-                support: true,
-            })
-        });
+        w.push_congress_resolution(Resolution { target: Target::District(DistrictKind::CityCenter), support: true });
         for (index, (id, kind)) in [(first, museum.kind), (second, BuildingKind::MedievalWalls)]
             .into_iter()
             .enumerate()

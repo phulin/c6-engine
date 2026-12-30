@@ -565,16 +565,12 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             w.set_highest_ranged_strength(C, 40);
         };
 
-        w.edit_congress(|edit_congress| {
-            edit_congress
-                .resolutions
-                .push(c6_sim::state::congress::Resolution {
+        { w.push_congress_resolution(c6_sim::state::congress::Resolution {
                     target: c6_sim::state::congress::Target::District(
                         c6_core::DistrictKind::CityCenter,
                     ),
                     support: true,
-                })
-        });
+                }); };
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {

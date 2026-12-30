@@ -31,7 +31,7 @@ fn setup(w: &mut WorldMut<'_>) {
     w.set_met(A, C);
     w.set_turn(30);
     w.set_world_era(Era::Medieval);
-    w.edit_congress(|congress| congress.next_session = 110);
+    { w.set_congress_next_session(110); };
 }
 fn active(sim: &Simulator, kind: Kind) -> Simulator {
     let mut sim = branch(sim, A, |_| {});
@@ -225,14 +225,7 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
         w.edit_city(city, |c| c.add_religion_pressure(own, 10000));
-        w.edit_congress(|congress| {
-            congress
-                .emergencies
-                .iter_mut()
-                .find(|e| e.key == k)
-                .unwrap()
-                .progress = 14
-        });
+        { w.set_emergency_progress(k, 14); };
     });
     let sim = step(&sim, 48);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
@@ -431,12 +424,8 @@ fn duplicate_betrayal_discussions_keep_only_the_first_sender_without_refunding_t
 #[test]
 fn returned_objective_closes_the_incident_even_on_special_session_cooldown() {
     let sim = branch(&betrayal(320), D, |w| {
-        w.edit_congress(|c| {
-            c.last_special_session = Some(29);
-            let e = &mut c.emergencies[0];
-            e.key = key(Kind::Military);
-            e.objective = Some(plot(9));
-        });
+        w.set_congress_last_special_session(Some(29));
+        w.set_emergency_objective_and_key(0, key(Kind::Military), Some(plot(9)));
     });
     let sim = step(&sim, 31);
     let event = sim

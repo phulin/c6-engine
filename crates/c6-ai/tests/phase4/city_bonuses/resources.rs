@@ -84,16 +84,12 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         assert_eq!(amenities(w, B), 0);
         w.set_met(B, C);
         assert_eq!(amenities(w, B), 2);
-        w.edit_congress(|edit_congress| {
-            edit_congress
-                .resolutions
-                .push(c6_sim::state::congress::Resolution {
+        { w.push_congress_resolution(c6_sim::state::congress::Resolution {
                     target: c6_sim::state::congress::Target::CityStates(
                         CityState::Zanzibar.category(),
                     ),
                     support: false,
-                })
-        });
+                }); };
         assert_eq!(amenities(w, A), 0);
         assert_eq!(amenities(w, B), 0);
     });

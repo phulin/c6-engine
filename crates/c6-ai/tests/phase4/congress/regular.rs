@@ -22,10 +22,7 @@ fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     {
-        w.edit_congress(|c| {
-            c.agenda = issues.to_vec();
-            assert!(c.ballots.is_empty());
-        });
+        { w.set_congress_agenda(issues.to_vec()); assert!(w.state().congress().ballots.is_empty()); };
     };
     Simulator::from_snapshot(s)
 }
@@ -148,7 +145,7 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
             found(w, id, x);
             w.set_diplomatic_favor(id, 10);
         }
-        w.edit_congress(|congress| congress.agenda.push(Issue::TradeTreaty));
+        { w.add_congress_agenda_issue(Issue::TradeTreaty); };
     });
     for id in [A, B] {
         s.execute(id, vote(Trade(id), true, 1)).unwrap();
@@ -160,8 +157,8 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
 #[test]
 fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric() {
     let (sim, ()) = pair(|w, _, _| {
-        w.edit_arsenal(A, |a| a.weapons = [3, 2]);
-        w.edit_arsenal(B, |a| a.weapons = [0, 1]);
+        w.set_weapon_counts(A, [3, 2]);
+        w.set_weapon_counts(B, [0, 1]);
     });
     let s = enact(&sim, &[(Arms(A), true), (Grievances(B), true)]);
     assert_eq!(s.state().players().get(B).unwrap().arsenal.weapons, [3, 2]);
@@ -638,9 +635,7 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
             w.set_diplomatic_favor(id, amount);
         }
         w.set_met(A, B);
-        w.edit_congress(|congress| {
-            congress.agenda = vec![Issue::TradeTreaty, Issue::BorderControl]
-        });
+        { w.set_congress_agenda(vec![Issue::TradeTreaty, Issue::BorderControl]); };
     });
     for id in [A, B, C] {
         s.execute(

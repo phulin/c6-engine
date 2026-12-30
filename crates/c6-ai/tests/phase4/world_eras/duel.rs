@@ -294,7 +294,7 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_turn(500);
-        w.edit_congress(|congress| congress.next_session = 511);
+        { w.set_congress_next_session(511); };
         w.set_active_player(seat);
         w.set_world_era(era);
         {

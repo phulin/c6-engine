@@ -435,12 +435,10 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         {
             w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2)])
         };
-        w.edit_congress(|congress| {
-            congress.resolutions.push(Resolution {
+        { w.push_congress_resolution(Resolution {
                 target: Target::Luxury(ResourceKind::Silk),
                 support: true,
-            })
-        });
+            }); };
         economy::reconcile_luxury_amenities(w);
         city
     });

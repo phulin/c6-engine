@@ -285,9 +285,7 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         let turn = if stage == Stage::Approved { 301 } else { 302 };
         w.set_turn(turn);
         {
-            w.edit_congress(|c| {
-                c.next_session = 331;
-                c.competitions.push(Competition {
+            { w.set_congress_next_session(331); w.propose_competition(Competition {
                     kind,
                     stage,
                     start: 301,
@@ -296,8 +294,7 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
                         player: B,
                         score: 23,
                     }],
-                });
-            });
+                }); };
         };
         eliminate(&mut w, B);
         let sim = resume(boundary(state, turn + 1));
@@ -326,10 +323,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     w.set_world_era(Era::Information);
     w.set_turn(391);
     {
-        w.edit_congress(|c| {
-            c.next_session = 421;
-            c.agenda = vec![Issue::PublicWorks];
-        });
+        { w.set_congress_next_session(421); w.set_congress_agenda(vec![Issue::PublicWorks]); };
     };
     {
         w.grant_tech(A, c6_core::TechKind::Rocketry)

@@ -81,17 +81,7 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
         .any(|e| e.objective == Some(plot))
     {
         {
-            w.edit_congress(|c| {
-                for e in &mut c.emergencies {
-                    if e.stage == Stage::Active
-                        && e.key.target == previous
-                        && e.objective == Some(plot)
-                        && matches!(e.key.kind, Kind::Military | Kind::Betrayal | Kind::Nuclear)
-                    {
-                        e.success = true
-                    }
-                }
-            })
+            w.mark_conquest_emergency_success(previous, plot)
         };
     }
     if military {
@@ -138,13 +128,7 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
     };
     if w.state().congress().emergencies.iter().any(matches) {
         {
-            w.edit_congress(|c| {
-                for e in &mut c.emergencies {
-                    if matches(e) {
-                        e.success = true;
-                    }
-                }
-            })
+            w.mark_liberation_emergency_success(plot)
         }
     }
 }
@@ -179,10 +163,7 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     let Some(new) = c.majority_religion() else {
         if let Some(religion) = before {
             {
-                w.edit_congress(|c| {
-                    c.last_holy_majorities.retain(|x| x.0 != plot);
-                    c.last_holy_majorities.push((plot, religion))
-                })
+                w.record_congress_holy_majority(plot, religion)
             }
         }
         return;
@@ -319,17 +300,7 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
         return;
     }
     {
-        w.edit_congress(|c| {
-            for e in &mut c.emergencies {
-                if e.key.target == target
-                    && e.key.kind.armed()
-                    && e.accepting_scores()
-                    && let Some(p) = e.entrants.iter_mut().find(|p| p.player == actor)
-                {
-                    p.score = p.score.saturating_add(5)
-                }
-            }
-        })
+        w.score_armed_emergency(actor, target)
     }
 }
 
@@ -377,13 +348,7 @@ pub(super) fn reward(
     } else {
         record(w, key.target, Moment::EmergencyTarget);
     }
-    w.edit_congress(|congress| {
-        congress.emergency_rewards.push(EmergencyReward {
-            key,
-            members,
-            success,
-        })
-    });
+    w.add_emergency_reward(EmergencyReward { key, members, success });
 }
 
 pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {

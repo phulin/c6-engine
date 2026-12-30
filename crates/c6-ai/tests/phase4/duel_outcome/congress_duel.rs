@@ -62,14 +62,11 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
     w.set_world_era(Era::Modern);
     w.set_turn(331);
     {
-        w.edit_congress(|c| {
-            c.next_session = 361;
-            c.agenda = vec![
+        { w.set_congress_next_session(361); w.set_congress_agenda(vec![
                 Issue::GlobalEnergyTreaty,
                 Issue::PublicRelations,
                 Issue::DiplomaticVictory,
-            ];
-        });
+            ]); };
     };
     let r = stock_rules();
     assert_eq!(
@@ -131,10 +128,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     let minor = CityState::Ayutthaya;
     assert!(w.state().has_city_state_bonus(A, minor));
     {
-        w.edit_congress(|c| {
-            c.next_session = 151;
-            c.agenda = vec![Issue::Sovereignty, Issue::TradeTreaty];
-        });
+        { w.set_congress_next_session(151); w.set_congress_agenda(vec![Issue::Sovereignty, Issue::TradeTreaty]); };
     };
     let categories = congress::choices(stock_rules(), w.state(), A, Issue::Sovereignty);
     assert_eq!(categories.len(), 6);
@@ -218,7 +212,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         w.set_active_player(last);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
-        w.edit_congress(|congress| congress.next_session = 501);
+        { w.set_congress_next_session(501); };
         w.set_era_score(score_leader, 100);
         w.set_diplomatic_victory_points(supported, 15);
         for actor in [A, B] {
@@ -296,23 +290,13 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             .unwrap();
         w.remove_unit(settler);
         w.set_diplomatic_victory_points(lost, 19);
-        {
-            w.edit_congress(|session| {
-                session.agenda = vec![Issue::DiplomaticVictory];
-                if lost == A {
-                    session.ballots.push((
-                        A,
-                        Vote {
-                            choice: Resolution {
-                                target: Target::Player(A),
-                                support: true,
-                            },
-                            votes: 5,
-                        },
-                    ));
-                }
-            })
-        };
+        w.set_congress_agenda(vec![Issue::DiplomaticVictory]);
+        if lost == A {
+            w.set_congress_ballot(A, Vote {
+                choice: Resolution { target: Target::Player(A), support: true },
+                votes: 5,
+            });
+        }
         if lost == A {
             assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
         }

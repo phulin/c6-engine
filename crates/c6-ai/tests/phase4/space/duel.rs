@@ -50,7 +50,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     for id in [A, B] {
         w.set_lifetime_culture(id, 3_000_000);
     }
-    w.edit_congress(|congress| congress.next_session = 370);
+    { w.set_congress_next_session(370); };
     {
         for t in &r.techs {
             if !t.repeatable {

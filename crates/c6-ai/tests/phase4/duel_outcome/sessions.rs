@@ -76,7 +76,7 @@ fn opening() -> GameState {
             }
         }
     }
-    w.edit_congress(|congress| congress.next_session = 121);
+    { w.set_congress_next_session(121); };
     state
 }
 
@@ -250,7 +250,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
             w.claim_plot_for_city(home, site);
             w.set_improvement(site, ImprovementKind::MissileSilo);
             w.set_war(A, B, true);
-            w.edit_arsenal(A, |a| a.weapons = [1, 0]);
+            w.set_weapon_counts(A, [1, 0]);
             w.set_plot_discovered(A, target, true);
             Command::Launch(Strike {
                 device: Device::Nuclear,
@@ -337,7 +337,7 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         w.set_feature(plot, c6_rules::Feature::Floodplains);
         w.set_improvement(plot, ImprovementKind::Farm);
     }
-    w.edit_congress(|congress| congress.next_session = 151);
+    { w.set_congress_next_session(151); };
     {
         w.set_river_named(10000, true);
         w.set_all_volcanoes_named(false);

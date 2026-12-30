@@ -122,12 +122,10 @@ pub(super) fn finish(
                 crate::progression::ages::Moment::WeaponsProgram,
             );
         }
-        world.edit_arsenal(owner, |p| match project {
-            c6_rules::WeaponProject::Unlock(device) => p.weapon_programs[device as usize] = true,
-            c6_rules::WeaponProject::Produce(device, _) => {
-                p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
-            }
-        });
+        match project {
+            c6_rules::WeaponProject::Unlock(device) => world.unlock_weapon_program(owner, device),
+            c6_rules::WeaponProject::Produce(device, _) => world.grant_weapon(owner, device),
+        }
     }
     if matches!(pdef.weapon, Some(c6_rules::WeaponProject::Produce(..))) {
         // AdjustPlayerWMDCount reports the grant, never the stockpile.

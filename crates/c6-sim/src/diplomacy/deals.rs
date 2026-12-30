@@ -534,10 +534,7 @@ fn expire_payment(world: &mut WorldMut<'_>, index: usize) {
                 .filter(|&&k| k == resource)
                 .count()
         });
-    world.edit_deal_payment(index, actor, |p| {
-        p.gold_per_turn = 0;
-        p.resources.drain(..preceding);
-    });
+    world.expire_deal_payment(index, actor, preceding);
     if preceding > 0 {
         for player in [actor, other] {
             crate::economy::allocate_luxuries(world, player);
@@ -601,7 +598,7 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
             }
             if !war && give && request {
                 let (host, guest, _) = access[0];
-                world.edit_deal_payment(i, host, |p| p.open_borders = false);
+                world.revoke_deal_open_borders(i, host);
                 crate::movement::borders::closed(world, host, guest);
                 access[0].2 = false;
             }

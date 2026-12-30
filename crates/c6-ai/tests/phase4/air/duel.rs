@@ -49,7 +49,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    w.edit_congress(|congress| congress.next_session = 330);
+    { w.set_congress_next_session(330); };
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), data)

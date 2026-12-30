@@ -80,12 +80,10 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
     let output = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap());
     let (base, tourism) = output(w.state());
     assert_eq!(tourism, 2 + 2 + 1 + 1);
-    w.edit_congress(|congress| {
-        congress.resolutions.push(Resolution {
+    { w.push_congress_resolution(Resolution {
             target: Target::Heritage(WorkObject::Religious),
             support: false,
-        })
-    });
+        }); };
     // One sculpture earns full tourism while both still suffer the culture penalty.
     assert_eq!(output(w.state()), (base, 2 + 2 + 1));
     w.pillage_building(city, museum);
@@ -104,7 +102,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
             .lifetime,
         3
     );
-    w.edit_congress(|congress| congress.resolutions.clear());
+    { w.clear_congress_resolutions(); };
     assert_eq!(output(checkpoint(w.state()).state()), (base, 6));
 }
 

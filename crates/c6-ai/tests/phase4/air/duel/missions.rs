@@ -213,7 +213,7 @@ fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
         w.set_unit_hp(bomber, 50);
         let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
-        w.edit_arsenal(A, |a| a.weapons = [1, 0]);
+        w.set_weapon_counts(A, [1, 0]);
         w.set_plot_discovered(A, target, true);
         (bomber, patrol, target)
     });
@@ -641,7 +641,7 @@ fn held_strike_drops_if_another_launcher_has_spent_the_only_device() {
         let second = plane(w, A, UnitKind::Bomber, base);
         w.set_unit_movement(unit, MovementPoints::ZERO);
         nuclear::arm(w, target);
-        w.edit_arsenal(A, |a| a.weapons = [1, 0]);
+        w.set_weapon_counts(A, [1, 0]);
         (unit, second, target)
     });
     let launch = |id| {

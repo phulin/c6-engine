@@ -95,32 +95,16 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     world.edit_player(actor, |player| player.change_diplomatic_favor(-cost));
     let turn = world.state().turn();
     {
-        world.edit_congress(|session| {
-            session.set_ballot(actor, vote);
-            if session.pending(actor).next().is_none() {
-                let d = session.delegate_mut(actor);
-                d.submitted = true;
-                d.completed = Some(turn);
-            }
-        })
+        world.cast_congress_ballot(actor, vote, turn)
     };
 }
 
 pub(crate) fn resolve(world: &mut WorldMut<'_>) {
     let rules = world.rules();
     let speed = world.state().game_speed();
-    let mut ballots = world.edit_congress(|c| std::mem::take(&mut c.ballots));
+    let mut ballots = world.take_congress_ballots();
     operations::defaults(rules, world.state(), &mut ballots);
-    let mut agenda = Vec::new();
-    {
-        world.edit_congress(|session| {
-            session.selections.clear();
-            for (_, d) in &mut session.delegates {
-                d.submitted = false;
-            }
-            std::mem::swap(&mut agenda, &mut session.agenda);
-        });
-    };
+    let agenda = world.take_congress_agenda();
     ballots.retain(|(id, _)| major(world.state(), *id));
     if matches!(agenda.first(), Some(Issue::Emergency(_))) {
         for issue in agenda {
@@ -186,7 +170,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
                 }
             })
         }
-        world.edit_congress(|congress| congress.record_decision(turn, winner, &ballots));
+        world.record_congress_resolution(turn, winner, &ballots);
     }
     crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
@@ -220,23 +204,10 @@ pub fn advance(world: &mut WorldMut<'_>) {
     selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {
         let kinds = targets::map_luxuries(rules, world.state()).collect();
-        world.edit_congress(|congress| congress.luxury_targets = Some(kinds));
+        world.set_congress_luxury_targets(kinds);
     }
     {
-        world.edit_congress(|session| {
-            // Regular stage one removes old, failed and completed discussions.
-            // A still-running proposal continues to reserve the sender/target pair.
-            session.begin_regular(turn);
-            session.proposals.clear();
-            session.decided_proposals.retain(|(_, key)| {
-                session
-                    .emergencies
-                    .iter()
-                    .any(|e| e.key == *key && e.accepting_scores())
-            });
-            session.next_session = turn + interval;
-            session.agenda = selection;
-        });
+        world.begin_regular_congress(turn, interval, selection);
     };
     store_favor(world);
 }
@@ -250,10 +221,6 @@ fn store_favor(w: &mut WorldMut<'_>) {
         .map(|(id, p)| (id, p.diplomatic_favor))
         .collect();
     {
-        w.edit_congress(|c| {
-            for (id, favor) in balances {
-                c.delegate_mut(id).entering_favor = favor;
-            }
-        })
+        w.set_entering_diplomatic_favor(&balances)
     };
 }

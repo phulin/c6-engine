@@ -97,8 +97,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         w.edit_player(minor, |player| {
             player.free_luxuries = vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)]
         });
-        w.edit_congress(|congress| {
-            congress.emergency_rewards.push(EmergencyReward {
+        { w.add_emergency_reward(EmergencyReward {
                 key: EmergencyKey {
                     kind: EmergencyKind::CityState,
                     target: ROME,
@@ -108,8 +107,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
                     score: 1,
                 }],
                 success: true,
-            })
-        });
+            }); };
         // The staged capitals and the Roman levy are already on the
         // map before loading the start-of-turn checkpoint.
         visibility::refresh_all(&mut w);

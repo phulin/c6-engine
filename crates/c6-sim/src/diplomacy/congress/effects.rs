@@ -27,7 +27,7 @@ pub(super) fn expire(w: &mut WorldMut<'_>) -> Vec<Resolution> {
         .find(|x| matches!(x.target, Target::Government(_)))
         .map(|x| layouts(w, x.target))
         .unwrap_or_default();
-    let previous = w.edit_congress(|congress| std::mem::take(&mut congress.resolutions));
+    let previous = w.take_congress_resolutions();
     for resolution in &previous {
         if let Target::Migration(owner) = resolution.target {
             // Both signs of the treaty pair +51 with -52 ticks.
@@ -71,15 +71,15 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
                     .filter_map(|(id, _)| super::major(w.state(), id).then_some(id))
                     .collect();
                 for major in majors {
-                    w.edit_arsenal(major, |a| a.weapons = weapons);
+                    w.set_weapon_counts(major, weapons);
                 }
             } else {
-                w.edit_arsenal(id, |a| a.weapons = [0; 2]);
+                w.set_weapon_counts(id, [0; 2]);
             }
         }
         _ => {}
     }
-    w.edit_congress(|congress| congress.resolutions.push(winner));
+    w.add_congress_resolution(winner);
     // Promote the next order against the laws in force at this point
     // in the agenda. A later district ban does not interrupt it.
     if let Target::PowerPlant(plant) = winner.target

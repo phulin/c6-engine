@@ -159,7 +159,7 @@ impl WorldMut<'_> {
 
     /// Registration and cleanup both visit the cities that exist *now*.
     /// Intervening transfers can reset the counter before a route ends.
-    fn update_trade_traffic(&mut self, owner: PlayerId, path: &[PlotId], adding: bool) {
+    pub(super) fn update_trade_traffic(&mut self, owner: PlayerId, path: &[PlotId], adding: bool) {
         for &plot in path {
             if plot.index() >= self.state.board.plot_count() {
                 continue;
@@ -227,20 +227,6 @@ impl WorldMut<'_> {
         }
 
         Some(removed)
-    }
-
-    pub fn edit_trade_route(&mut self, id: TradeRouteId, edit: impl FnOnce(&mut TradeRoute)) {
-        if let Some(route) = self.state.trade_routes.get_mut(id) {
-            let old = (route.owner, route.path.clone());
-            edit(route);
-            let owner = route.owner;
-            if route.owner != old.0 || route.path != old.1 {
-                let new = (route.owner, route.path.clone());
-                self.update_trade_traffic(old.0, &old.1, false);
-                self.update_trade_traffic(new.0, &new.1, true);
-            }
-            self.state.refresh_trade(owner);
-        }
     }
 
     /// Ordinary progress does not re-register cities along the path.

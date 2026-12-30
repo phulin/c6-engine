@@ -300,18 +300,16 @@ fn captured_capital_pressure_and_surviving_buildings() {
     // Defeat in a nuclear emergency leaves both nearby Dark Age Zulu
     // cities with negative strength. The distant capital is out of range.
     w.set_age(owner, c6_rules::Age::Dark);
-    w.edit_congress(|congress| {
-        congress.emergency_rewards.push(EmergencyReward {
-            key: EmergencyKey {
-                kind: EmergencyKind::Nuclear,
-                target: defender,
-            },
-            members: vec![Entrant {
-                player: owner,
-                score: 1,
-            }],
-            success: false,
-        })
+    w.add_emergency_reward(EmergencyReward {
+        key: EmergencyKey {
+            kind: EmergencyKind::Nuclear,
+            target: defender,
+        },
+        members: vec![Entrant {
+            player: owner,
+            score: 1,
+        }],
+        success: false,
     });
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(identity_pressure_q8(r, w.state(), c), -20 * 256);

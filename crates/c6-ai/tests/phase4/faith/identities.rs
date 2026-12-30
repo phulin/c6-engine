@@ -119,10 +119,7 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     let mut sim = checkpoint(&sim, |w| {
         w.set_world_era(c6_rules::Era::Medieval);
         {
-            w.edit_congress(|c| {
-                c.agenda = vec![WorldReligion];
-                c.next_session = 31;
-            });
+            { w.set_congress_agenda(vec![WorldReligion]); w.set_congress_next_session(31); };
         };
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

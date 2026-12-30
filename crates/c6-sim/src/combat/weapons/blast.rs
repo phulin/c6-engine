@@ -174,7 +174,7 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         }
     }
     if city_hits > 0 {
-        w.edit_arsenal(actor, |a| a.city_hits += city_hits);
+        w.add_nuclear_city_hits(actor, city_hits);
     }
     for &p in &plots {
         // AffectBuildings runs before the internal district exclusion.

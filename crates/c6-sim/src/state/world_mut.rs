@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod congress_ops;
 mod archaeology_ops;
 mod great_people_ops;
 mod climate_ops;
@@ -711,9 +712,7 @@ impl<'a> WorldMut<'a> {
             .iter()
             .any(|e| e.0 == city.plot)
         {
-            self.edit_congress(|congress| {
-                congress.last_holy_majorities.retain(|e| e.0 != city.plot)
-            });
+            self.clear_last_holy_majority(city.plot);
         }
         self.plot_changed(city.plot, true);
         self.state.refresh_cities();
@@ -733,17 +732,6 @@ impl<'a> WorldMut<'a> {
     pub fn fire_silo(&mut self, plot: PlotId) {
         self.state.fired_silos.push(plot);
         self.plot_changed(plot, true);
-    }
-
-    pub fn edit_arsenal(
-        &mut self,
-        player: PlayerId,
-        update: impl FnOnce(&mut crate::state::Arsenal),
-    ) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        update(&mut p.arsenal);
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
@@ -872,16 +860,6 @@ impl<'a> WorldMut<'a> {
         &mut self.state.intelligence
     }
 
-    pub fn edit_congress<R>(
-        &mut self,
-        edit: impl FnOnce(&mut crate::state::congress::Congress) -> R,
-    ) -> R {
-        let result = edit(&mut self.state.congress);
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_bonuses();
-        result
-    }
-
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.emergency_access(a, b, open);
@@ -929,40 +907,6 @@ impl<'a> WorldMut<'a> {
                 self.expel_allied_spies(a, b);
             }
         }
-        self.state.waypoints.clear();
-        self.runtime
-            .changes
-            .diplomacy_changed(&mut self.state.derived, a, b);
-        self.state.refresh_bonuses();
-    }
-
-    /// Publish one additional item on an already enacted payment schedule.
-    pub fn edit_deal_payment(
-        &mut self,
-        index: usize,
-        payer: PlayerId,
-        edit: impl FnOnce(&mut crate::state::diplomacy::Payment),
-    ) {
-        self.append_deal_item(index, payer, None, edit);
-    }
-
-    pub fn append_deal_item(
-        &mut self,
-        index: usize,
-        payer: PlayerId,
-        kind: Option<crate::state::diplomacy::Exchange>,
-        edit: impl FnOnce(&mut crate::state::diplomacy::Payment),
-    ) {
-        let d = &mut self.state.diplomacy.deals[index];
-        d.terms.exchange_order.extend(kind);
-        let (a, b) = (d.from, d.to);
-        assert!(d.active && (payer == a || payer == b));
-        edit(if payer == a {
-            &mut d.terms.give
-        } else {
-            &mut d.terms.request
-        });
-        self.state.diplomacy.refresh_agreements(a, b);
         self.state.waypoints.clear();
         self.runtime
             .changes

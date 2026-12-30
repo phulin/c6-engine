@@ -264,26 +264,22 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     };
     // Duel never qualifies on its own. Inject an outstanding discussion
     // to exercise the same activation review after a loyalty transfer.
-    {
-        w.edit_congress(|g| {
-            g.emergencies.push(Emergency {
-                key,
-                stage: Stage::Proposed,
-                objective: Some(plot),
-                victim: Some(ROME),
-                progress: 0,
-                forced_failure: false,
-                success: false,
-                start: 1,
-                end: 0,
-                entrants: vec![Entrant {
-                    player: ROME,
-                    score: 0,
-                }],
-            });
-            g.proposals.push((ROME, key));
-        });
-    };
+    w.push_emergency(Emergency {
+        key,
+        stage: Stage::Proposed,
+        objective: Some(plot),
+        victim: Some(ROME),
+        progress: 0,
+        forced_failure: false,
+        success: false,
+        start: 1,
+        end: 0,
+        entrants: vec![Entrant {
+            player: ROME,
+            score: 0,
+        }],
+    });
+    w.submit_emergency_discussion(ROME, key);
     crate::diplomacy::congress::emergency::review(&mut w, ROME);
     let g = w.state().congress();
     assert_eq!(g.emergency(key).unwrap().stage, Stage::Rejected);

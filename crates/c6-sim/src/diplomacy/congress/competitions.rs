@@ -37,15 +37,7 @@ pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
             && kind.eligible(w.state().world_era(), nobel)
             && w.state().congress().competition(kind).is_none()
         {
-            w.edit_congress(|congress| {
-                congress.competitions.push(Competition {
-                    kind,
-                    stage: Stage::Proposed,
-                    start: turn,
-                    end: 0,
-                    entrants: entrants.clone(),
-                })
-            });
+            w.propose_competition(Competition { kind, stage: Stage::Proposed, start: turn, end: 0, entrants: entrants.clone() });
         }
     }
     let choices: Vec<_> = Kind::ALL
@@ -74,40 +66,16 @@ pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vot
     let passed = entrants.is_some();
     let duration = w.state().game_speed().half(29) as u32 + 1;
     {
-        w.edit_congress(|c| {
-            let event = c.competitions.iter_mut().find(|e| e.kind == kind).unwrap();
-            if let Some(entrants) = entrants {
-                event.stage = Stage::Approved;
-                event.start = turn;
-                event.end = turn + duration;
-                event.entrants = entrants;
-            } else {
-                event.stage = Stage::Rejected;
-                event.end = event.start;
-            }
-        });
+        w.resolve_competition(kind, turn, duration, entrants);
     };
-    w.edit_congress(|edit_congress| {
-        edit_congress.record_decision(
-            turn,
-            crate::state::congress::Resolution {
-                target: crate::state::congress::Target::Competition(kind),
-                support: passed,
-            },
-            ballots,
-        )
-    });
+    w.record_congress_resolution(turn, crate::state::congress::Resolution { target: crate::state::congress::Target::Competition(kind), support: passed }, ballots);
     super::ballots::refund_discussion(w, issue, ballots, passed);
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if !w.state().congress().competitions.is_empty() {
         {
-            w.edit_congress(|c| {
-                for event in &mut c.competitions {
-                    event.entrants.retain(|e| e.player != player);
-                }
-            })
+            w.remove_player_from_competitions(player)
         };
     }
 }
@@ -133,7 +101,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             continue;
         }
         if turn >= c.end + 60 {
-            w.edit_congress(|congress| congress.competitions.retain(|e| e.kind != kind));
+            w.remove_competition(kind);
             continue;
         }
         if !c.accepting_scores() {
@@ -143,15 +111,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             // DoTurn averts a vote with no surviving members before
             // activation. Only an already active event can finish early.
             {
-                w.edit_congress(|session| {
-                    let event = session
-                        .competitions
-                        .iter_mut()
-                        .find(|e| e.kind == kind)
-                        .unwrap();
-                    event.stage = Stage::Rejected;
-                    event.end = event.start;
-                });
+                w.reject_competition(kind);
             };
         } else if turn == c.end || c.entrants.is_empty() {
             let mut completed = c.clone();
@@ -161,9 +121,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             completed.stage = Stage::Completed;
             completed.end = turn.saturating_sub(1);
             {
-                w.edit_congress(|c| {
-                    *c.competitions.iter_mut().find(|e| e.kind == kind).unwrap() = completed.clone()
-                })
+                w.replace_competition(completed.clone())
             };
             for member in &completed.entrants {
                 crate::economy::congress::revoke_projects(w, member.player, Some(kind));
@@ -171,14 +129,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             super::rewards::grant(w, &completed);
             super::emergency::signal(w, None, &completed.entrants, false);
         } else if c.stage == Stage::Approved && turn == c.start + 1 {
-            w.edit_congress(|congress| {
-                congress
-                    .competitions
-                    .iter_mut()
-                    .find(|e| e.kind == kind)
-                    .unwrap()
-                    .stage = Stage::Active
-            });
+            w.set_competition_stage(kind, Stage::Active);
             let members = w
                 .state()
                 .congress()

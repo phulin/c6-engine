@@ -190,7 +190,7 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                 .find(|u| u.key == "giant_death_robot")
                 .unwrap();
             spawn(w, A, robot.kind, 4);
-            w.edit_arsenal(A, |a| a.weapon_programs[d as usize] = true);
+            w.set_weapon_program(A, d, true);
             {
                 if let Some(t) = def.prereq_tech {
                     w.grant_tech(A, t);

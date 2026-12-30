@@ -60,12 +60,7 @@ fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
             w.set_diplomatic_favor(id, 100);
         }
         {
-            w.edit_congress(|c| {
-                c.next_session = 60;
-                c.competitions
-                    .push(record(kind, Stage::Proposed, &[(A, 0), (B, 0)]));
-                c.agenda.push(Issue::Competition(kind));
-            });
+            { w.set_congress_next_session(60); w.propose_competition(record(kind, Stage::Proposed, &[(A, 0), (B, 0)])); w.add_congress_agenda_issue(Issue::Competition(kind)); };
         };
     });
     let invalid = if kind == Kind::WorldGames {
@@ -207,11 +202,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
 fn points_are_whole_positive_changes_by_class_and_never_spending_or_nonmember_awards() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for kind in [Kind::NobelLiterature, Kind::NobelPhysics, Kind::WorldsFair] {
-            w.edit_congress(|congress| {
-                congress
-                    .competitions
-                    .push(record(kind, Stage::Active, &[(A, 0)]))
-            });
+            { w.propose_competition(record(kind, Stage::Active, &[(A, 0)])); };
         }
         for (class, n) in [
             (Class::Scientist, 375),
@@ -243,11 +234,7 @@ fn scores(kind: Kind, score_a: i32, score_b: i32) -> Simulator {
         w.set_turn(59);
         w.set_world_era(Era::Future);
         {
-            w.edit_congress(|c| {
-                c.next_session = 90;
-                c.competitions
-                    .push(record(kind, Stage::Active, &[(A, score_a), (B, score_b)]));
-            });
+            { w.set_congress_next_session(90); w.propose_competition(record(kind, Stage::Active, &[(A, score_a), (B, score_b)])); };
         };
     });
     step(&sim, 60)
@@ -263,9 +250,8 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
         assert_eq!(player.diplomatic_favor, award);
     }
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_congress(|congress| congress.next_session = 120);
+    { state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_congress_next_session(120); };
     let sim = step(&restored(state), 118);
     assert_eq!(
         sim.state()
@@ -310,14 +296,11 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
         w.set_turn(30);
         w.set_world_era(Era::Information);
         {
-            w.edit_congress(|c| {
-                c.next_session = 60;
-                c.competitions.push(record(
+            { w.set_congress_next_session(60); w.propose_competition(record(
                     Kind::ClimateAccords,
                     Stage::Approved,
                     &[(A, 0), (B, 0)],
-                ));
-            });
+                )); };
         };
         {
             w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
@@ -418,14 +401,11 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         w.set_turn(30);
         w.set_world_era(Era::Future);
         {
-            w.edit_congress(|c| {
-                c.next_session = 90;
-                c.competitions.push(record(
+            { w.set_congress_next_session(90); w.propose_competition(record(
                     Kind::SpaceStation,
                     Stage::Approved,
                     &[(A, 0), (B, 0)],
-                ));
-            });
+                )); };
         };
         city
     });
@@ -480,11 +460,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
         w.set_turn(30);
         w.set_world_era(Era::Industrial);
         {
-            w.edit_congress(|c| {
-                c.next_session = 60;
-                c.competitions
-                    .push(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
-            });
+            { w.set_congress_next_session(60); w.propose_competition(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)])); };
         };
         w.change_diplomatic_favor(A, 31);
     });
@@ -579,11 +555,7 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
         w.set_turn(30);
         w.set_world_era(Era::Atomic);
         {
-            w.edit_congress(|c| {
-                c.next_session = 90;
-                c.competitions
-                    .push(record(Kind::WorldGames, Stage::Approved, &[(A, 0), (B, 0)]));
-            });
+            { w.set_congress_next_session(90); w.propose_competition(record(Kind::WorldGames, Stage::Approved, &[(A, 0), (B, 0)])); };
         };
         city
     });
@@ -613,11 +585,7 @@ fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
         let settler = spawn(w, C, UnitKind::Settler, 21);
         w.remove_unit(settler);
         {
-            w.edit_congress(|c| {
-                c.next_session = 60;
-                c.competitions
-                    .push(record(Kind::WorldGames, Stage::Active, &[(C, 100)]));
-            });
+            { w.set_congress_next_session(60); w.propose_competition(record(Kind::WorldGames, Stage::Active, &[(C, 100)])); };
         };
         assert_eq!(c6_sim::lifecycle::reconcile_defeats(w), vec![C]);
         assert!(!w.state().congress().member(Kind::WorldGames, C));

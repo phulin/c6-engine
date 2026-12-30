@@ -46,7 +46,7 @@ fn sortie(bomber_hp: i16) -> (Simulator, Sortie) {
         let foreign = spawn_at(w, B, UnitKind::AircraftCarrier, enemy);
         let bomber = plane(w, B, UnitKind::Bomber, Base::Carrier(foreign));
         w.set_unit_hp(bomber, bomber_hp);
-        w.edit_arsenal(B, |a| a.weapons = [1, 0]);
+        w.set_weapon_counts(B, [1, 0]);
         Sortie {
             deck,
             fighter,

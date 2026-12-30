@@ -349,32 +349,3 @@ impl Congress {
             .is_some_and(|event| event.stage == Stage::Active && event.score(id).is_some())
     }
 }
-
-impl crate::state::WorldMut<'_> {
-    /// Ignore project completions and point awards from nonparticipants.
-    pub fn score_competition(&mut self, actor: PlayerId, kind: CompetitionKind, points: i32) {
-        if points <= 0
-            || !self
-                .state()
-                .congress()
-                .competition(kind)
-                .is_some_and(|c| c.accepting_scores() && c.score(actor).is_some())
-        {
-            return;
-        }
-        {
-            self.edit_congress(|c| {
-                let entry = c
-                    .competitions
-                    .iter_mut()
-                    .find(|ev| ev.kind == kind)
-                    .unwrap()
-                    .entrants
-                    .iter_mut()
-                    .find(|e| e.player == actor)
-                    .unwrap();
-                entry.score = entry.score.saturating_add(points);
-            });
-        };
-    }
-}

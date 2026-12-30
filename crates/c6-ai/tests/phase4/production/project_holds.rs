@@ -215,7 +215,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
             let mut state = sim.snapshot();
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
-            w.edit_arsenal(A, |a| a.weapon_programs[device as usize] = true);
+            w.set_weapon_program(A, device, true);
             {
                 if let Some(t) = def.prereq_tech {
                     w.grant_tech(A, t);

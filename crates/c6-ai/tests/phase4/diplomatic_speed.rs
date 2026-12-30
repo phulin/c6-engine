@@ -318,9 +318,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
                 w.set_diplomatic_favor(p, 100);
             }
             {
-                w.edit_congress(|c| {
-                    c.agenda.push(Issue::Competition(WorldsFair));
-                    c.competitions.push(Competition {
+                { w.add_congress_agenda_issue(Issue::Competition(WorldsFair)); w.propose_competition(Competition {
                         kind: WorldsFair,
                         stage: Stage::Proposed,
                         start: period,
@@ -329,8 +327,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
                             .into_iter()
                             .map(|player| Entrant { player, score: 0 })
                             .collect(),
-                    });
-                });
+                    }); };
             };
         });
         let ballot = |support, votes| {
