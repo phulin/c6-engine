@@ -31,7 +31,8 @@ impl WorldMut<'_> {
                 .into_iter()
                 .filter_map(PlotId::into_option)
             {
-                if self.state.city_at_plot(center).is_some() {
+                if let Some((id, _)) = self.state.city_at_plot(center) {
+                    self.state.changed(super::Change::City(id));
                     self.plot_changed(center, true);
                 }
             }

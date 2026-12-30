@@ -1,5 +1,5 @@
 //! Single unified modifier evaluator for c6-sim.
-//! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
+//! Ordinary reads combine settled contributions with live requirements.
 
 pub(crate) use evaluation::district_bonus;
 mod conversions;
@@ -11,7 +11,8 @@ use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
     TargetKind,
 };
-pub(crate) use plots::PlotSources;
+mod tables;
+pub(crate) use tables::Effects;
 mod evaluation;
 pub use evaluation::Evaluation;
 
@@ -81,6 +82,13 @@ pub fn has_ability(
 
 impl Evaluation<'_, '_> {
     pub fn has_flag(&self, flag: c6_rules::RuleFlag) -> bool {
+        if let Some(table) = self.abilities() {
+            return table.flags.contains(flag as usize)
+                || table
+                    .flag_checks
+                    .iter()
+                    .any(|&(f, m)| f == flag && self.active(m));
+        }
         self.rules
             .modifiers
             .flags(self.player.and_then(|p| p.leader), flag)
@@ -113,17 +121,33 @@ pub(crate) fn coastal_wonders<'a>(
 /// Sum scalar modifiers for `(target, channel)`.
 impl Evaluation<'_, '_> {
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
+        if let Some(table) = self.table(target) {
+            return self.scalar_rows(
+                channel,
+                table.scalars[channel as usize],
+                table.live(*self, channel),
+                |_, _| {},
+            );
+        }
         self.scalar_contributions(target, channel, |_, _| {})
     }
     pub(crate) fn scalar_contributions(
         &self,
         target: TargetKind,
         channel: Channel,
+        record: impl FnMut(&CompiledModifier, i32),
+    ) -> i32 {
+        self.scalar_rows(channel, 0, self.matching(target, channel), record)
+    }
+    fn scalar_rows<'m>(
+        &self,
+        channel: Channel,
+        mut total: i32,
+        rows: impl Iterator<Item = &'m CompiledModifier>,
         mut record: impl FnMut(&CompiledModifier, i32),
     ) -> i32 {
         let (rules, state) = (self.rules, self.state);
-        let mut total = 0i32;
-        for m in self.matching(target, channel) {
+        for m in rows {
             let before = total;
             match m.def.op {
                 ModifierOp::HandicapScale { base, origin, step } => {
@@ -262,6 +286,14 @@ impl<'a> YieldBatch<'a> {
 
     pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &Evaluation) -> Yields {
         let eval = *ctx;
+        if let Some(table) = eval.table(target) {
+            let base = table
+                .yields
+                .iter()
+                .find(|e| e.0 == channel)
+                .map_or(Yields::ZERO, |e| e.1);
+            return base + self.sum_entries(eval, table.live(eval, channel), channel, None);
+        }
         self.sum_entries(eval, eval.matching(target, channel), channel, None)
     }
 

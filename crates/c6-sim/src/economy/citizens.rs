@@ -1,7 +1,7 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
 use crate::WorldMut;
-use crate::modifiers::{PlotSources, YieldBatch};
+use crate::modifiers::YieldBatch;
 use crate::state::{City, GameState, YieldMask};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
@@ -49,13 +49,7 @@ pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option
     Some(jobs)
 }
 
-fn jobs(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    p: PlotId,
-    sources: Option<&PlotSources>,
-) -> Option<Jobs> {
+fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     let b = s.board();
     if b.city_owner(p) != Some(c.id)
         || p == c.plot
@@ -69,7 +63,7 @@ fn jobs(
     }
     let jobs = specialists(r, s, p).unwrap_or_else(|| Jobs {
         capacity: 1,
-        yields: super::yields::prepared_plot(r, s, p, c.owner, sources),
+        yields: super::yields::plot_yields(r, s, p, Some(c.owner)),
     });
     let y = jobs.yields;
     (jobs.capacity > 0
@@ -80,7 +74,7 @@ fn jobs(
 }
 
 pub(crate) fn can_work(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> bool {
-    jobs(r, s, c, p, None).is_some()
+    jobs(r, s, c, p).is_some()
 }
 
 fn count(plots: &[PlotId], p: PlotId) -> u8 {
@@ -154,7 +148,6 @@ pub fn managed_plots(
     id: CityId,
 ) -> Option<Vec<ManagedPlot>> {
     let city = s.cities().get(id).filter(|c| c.owner == actor)?;
-    let sources = PlotSources::new(r, s, actor, Some(id));
     Some(
         s.board()
             .geometry()
@@ -169,7 +162,7 @@ pub fn managed_plots(
                         yields: super::city_center_yields(r, s, plot, actor),
                     });
                 }
-                let slot = jobs(r, s, city, plot, sources.as_ref())?;
+                let slot = jobs(r, s, city, plot)?;
                 Some(ManagedPlot {
                     plot,
                     capacity: slot.capacity,
@@ -202,7 +195,7 @@ pub fn next_lock(
     // ForceWorkerToPlot still compares the old lock with capacity zero
     // and reallocates the city's workers. Only offer that reset while
     // workers remain there, never a new assignment to a closed site.
-    let capacity = match jobs(r, s, c, plot, None) {
+    let capacity = match jobs(r, s, c, plot) {
         Some(job) => job.capacity,
         None if c.worked_plots.contains(&plot) => 0,
         None => return None,
@@ -327,7 +320,6 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     let Some(c) = s.cities().get(id) else {
         return;
     };
-    let sources = PlotSources::new(r, s, c.owner, Some(id));
     let pop = c.population as usize;
     let focus = c.citizen_focus.masks();
     // TryAssignAllWorkers preserves existing jobs, even when the harvest
@@ -344,7 +336,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
     for plot in s.board().geometry().city_plots(c.plot) {
-        let Some(job) = jobs(r, s, c, plot, sources.as_ref()) else {
+        let Some(job) = jobs(r, s, c, plot) else {
             continue;
         };
         let forced = count(&c.locked_plots, plot).min(job.capacity);
@@ -373,13 +365,8 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     }
     let available = additional.unwrap_or_else(|| pop.saturating_sub(worked.len()));
     if available > 0 && !slots.is_empty() {
-        let opening = super::yields::opening_for_workers(
-            &mut YieldBatch::new(r, s),
-            c,
-            &worked,
-            None,
-            sources.as_ref(),
-        );
+        let opening =
+            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), c, &worked, None);
         // FixedPoint::AsInt floors the signed surplus before negation.
         let needed = (-(opening.surplus_q8(c.population) >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);

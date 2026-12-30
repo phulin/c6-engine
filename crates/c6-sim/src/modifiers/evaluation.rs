@@ -1,8 +1,4 @@
-//! Most entries of a bucket belong to policies, buildings or promotions
-//! that the subject doesn't have. Rule those out by type before evaluating.
 use super::*;
-use c6_rules::Sources;
-
 #[derive(Clone, Copy)]
 pub struct Evaluation<'a, 'r> {
     pub(crate) rules: &'r CompiledRules,
@@ -94,7 +90,12 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             .map_or(0, |p| 1 + p.repeated_techs as i32)
     }
     #[inline]
-    pub(super) fn source(self, m: &CompiledModifier, plot_city: Option<CityId>) -> bool {
+    pub(super) fn attached(self, m: &CompiledModifier) -> bool {
+        let plot_city = if m.def.target == TargetKind::Plot {
+            self.plot.and_then(|p| self.state.board().city_owner(p))
+        } else {
+            None
+        };
         let state = self.state;
         let source = m.source;
         let target = m.def.target;
@@ -170,14 +171,9 @@ impl<'a, 'r> Evaluation<'a, 'r> {
 
     #[inline]
     pub(crate) fn active(self, m: &CompiledModifier) -> bool {
-        let plot_city = if m.def.target == TargetKind::Plot {
-            self.plot.and_then(|p| self.state.board().city_owner(p))
-        } else {
-            None
-        };
-        if !self.source(m, plot_city) {
-            return false;
-        }
+        self.attached(m) && self.requirements(m)
+    }
+    pub(super) fn requirements(self, m: &CompiledModifier) -> bool {
         if m.def.channel == Channel::CityPower
             && m.def.predicate
                 == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
@@ -216,59 +212,16 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         self.matches(&m.def.predicate)
     }
 
-    /// Whether the subject could have any source in this run.
-    #[inline]
-    fn any(&self, target: TargetKind, sources: &Sources) -> bool {
-        let Some(player) = self.player else {
-            return false;
-        };
-        match sources {
-            Sources::Any => true,
-            Sources::Belief => {
-                player.pantheon.is_some()
-                    || player.religion.is_some()
-                    || self.city.is_some_and(|c| c.majority_religion().is_some())
-            }
-            Sources::Policy(mask) => player
-                .active_policies
-                .iter()
-                .any(|k| mask.contains(k.index())),
-            Sources::Government(mask) => mask.contains(player.government.index()),
-            // These find the building in another city.
-            Sources::Building(_) if matches!(target, TargetKind::Player | TargetKind::Plot) => true,
-            Sources::Building(mask) => self
-                .city
-                .is_some_and(|c| mask.intersects(&c.buildings.into())),
-            Sources::District(mask) => self.city.is_some_and(|c| {
-                c.districts
-                    .iter()
-                    .filter_map(|&id| self.state.districts().get(id))
-                    .any(|d| mask.contains(d.kind.index()))
-            }),
-            Sources::Promotion(mask) => self.unit.is_some_and(|u| mask.intersects(&u.promotions)),
-            Sources::Unit(mask) => self.unit.is_some_and(|u| mask.contains(u.kind.index())),
-        }
-    }
-
-    /// The entries worth evaluating, in catalog order.
-    #[inline]
-    pub(crate) fn entries(
+    pub(crate) fn catalog(
         self,
         target: TargetKind,
         channel: Channel,
     ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
-        let rules = self.rules;
-        rules
-            .modifiers
-            .runs(target, channel)
+        let modifiers = &self.rules.modifiers;
+        modifiers
+            .slice(target, channel)
             .iter()
-            .filter(move |run| self.any(target, &run.sources))
-            .flat_map(|run| rules.modifiers.run(run))
-            .chain(
-                rules
-                    .modifiers
-                    .traits(self.player.and_then(|p| p.leader), target, channel),
-            )
+            .chain(modifiers.traits(self.player.and_then(|p| p.leader), target, channel))
     }
     #[inline]
     pub(crate) fn matching(
@@ -276,7 +229,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         target: TargetKind,
         channel: Channel,
     ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
-        self.entries(target, channel)
+        self.catalog(target, channel)
             .filter(move |m| self.active(m))
     }
 }
@@ -306,7 +259,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skipping_absent_sources_keeps_every_active_entry_in_order() {
+    fn cached_totals_match_catalog_after_edits() {
         let rules = c6_rules::stock_rules();
         let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
         let owner = PlayerId::new(0);
@@ -368,20 +321,23 @@ mod tests {
                 Evaluation::for_unit(rules, s, s.units().get(uid).unwrap(), plot),
             ] {
                 for &(target, channel) in &hooks {
-                    let actual: Vec<_> = ctx
-                        .matching(target, channel)
-                        .map(std::ptr::from_ref)
-                        .collect();
-                    let leader = s.players().get(owner).unwrap().leader;
-                    let expected: Vec<_> = rules
-                        .modifiers
-                        .slice(target, channel)
-                        .iter()
-                        .chain(rules.modifiers.traits(leader, target, channel))
-                        .filter(|m| ctx.active(m))
-                        .map(std::ptr::from_ref)
-                        .collect();
-                    assert_eq!(actual, expected, "step {step}, {target:?} {channel:?}");
+                    let actual: Vec<_> = ctx.matching(target, channel).collect();
+                    assert_eq!(
+                        ctx.sum_i32(target, channel),
+                        ctx.scalar_contributions(target, channel, |_, _| {}),
+                        "step {step}, {target:?} {channel:?}"
+                    );
+                    let expected = YieldBatch::new(rules, s).sum_entries(
+                        ctx,
+                        actual.iter().copied(),
+                        channel,
+                        None,
+                    );
+                    assert_eq!(
+                        ctx.sum_yields(target, channel),
+                        expected,
+                        "step {step}, {target:?} {channel:?}"
+                    );
                     matched += actual.len();
                 }
             }

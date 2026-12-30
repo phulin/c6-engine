@@ -26,6 +26,7 @@ pub(crate) struct Derived {
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
+    pub(crate) effects: crate::modifiers::Effects,
 }
 pub(super) enum Change {
     Tile(PlotId),
@@ -45,6 +46,10 @@ impl GameState {
         self.derived.0.get_or_init(|| {
             Arc::new(Derived {
                 tick: 0,
+                effects: crate::modifiers::Effects::new(
+                    self.players().slot_count(),
+                    self.cities().slot_count(),
+                ),
                 tile_tick: vec![0; self.board().plot_count()],
                 player_tick: vec![0; self.players().slot_count()],
                 city_tick: vec![0; self.cities().slot_count()],
@@ -191,11 +196,19 @@ impl Cache {
         use Change::*;
         match change {
             Tile(p) => d.tile_tick[p.index()] = tick,
-            Player(id) | Trade(id) => touch(&mut d.player_tick, id.index()),
-            City(id) => touch(&mut d.city_tick, id.index()),
+            Player(id) => {
+                d.effects.player_changed(id);
+                touch(&mut d.player_tick, id.index());
+            }
+            Trade(id) => touch(&mut d.player_tick, id.index()),
+            City(id) => {
+                d.effects.city_changed(id);
+                touch(&mut d.city_tick, id.index());
+            }
             Relations(a, b) => {
                 for id in [a, b] {
                     if id.is_some() {
+                        d.effects.player_changed(id);
                         touch(&mut d.player_tick, id.index());
                     }
                 }

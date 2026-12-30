@@ -2,8 +2,8 @@
 
 use crate::defs::{AttackMode, Domain, Era, Feature, Ruleset, Terrain, UnitClass};
 use c6_core::{
-    BitMask192, BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, PromotionKind,
-    TechKind, UnitKind, WonderKind, Yields,
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, PromotionKind, TechKind,
+    UnitKind, WonderKind, Yields,
 };
 use serde::{Deserialize, Serialize};
 
@@ -585,67 +585,6 @@ impl ModifierDef {
     }
 }
 
-/// Consecutive entries of a bucket whose sources have the same type, in
-/// catalog order. A context without any of the sources skips the whole run.
-#[derive(Clone, Debug)]
-pub struct SourceRun {
-    pub sources: Sources,
-    range: std::ops::Range<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sources {
-    /// Test each entry.
-    Any,
-    Belief,
-    Policy(BitMask192),
-    Government(BitMask192),
-    Building(BitMask192),
-    District(BitMask192),
-    Promotion(BitMask192),
-    Unit(BitMask192),
-}
-
-impl Sources {
-    fn of(source: ModifierSource) -> Self {
-        let (group, index): (fn(BitMask192) -> Self, _) = match source {
-            ModifierSource::Belief(..) => return Self::Belief,
-            ModifierSource::Policy(k) => (Self::Policy, k.index()),
-            ModifierSource::Government(k) => (Self::Government, k.index()),
-            ModifierSource::Building(k) => (Self::Building, k.index()),
-            ModifierSource::District(k) => (Self::District, k.index()),
-            ModifierSource::Promotion(k) => (Self::Promotion, k.index()),
-            ModifierSource::Unit(k) => (Self::Unit, k.index()),
-            _ => return Self::Any,
-        };
-        // Larger catalogs than a mask can describe are always tested.
-        if index >= BitMask192::CAPACITY {
-            return Self::Any;
-        }
-        let mut mask = BitMask192::default();
-        mask.insert(index);
-        group(mask)
-    }
-
-    /// Extend a run by one more source of the same type.
-    fn join(&mut self, other: Self) -> bool {
-        use Sources::*;
-        match (self, other) {
-            (Any, Any) | (Belief, Belief) => true,
-            (Policy(a), Policy(b))
-            | (Government(a), Government(b))
-            | (Building(a), Building(b))
-            | (District(a), District(b))
-            | (Promotion(a), Promotion(b))
-            | (Unit(a), Unit(b)) => {
-                a.union_with(&b);
-                true
-            }
-            _ => false,
-        }
-    }
-}
-
 /// Shared flag sources that can be ruled out using only the unit kind
 /// and learned promotions. Any other source needs full evaluation.
 #[derive(Clone, Debug, Default)]
@@ -682,9 +621,6 @@ pub struct CompiledModifiers {
     entries: Vec<CompiledModifier>,
     offsets: Vec<u32>,
     flag_sources: Vec<Option<FlagSources>>,
-    /// Shared entries by source type, indexed through `run_offsets`.
-    runs: Vec<SourceRun>,
-    run_offsets: Vec<u32>,
 }
 
 impl CompiledModifiers {
@@ -786,31 +722,10 @@ impl CompiledModifiers {
         {
             return Err((m.source, m.def.channel, m.def.op));
         }
-        let mut runs: Vec<SourceRun> = Vec::new();
-        let mut run_offsets = vec![0];
-        for bucket in offsets[..=Self::HOOKS].windows(2) {
-            let first = runs.len();
-            for i in bucket[0]..bucket[1] {
-                let sources = Sources::of(entries[i as usize].source);
-                if let Some(run) = runs[first..].last_mut()
-                    && run.sources.join(sources)
-                {
-                    run.range.end = i + 1;
-                } else {
-                    runs.push(SourceRun {
-                        sources,
-                        range: i..i + 1,
-                    });
-                }
-            }
-            run_offsets.push(runs.len() as u32);
-        }
         Ok(Self {
             entries,
             offsets,
             flag_sources,
-            runs,
-            run_offsets,
         })
     }
 
@@ -884,16 +799,33 @@ impl CompiledModifiers {
             })
     }
 
-    /// The runs of `slice(target, channel)`, in order.
-    #[inline]
-    pub fn runs(&self, target: TargetKind, channel: Channel) -> &[SourceRun] {
-        let i = Self::bucket_index(target, channel);
-        &self.runs[self.run_offsets[i] as usize..self.run_offsets[i + 1] as usize]
+    /// Shared effects precede leader and civilization effects in every bucket.
+    pub fn effects(
+        &self,
+        leader: Option<crate::Leader>,
+        target: TargetKind,
+    ) -> impl Iterator<Item = &CompiledModifier> {
+        let first = target as usize * Channel::COUNT;
+        self.range(leader, first, first + Channel::COUNT)
     }
-
-    #[inline]
-    pub fn run(&self, run: &SourceRun) -> &[CompiledModifier] {
-        &self.entries[run.range.start as usize..run.range.end as usize]
+    pub fn abilities(
+        &self,
+        leader: Option<crate::Leader>,
+    ) -> impl Iterator<Item = &CompiledModifier> {
+        self.range(leader, Self::FLAGS, Self::STRIDE)
+    }
+    fn range(
+        &self,
+        leader: Option<crate::Leader>,
+        start: usize,
+        end: usize,
+    ) -> impl Iterator<Item = &CompiledModifier> {
+        std::iter::once(0)
+            .chain(leader.map(|id| (id as usize + 1) * Self::STRIDE))
+            .flat_map(move |base| {
+                &self.entries
+                    [self.offsets[base + start] as usize..self.offsets[base + end] as usize]
+            })
     }
 
     #[inline]

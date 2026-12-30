@@ -93,11 +93,11 @@ pub(crate) fn movement_bonuses(
     let ctx = Evaluation::for_unit(rules, state, u, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
 
-    for m in ctx.entries(target, channel) {
+    for m in ctx.catalog(target, channel) {
         let ModifierOp::Add(n) = m.def.op else {
             continue;
         };
-        if !ctx.source(m, None) {
+        if !ctx.attached(m) {
             continue;
         }
         if depends_on_territory(&m.def.predicate) {

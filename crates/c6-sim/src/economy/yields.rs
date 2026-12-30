@@ -1,7 +1,7 @@
 //! Recurring yields, housing, amenities, district adjacency and citizen assignment.
 
 use super::trade;
-use crate::modifiers::{self, Evaluation, PlotSources};
+use crate::modifiers::{self, Evaluation};
 use crate::state::GameState;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
@@ -25,7 +25,7 @@ pub fn plot_yields(
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> Yields {
-    tile::<false>(rules, state, plot, observer, None)
+    tile::<false>(rules, state, plot, observer)
 }
 
 /// XP2 compares the full plot with its natural output. Plot modifiers
@@ -36,17 +36,7 @@ pub(crate) fn developed_yields(
     p: PlotId,
     actor: PlayerId,
 ) -> Yields {
-    tile::<false>(r, s, p, Some(actor), None) - tile::<true>(r, s, p, Some(actor), None)
-}
-
-pub(super) fn prepared_plot(
-    rules: &CompiledRules,
-    state: &GameState,
-    plot: PlotId,
-    owner: PlayerId,
-    sources: Option<&PlotSources>,
-) -> Yields {
-    tile::<false>(rules, state, plot, Some(owner), sources)
+    tile::<false>(r, s, p, Some(actor)) - tile::<true>(r, s, p, Some(actor))
 }
 
 fn tile<const NATURAL: bool>(
@@ -54,7 +44,6 @@ fn tile<const NATURAL: bool>(
     state: &GameState,
     plot: PlotId,
     observer: Option<PlayerId>,
-    sources: Option<&PlotSources>,
 ) -> Yields {
     // XP2 GetYield retains terrain and resource output under fallout.
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
@@ -237,10 +226,7 @@ fn tile<const NATURAL: bool>(
     if !NATURAL && let Some(player) = b.owner(plot) {
         let mut ctx = Evaluation::for_player(rules, state, player);
         ctx.plot = Some(plot);
-        y += match sources {
-            Some(rows) => rows.sum(&ctx),
-            None => ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat),
-        };
+        y += ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
     }
     if crate::disasters::drought_penalty(rules, state, plot) {
         y.food = (y.food - 100).max(0);
@@ -578,12 +564,11 @@ fn opening_for_item(
     city_id: CityId,
     item: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
-    let (rules, state) = batch.snapshot();
+    let (_, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
     };
-    let sources = PlotSources::new(rules, state, city.owner, Some(city_id));
-    opening_for_workers(batch, city, &city.worked_plots, item, sources.as_ref())
+    opening_for_workers(batch, city, &city.worked_plots, item)
 }
 
 pub(super) fn opening_for_workers(
@@ -591,11 +576,10 @@ pub(super) fn opening_for_workers(
     city: &crate::state::City,
     workers: &[PlotId],
     item: Option<crate::state::ProductionItem>,
-    sources: Option<&PlotSources>,
 ) -> OpeningYields {
     let city_id = city.id;
     let (rules, state) = batch.snapshot();
-    let output = |p| prepared_plot(rules, state, p, city.owner, sources);
+    let output = |p| plot_yields(rules, state, p, Some(city.owner));
     let mut y = output(city.plot);
 
     for &plot in &city.territory {

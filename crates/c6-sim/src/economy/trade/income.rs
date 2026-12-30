@@ -89,7 +89,7 @@ pub(super) fn sent(
 ) -> Yields {
     use c6_rules::ModifierOp::*;
     let rows = eval
-        .entries(c6_rules::TargetKind::City, Channel::TradeSent)
+        .catalog(c6_rules::TargetKind::City, Channel::TradeSent)
         .filter(|m| {
             let private = matches!(
                 m.def.op,

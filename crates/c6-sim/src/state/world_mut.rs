@@ -861,6 +861,9 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn edit_religion(&mut self, id: ReligionId, change: impl FnOnce(&mut Religion)) {
+        for i in 0..self.state.players.slot_count() {
+            self.state.changed(Change::Player(PlayerId::from_index(i)));
+        }
         if let Some(religion) = self.state.religions.get_mut(id) {
             change(religion);
             if let Some(p) = self.state.players.get_mut(religion.founder) {
