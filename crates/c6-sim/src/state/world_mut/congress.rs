@@ -79,7 +79,7 @@ impl WorldMut<'_> {
                         .is_some_and(|k| k.category() == category)
                         && let Some(patron) = self.state.suzerain(id)
                     {
-                        self.patron_bonus(patron);
+                        self.patron_bonus(patron, id);
                     }
                 }
                 self.state

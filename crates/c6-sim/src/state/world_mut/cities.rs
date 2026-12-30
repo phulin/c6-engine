@@ -936,12 +936,9 @@ impl WorldMut<'_> {
 
     pub fn set_city_power_demand(&mut self, id: CityId, rules: &c6_rules::CompiledRules) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let previous = city.power_demand;
+            // A repaired consumer can rejoin the dispatch list without changing
+            // the numeric load. Re-evaluate its regional output in that case.
             city.refresh_power_demand(rules);
-            if city.power_demand == previous {
-                self.state.touch_city(id);
-                return;
-            }
         }
         self.state.power_changed(id);
     }
@@ -1215,7 +1212,7 @@ impl WorldMut<'_> {
             c.districts = districts;
             c.buildings = buildings;
         }
-        self.structure_changed(id);
+        self.replacement_structures(id);
     }
 
     pub fn reset_city_after_transfer(&mut self, id: CityId, loyalty: i16) {
@@ -1271,7 +1268,7 @@ impl WorldMut<'_> {
         } else {
             (Vec::new(), c6_core::BitMask128::EMPTY)
         };
-        self.structure_changed(id);
+        self.replacement_structures(id);
         result
     }
 

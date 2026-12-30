@@ -116,10 +116,10 @@ impl WorldMut<'_> {
             }
         }
         if minor && let Some(patron) = self.state.suzerain(id) {
-            self.patron_bonus(patron);
+            self.patron_bonus(patron, id);
         }
         self.state.envoy_thresholds(id);
-        self.city_state_bonuses(id);
+        self.city_state_bonuses(id, None);
     }
 
     pub fn retain_district_bonus(

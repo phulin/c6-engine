@@ -68,10 +68,7 @@ impl WorldMut<'_> {
     pub fn unlock_government_legacy(&mut self, player: PlayerId, tier: u8) {
         if let Some(p) = self.state.players.get_mut(player) {
             crate::progression::government::unlock_legacy(self.rules, p, tier);
-            self.empire_tables(player);
-            let cities = self.state.players.get(player).unwrap().cities.clone();
-            self.state.owned_yields(&cities);
-            self.state.player_trade(player);
+            self.state.touch_player(player);
         }
     }
 }

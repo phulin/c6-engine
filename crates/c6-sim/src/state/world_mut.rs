@@ -281,11 +281,8 @@ impl<'a> WorldMut<'a> {
         for (_, p) in self.state.players.iter_mut() {
             p.cumulative_tourism.resize(n, 0);
         }
-        self.empire_tables(id);
-        if let Some(p) = self.state.players.get(id) {
-            self.state.owned_yields(&p.cities.clone());
-        }
-        self.state.player_trade(id);
+        self.state.player_tables(id);
+        self.refresh_unit_effects(id);
         self.state.envoy_thresholds(id);
         self.state.refresh_resource_knowledge(id);
         self.state.refresh_privileges(id);
@@ -1042,25 +1039,49 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    fn city_state_bonuses(&mut self, id: PlayerId) {
+    // Auckland's production on coast is the only city-state bonus in tile output.
+    fn auckland_coast(&mut self, id: PlayerId) {
+        if !self.state.derived.warm() {
+            return;
+        }
+        for city in self.state.players.get(id).unwrap().cities.clone() {
+            let c = self.state.cities.get(city).unwrap();
+            let plots: Vec<_> = c
+                .territory
+                .iter()
+                .copied()
+                .filter(|&p| self.board().terrain(p) == c6_rules::Terrain::Coast)
+                .collect();
+            if !plots.is_empty() {
+                self.state.tile_output(&plots);
+                self.state.refresh_workers(city);
+            }
+        }
+    }
+
+    fn city_state_bonuses(&mut self, id: PlayerId, minor: Option<PlayerId>) {
         self.runtime.changes.supply.insert(id.index());
         self.empire_tables(id);
-        if let Some(p) = self.state.players.get(id) {
-            self.state.owned_yields(&p.cities.clone());
+        if minor.is_none_or(|m| {
+            self.state.players.get(m).and_then(|p| p.city_state)
+                == Some(c6_rules::CityState::Auckland)
+        }) {
+            self.auckland_coast(id);
         }
+        self.empire_income(id);
         self.state.player_trade(id);
         self.state.refresh_privileges(id);
         self.state.regional_reach(id);
     }
 
-    fn patron_bonus(&mut self, patron: PlayerId) {
+    fn patron_bonus(&mut self, patron: PlayerId, minor: PlayerId) {
         self.state.envoy_thresholds(patron);
-        self.city_state_bonuses(patron);
+        self.city_state_bonuses(patron, Some(minor));
         if let Some(ally) = self
             .state
             .ally_at_level(patron, c6_rules::Alliance::Economic, 3)
         {
-            self.city_state_bonuses(ally);
+            self.city_state_bonuses(ally, Some(minor));
         }
     }
 
@@ -1083,7 +1104,7 @@ impl<'a> WorldMut<'a> {
                 self.state.refresh_city_trade(city);
             }
             for id in old.into_iter().chain(new) {
-                self.patron_bonus(id);
+                self.patron_bonus(id, minor);
             }
         }
     }
@@ -1096,9 +1117,17 @@ impl<'a> WorldMut<'a> {
                 .get(minor)
                 .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
             {
+                let before = self.state.supplying_patron(minor);
                 self.influence_changed(sender, minor);
-                if self.state.receives_suzerain_bonus(sender, minor) {
-                    self.city_state_bonuses(sender);
+                // A change of patron already updates both players and their economic allies.
+                if before == self.state.supplying_patron(minor)
+                    && (before == Some(sender)
+                        || self
+                            .state
+                            .ally_at_level(sender, c6_rules::Alliance::Economic, 3)
+                            .is_some_and(|a| Some(a) == before))
+                {
+                    self.city_state_bonuses(sender, Some(minor));
                 }
             }
         }
@@ -1107,8 +1136,8 @@ impl<'a> WorldMut<'a> {
     fn alliance_changed(&mut self, a: PlayerId, b: PlayerId, kind: Option<c6_rules::Alliance>) {
         // Only an economic alliance can share a partner's suzerain bonuses.
         if kind == Some(c6_rules::Alliance::Economic) {
-            self.city_state_bonuses(a);
-            self.city_state_bonuses(b);
+            self.city_state_bonuses(a, None);
+            self.city_state_bonuses(b, None);
         } else {
             self.state.player_trade(a);
             self.state.player_trade(b);

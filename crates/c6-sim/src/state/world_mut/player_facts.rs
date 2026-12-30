@@ -3,6 +3,33 @@ use c6_core::EntityId;
 use c6_core::{BitMask64, BitMask128, CityId, CivicKind, PlayerId, PlotId, TechKind};
 use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
+    pub(super) fn civic_effects(&mut self, id: PlayerId, civic: CivicKind) {
+        self.apply_unlocks(id, self.rules.unlocks.civic(civic));
+        if !self.state.derived.warm() {
+            return;
+        }
+        let p = self.state.players.get(id).unwrap();
+        let early = self
+            .rules
+            .leader(p.leader)
+            .and_then(|l| l.forest_planting_unlock);
+        // Both planting unlocks affect the same old-growth woods.
+        if self.rules.forest_planting != Some(civic) && early != Some(civic) {
+            return;
+        }
+        let b = self.board();
+        let plots = p
+            .cities
+            .iter()
+            .filter_map(|&c| self.state.cities.get(c))
+            .flat_map(|c| c.territory.iter().copied())
+            .filter(|&plot| {
+                b.feature(plot) == c6_rules::Feature::Woods && !b.has_feature_been_added(plot)
+            })
+            .collect();
+        self.state.refresh_territory(plots, &[]);
+    }
+
     pub(super) fn apply_unlocks(&mut self, id: PlayerId, row: &c6_rules::ResearchUnlocks) {
         if !self.state.derived.warm() {
             return;
@@ -17,8 +44,8 @@ impl WorldMut<'_> {
         }
         if row.city_modifiers
             || row.plot_modifiers
-            || row.improvement_yields.0 != 0
-            || row.adjacent_yields.0 != 0
+            || !row.improvement_yields.is_empty()
+            || !row.adjacent_yields.is_empty()
         {
             for city in self.state.players.get(id).unwrap().cities.clone() {
                 if row.city_modifiers || row.plot_modifiers {
@@ -30,11 +57,11 @@ impl WorldMut<'_> {
                 }
                 let b = self.board();
                 let mut plots = Vec::new();
-                if row.improvement_yields.0 != 0 || row.adjacent_yields.0 != 0 {
+                if !row.improvement_yields.is_empty() || !row.adjacent_yields.is_empty() {
                     for &p in &self.state.cities.get(city).unwrap().territory {
                         if b.improvement(p)
                             .is_some_and(|k| row.improvement_yields.contains(k.index()))
-                            || row.adjacent_yields.0 != 0
+                            || !row.adjacent_yields.is_empty()
                                 && b.geometry()
                                     .neighbors_raw(p)
                                     .into_iter()
@@ -60,24 +87,16 @@ impl WorldMut<'_> {
                 }
             }
         }
-        if row.reveals.0 != 0 {
+        if !row.reveals.is_empty() {
             self.revealed_deposits(id, row.reveals);
         }
         // Peter compares distinct techs and civics with each major partner.
-        for i in 0..self.state.players.slot_count() {
-            let owner = PlayerId::from_index(i);
-            if let Some(p) = self.state.players.get(owner)
-                && p.leader == Some(Leader::Peter)
-            {
-                if id == owner {
-                    for city in p.cities.clone() {
-                        self.state.refresh_route_total(city);
-                    }
-                } else {
-                    self.state.dominant_trade(owner, id);
-                }
-            }
-        }
+        self.state.reprice_routes(|a, b| {
+            a.leader == Some(Leader::Peter)
+                && a.id != b.id
+                && b.kind == crate::state::PlayerKind::Major
+                && (a.id == id || b.id == id)
+        });
     }
 
     pub(super) fn revealed_deposits(&mut self, player: PlayerId, reveals: BitMask64) {
@@ -157,8 +176,11 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             let changed = BitMask128(p.facts.civics.0 ^ known.0);
             p.set_civics(known);
-            for i in changed.iter_ones().filter(|&i| i < self.rules.civics.len()) {
-                self.apply_unlocks(player, self.rules.unlocks.civic(self.rules.civics[i].kind));
+            for i in changed
+                .iter_ones()
+                .take_while(|&i| i < self.rules.civics.len())
+            {
+                self.civic_effects(player, self.rules.civics[i].kind);
             }
         }
     }
@@ -169,7 +191,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.insert(civic.index());
         if changed {
-            self.apply_unlocks(player, self.rules.unlocks.civic(civic));
+            self.civic_effects(player, civic);
         }
         changed
     }
@@ -183,8 +205,7 @@ impl WorldMut<'_> {
                     .state
                     .has_city_state_bonus(player, c6_rules::CityState::Auckland)
             {
-                let cities = self.state.players.get(player).unwrap().cities.clone();
-                self.state.owned_yields(&cities);
+                self.auckland_coast(player);
             }
         }
     }
@@ -262,7 +283,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.remove(civic.index());
         if changed {
-            self.apply_unlocks(player, self.rules.unlocks.civic(civic));
+            self.civic_effects(player, civic);
         }
         changed
     }

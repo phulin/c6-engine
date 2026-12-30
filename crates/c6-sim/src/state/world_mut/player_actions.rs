@@ -513,7 +513,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_civic(p, def);
             p.district_discounts = None;
-            self.apply_unlocks(id, self.rules.unlocks.civic(def.kind));
+            self.civic_effects(id, def.kind);
         }
     }
     pub fn finish_civic(&mut self, id: PlayerId, civic: CivicKind, opens: bool) {
@@ -1028,9 +1028,17 @@ impl WorldMut<'_> {
     }
     pub fn set_free_luxuries(&mut self, id: PlayerId, value: Vec<(ResourceKind, u8)>) {
         if let Some(p) = self.state.players.get_mut(id) {
-            p.free_luxuries = value;
+            let previous = std::mem::replace(&mut p.free_luxuries, value);
+            let mut resources = c6_core::BitMask64::EMPTY;
+            for &(kind, _) in previous.iter().chain(&p.free_luxuries) {
+                resources.insert(kind.index());
+            }
+            for i in resources.iter_ones() {
+                self.state
+                    .refresh_domestic(id, self.rules.resources[i].kind);
+            }
             self.state.touch_player(id);
-            self.state.refresh_resource_knowledge(id);
+            self.runtime.changes.supply.0 |= self.state.supply_recipients(id).0;
         }
     }
     pub fn set_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, value: i32) {
@@ -1460,7 +1468,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_civic(value);
-        self.apply_unlocks(id, self.rules.unlocks.civic(value));
+        self.civic_effects(id, value);
     }
 
     pub fn extend_active_policies(

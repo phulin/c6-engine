@@ -472,7 +472,7 @@ impl GameState {
         }
     }
 
-    fn refresh_territory(&mut self, mut plots: Vec<PlotId>, cities: &[CityId]) {
+    pub(super) fn refresh_territory(&mut self, mut plots: Vec<PlotId>, cities: &[CityId]) {
         plots.sort_unstable();
         plots.dedup();
         self.refresh_tiles(&plots);
@@ -1063,6 +1063,12 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.grant_tech(actor, c6_core::TechKind::Masonry);
     check(w.state());
     let original = w.state().clone();
+    w.grant_tech(actor, c6_core::TechKind::Archery);
+    w.set_route(plot, c6_core::RouteTier::Ancient);
+    w.set_city_occupied(city, true);
+    w.set_city_occupied(city, false);
+    w.add_city_pressure_q8(city, c6_core::ReligionId::NONE, 256);
+    w.set_city_dispatch_power(city, 0, 0);
     w.set_city_hp(city, 40);
     w.set_city_food(city, 300, 0);
     let before = original.derived();
@@ -1087,13 +1093,24 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     check(w.state());
     w.set_city_worked_plots(city, vec![plot]);
     check(w.state());
+    let known = w.players().get(actor).unwrap().techs;
+    w.grant_tech(actor, c6_core::TechKind::Apprenticeship);
+    check(w.state());
+    w.set_techs(actor, known);
+    check(w.state());
+    w.set_resource(plot, ResourceKind::Iron);
+    w.grant_tech(actor, c6_core::TechKind::BronzeWorking);
+    check(w.state());
+    w.set_resource(plot, ResourceKind::Diamonds);
     w.add_free_luxury(actor, ResourceKind::Diamonds, 2);
     check(w.state());
     w.set_free_luxuries(actor, Vec::new());
     check(w.state());
     w.damage_improvement(plot);
     check(w.state());
+    let tiles = w.state().derived().tiles.clone();
     w.add_city_building(city, BuildingKind::Granary);
+    assert!(Arc::ptr_eq(&tiles, &w.state().derived().tiles));
     check(w.state());
     w.pillage_building(city, BuildingKind::Granary);
     check(w.state());

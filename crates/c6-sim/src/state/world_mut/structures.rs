@@ -107,7 +107,7 @@ impl WorldMut<'_> {
         self.map_changed(plot, true);
     }
 
-    pub(super) fn structure_changed(&mut self, city: CityId) {
+    pub(super) fn replacement_structures(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             let owner = c.owner;
             self.state.touch_city(city);
@@ -666,7 +666,7 @@ impl WorldMut<'_> {
             self.map_changed(site.plot, true);
         }
         if sites.iter().any(|p| p.wonder.is_some()) {
-            self.structure_changed(id);
+            self.replacement_structures(id);
         } else {
             self.state.city_tables(id);
             self.state.owned_yields(&[id]);
@@ -714,7 +714,7 @@ impl WorldMut<'_> {
             self.map_changed(p, true);
         }
         if wonders {
-            self.structure_changed(id);
+            self.replacement_structures(id);
         } else {
             self.state.city_tables(id);
             self.state.owned_yields(&[id]);
@@ -844,6 +844,33 @@ impl WorldMut<'_> {
         }
     }
 
+    fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
+        use c6_rules::{Channel, TargetKind};
+        if let Some(c) = self.state.cities.get(id) {
+            let owner = c.owner;
+            self.runtime.changes.supply.insert(owner.index());
+            self.state.envoy_thresholds(owner);
+            self.empire_tables(owner);
+            let effects = &self.rules.wonder(kind).modifiers;
+            // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.
+            if effects.iter().any(|m| {
+                m.target == TargetKind::Plot
+                    || matches!(m.channel, Channel::Appeal | Channel::FeatureAppeal)
+            }) {
+                let cities = self.state.players.get(owner).unwrap().cities.clone();
+                self.state.owned_yields(&cities);
+            } else {
+                self.state.refresh_nearby_yields(plot);
+                if effects.iter().any(|m| m.target == TargetKind::City) {
+                    self.empire_income(owner);
+                }
+            }
+            self.state.player_trade(owner);
+        }
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
+    }
+
     /// The building and its works survive. Only the building is damaged,
     /// never the internal district used by adjacency and appeal.
     pub fn set_wonder_pillaged(&mut self, plot: PlotId, damaged: bool) {
@@ -871,13 +898,7 @@ impl WorldMut<'_> {
                 self.pillage_incident(c.plot);
             }
         }
-        self.runtime
-            .changes
-            .supply
-            .insert(self.state.cities.get(id).unwrap().owner.index());
-        self.structure_changed(id);
-        self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
+        self.wonder_changed(id, kind, plot);
     }
 
     pub fn destroy_wonder(&mut self, plot: PlotId) {
@@ -899,11 +920,8 @@ impl WorldMut<'_> {
         let owner = self.state.players.get_mut(city.owner).unwrap();
         owner.detach_wonder(plot);
         owner.refresh_specialties(id);
-        self.runtime.changes.supply.insert(city.owner.index());
-        self.structure_changed(id);
+        self.wonder_changed(id, kind, plot);
         self.extraction_changed(plot);
-        self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
         self.remove_works_in_venue(id, venue);
     }
 
@@ -921,13 +939,7 @@ impl WorldMut<'_> {
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
-        self.runtime
-            .changes
-            .supply
-            .insert(self.state.cities.get(city_id).unwrap().owner.index());
-        self.structure_changed(city_id);
+        self.wonder_changed(city_id, kind, plot);
         self.extraction_changed(plot);
-        self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
     }
 }
