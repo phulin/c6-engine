@@ -36,7 +36,7 @@ pub use production::{
     production_turns_with_bonus,
 };
 pub mod queue;
-mod regional;
+pub(crate) mod regional;
 mod requests;
 pub mod routes;
 pub mod settlement;

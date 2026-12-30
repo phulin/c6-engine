@@ -1,6 +1,7 @@
 //! Snapshot-local indexes. Clones share computed entries until the first edit.
 //! An unobserved map needs no maintenance during generation.
 use super::GameState;
+use crate::economy::{self, envoys, regional};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use std::sync::{Arc, OnceLock};
 
@@ -53,6 +54,10 @@ pub(crate) struct Derived {
     pub(crate) supply: Arc<Vec<[[crate::economy::luxuries::Supply; 64]; 2]>>,
     tiles: Arc<Vec<crate::economy::TileDerived>>,
 
+    pub(crate) envoys: Vec<Arc<envoys::Schedule>>,
+    pub(crate) regional: Vec<c6_core::Yields>,
+    pub(crate) providers: Vec<Vec<CityId>>,
+    recipients: Vec<Vec<CityId>>,
     pub(crate) sites: Vec<Option<Arc<crate::economy::sites::Sites>>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
@@ -88,6 +93,10 @@ impl GameState {
                 diplomacy: 0,
                 economy: 0,
                 blocks: vec![0; self.board().plot_count().div_ceil(64)],
+                envoys: Vec::new(),
+                regional: Vec::new(),
+                providers: Vec::new(),
+                recipients: Vec::new(),
                 sites: Vec::new(),
                 parts: Vec::new(),
                 tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
@@ -148,21 +157,84 @@ impl GameState {
     }
 
     fn refresh_parts(&mut self, id: CityId) {
-        let part = self.cities().get(id).map(|c| {
-            Arc::new(crate::economy::build_parts(
-                self.content.compiled(),
-                self,
-                c,
-            ))
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        let local = economy::build_parts(self.content.compiled(), self, city);
+        self.derived_mut().parts[id.index()] = Some(Arc::new(local));
+        self.refresh_regional(id);
+    }
+
+    fn refresh_regional(&mut self, id: CityId) {
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        let Some(parts) = self.derived().parts[id.index()].as_ref() else {
+            return;
+        };
+        let y = regional::yields(self.content.compiled(), self, city, parts.plant_copy);
+        self.derived_mut().regional[id.index()] = y;
+    }
+
+    /// Maintain the two directions of the power plant and factory footprint.
+    /// Lost recipients must drop the source even if its district is gone.
+    pub(super) fn regional_source(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let targets = self.cities().get(id).map_or_else(Vec::new, |c| {
+            regional::recipients(self.content.compiled(), self, c)
         });
-        self.derived_mut().parts[id.index()] = part;
+        let d = self.derived_mut();
+        let old = std::mem::replace(&mut d.recipients[id.index()], targets);
+        for &dest in &old {
+            d.providers[dest.index()].retain(|&source| source != id);
+        }
+        let mut affected = old;
+        for &dest in &d.recipients[id.index()] {
+            d.providers[dest.index()].push(id);
+            if !affected.contains(&dest) {
+                affected.push(dest);
+            }
+        }
+        for dest in affected {
+            self.refresh_regional(dest);
+        }
+    }
+
+    pub(super) fn power_changed(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.touch_city(id);
+        self.refresh_parts(id);
+        for dest in self.derived().recipients[id.index()].clone() {
+            if dest != id {
+                self.refresh_regional(dest);
+            }
+        }
+    }
+
+    fn refresh_envoys(&mut self, id: PlayerId) {
+        let schedule = Arc::new(envoys::Schedule::new(self.content.compiled(), self, id));
+        let d = self.derived_mut();
+        if d.envoys.len() <= id.index() {
+            d.envoys.resize_with(id.index() + 1, Default::default);
+        }
+        d.envoys[id.index()] = schedule;
     }
 
     fn refresh_income(&mut self) {
-        // Regional buildings and trade can affect cities on either side of a border.
+        for i in 0..self.players().slot_count() {
+            self.refresh_envoys(PlayerId::from_index(i));
+        }
         for i in 0..self.cities().slot_count() {
-            self.refresh_parts(CityId::from_index(i));
-            self.refresh_route_total(CityId::from_index(i));
+            self.regional_source(CityId::from_index(i));
+        }
+        for i in 0..self.cities().slot_count() {
+            let id = CityId::from_index(i);
+            self.refresh_parts(id);
+            self.refresh_route_total(id);
         }
     }
 
@@ -226,6 +298,9 @@ impl GameState {
         d.floods = Default::default();
         d.city_tick.resize(count, 0);
         d.parts.resize(count, None);
+        d.providers.resize_with(count, Vec::new);
+        d.recipients.resize_with(count, Vec::new);
+        d.regional.resize(count, c6_core::Yields::ZERO);
         d.sites.resize(count, None);
         d.neighbors.resize_with(count, Vec::new);
         self.refresh_all_effects();
@@ -249,31 +324,47 @@ impl GameState {
             return;
         }
         self.touch_player(id);
+        let Some(player) = self.players().get(id) else {
+            return;
+        };
+        let cities = player.cities.clone();
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_player(self, id);
-        for (cid, c) in self.cities().iter() {
-            if c.owner == id {
-                effects.refresh_city(self, cid);
-            }
-        }
-        self.derived_mut().effects = effects;
         let mut plots = Vec::new();
-        for (_, c) in self.cities().iter() {
-            if c.owner == id {
+        for &cid in &cities {
+            if let Some(c) = self.cities().get(cid) {
+                effects.refresh_city(self, cid);
                 self.mark_territory(&mut plots, c);
             }
         }
+        self.derived_mut().effects = effects;
+        self.refresh_envoys(id);
+        for &cid in &cities {
+            self.regional_source(cid);
+        }
+        self.refresh_territory(plots, &cities);
+        for cid in cities {
+            self.refresh_sites(cid, None);
+        }
+        self.refresh_supplies();
+    }
+
+    fn refresh_territory(&mut self, mut plots: Vec<PlotId>, cities: &[CityId]) {
         plots.sort_unstable();
         plots.dedup();
         self.refresh_tiles(&plots);
-        self.refresh_income();
-        for i in 0..self.cities().slot_count() {
-            let cid = CityId::from_index(i);
-            if self.cities().get(cid).is_some_and(|c| c.owner == id) {
-                self.refresh_sites(cid, None);
+        let mut affected = cities.to_vec();
+        for p in plots {
+            if let Some(id) = self.board().city_owner(p)
+                && !affected.contains(&id)
+            {
+                affected.push(id);
             }
         }
-        self.refresh_supplies();
+        for city in affected {
+            self.refresh_parts(city);
+            self.refresh_city_trade(city);
+        }
     }
 
     fn mark_territory(&self, plots: &mut Vec<PlotId>, c: &super::City) {
@@ -304,12 +395,8 @@ impl GameState {
         self.derived_mut().effects = effects;
         let mut plots = Vec::new();
         self.mark_territory(&mut plots, self.cities().get(id).unwrap());
-        plots.sort_unstable();
-        plots.dedup();
-        self.refresh_tiles(&plots);
-        self.refresh_income();
+        self.refresh_territory(plots, &[id]);
         self.refresh_sites(id, None);
-        self.refresh_supplies();
     }
 
     pub(super) fn refresh_workers(&mut self, id: CityId) {
@@ -317,7 +404,13 @@ impl GameState {
             return;
         }
         self.touch_city(id);
-        self.refresh_parts(id);
+        let Some(c) = self.cities().get(id) else {
+            return;
+        };
+        let y = economy::worked(self.content.compiled(), self, c, &c.worked_plots);
+        if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
+            Arc::make_mut(parts).worked = y;
+        }
     }
 
     pub(super) fn refresh_plot(&mut self, p: PlotId) {

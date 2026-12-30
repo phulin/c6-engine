@@ -621,7 +621,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.power_supplied = value;
         }
-        self.state.refresh_city(id);
+        self.state.power_changed(id);
     }
 
     pub fn set_city_project_yields_q8(&mut self, id: CityId, value: [i32; 4]) {
@@ -672,7 +672,7 @@ impl WorldMut<'_> {
         if let Some(district) = self.state.districts.get_mut(id) {
             let city = district.city;
             district.extra_regional_range = value;
-            self.state.refresh_city(city);
+            self.state.regional_source(city);
         }
     }
 
@@ -920,7 +920,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.refresh_power_demand(rules);
         }
-        self.state.refresh_city(id);
+        self.state.power_changed(id);
     }
 
     pub fn set_city_combat_and_occupation(
@@ -958,7 +958,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.power_consumer_changed(kind);
         }
-        self.state.refresh_city(id);
+        self.state.power_changed(id);
     }
 
     pub fn adjust_city_growth_rounding(&mut self, id: CityId, amount: i32) {
@@ -980,7 +980,7 @@ impl WorldMut<'_> {
             d.extra_regional_production += production;
             d.extra_regional_entertainment += entertainment;
             let host = d.city;
-            self.state.refresh_city(host);
+            self.state.regional_source(host);
         }
     }
 
@@ -1299,14 +1299,14 @@ impl WorldMut<'_> {
             c.power_supplied = supplied;
             c.free_power_at_dispatch = free;
         }
-        self.state.refresh_city(id);
+        self.state.power_changed(id);
     }
     pub fn set_city_dispatch_power(&mut self, id: CityId, supplied: u16, free: u16) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.power_supplied = supplied;
             c.free_power_at_dispatch = free;
         }
-        self.state.refresh_city(id);
+        self.state.power_changed(id);
     }
     pub fn set_city_identity_independent(&mut self, id: CityId, free: Option<Box<FreeCity>>) {
         self.set_city_independent(id, free);

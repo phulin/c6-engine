@@ -614,17 +614,23 @@ fn opening_for_item(
     finish(rules, state, city, parts, item)
 }
 
+#[derive(Clone)]
 pub(crate) struct CityParts {
     fixed: Yields,
-    worked: Yields,
-    envoys: super::envoys::Schedule,
+    pub(crate) worked: Yields,
+    pub(crate) plant_copy: i32,
 }
 fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
     s.derived().parts[c.id.index()]
         .as_deref()
-        .expect("settled city")
+        .expect("live city")
 }
-fn worked(r: &CompiledRules, s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> Yields {
+pub(crate) fn worked(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &crate::state::City,
+    workers: &[PlotId],
+) -> Yields {
     let mut y = Yields::ZERO;
     for &p in workers {
         if p != c.plot {
@@ -712,7 +718,6 @@ pub(crate) fn build_parts(
         }
     }
 
-    y += super::regional::yields(rules, state, city, plant_copy);
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
     y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);
@@ -723,7 +728,7 @@ pub(crate) fn build_parts(
     CityParts {
         fixed: y,
         worked: worked(rules, state, city, &city.worked_plots),
-        envoys: super::envoys::Schedule::new(rules, state, city.owner),
+        plant_copy,
     }
 }
 
@@ -735,8 +740,12 @@ pub(super) fn food_surplus(
 ) -> i64 {
     let part = parts(s, c);
     let ctx = Evaluation::for_city(r, s, c.owner, c.id);
-    let (envoys, kilwa, _) = part.envoys.yields(r, c, c.active_order().map(|o| o.item));
-    let food = part.fixed.food + worked(r, s, c, workers).food + envoys.food;
+    let (envoys, kilwa, _) =
+        s.derived().envoys[c.owner.index()].yields(r, c, c.active_order().map(|o| o.item));
+    let food = part.fixed.food
+        + s.derived().regional[c.id.index()].food
+        + worked(r, s, c, workers).food
+        + envoys.food;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     rate(
         ticks(food) + i64::from(s.derived().trade.total(c.id).food),
@@ -754,11 +763,12 @@ fn finish(
     let city_id = city.id;
     let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
     let routes = state.derived().trade.total(city.id);
-    let mut y = parts.fixed + parts.worked;
+    let mut y = parts.fixed + state.derived().regional[city_id.index()] + parts.worked;
     let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
     y.gold += idle as i32 * 50;
     let order = item.or_else(|| city.active_order().map(|o| o.item));
-    let (envoys, kilwa, kilwa_q8) = parts.envoys.yields(rules, city, order);
+    let (envoys, kilwa, kilwa_q8) =
+        state.derived().envoys[city.owner.index()].yields(rules, city, order);
     let production = y.production;
     y += envoys;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
