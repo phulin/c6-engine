@@ -51,7 +51,7 @@ impl Sites {
         }
     }
 
-    pub(crate) fn update(&mut self, s: &GameState, c: &City, full: bool, changed: &[PlotId]) {
+    pub(crate) fn update(&mut self, s: &GameState, c: &City, changed: Option<PlotId>) {
         use super::actions::BuilderAction::*;
         let r = s.content.compiled();
         let Some(player) = s.players().get(c.owner) else {
@@ -62,7 +62,7 @@ impl Sites {
             if s.board().city_owner(p) != Some(c.id) {
                 continue;
             }
-            let local = full || changed.iter().any(|&q| g.distance(p, q) <= 2);
+            let local = changed.is_none_or(|q| g.distance(p, q) <= 2);
             if local {
                 for def in &r.wonders {
                     self.wonders[def.kind.index()]

@@ -81,28 +81,24 @@ impl GameState {
             // During bootstrap the later phases read earlier ones through
             // ordinary GameState accessors. Publish the completed store once.
             let mut work = self.clone();
-            work.derived = Cache::default();
-            work.derived
-                .values
-                .set(Arc::new(Derived {
-                    branch: Branch::new(),
-                    tick: 0,
-                    diplomacy: 0,
-                    economy: 0,
-                    blocks: vec![0; self.board().plot_count().div_ceil(64)],
-                    sites: Vec::new(),
-                    parts: Vec::new(),
-                    tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
-                    effects: Default::default(),
-                    tile_tick: vec![0; self.board().plot_count()],
-                    player_tick: vec![0; self.players().slot_count()],
-                    city_tick: vec![0; self.cities().slot_count()],
-                    units: Arc::new(UnitIndex::new(self)),
-                    floods: Default::default(),
-                    neighbors: Vec::new(),
-                    supply: Default::default(),
-                }))
-                .ok();
+            work.derived.values = OnceLock::from(Arc::new(Derived {
+                branch: Branch::new(),
+                tick: 0,
+                diplomacy: 0,
+                economy: 0,
+                blocks: vec![0; self.board().plot_count().div_ceil(64)],
+                sites: Vec::new(),
+                parts: Vec::new(),
+                tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
+                effects: Default::default(),
+                tile_tick: vec![0; self.board().plot_count()],
+                player_tick: vec![0; self.players().slot_count()],
+                city_tick: vec![0; self.cities().slot_count()],
+                units: Arc::new(UnitIndex::new(self)),
+                floods: Default::default(),
+                neighbors: Vec::new(),
+                supply: Default::default(),
+            }));
             work.refresh_cities();
             work.derived.values.take().unwrap()
         })
@@ -163,7 +159,7 @@ impl GameState {
         }
     }
 
-    fn refresh_sites(&mut self, id: CityId, tiles: &[PlotId]) {
+    fn refresh_sites(&mut self, id: CityId, changed: Option<PlotId>) {
         let i = id.index();
         let sites = self.derived_mut().sites[i].take();
         let Some(c) = self.cities().get(id) else {
@@ -176,7 +172,7 @@ impl GameState {
                 c,
             ))
         });
-        Arc::make_mut(&mut sites).update(self, c, tiles.is_empty(), tiles);
+        Arc::make_mut(&mut sites).update(self, c, changed);
         self.derived_mut().sites[i] = Some(sites);
     }
 
@@ -219,7 +215,7 @@ impl GameState {
         self.refresh_income();
         for i in 0..count {
             let id = CityId::from_index(i);
-            self.refresh_sites(id, &[]);
+            self.refresh_sites(id, None);
             let neighbors = self
                 .cities()
                 .get(id)
@@ -254,7 +250,7 @@ impl GameState {
         for i in 0..self.cities().slot_count() {
             let cid = CityId::from_index(i);
             if self.cities().get(cid).is_some_and(|c| c.owner == id) {
-                self.refresh_sites(cid, &[]);
+                self.refresh_sites(cid, None);
             }
         }
         self.refresh_supplies();
@@ -290,7 +286,7 @@ impl GameState {
         self.mark_territory(&mut plots, self.cities().get(id).unwrap());
         self.refresh_tiles(&plots);
         self.refresh_income();
-        self.refresh_sites(id, &[]);
+        self.refresh_sites(id, None);
         self.refresh_supplies();
     }
 
@@ -335,7 +331,7 @@ impl GameState {
             if self.board().geometry().distance(c.plot, p) <= 5
                 || self.board().city_owner(p) == Some(id)
             {
-                self.refresh_sites(id, &[p]);
+                self.refresh_sites(id, Some(p));
             }
         }
         self.refresh_supplies();
@@ -350,7 +346,7 @@ impl GameState {
         self.refresh_owned_tiles();
         self.refresh_income();
         for i in 0..self.cities().slot_count() {
-            self.refresh_sites(CityId::from_index(i), &[]);
+            self.refresh_sites(CityId::from_index(i), None);
         }
     }
     pub(super) fn refresh_bonuses(&mut self) {
