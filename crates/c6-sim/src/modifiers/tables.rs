@@ -168,7 +168,7 @@ impl Table {
 
     pub fn live<'s, 'a, 'r>(
         &'s self,
-        ctx: Evaluation<'a, 'r>,
+        ctx: &'s Evaluation<'a, 'r>,
         channel: Channel,
     ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a, 'r> {
         let start = self
@@ -186,7 +186,7 @@ impl Table {
 }
 
 impl<'a> Evaluation<'a, '_> {
-    pub(super) fn abilities(self) -> Option<&'a Table> {
+    pub(super) fn abilities(&self) -> Option<&'a Table> {
         self.table(if self.unit.is_some() {
             TargetKind::Unit
         } else if self.city.is_some() {
@@ -195,7 +195,7 @@ impl<'a> Evaluation<'a, '_> {
             TargetKind::Player
         })
     }
-    pub(super) fn table(self, target: TargetKind) -> Option<&'a Table> {
+    pub(super) fn table(&self, target: TargetKind) -> Option<&'a Table> {
         use TargetKind::*;
         let p = self.player?;
         let s = self.state;

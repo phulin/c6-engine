@@ -90,7 +90,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             .map_or(0, |p| 1 + p.repeated_techs as i32)
     }
     #[inline]
-    pub(super) fn attached(self, m: &CompiledModifier) -> bool {
+    pub(super) fn attached(&self, m: &CompiledModifier) -> bool {
         let plot_city = if m.def.target == TargetKind::Plot {
             self.plot.and_then(|p| self.state.board().city_owner(p))
         } else {
@@ -170,10 +170,10 @@ impl<'a, 'r> Evaluation<'a, 'r> {
     }
 
     #[inline]
-    pub(crate) fn active(self, m: &CompiledModifier) -> bool {
+    pub(crate) fn active(&self, m: &CompiledModifier) -> bool {
         self.attached(m) && self.requirements(m)
     }
-    pub(super) fn requirements(self, m: &CompiledModifier) -> bool {
+    pub(super) fn requirements(&self, m: &CompiledModifier) -> bool {
         if m.def.channel == Channel::CityPower
             && m.def.predicate
                 == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
@@ -207,7 +207,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             && let Some(city) = self.city.map(|c| c.id)
             && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
         {
-            return Self { adjacency, ..self }.matches(&m.def.predicate);
+            return Self { adjacency, ..*self }.matches(&m.def.predicate);
         }
         self.matches(&m.def.predicate)
     }

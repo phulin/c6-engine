@@ -1,10 +1,10 @@
 use super::*;
 impl Evaluation<'_, '_> {
-    pub fn matches(self, pred: &Predicate) -> bool {
+    pub fn matches(&self, pred: &Predicate) -> bool {
         self.evaluate(pred).unwrap_or(false)
     }
 
-    fn evaluate(self, pred: &Predicate) -> Option<bool> {
+    fn evaluate(&self, pred: &Predicate) -> Option<bool> {
         let Self {
             state,
             rules,
@@ -12,7 +12,7 @@ impl Evaluation<'_, '_> {
             city,
             unit,
             ..
-        } = self;
+        } = *self;
 
         use crate::state::ProductionItem as Item;
         use Predicate::*;
@@ -182,8 +182,8 @@ impl Evaluation<'_, '_> {
 
             // Cities
             Work(kind) => self.work == Some(*kind),
-            CityIndustry(effect) => resources::industry(self, *effect, false),
-            CityCorporation(effect) => resources::industry(self, Some(*effect), true),
+            CityIndustry(effect) => resources::industry(*self, *effect, false),
+            CityCorporation(effect) => resources::industry(*self, Some(*effect), true),
             // HasGovernmentTierBuilding checks possession, not operability.
             HasGovernmentBuildingTier(tier) => city?
                 .buildings
@@ -291,7 +291,7 @@ impl Evaluation<'_, '_> {
             }
             HasNationalPark => crate::progression::parks::has_tourism(rules, state, city?.id),
             CityTerrainCount(..) | CityCapitalDistance(..) | UnitNearCapital(_) => {
-                plots::location(self, pred)
+                plots::location(*self, pred)
             }
             HappyCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 3,
             EstablishedGovernor(g) => {
@@ -532,7 +532,7 @@ impl Evaluation<'_, '_> {
             PromotionClass(class) => definition()?.promotion_class == *class,
             UnitEraAtMost(era) => crate::combat::unit_era(state, owner, definition()?) <= *era,
             UnitOnVegetation { owned } => {
-                movement::unit_ground(state, &self) == Some((true, *owned))
+                movement::unit_ground(state, self) == Some((true, *owned))
             }
             SpreadsReligion => unit.is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
             Formation(rank) => unit.map(|u| u.formation) == Some(*rank),
@@ -673,7 +673,7 @@ impl Evaluation<'_, '_> {
             .cities()
             .get(self.state.board().city_owner(plot)?)
     }
-    fn production_item(self) -> Option<crate::state::ProductionItem> {
+    fn production_item(&self) -> Option<crate::state::ProductionItem> {
         use crate::state::ProductionItem as Item;
         let state = self.state;
         self.production

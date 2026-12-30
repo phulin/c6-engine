@@ -125,7 +125,7 @@ impl Evaluation<'_, '_> {
             return self.scalar_rows(
                 channel,
                 table.scalars[channel as usize],
-                table.live(*self, channel),
+                table.live(self, channel),
                 |_, _| {},
             );
         }
@@ -240,16 +240,15 @@ impl Evaluation<'_, '_> {
     /// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
     #[inline]
     pub fn sum_yields(&self, target: TargetKind, channel: Channel) -> Yields {
-        let eval = *self;
-        if let Some(table) = eval.table(target) {
+        if let Some(table) = self.table(target) {
             let base = table
                 .yields
                 .iter()
                 .find(|e| e.0 == channel)
                 .map_or(Yields::ZERO, |e| e.1);
-            return base + self.sum_entries(table.live(eval, channel), channel, None);
+            return base + self.sum_entries(table.live(self, channel), channel, None);
         }
-        self.sum_entries(eval.matching(target, channel), channel, None)
+        self.sum_entries(self.matching(target, channel), channel, None)
     }
 
     pub(crate) fn sum_entries<'r>(

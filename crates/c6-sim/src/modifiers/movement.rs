@@ -117,7 +117,7 @@ pub(crate) fn movement_bonuses(
     total
 }
 
-pub(super) fn combat_ground(ctx: Evaluation, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
+pub(super) fn combat_ground(ctx: &Evaluation, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
     let state = ctx.state;
     let b = state.board();
     ctx.observer.map_or_else(
