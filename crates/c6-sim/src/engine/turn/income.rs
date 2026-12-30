@@ -5,14 +5,6 @@ use c6_core::{CityId, PlayerId};
 
 use crate::Activation;
 
-pub(crate) struct Statement {
-    pub unused_faith_q8: i64,
-    pub gross: economy::IncomeQ8,
-    pub tourism: progression::culture::Forecast,
-    pub tax: economy::treasury::GoldBudget,
-    pub net_precise: i64,
-}
-
 /// Sample each rate exactly when its component runs. A single pre-research
 /// snapshot misses unlocks, disbands, anarchy recovery and obsolete policies.
 pub(crate) fn opening_income(
@@ -20,7 +12,7 @@ pub(crate) fn opening_income(
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
     scope: Activation,
-) -> Statement {
+) -> Option<economy::power::OpeningSettlement> {
     let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
@@ -38,7 +30,7 @@ pub(crate) fn opening_income(
     let tax = opening.gold;
     let sample = opening.sample();
     let net_precise = sample.net;
-    if scope == Activation::Live {
+    if scope.is_live() {
         world.player_mut(actor).unwrap().set_treasury_income(sample);
     }
     let gold = opening.total.gold;
@@ -53,10 +45,10 @@ pub(crate) fn opening_income(
 
     let expired_deals = match scope {
         Activation::Live => diplomacy::deals::after_tax(world),
-        Activation::Forecast(_) => diplomacy::deals::forecast_after_tax(world, actor),
+        Activation::Forecast { .. } => diplomacy::deals::forecast_after_tax(world, actor),
     };
 
-    if scope == Activation::Live {
+    if scope.is_live() {
         progression::culture::sample_domestic(world, actor);
     }
     // DoCulture resets the review target, but keeps the free change flag
@@ -80,7 +72,7 @@ pub(crate) fn opening_income(
             progression::culture::settle_with_notices(world, actor);
             Default::default()
         }
-        Activation::Forecast(_) => progression::culture::forecast(world, actor),
+        Activation::Forecast { .. } => progression::culture::forecast(world, actor),
     };
     let expired = progression::expire_policies(world, actor);
     if expired || completed.is_some() {
@@ -88,7 +80,7 @@ pub(crate) fn opening_income(
     }
     // Replay AI can take a free policy change at the civic unlock, before faith.
     #[cfg(feature = "native-replay")]
-    if scope == Activation::Live && super::apply_opening_policies(world, actor) {
+    if scope.is_live() && super::apply_opening_policies(world, actor) {
         opening.total.faith = economy::treasury::budget(rules, world.state(), actor, |_, _| {})
             .total
             .faith;
@@ -98,27 +90,35 @@ pub(crate) fn opening_income(
         p.faith_precise(),
         opening.total.faith * crate::state::income::TICK,
     ));
-    Statement {
+    if scope.is_live() {
+        return None;
+    }
+    Some(economy::power::OpeningSettlement {
+        gold_precise: p.gold_precise(),
+        faith_precise: p.faith_precise(),
+        bankruptcy_amenities: p.bankruptcy_amenities,
+        active_policies: p.active_policies.clone(),
         unused_faith_q8: opening.unused_faith_q8,
-        tourism,
-        gross: economy::IncomeQ8 {
+        tourism_credits: tourism.locations,
+        international_tourism: tourism.international,
+        income_q8: economy::IncomeQ8 {
             science,
             gold,
             culture,
             faith: opening.total.faith,
         },
         tax,
-        net_precise,
-    }
+        net_gold_precise: net_precise,
+    })
 }
 
-/// Forecasts project pressure separately because hidden sources can invalidate a forecast.
+/// Hidden pressure sources and spy destinations invalidate a forecast.
 /// Save extraction at collection time for power dispatch following city turns.
 pub(crate) fn activate_components(
     w: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     scope: Activation,
-) -> [i32; 64] {
+) -> Option<[i32; 64]> {
     match scope {
         Activation::Live => {
             progression::religion::settle_pressure(w, actor);
@@ -127,7 +127,24 @@ pub(crate) fn activate_components(
             progression::great_people::settle_great_people(w, actor);
             diplomacy::influence_income(w, actor);
         }
-        Activation::Forecast(_) => progression::great_people::accrue(w, actor, scope),
+        Activation::Forecast { state, .. } => {
+            progression::religion::project_pressure(w, actor)?;
+            // Espionage runs after treasury and before city production. A lost post
+            // diverts even a future arrival immediately. Never check the actual
+            // owner of a destination outside the player's current sight.
+            let owner = state.players().get(actor)?;
+            for &index in owner.off_map_spies() {
+                let agent = owner.espionage.spies[usize::from(index)]?;
+                if agent.escape.is_none()
+                    && let Some(plot) = agent.return_plot
+                    && !owner.visible.contains(plot.index())
+                {
+                    return None;
+                }
+            }
+
+            progression::great_people::accrue(w, actor, scope)
+        }
     }
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new
@@ -137,7 +154,7 @@ pub(crate) fn activate_components(
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);
     progression::parks::settle(w, actor);
-    if scope == Activation::Live {
+    if scope.is_live() {
         // Player::Units clears forfeited concealment during the fuel
         // pass, before governors and any individual city production.
         let count = w.state().players().get(actor).unwrap().units.len();
@@ -153,8 +170,8 @@ pub(crate) fn activate_components(
     // in time for this activation's individual city turns.
     diplomacy::influence::advance(w, actor);
     // A conversion or quest may have changed patronage.
-    if scope == Activation::Live {
+    if scope.is_live() {
         super::align_minors(w);
     }
-    extracted
+    Some(extracted)
 }

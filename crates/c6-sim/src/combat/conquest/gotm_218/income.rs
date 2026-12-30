@@ -123,7 +123,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     let prior = predict(w.state());
     assert_eq!(
         prior.opening.faith_precise - balance,
-        prior.opening_income_q8.faith * 25
+        prior.opening.income_q8.faith * 25
     );
     assert_eq!(
         gp::unused_faith_q8(r, w.state(), w.state().players().get(actor).unwrap()),
@@ -156,7 +156,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
         prophet.balance_precise + 30 * 6400
     );
     assert_eq!(
-        prior.opening_income_q8.faith - current.opening_income_q8.faith,
+        prior.opening.income_q8.faith - current.opening.income_q8.faith,
         10 * 256 + 1
     );
     assert_eq!(
@@ -184,8 +184,17 @@ pub(super) fn pyramids(s: &GameState) {
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     assert_eq!(rate(w.state()), 7);
     let mut live = w.state().clone();
-    let preview = engine::opening_income(&mut w, actor, &mut vec![], Activation::Forecast(None));
-    assert_eq!(preview.tourism.locations, [(plot, 8)]);
+    let preview = engine::opening_income(
+        &mut w,
+        actor,
+        &mut vec![],
+        Activation::Forecast {
+            state: &live,
+            order: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(preview.tourism_credits, [(plot, 8)]);
     assert!(
         w.state()
             .players()

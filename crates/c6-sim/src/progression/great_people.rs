@@ -82,7 +82,7 @@ pub fn settle_great_people(world: &mut WorldMut<'_>, actor: PlayerId) {
     accrue(world, actor, Activation::Live);
 }
 
-impl Activation {
+impl Activation<'_> {
     fn credit_person_points(
         self,
         world: &mut WorldMut<'_>,
@@ -92,7 +92,7 @@ impl Activation {
     ) {
         match self {
             Self::Live => change_precise(world, actor, class, amount),
-            Self::Forecast(_) => {
+            Self::Forecast { .. } => {
                 world.change_person_points_precise(actor, class, amount);
             }
         }

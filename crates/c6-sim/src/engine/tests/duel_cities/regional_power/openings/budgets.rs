@@ -217,7 +217,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     assert_eq!(sim.state().diplomacy().deals().len(), 2);
     assert_eq!(preview.opening.tax.outgoing, 300);
     assert_eq!(preview.gold_budget.outgoing, 100);
-    assert!(preview.opening_income_q8.research().culture < initial.culture);
+    assert!(preview.opening.income_q8.research().culture < initial.culture);
 
     sim.finish_activation(ROME);
 
@@ -263,10 +263,10 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     let expected = check(&mut sim);
     assert_eq!(expected.opening.tax.units, 100);
     assert_eq!(expected.opening.bankruptcy_amenities, 1);
-    assert_eq!(expected.opening_income_q8.gold, 0);
-    assert_eq!(expected.opening_income_q8.science, 0);
-    assert!(expected.opening_income_q8.culture > 0);
-    assert_eq!(expected.opening_income_q8.faith, 0);
+    assert_eq!(expected.opening.income_q8.gold, 0);
+    assert_eq!(expected.opening.income_q8.science, 0);
+    assert!(expected.opening.income_q8.culture > 0);
+    assert_eq!(expected.opening.income_q8.faith, 0);
     assert_eq!(expected.opening.active_policies, [PolicyKind::GodKing]);
     let player = sim.state().players().get(CHINA).unwrap();
     assert_eq!(player.government, GovernmentKind::Chiefdom);

@@ -298,7 +298,7 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
         .world_mut(&mut context)
         .edit_city(home, |c| c.queue[0].progress = 0);
     let continuing = predict(&ongoing, None);
-    assert_eq!(forecast.opening_income_q8, continuing.opening_income_q8);
+    assert_eq!(forecast.opening.income_q8, continuing.opening.income_q8);
     assert!(forecast.activation[0].before_production.by_project);
     assert!(forecast.activation[1].production_q8 < continuing.activation[1].production_q8);
     assert_eq!(forecast.fuel, [(ResourceKind::Coal, 2)]);
@@ -317,11 +317,11 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
         let player = state.players().get(CHINA).unwrap();
         assert_eq!(
             player.tech_progress_precise(TechKind::Rocketry.index()) - research,
-            forecast.opening_income_q8.science * crate::state::income::TICK
+            forecast.opening.income_q8.science * crate::state::income::TICK
         );
         assert_eq!(
             player.gold_precise() - gold,
-            forecast.opening_net_gold_precise
+            forecast.opening.net_gold_precise
         );
         assert_eq!(player.power_fuel, forecast.fuel);
         let c = state.cities().get(remote).unwrap();
@@ -377,8 +377,8 @@ fn magnus_stacks_both_factories_and_plants_while_science_still_uses_the_best_sou
         rate(whole + 1 + 3 + 4 + 1)
     );
     assert_eq!(
-        reactors.opening_income_q8.science,
-        ordinary.opening_income_q8.science
+        reactors.opening.income_q8.science,
+        ordinary.opening.income_q8.science
     );
     // One uranium dispatch pays for both hosts. Losing both reactors
     // cuts production and science while the factories still operate.
@@ -394,7 +394,7 @@ fn magnus_stacks_both_factories_and_plants_while_science_still_uses_the_best_sou
     }
     let dark = predict(w.state(), None);
     assert!(dark.deliveries.is_empty());
-    assert!(dark.opening_income_q8.science < reactors.opening_income_q8.science);
+    assert!(dark.opening.income_q8.science < reactors.opening.income_q8.science);
     assert_eq!(dark.activation[0].production_q8, rate(whole - 1));
     assert_eq!(
         dark.cities[0].required,
@@ -448,12 +448,12 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
         c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 512
     });
     let pulse = predict(w.state(), None);
-    assert!(pulse.opening_income_q8.science > normal.opening_income_q8.science);
+    assert!(pulse.opening.income_q8.science > normal.opening.income_q8.science);
     assert_eq!(pulse.cities, normal.cities);
     assert_eq!(pulse.net_yields, normal.net_yields);
     w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     let restored = predict(w.state(), None);
-    assert_eq!(restored.opening_income_q8, pulse.opening_income_q8);
+    assert_eq!(restored.opening.income_q8, pulse.opening.income_q8);
     assert_eq!(restored.activation, pulse.activation);
     assert_eq!(restored.cities[0].missing, 0);
     assert!(restored.net_yields.science > pulse.net_yields.science);

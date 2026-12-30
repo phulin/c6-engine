@@ -42,9 +42,17 @@ pub use state::WorldMut;
 
 /// A forecast advances only the observing player's accounts. It cannot
 /// resolve rival claims, advance other players' clocks or consume draws.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Activation {
+#[derive(Clone, Copy)]
+pub(crate) enum Activation<'a> {
     Live,
     /// Only the selected city's order receives enough credit to finish.
-    Forecast(Option<(c6_core::CityId, state::ProductionItem)>),
+    Forecast {
+        state: &'a state::GameState,
+        order: Option<(c6_core::CityId, state::ProductionItem)>,
+    },
+}
+impl Activation<'_> {
+    pub(crate) fn is_live(self) -> bool {
+        matches!(self, Self::Live)
+    }
 }

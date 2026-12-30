@@ -378,13 +378,13 @@ pub fn production_turns_q8(
     Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
 }
 
-pub(super) enum Credit {
+pub(super) enum Credit<'a> {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
-        turn: Activation,
+        turn: Activation<'a>,
         production_q8: i64,
         overflow_cap_q8: i64,
     },
@@ -512,7 +512,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     }
     let funded = match gain {
         Credit::Turn {
-            turn: Activation::Forecast(order),
+            turn: Activation::Forecast { order, .. },
             ..
         } => order,
         _ => None,

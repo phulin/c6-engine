@@ -173,9 +173,9 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
     assert_eq!(opening.active_policies, [PolicyKind::Discipline]);
     assert_eq!(opening.tax.siphoned, 200);
     assert_eq!(forecast.gold_budget.siphoned, 0);
-    assert_eq!(forecast.opening_income_q8.science, initial.science);
-    assert!(forecast.opening_income_q8.culture > initial.culture);
-    assert!(forecast.opening_income_q8.faith < initial.faith);
+    assert_eq!(forecast.opening.income_q8.science, initial.science);
+    assert!(forecast.opening.income_q8.culture > initial.culture);
+    assert!(forecast.opening.income_q8.faith < initial.faith);
     assert!(opening.tax.income > forecast.gold_budget.income);
     sim.execute(ROME, Command::EndTurn).unwrap();
     let sim = restore(sim.state());

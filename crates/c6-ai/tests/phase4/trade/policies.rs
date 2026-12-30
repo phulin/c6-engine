@@ -265,7 +265,7 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     assert_eq!(view.visiting_tourists(), 0);
     assert!(!view.culturally_dominant_over(B));
     assert_eq!(
-        preview.closing_income_q8.gold - preview.opening_income_q8.gold,
+        preview.closing_income_q8.gold - preview.opening.income_q8.gold,
         4 * 256
     );
     c6_sim::progression::culture::settle_tourism(&mut w, A);

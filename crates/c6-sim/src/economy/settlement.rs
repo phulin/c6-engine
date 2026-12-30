@@ -147,7 +147,7 @@ fn production_and_growth(
     );
 
     if let Some(item) = completed_item {
-        if turn == Activation::Live {
+        if turn.is_live() {
             world.observe(crate::Observation::ProductionCompleted {
                 city: city_id,
                 item,
@@ -204,7 +204,7 @@ fn production_and_growth(
     let mut warn = |last: &mut Option<u32>, warning| {
         if last.is_none_or(|t| now.saturating_sub(t) >= 10) {
             *last = Some(now);
-            if turn == Activation::Live {
+            if turn.is_live() {
                 world.report_growth_warning(city_id, warning);
             }
         }

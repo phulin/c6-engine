@@ -185,7 +185,7 @@ pub(super) fn finish(
     let rules = w.rules();
     start(w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
-    if turn == Activation::Live {
+    if turn.is_live() {
         super::borders::acquire(w, city, 2);
     }
     super::construction::completion_yields(w, city, rules.wonder(kind).cost, true);
@@ -222,7 +222,7 @@ pub(super) fn finish(
     // A private projection cannot settle rival queues. In particular, the
     // current seat may differ from the observer and receive instant salvage.
     let owner = w.state().cities().get(city).unwrap().owner;
-    if turn == Activation::Live {
+    if turn.is_live() {
         w.report_wonder_completion(owner, kind, plot);
     }
     // RemoveWonderFromCities walks living players and their local city
@@ -232,7 +232,7 @@ pub(super) fn finish(
         .state()
         .players()
         .iter()
-        .filter(|(id, p)| p.alive && (turn == Activation::Live || *id == owner))
+        .filter(|(id, p)| p.alive && (turn.is_live() || *id == owner))
         .flat_map(|(id, p)| p.cities_in_slot_order().map(move |c| (id, c)))
         .filter(|&(_, c)| c != city)
         .collect();
@@ -285,7 +285,7 @@ pub(super) fn finish(
                 });
             }
             // The account keeps half points. Only the notification uses AsInt().
-            if turn == Activation::Live {
+            if turn.is_live() {
                 w.report_wonder_loss(id, kind, salvage / 100);
             }
         }
