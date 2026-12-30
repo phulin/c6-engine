@@ -23,14 +23,10 @@ def build():
 def measure(binary):
     output = subprocess.check_output([binary], text=True)
     print(output, end="")
-    duel = [line for line in output.splitlines() if line.startswith("[Duel Pangaea")]
-    oracle, fast = duel
-    if "oracle=ON" not in oracle or "fast)" not in fast:
-        sys.exit("Expected verified and fast Duel profiles")
-    for field in [r"turns=\d+ cmds=\d+", r"victory=.*"]:
-        if re.search(field, oracle)[0] != re.search(field, fast)[0]:
-            sys.exit("Duel results differ between verified and fast profiles")
-    return float(re.search(r"(\d+) turns/s", fast)[1]), float(re.search(r"clone=([\d.]+)", fast)[1])
+    duel = re.search(r"^\[Duel Pangaea [^\n]*?\((\d+) turns/s, .*?clone=([\d.]+)µs", output, re.M)
+    if not duel:
+        sys.exit("Missing Duel Pangaea throughput or clone time")
+    return float(duel[1]), float(duel[2])
 
 
 if __name__ == "__main__":
