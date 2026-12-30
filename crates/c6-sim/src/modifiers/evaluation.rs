@@ -164,7 +164,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
                 .operating_wonder_city(kind)
                 .and_then(|cid| state.cities().get(cid))
                 .is_some_and(|c| c.owner == self.owner()),
-            ModifierSource::Promotion(kind) => self.unit.is_some_and(|u| u.has_promotion(kind)),
+            ModifierSource::Promotion(_) => true,
             ModifierSource::Unit(kind) => self.unit.is_some_and(|u| u.kind == kind),
         }
     }
@@ -218,10 +218,17 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         channel: Channel,
     ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
         let modifiers = &self.rules.modifiers;
+        let grants: &'a [&'static CompiledModifier] = self.grants();
         modifiers
             .slice(target, channel)
             .iter()
             .chain(modifiers.traits(self.player.and_then(|p| p.leader), target, channel))
+            .chain(
+                grants
+                    .iter()
+                    .map(|&m| -> &'r CompiledModifier { m })
+                    .filter(move |m| m.def.target == target && m.def.channel == channel),
+            )
     }
     #[inline]
     pub(crate) fn matching(

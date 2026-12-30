@@ -1,6 +1,7 @@
-//! A table belongs to a player, city or unit kind. It never captures a
-//! particular fight, work, production order, promotion or trade partner.
+//! A table belongs to a player, city or individual unit. It never captures a
+//! particular fight, work, production order or trade partner.
 use super::*;
+use c6_core::UnitId;
 use c6_rules::RuleFlag;
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ type Slot = Option<Arc<[Table; 2]>>;
 pub(crate) struct Effects {
     players: Vec<Slot>,
     cities: Vec<Slot>,
-    kinds: Vec<Vec<Slot>>,
+    units: Vec<Option<Arc<UnitEffects>>>,
 }
 
 impl Effects {
@@ -25,10 +26,8 @@ impl Effects {
 
     pub(crate) fn refresh_units(&mut self, s: &GameState, id: PlayerId) {
         let Some(p) = s.players().get(id) else { return };
-        self.kinds.resize_with(s.players().slot_count(), Vec::new);
-        self.kinds[id.index()] = vec![None; s.content.compiled().units.len()];
         for &uid in &p.units {
-            self.add_kind(s, uid);
+            self.refresh_unit(s, uid);
         }
     }
 
@@ -48,27 +47,56 @@ impl Effects {
             Table::build(plot, TargetKind::Plot, r),
         ]));
     }
-    pub(crate) fn add_kind(&mut self, s: &GameState, id: c6_core::UnitId) {
-        let Some(u) = s.units().get(id) else { return };
-        let Some(slot) = self
-            .kinds
-            .get_mut(u.owner.index())
-            .and_then(|v| v.get_mut(u.kind.index()))
-        else {
-            return;
-        };
-        if slot.is_some() {
-            return;
-        }
-        let r = s.content.compiled();
-        let ctx = Evaluation::for_unit(r, s, u, u.plot);
-        *slot = Some(Arc::new([
-            Table::build(ctx, TargetKind::Unit, r),
-            Table::build(ctx, TargetKind::Combat, r),
-        ]));
+    pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
+        self.units.resize(s.units().slot_count(), None);
+        self.units[id.index()] = s.units().get(id).map(|u| {
+            let r = s.content.compiled();
+            let ctx = Evaluation::for_unit(r, s, u, u.plot);
+            let mut effects = UnitEffects {
+                unit: Table::build(ctx, TargetKind::Unit, r),
+                combat: Table::build(ctx, TargetKind::Combat, r),
+                grants: Vec::new(),
+            };
+            for index in u.promotions.iter_ones() {
+                effects.grant(&ctx, index);
+            }
+            Arc::new(effects)
+        });
+    }
+
+    pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
+        let u = s.units().get(id).unwrap();
+        let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
+        Arc::make_mut(self.units[id.index()].as_mut().unwrap()).grant(&ctx, index);
     }
 }
 
+#[derive(Clone)]
+struct UnitEffects {
+    unit: Table,
+    combat: Table,
+    // Individual contributions are also needed by source-wise queries.
+    grants: Vec<&'static CompiledModifier>,
+}
+
+impl UnitEffects {
+    fn grant(&mut self, ctx: &Evaluation<'_, 'static>, index: usize) {
+        let Some(p) = ctx.rules.promotions.get(index) else {
+            return;
+        };
+        for m in ctx.rules.modifiers.promotion(p.kind) {
+            self.grants.push(m);
+            let table = if m.def.target == TargetKind::Combat {
+                &mut self.combat
+            } else {
+                &mut self.unit
+            };
+            table.add(ctx, m);
+        }
+    }
+}
+
+#[derive(Clone)]
 pub(super) struct Table {
     pub scalars: Box<[i32; Channel::COUNT]>,
     pub yields: Vec<(Channel, Yields)>,
@@ -97,6 +125,15 @@ fn settled(p: &Predicate) -> bool {
         | CityOnCoast
         | EstablishedGovernor(_)
         | EstablishedTitles(_)
+        | CityStatePlayer
+        | Builder
+        | Settler
+        | CombatUnit
+        | AbilityTags(_)
+        | CavalryAbilityClass
+        | PromotionClass(_)
+        | ReligiousUnit
+        | SpreadsReligion
         | UnitType(_)
         | UnitClass(_)
         | UnitDomain(_) => true,
@@ -122,48 +159,55 @@ impl Table {
             .effects(leader, target)
             .chain(rules.modifiers.abilities(leader))
         {
-            let promotion = matches!(m.source, ModifierSource::Promotion(_));
-            if !promotion && !ctx.attached(m) {
-                continue;
-            }
-            let channel = m.def.channel;
-            // A retained specialty requirement overrides the count until
-            // the policy is detached. Nested count checks use current districts.
-            let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
-                || promotion
-                || !settled(&m.def.predicate)
-                || matches!(channel, Channel::CityPower | Channel::BuildingYieldPercent)
-                || district_bonus(m).is_some();
-            if let ModifierOp::SetFlag(f) = m.def.op {
-                if live {
-                    t.flag_checks.push((f, m));
-                } else if ctx.requirements(m) {
-                    t.flags.insert(f as usize);
-                }
-            } else if live {
-                t.conditional.push(m);
-            } else if ctx.requirements(m) {
-                let scalar = &mut t.scalars[channel as usize];
-                match m.def.op {
-                    ModifierOp::Add(n) if channel == Channel::StockpileCapacity => {
-                        *scalar = scalar.saturating_add(ctx.state.game_speed().adjust(n))
-                    }
-                    ModifierOp::Add(n) | ModifierOp::AddPercent(n) => {
-                        *scalar = scalar.saturating_add(n)
-                    }
-                    ModifierOp::AddYields(y) => {
-                        if let Some(row) = t.yields.iter_mut().find(|row| row.0 == channel) {
-                            row.1 += y;
-                        } else {
-                            t.yields.push((channel, y));
-                        }
-                    }
-                    _ => t.conditional.push(m),
-                }
+            if ctx.attached(m) {
+                t.add(&ctx, m);
             }
         }
-        t.conditional.sort_by_key(|m| m.def.channel as u8);
         t
+    }
+
+    fn add(&mut self, ctx: &Evaluation, m: &'static CompiledModifier) {
+        let channel = m.def.channel;
+        // A retained specialty requirement overrides the count until
+        // the policy is detached. Nested count checks use current districts.
+        let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
+            || !settled(&m.def.predicate)
+            || matches!(channel, Channel::CityPower | Channel::BuildingYieldPercent)
+            || district_bonus(m).is_some();
+        if let ModifierOp::SetFlag(f) = m.def.op {
+            if live {
+                self.flag_checks.push((f, m));
+            } else if ctx.requirements(m) {
+                self.flags.insert(f as usize);
+            }
+        } else if live {
+            self.insert_row(m);
+        } else if ctx.requirements(m) {
+            let scalar = &mut self.scalars[channel as usize];
+            match m.def.op {
+                ModifierOp::Add(n) if channel == Channel::StockpileCapacity => {
+                    *scalar = scalar.saturating_add(ctx.state.game_speed().adjust(n))
+                }
+                ModifierOp::Add(n) | ModifierOp::AddPercent(n) => {
+                    *scalar = scalar.saturating_add(n)
+                }
+                ModifierOp::AddYields(y) => {
+                    if let Some(row) = self.yields.iter_mut().find(|row| row.0 == channel) {
+                        row.1 += y;
+                    } else {
+                        self.yields.push((channel, y));
+                    }
+                }
+                _ => self.insert_row(m),
+            }
+        }
+    }
+
+    fn insert_row(&mut self, m: &'static CompiledModifier) {
+        let i = self
+            .conditional
+            .partition_point(|row| row.def.channel as u8 <= m.def.channel as u8);
+        self.conditional.insert(i, m);
     }
 
     pub fn live<'s, 'a, 'r>(
@@ -178,14 +222,25 @@ impl Table {
             .iter()
             .copied()
             .take_while(move |m| m.def.channel == channel)
-            .filter(move |m| {
-                (!matches!(m.source, ModifierSource::Promotion(_)) || ctx.attached(m))
-                    && ctx.requirements(m)
-            })
+            .filter(move |m| ctx.requirements(m))
     }
 }
 
 impl<'a> Evaluation<'a, '_> {
+    fn unit_effects(&self) -> Option<&'a UnitEffects> {
+        let u = self.unit?;
+        self.state
+            .derived()
+            .effects
+            .units
+            .get(u.id.index())?
+            .as_deref()
+    }
+
+    pub(super) fn grants(&self) -> &'a [&'static CompiledModifier] {
+        self.unit_effects().map_or(&[], |e| &e.grants)
+    }
+
     pub(super) fn abilities(&self) -> Option<&'a Table> {
         self.table(if self.unit.is_some() {
             TargetKind::Unit
@@ -231,10 +286,17 @@ impl<'a> Evaluation<'a, '_> {
                 Some(&owner[1])
             }
             Unit | Combat if self.city.is_none() => {
-                let pair = effects.kinds[p.id.index()]
-                    .get(self.unit?.kind.index())?
-                    .as_ref()?;
-                Some(&pair[usize::from(target == Combat)])
+                let u = self.unit?;
+                let current = s.units().get(u.id)?;
+                if current.kind != u.kind || current.owner != p.id {
+                    return None;
+                }
+                let effects = self.unit_effects()?;
+                Some(if target == Combat {
+                    &effects.combat
+                } else {
+                    &effects.unit
+                })
             }
             _ => None,
         }

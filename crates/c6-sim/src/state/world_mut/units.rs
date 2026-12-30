@@ -39,7 +39,7 @@ impl WorldMut<'_> {
             p.attach_unit(id);
             self.state.had_units.insert(owner.index());
         }
-        self.state.register_kind(id);
+        self.state.unit_tables(id);
         if plot.is_some() {
             self.state.placements.arrive(id);
             self.unit_placed(id, None, plot, scout);
@@ -155,7 +155,7 @@ impl WorldMut<'_> {
             // before sight callbacks can query the intermediate position.
             self.state.derived();
             self.state.unlink_unit(id, plot);
-            self.state.register_kind(id);
+            self.state.unit_tables(id);
             self.unit_removed(prior);
             self.state.placements.arrive(id);
             self.unit_placed(id, None, plot, false);
@@ -234,6 +234,7 @@ impl WorldMut<'_> {
         if unit.plot.is_some() {
             self.unit_removed(unit);
         }
+        self.state.unit_tables(id);
         Some(unit)
     }
 }

@@ -38,29 +38,24 @@ fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
         .find(|wonder| wonder.key == "mont_st_michel")
         .and_then(|wonder| wonder.grants_promotion)
         .expect("Mont St. Michel grants a promotion");
-    let mut stock = rules.modifiers.flags(None, flag);
+    let mut stock = rules.modifiers.promotion(martyr).iter();
     assert_eq!(
         stock.next().unwrap().source,
         ModifierSource::Promotion(martyr)
     );
     assert!(stock.next().is_none());
 
-    // Exercise the multi-source index independently of the stock grant.
+    // An independent global grant belongs in the shared flag bucket.
     data.global_modifiers
         .push(ModifierDef::flag(flag, Predicate::Always));
     let compiled = CompiledRules::new(data.clone());
     let entries = compiled.modifiers.flags(None, flag).collect::<Vec<_>>();
-    assert_eq!(entries.len(), 2);
-    assert!(entries.iter().any(|m| m.source == ModifierSource::Global));
-    assert!(
-        entries
-            .iter()
-            .any(|m| m.source == ModifierSource::Promotion(martyr))
-    );
-    assert!(
-        entries
-            .iter()
-            .all(|m| m.def.op == ModifierOp::SetFlag(flag))
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].source, ModifierSource::Global);
+    assert_eq!(entries[0].def.op, ModifierOp::SetFlag(flag));
+    assert_eq!(
+        compiled.modifiers.promotion(martyr)[0].def.op,
+        ModifierOp::SetFlag(flag)
     );
     let mut effect = ModifierDef::flag(flag, Predicate::Always);
     effect.target = TargetKind::Player;

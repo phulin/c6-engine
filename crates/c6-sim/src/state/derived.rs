@@ -155,12 +155,21 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
-    pub(super) fn register_kind(&mut self, id: UnitId) {
+    pub(super) fn unit_tables(&mut self, id: UnitId) {
         if !self.derived.warm() {
             return;
         }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
-        effects.add_kind(self, id);
+        effects.refresh_unit(self, id);
+        self.derived_mut().effects = effects;
+    }
+
+    pub(super) fn unit_promoted(&mut self, id: UnitId, index: usize) {
+        if !self.derived.warm() {
+            return;
+        }
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.grant_promotion(self, id, index);
         self.derived_mut().effects = effects;
     }
 

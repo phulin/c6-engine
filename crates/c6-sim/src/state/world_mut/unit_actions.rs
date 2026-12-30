@@ -338,7 +338,7 @@ impl WorldMut<'_> {
         u.kind = value;
         let owner = u.owner;
         self.unit_stats_changed(id);
-        self.state.register_kind(id);
+        self.state.unit_tables(id);
         self.include_movement_class(id);
         self.refresh_sight(owner);
     }
@@ -370,6 +370,7 @@ impl WorldMut<'_> {
         };
         if u.promotions.insert(index) {
             let owner = u.owner;
+            self.state.unit_promoted(id, index);
             self.unit_stats_changed(id);
             self.include_movement_class(id);
             self.refresh_sight(owner);
@@ -382,6 +383,7 @@ impl WorldMut<'_> {
         if u.promotions.count() > 0 {
             u.promotions = Default::default();
             let owner = u.owner;
+            self.state.unit_tables(id);
             self.unit_stats_changed(id);
             self.include_movement_class(id);
             self.refresh_sight(owner);

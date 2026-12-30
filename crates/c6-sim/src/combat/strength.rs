@@ -561,11 +561,6 @@ pub(super) fn observed_strength_q8(
         });
     let eval_ctx = Evaluation {
         foreign_player: opp_owner.and_then(|id| state.players().get(id)),
-        city: state
-            .board()
-            .city_owner(unit_plot)
-            .and_then(|id| state.cities().get(id)),
-        target: Some(unit.kind),
         observer: viewer,
         combat: Some(CombatEvalFacts {
             attacking,

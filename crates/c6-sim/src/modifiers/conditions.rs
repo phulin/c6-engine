@@ -117,7 +117,7 @@ impl Evaluation<'_, '_> {
             MilitaryAdvisory(support) => state.congress().resolutions.iter().any(|r| {
                 r.support == *support
                     && matches!(r.target,crate::state::congress::Target::Units(class)
-                if self.target.is_some_and(|k| rules.unit(k).promotion_class == class))
+                if definition().is_some_and(|def| def.promotion_class == class))
             }),
             Patronage(support) => crate::diplomacy::congress::major_effects(state, owner)
                 .is_some_and(|c| {
@@ -658,7 +658,7 @@ impl Evaluation<'_, '_> {
     fn religious_target(&self) -> Option<&crate::state::City> {
         self.combat?;
         let plot = self.plot?;
-        let def = self.rules.unit(self.target?);
+        let def = self.rules.unit(self.unit?.kind);
         if def.formation == c6_rules::FormationClass::Support
             || (def.religious_strength != 0 && !def.flags.requires_inquisition)
         {

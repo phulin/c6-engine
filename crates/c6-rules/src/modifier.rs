@@ -652,9 +652,6 @@ impl CompiledModifiers {
         for w in &rules.wonders {
             push(ModifierSource::Wonder(w.kind), &w.modifiers);
         }
-        for pr in &rules.promotions {
-            push(ModifierSource::Promotion(pr.kind), &pr.modifiers);
-        }
         for u in &rules.units {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
@@ -676,6 +673,19 @@ impl CompiledModifiers {
                     });
                 }
             }
+        }
+        // Promotions are grants to one unit. Keep their rows together, out
+        // of the channels and flags scanned for every other unit.
+        for pr in &rules.promotions {
+            buckets.push(
+                pr.modifiers
+                    .iter()
+                    .map(|def| CompiledModifier {
+                        source: ModifierSource::Promotion(pr.kind),
+                        def: def.clone(),
+                    })
+                    .collect(),
+            );
         }
         let mut entries = Vec::with_capacity(buckets.iter().map(Vec::len).sum());
         let mut offsets = Vec::with_capacity(buckets.len() + 1);
@@ -715,6 +725,10 @@ impl CompiledModifiers {
     #[inline]
     fn bucket(&self, index: usize) -> &[CompiledModifier] {
         &self.entries[self.offsets[index] as usize..self.offsets[index + 1] as usize]
+    }
+
+    pub fn promotion(&self, kind: PromotionKind) -> &[CompiledModifier] {
+        self.bucket((crate::Leader::ALL.len() + 1) * Self::STRIDE + kind.index())
     }
 
     #[inline]

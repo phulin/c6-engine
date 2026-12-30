@@ -80,11 +80,17 @@ impl Evaluation<'_, '_> {
                 || table
                     .flag_checks
                     .iter()
-                    .any(|&(f, m)| f == flag && self.active(m));
+                    .any(|&(f, m)| f == flag && self.requirements(m));
         }
         self.rules
             .modifiers
             .flags(self.player.and_then(|p| p.leader), flag)
+            .chain(
+                self.grants()
+                    .iter()
+                    .copied()
+                    .filter(|m| m.def.op == ModifierOp::SetFlag(flag)),
+            )
             .any(|m| self.active(m))
     }
 }
@@ -604,6 +610,12 @@ mod tests {
                     .slice(target, channel)
                     .iter()
                     .chain(rules.modifiers.traits(leader, target, channel))
+                    .chain(
+                        u.promotions
+                            .iter_ones()
+                            .flat_map(|i| rules.modifiers.promotion(rules.promotions[i].kind))
+                            .filter(|m| m.def.target == target && m.def.channel == channel),
+                    )
                     .filter(|m| ctx.active(m))
                     .fold(0i32, |v, m| match m.def.op {
                         ModifierOp::Add(n) => v.saturating_add(n),
