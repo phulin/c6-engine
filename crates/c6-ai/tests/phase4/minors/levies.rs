@@ -45,7 +45,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
     });
     // One quarter of the two unranked prices after two half-price modifiers.
     assert_eq!(
-        PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
+        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
         Some(2600)
     );
     let before = sim.snapshot();
@@ -216,11 +216,7 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
         unit: new,
         base: Base::Center(home),
     };
-    assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_order_aircraft(order)
-    );
+    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some());
     sim.execute(A, Command::Air(order)).unwrap();
     assert_eq!(sim.state().flight(new).unwrap().base, Base::Center(home));
 }
@@ -385,7 +381,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     let first_price = r.unit(UnitKind::Warrior).cost;
     assert_eq!(s.players().get(A).unwrap().gold_spent_levying, first_price);
     assert_eq!(
-        PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
+        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
         Some(i64::from(r.unit(UnitKind::Swordsman).cost + r.unit(UnitKind::Archer).cost) * 100)
     );
     sim.execute(A, borrow()).unwrap();
@@ -410,11 +406,7 @@ fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements
     let fresh = spawn(&mut w, C, UnitKind::Archer, 14);
     let mut sim = Simulator::from_snapshot(state);
     assert!(sim.validate(A, &borrow()).is_err());
-    assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_return_levy(C)
-    );
+    assert!(c6_sim::diplomacy::levy::contract(sim.state(), A, C).is_some());
     sim.execute(A, give_back()).unwrap();
     assert_eq!(sim.state().players().get(C).unwrap().units, vec![fresh]);
     assert!(sim.validate(A, &borrow()).is_ok());
@@ -469,11 +461,7 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
     sim.execute(A, borrow()).unwrap();
     let first = sim.state().diplomacy().levies()[0].units[0];
     sim.execute(A, Command::ForceEndTurn).unwrap();
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_return_levy(C)
-    );
+    assert!(!c6_sim::diplomacy::levy::contract(sim.state(), B, C).is_some());
     sim.execute(B, give_back()).unwrap();
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut context = c6_sim::SimRuntime::setup();
@@ -481,9 +469,13 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
     w.set_active_player(A);
     spawn(&mut w, C, UnitKind::Archer, 14);
     let mut sim = Simulator::from_snapshot(s);
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.levy_turns_remaining(C), None);
-    assert!(v.can_levy(C));
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), A, C)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < C.index())),
+        None
+    );
+    assert!(c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), A, C).is_ok());
     assert!(sim.state().diplomacy().is_levied(first));
     assert_eq!(sim.state().units().get(first).unwrap().owner, A);
     sim.execute(A, borrow()).unwrap();

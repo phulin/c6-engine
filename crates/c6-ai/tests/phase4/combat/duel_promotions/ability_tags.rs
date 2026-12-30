@@ -94,7 +94,12 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
     );
     let reply = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .forecast_return(primary, defender)
+        .own_unit(primary)
+        .and_then(|u| {
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .forecast_return_at(primary, defender, u.plot)
+        })
         .unwrap();
     assert_eq!(reply.defender_strength, 40 + 10 + 5);
 }
@@ -133,7 +138,12 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
         1
     );
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(v.can_name_unit(unit));
+    assert!(c6_sim::progression::can_name_unit(
+        sim.rules(),
+        sim.state(),
+        A,
+        unit
+    ));
     assert!(v.iter_legal_promotions(unit).next().is_none());
     replay(
         &mut sim,

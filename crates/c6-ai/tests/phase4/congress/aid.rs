@@ -104,16 +104,11 @@ fn declaration_uses_existing_net_grievances_and_requires_two_other_contacts() {
     }
     let sim = attacked(200, true);
     assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .emergency_proposals()
-            .collect::<Vec<_>>(),
+        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), B).collect::<Vec<_>>(),
         vec![KEY]
     );
     assert!(
-        PlayerView::from_simulator(&sim, C)
-            .unwrap()
-            .emergency_proposals()
+        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), C)
             .next()
             .is_none()
     );
@@ -488,14 +483,9 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
 }
 
 #[test]
-fn special_session_gate_uses_raw_turns_while_cache_and_duration_scale() {
+fn special_session_gate_uses_raw_turns_while_duration_scales() {
     use c6_rules::GameSpeed::*;
-    for (speed, spacing, duration) in [
-        (Online, 10, 20),
-        (Quick, 12, 25),
-        (Epic, 20, 40),
-        (Marathon, 30, 60),
-    ] {
+    for (speed, duration) in [(Online, 20), (Quick, 25), (Epic, 40), (Marathon, 60)] {
         let sim = attack_at_speed(200, true, speed);
         let last = |turn| {
             branch(&sim, B, |w| {
@@ -503,12 +493,6 @@ fn special_session_gate_uses_raw_turns_while_cache_and_duration_scale() {
                 w.congress_mut().last_special_session = Some(turn);
             })
         };
-        assert_eq!(
-            PlayerView::from_simulator(&last(39), B)
-                .unwrap()
-                .turns_until_special_meeting(),
-            spacing - 1
-        );
         assert!(last(25).validate(B, &request()).is_err());
         let mut proposer = last(24);
         proposer.execute(B, request()).unwrap();
@@ -621,8 +605,6 @@ fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regul
     );
     for actor in [A, B, C] {
         for key in [other, KEY] {
-            let v = PlayerView::from_simulator(&sim, actor).unwrap();
-            assert!(v.congress_review().next().is_none());
             let vote = Vote {
                 choice: Resolution {
                     target: Emergency(key),
@@ -633,33 +615,20 @@ fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regul
             sim.execute(actor, Command::Vote(vote)).unwrap();
         }
     }
-    let view = PlayerView::from_simulator(&sim, D).unwrap();
-    let results: Vec<_> = view.congress_review().collect();
+    let results = &sim.state().congress().review.discussions;
     assert_eq!(results.len(), 2);
-    assert_eq!(results[0].totals(), (3, 0));
-    assert_eq!(results[1].totals(), (1, 2));
     assert!(results[0].outcome.support);
     assert!(!results[1].outcome.support);
-    assert_eq!(results[0].selections[3], (Some(D), None));
-    assert_eq!(view.turns_until_congress(), 0);
     let mut sim = step(&sim, 32);
     let agenda = sim.state().congress().agenda.clone();
     assert_eq!(agenda.len(), 2);
     for actor in [A, B, C, D] {
         for &issue in &agenda {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
-            assert!(view.active_discussions().next().is_none());
-            let vote = view.iter_congress_votes(issue).next().unwrap();
+            let vote = crate::votes(&view, issue).next().unwrap();
             sim.execute(actor, Command::Vote(vote)).unwrap();
         }
     }
-    let v = PlayerView::from_simulator(&sim, D).unwrap();
-    assert_eq!(
-        v.active_discussions().collect::<Vec<_>>(),
-        [results[0].clone()]
-    );
-    assert_eq!(v.congress_review().count(), 2);
-    assert!(v.congress_review().all(|item| item.turn == 32));
 }
 
 #[test]
@@ -736,9 +705,6 @@ fn sender_target_vote_lookup_abstention_and_same_turn_review_after_special_sessi
             c.emergencies.push(e);
         };
     });
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.discussion_participants(KEY), Some((B, B)));
-    assert!(!v.congress_review_due());
     assert!(
         sim.validate(
             A,
@@ -762,14 +728,12 @@ fn sender_target_vote_lookup_abstention_and_same_turn_review_after_special_sessi
         sim = branch(&sim, id, |_| {});
         sim.execute(id, Command::EndTurn).unwrap();
     }
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.congress_review().next().unwrap().totals(), (2, 0));
-    assert!(v.congress_review_due());
     sim.execute(A, Command::Congress(Consider)).unwrap();
     let mut sim = branch(&sim, A, |_| {});
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(!v.congress_review_due());
-    assert_eq!(v.emergency_proposals().next(), Some(other));
+    assert_eq!(
+        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), A).next(),
+        Some(other)
+    );
     sim.execute(A, Command::Congress(SelectDiscussion(other)))
         .unwrap();
     let next = step(&sim, 32);

@@ -87,7 +87,18 @@ fn prepare(sim: &mut Simulator, city: CityId, plot: PlotId, k: WonderKind) -> Pr
     });
     let item = Wonder { kind: k, plot };
     let view = PlayerView::from_simulator(sim, owner).unwrap();
-    assert!(view.iter_wonder_plots(city, k).any(|p| p == plot));
+    assert!(
+        view.own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                view.player(),
+                k
+            ))
+            .any(|p| p == plot)
+    );
     assert_eq!(
         view.production_cost(city, item),
         Some(stock_rules().wonder(k).cost * 100)
@@ -190,7 +201,15 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         let old = sim.state().cities().get(china).unwrap().territory.len();
         let before = sim.state().cities().get(rome).unwrap().production_salvage;
         let view = PlayerView::from_simulator(&sim, QIN).unwrap();
-        assert!(view.can_contribute_wonder_production(builder));
+        assert!(
+            c6_sim::economy::district_charge::prepare_wonder(
+                sim.rules(),
+                sim.state(),
+                QIN,
+                builder
+            )
+            .is_some()
+        );
         assert_eq!(view.production_turns(china, item), Some(1));
         let events = replay(
             &mut sim,
@@ -222,7 +241,19 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         assert!(c.suspended.is_empty());
         assert!(s.board().wonder_site(plot).is_none());
         let view = PlayerView::from_simulator(&sim, ROME).unwrap();
-        assert_eq!(view.iter_wonder_plots(rome, k).count(), 0);
+        assert_eq!(
+            view.own_city(rome)
+                .into_iter()
+                .flat_map(|c| c6_sim::economy::wonder_plots(
+                    sim.rules(),
+                    sim.state(),
+                    c,
+                    view.player(),
+                    k
+                ))
+                .count(),
+            0
+        );
         assert_eq!(view.production_cost(rome, order), None);
         assert!(
             s.players()
@@ -253,7 +284,10 @@ fn interrupted_rush_retains_the_account_and_credits_the_successor_without_overfl
         spawn_at(w, QIN, UnitKind::Builder, plot)
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
-    assert!(view.can_contribute_wonder_production(unit));
+    assert!(
+        c6_sim::economy::district_charge::prepare_wonder(sim.rules(), sim.state(), QIN, unit)
+            .is_some()
+    );
     assert_eq!(view.production_cost(city, item), None);
     replay(
         &mut sim,
@@ -319,7 +353,19 @@ fn reopening_an_invested_artemis_site_checks_the_camp_but_continuous_work_does_n
     assert_eq!(c.suspended, [saved]);
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert_eq!(view.production_cost(city, item), None);
-    assert_eq!(view.iter_wonder_plots(city, k).count(), 0);
+    assert_eq!(
+        view.own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                view.player(),
+                k
+            ))
+            .count(),
+        0
+    );
     assert!(
         sim.validate(
             QIN,
@@ -594,7 +640,16 @@ fn one_tick_of_investment_changes_which_libraries_can_resume() {
         let view = PlayerView::from_simulator(&attempt, QIN).unwrap();
         assert_eq!(view.production_cost(city, item).is_some(), fraction != 0);
         assert_eq!(
-            view.iter_wonder_plots(city, k).count(),
+            view.own_city(city)
+                .into_iter()
+                .flat_map(|c| c6_sim::economy::wonder_plots(
+                    attempt.rules(),
+                    attempt.state(),
+                    c,
+                    view.player(),
+                    k
+                ))
+                .count(),
             usize::from(fraction != 0)
         );
         let cmd = Command::City(CityOrder::Produce {

@@ -61,16 +61,8 @@ pub(super) fn setup(
 }
 
 pub(super) fn activate(sim: &mut Simulator, unit: UnitId) {
-    assert!(
-        PlayerView::from_simulator(sim, A)
-            .unwrap()
-            .can_activate_great_person(unit)
-    );
-    assert!(
-        !PlayerView::from_simulator(sim, B)
-            .unwrap()
-            .can_activate_great_person(unit)
-    );
+    assert!(c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), B, unit).is_some());
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert!(sim.state().units().get(unit).is_none());
@@ -235,9 +227,7 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
         }
         let mut sim = Simulator::from_snapshot(state);
         assert!(
-            !PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_activate_great_person(unit),
+            !c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some(),
             "{case}"
         );
         assert!(
@@ -721,9 +711,14 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
         index: 1,
         ..work.slot
     };
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.can_move_work(work.slot, book));
-    assert!(!view.can_move_work(work.slot, music));
+    assert!(
+        c6_sim::progression::works::prepare_move(sim.rules(), sim.state(), A, work.slot, book)
+            .is_ok()
+    );
+    assert!(
+        !c6_sim::progression::works::prepare_move(sim.rules(), sim.state(), A, work.slot, music)
+            .is_ok()
+    );
     for (from, to) in [(work.slot, book), (book, bank)] {
         sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
             .unwrap();

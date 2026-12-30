@@ -204,15 +204,40 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
     });
     let tile = plot(6);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(!view.purchasable_plots(a).any(|p| p == tile));
-    assert!(view.purchasable_plots(b).any(|p| p == tile));
-    assert_eq!(view.plot_purchase_cost(a, tile), Some(7500));
-    assert_eq!(view.plot_purchase_cost(b, tile), Some(5000));
+    assert!(
+        !c6_sim::economy::purchasable_plots(sim.rules(), sim.state(), A, a)
+            .filter(|&plot| view.is_visible(plot))
+            .any(|p| p == tile)
+    );
+    assert!(
+        c6_sim::economy::purchasable_plots(sim.rules(), sim.state(), A, b)
+            .filter(|&plot| view.is_visible(plot))
+            .any(|p| p == tile)
+    );
     assert_eq!(
-        PlayerView::from_simulator(&sim, B).unwrap().border_turns(a),
+        view.is_visible(tile)
+            .then(|| c6_sim::economy::plot_purchase_cost(sim.rules(), sim.state(), A, a, tile))
+            .flatten(),
+        Some(7500)
+    );
+    assert_eq!(
+        view.is_visible(tile)
+            .then(|| c6_sim::economy::plot_purchase_cost(sim.rules(), sim.state(), A, b, tile))
+            .flatten(),
+        Some(5000)
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .own_city(a)
+            .and_then(|_| c6_sim::economy::border_turns(sim.rules(), sim.state(), a)),
         None
     );
-    assert!(view.border_turns(a).is_some());
+    assert!(
+        view.own_city(a)
+            .and_then(|_| c6_sim::economy::border_turns(sim.rules(), sim.state(), a))
+            .is_some()
+    );
     sim.execute(
         A,
         Command::City(CityOrder::PurchasePlot {
@@ -300,9 +325,23 @@ fn enclosed_city_cannot_start_a_purchase_from_a_sister_city_border() {
     });
     let tile = plot(6);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.plot_purchase_cost(a, tile), Some(7500));
-    assert_eq!(view.purchasable_plots(a).count(), 0);
-    assert!(view.purchasable_plots(b).any(|p| p == tile));
+    assert_eq!(
+        view.is_visible(tile)
+            .then(|| c6_sim::economy::plot_purchase_cost(sim.rules(), sim.state(), A, a, tile))
+            .flatten(),
+        Some(7500)
+    );
+    assert_eq!(
+        c6_sim::economy::purchasable_plots(sim.rules(), sim.state(), A, a)
+            .filter(|&plot| view.is_visible(plot))
+            .count(),
+        0
+    );
+    assert!(
+        c6_sim::economy::purchasable_plots(sim.rules(), sim.state(), A, b)
+            .filter(|&plot| view.is_visible(plot))
+            .any(|p| p == tile)
+    );
     let buy = |city| Command::City(CityOrder::PurchasePlot { city, plot: tile });
     assert!(sim.execute(A, buy(a)).is_err());
     assert_eq!(sim.state().players().get(A).unwrap().gold, 7500);

@@ -406,7 +406,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .effective_envoys(C),
+            .has_met(C)
+            .then(|| sim.state().effective_envoys(A, C)),
         Some(6)
     );
     assert!(sight(&sim, A) && !sight(&sim, B));

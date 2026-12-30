@@ -207,8 +207,16 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     for (actor, other, pct) in [(A, B, 125), (B, A, 175)] {
         let base = player_tourism_per_turn(sim.rules(), &state, actor);
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
-        assert_eq!(view.extra_trade_route_tourism_modifier(), pct - 125);
-        let ledger = view.international_tourism();
+        assert_eq!(
+            c6_sim::progression::culture::extra_trade_route_tourism_modifier(
+                sim.rules(),
+                sim.state(),
+                actor,
+            ),
+            pct - 125
+        );
+        let ledger =
+            c6_sim::progression::culture::international_tourism(sim.rules(), sim.state(), actor);
         assert_eq!(ledger.len(), 1);
         assert!(ledger[0].trading);
         assert_eq!(ledger[0].source, other);
@@ -255,8 +263,11 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     // point one visitor would only tie B's domestic count.
     let view_sim = Simulator::from_snapshot(w.state().clone());
     let view = PlayerView::from_simulator(&view_sim, A).unwrap();
-    assert_eq!(view.visiting_tourists(), 0);
-    assert!(!view.culturally_dominant_over(B));
+    assert_eq!(
+        c6_sim::progression::culture::visiting_tourists(view_sim.state(), A),
+        0
+    );
+    assert!(!view.player().tourism.dominant_over.contains(B.index()));
     c6_sim::progression::culture::settle_tourism(&mut w, A);
     let sim = Simulator::from_snapshot(s);
     assert_eq!(income(&sim, start), old.0 + Yields::whole(0, 0, 4, 0, 0, 0));

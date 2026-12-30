@@ -118,9 +118,11 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     assert_eq!(info.id.object(), Some(Object::Art(Religious)));
     assert_eq!(s.state().units().get(artist).unwrap().charges, 0);
     assert_eq!(
-        PlayerView::from_simulator(&s, A)
-            .unwrap()
-            .remaining_works(artist)
+        s.state()
+            .great_people()
+            .individual(artist)
+            .into_iter()
+            .flat_map(|id| c6_sim::progression::works::remaining_works(s.state(), id))
             .map(|id| id.ordinal)
             .collect::<Vec<_>>(),
         [0, 1]
@@ -238,42 +240,94 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
         unreachable!()
     };
     let view = PlayerView::from_simulator(&s, A).unwrap();
-    assert_eq!(view.museum_progress(city, museum).unwrap().matching, 2);
     assert_eq!(
-        view.work_move_status(replacement.slot),
+        view.own_city(city)
+            .and_then(|c| c6_sim::progression::works::museum_progress(
+                s.rules(),
+                s.state(),
+                c,
+                museum
+            ))
+            .unwrap()
+            .matching,
+        2
+    );
+    assert_eq!(
+        c6_sim::progression::works::move_status(s.rules(), s.state(), A, replacement.slot),
         Some(works::MoveStatus::Available)
     );
     assert_eq!(
-        view.work_move_status(sculpture.slot),
+        c6_sim::progression::works::move_status(s.rules(), s.state(), A, sculpture.slot),
         Some(works::MoveStatus::ArtLocked { turns: 1 })
     );
     assert!(
         !view
-            .iter_work_destinations(replacement.slot)
+            .iter_work_slots()
+            .filter(|&to| c6_sim::progression::works::prepare_move(
+                s.rules(),
+                s.state(),
+                A,
+                replacement.slot,
+                to
+            )
+            .is_ok())
             .any(|to| to == sculpture.slot)
     );
     assert!(
-        !PlayerView::from_simulator(&s, A)
-            .unwrap()
-            .can_move_work(replacement.slot, sculpture.slot)
+        !c6_sim::progression::works::prepare_move(
+            s.rules(),
+            s.state(),
+            A,
+            replacement.slot,
+            sculpture.slot
+        )
+        .is_ok()
     );
     assert!(s.execute(A, swap.clone()).is_err());
     s = advance(&s, turn + 12, |_| {});
     assert!(
-        PlayerView::from_simulator(&s, A)
-            .unwrap()
-            .can_move_work(replacement.slot, sculpture.slot)
+        c6_sim::progression::works::prepare_move(
+            s.rules(),
+            s.state(),
+            A,
+            replacement.slot,
+            sculpture.slot
+        )
+        .is_ok()
     );
     assert!(
-        !PlayerView::from_simulator(&s, B)
-            .unwrap()
-            .can_move_work(replacement.slot, sculpture.slot)
+        !c6_sim::progression::works::prepare_move(
+            s.rules(),
+            s.state(),
+            B,
+            replacement.slot,
+            sculpture.slot
+        )
+        .is_ok()
     );
     s.execute(A, swap.clone()).unwrap();
     let view = PlayerView::from_simulator(&s, A).unwrap();
-    assert!(view.museum_progress(city, museum).unwrap().themed);
     assert!(
-        view.iter_work_destinations(replacement.slot)
+        view.own_city(city)
+            .and_then(|c| c6_sim::progression::works::museum_progress(
+                s.rules(),
+                s.state(),
+                c,
+                museum
+            ))
+            .unwrap()
+            .themed
+    );
+    assert!(
+        view.iter_work_slots()
+            .filter(|&to| c6_sim::progression::works::prepare_move(
+                s.rules(),
+                s.state(),
+                A,
+                replacement.slot,
+                to
+            )
+            .is_ok())
             .any(|to| to == sculpture.slot)
     );
 
@@ -312,26 +366,14 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
             .is_none()
     );
     let activate = Command::Unit(UnitOrder::ActivateGreatPerson { unit: general });
-    assert!(
-        !PlayerView::from_simulator(&s, A)
-            .unwrap()
-            .can_activate_great_person(general)
-    );
+    assert!(!c6_sim::progression::great_people::actions::prepare(s.world(), A, general).is_some());
     assert!(s.validate(A, &activate).is_err());
     s = advance(&s, 4, |w| {
         w.remove_unit(blocker);
     });
     // Both command forms publish the identical work and retire the general.
-    assert!(
-        PlayerView::from_simulator(&s, A)
-            .unwrap()
-            .can_activate_great_person(general)
-    );
-    assert!(
-        !PlayerView::from_simulator(&s, B)
-            .unwrap()
-            .can_activate_great_person(general)
-    );
+    assert!(c6_sim::progression::great_people::actions::prepare(s.world(), A, general).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(s.world(), B, general).is_some());
     let mut automatic = Simulator::from_snapshot(s.snapshot());
     automatic.execute(A, activate).unwrap();
     let work = create(&mut s, general);
@@ -453,9 +495,17 @@ fn mixed_wonder_slots_enforce_object_and_city_in_commands_and_view() {
             .count(),
         5
     );
-    assert!(!view.can_move_work(music.slot, empty));
-    assert!(!view.can_move_work(book.slot, forged));
-    assert!(view.can_move_work(book.slot, empty));
+    assert!(
+        !c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, music.slot, empty)
+            .is_ok()
+    );
+    assert!(
+        !c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, book.slot, forged)
+            .is_ok()
+    );
+    assert!(
+        c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, book.slot, empty).is_ok()
+    );
     assert!(s.execute(A, command(music.slot, empty)).is_err());
     assert!(s.execute(A, command(book.slot, forged)).is_err());
     s.execute(A, command(book.slot, empty)).unwrap();
@@ -629,7 +679,10 @@ fn museum_progress_uses_artist_order_and_counts_every_slot_for_automatic_themes(
     let progress = |sim: &Simulator| {
         PlayerView::from_simulator(sim, A)
             .unwrap()
-            .museum_progress(city, museum)
+            .own_city(city)
+            .and_then(|c| {
+                c6_sim::progression::works::museum_progress(sim.rules(), sim.state(), c, museum)
+            })
             .unwrap()
     };
     let turn = sim.state().turn();

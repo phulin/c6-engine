@@ -373,9 +373,9 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
     let heal = |unit| Command::Religion(ReligionOrder::ReligiousHeal { unit });
     assert!(sim.validate(A, &heal(other)).is_err());
     assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_religious_heal(guru)
+        c6_sim::progression::religion::religious_healing(sim.world(), A, guru)
+            .next()
+            .is_some()
     );
     sim.execute(A, heal(guru)).unwrap();
     let s = sim.state();

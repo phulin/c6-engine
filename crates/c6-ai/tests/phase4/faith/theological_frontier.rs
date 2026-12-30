@@ -40,8 +40,18 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
         v.iter_legal_attacks(a).collect::<Vec<_>>()[0].forecast,
         q.forecast
     );
-    assert!(v.forecast_return(a, same).is_none());
-    assert_eq!(v.forecast_return(a, d).unwrap().attacker_strength, 130);
+    assert!(
+        v.own_unit(a)
+            .and_then(|u| v.forecast_return_at(a, same, u.plot))
+            .is_none()
+    );
+    assert_eq!(
+        v.own_unit(a)
+            .and_then(|u| v.forecast_return_at(a, d, u.plot))
+            .unwrap()
+            .attacker_strength,
+        130
+    );
     let before = sim.state().units().get(a).unwrap().charges;
     replay(&mut sim, strike(a, SITE));
     let survivor = sim.state().units().get(a).unwrap();
@@ -68,7 +78,10 @@ fn projected_defense_leaves_the_source_site_and_gains_destination_fortification(
         (defender, rival)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let current = v.forecast_return(defender, rival).unwrap();
+    let current = v
+        .own_unit(defender)
+        .and_then(|u| v.forecast_return_at(defender, rival, u.plot))
+        .unwrap();
     let advanced = v.forecast_return_at(defender, rival, WEST).unwrap();
     assert_eq!(current.defender_strength, 110 + 5 + 2);
     assert_eq!(advanced.defender_strength, 110 + 6);

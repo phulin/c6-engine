@@ -21,11 +21,7 @@ fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
 }
 
 fn perform(sim: &mut Simulator, id: PlayerId, order: Order) {
-    assert!(
-        PlayerView::from_simulator(sim, id)
-            .unwrap()
-            .can_choose_great_person(order)
-    );
+    assert!(order.cost(sim.rules(), sim.state(), id).is_ok());
     sim.execute(id, Command::GreatPerson(order)).unwrap();
 }
 
@@ -216,21 +212,19 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         assert_eq!(sim.state(), &snap);
     }
     perform(&mut sim, A, Patronize(c.person, Faith));
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let award = view.recruitment_moments().next().unwrap();
+    let award = sim
+        .state()
+        .great_people()
+        .recruitment_moments(A)
+        .next()
+        .unwrap();
     assert_eq!(award.person, c.person);
     assert_eq!(
         award.kind,
         c6_sim::state::great_people::RecruitmentKind::Faith
     );
     assert_eq!(award.era_score, 3);
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .recruitment_moments()
-            .count(),
-        0
-    );
+    assert_eq!(sim.state().great_people().recruitment_moments(B).count(), 0);
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(
         (p.faith, p.gold, p.gp_points[G::Scientist as usize]),
@@ -372,8 +366,8 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             [650, 0, 650]
         );
     });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let accounts: Vec<_> = view.great_person_points().collect();
+    let accounts: Vec<_> =
+        c6_sim::progression::great_people::point_accounts(sim.rules(), sim.state(), A).collect();
     assert_eq!(accounts.len(), G::COUNT);
     for a in accounts {
         let expected = match a.class {
@@ -472,7 +466,8 @@ fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
     let identity = |id| {
         PlayerView::from_simulator(&sim, id)
             .unwrap()
-            .great_person_identity(unit)
+            .own_unit(unit)
+            .and_then(|_| sim.state().great_people().individual(unit))
     };
     assert_eq!(identity(A), Some(writer));
     assert_eq!(identity(B), None);
@@ -528,10 +523,24 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         };
         let check_works = |sim: &Simulator, count: usize| {
             assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);
-            let owner = PlayerView::from_simulator(sim, A).unwrap();
-            let other = PlayerView::from_simulator(sim, B).unwrap();
-            assert_eq!(owner.remaining_works(creator).count(), count);
-            assert!(other.remaining_works(creator).next().is_none());
+            assert_eq!(
+                sim.state()
+                    .great_people()
+                    .individual(creator)
+                    .into_iter()
+                    .flat_map(|id| c6_sim::progression::works::remaining_works(sim.state(), id))
+                    .count(),
+                count
+            );
+            assert!(
+                sim.state()
+                    .great_people()
+                    .individual(creator)
+                    .into_iter()
+                    .flat_map(|id| c6_sim::progression::works::remaining_works(sim.state(), id))
+                    .next()
+                    .is_none()
+            );
         };
         check_works(&sim, 3);
         let first = create(&mut sim, creator);
@@ -621,11 +630,10 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
         let k = G::Scientist as usize;
         // floor(48 * 20% * 256) = 2457, just below 9.60.
         assert_eq!((p.gp_points[k], p.gp_fractions.balance[k]), (959, 49));
-        let account = PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .great_person_points()
-            .find(|a| a.class == G::Scientist)
-            .unwrap();
+        let account =
+            c6_sim::progression::great_people::point_accounts(sim.rules(), sim.state(), B)
+                .find(|a| a.class == G::Scientist)
+                .unwrap();
         assert_eq!((account.total_q8, account.earned_q8), (2457, 0));
     }
 }

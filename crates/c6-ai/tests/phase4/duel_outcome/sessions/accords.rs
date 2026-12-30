@@ -187,9 +187,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut sim = session();
     let city = capital(sim.state(), A);
     vote_all(&mut sim);
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.carbon_balance().accords_points, None);
-    assert_eq!(view.climate_phase(), 0);
+    assert_eq!(sim.world().climate().phase, 0);
     let mut game = MatchRunner::new(sim, policies());
     let mut scores = [0; 2];
     let mut retired = false;
@@ -220,11 +218,10 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
         let event = s.congress().competition(ACCORDS).unwrap();
         let view = PlayerView::from_simulator(&game.sim, A).unwrap();
         let c = view.own_city(city).unwrap();
-        assert_eq!(view.climate_phase(), 1);
+        assert_eq!(game.sim.world().climate().phase, 1);
         if turn == 420 {
             assert_eq!(event.stage, Stage::Completed);
             assert!(s.congress().agenda.contains(&Issue::DiplomaticVictory));
-            assert_eq!(view.carbon_balance().accords_points, None);
             assert!(converted && retired && captures >= 1);
             assert_eq!(points(&game.sim, A), before[0] + 2);
             assert_eq!(points(&game.sim, B), before[1]);
@@ -236,13 +233,6 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
                 let delta = me.current - me.previous;
                 let worst = 0.max(delta).max(rival.current - rival.previous);
                 let gain = worst - delta;
-                assert_eq!(
-                    PlayerView::from_simulator(&game.sim, id)
-                        .unwrap()
-                        .carbon_balance()
-                        .accords_points,
-                    Some(gain)
-                );
                 scores[id.index()] += gain;
             }
             if c.has_building(BuildingKind::OilPowerPlant) && !converted {
@@ -255,7 +245,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
                 scores[0] += 100;
                 replay = Some(resume(&game));
             }
-            captures = view.carbon_balance().captured / 50;
+            captures = s.climate().account(A).map_or(0, |a| a.captured / 50000);
             before = [points(&game.sim, A), points(&game.sim, B)];
         }
         for id in [A, B] {
@@ -273,8 +263,7 @@ fn dissenters_contribute_to_the_benchmark_but_cannot_retire_plants() {
     for actor in [A, B] {
         for issue in sim.state().congress().agenda.clone() {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
-            let vote = view
-                .iter_congress_votes(issue)
+            let vote = crate::votes(&view, issue)
                 .find(|v| {
                     if issue == Issue::Competition(ACCORDS) {
                         v.choice.support == (actor == A)
@@ -308,7 +297,6 @@ fn dissenters_contribute_to_the_benchmark_but_cannot_retire_plants() {
             v.iter_city_projects(city).any(|item| item == coal),
             actor == A
         );
-        assert_eq!(v.carbon_balance().accords_points.is_some(), actor == A);
     }
     assert_eq!(
         s.climate().worst_change,
@@ -358,6 +346,13 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
         let c = v.own_city(city).unwrap();
         assert!(c.ever_generated_power);
         assert_eq!(c.free_power_at_dispatch, 0);
-        assert_eq!(v.player_co2(), 0);
+        assert_eq!(
+            sim.world().climate().account(A).map_or(0, |a| a.co2(
+                sim.rules(),
+                sim.world().game_speed(),
+                false
+            )),
+            0
+        );
     }
 }

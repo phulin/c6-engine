@@ -209,12 +209,6 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     ..agent(A, home)
                 })
             );
-            assert_eq!(
-                view(&direct, A)
-                    .legal_dispositions(target)
-                    .collect::<Vec<_>>(),
-                [Choice::Keep]
-            );
             assert!(replay.trace_decision(A, Command::EndTurn).is_err());
             replay = restore(&replay);
         } else {

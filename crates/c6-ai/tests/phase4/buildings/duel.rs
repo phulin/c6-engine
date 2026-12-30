@@ -555,7 +555,8 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
     });
     let check = |sim: &Simulator, slots| {
         let v = PlayerView::from_simulator(sim, A).unwrap();
-        let jobs = v.managed_plots(city).unwrap();
+        let jobs =
+            c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, city).unwrap();
         for (site, yield_row) in [
             (3, Yields::whole(0, 0, 6, 0, 0, 0)),
             (5, Yields::whole(2, 0, 2, 0, 0, 0)),

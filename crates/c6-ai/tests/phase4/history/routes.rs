@@ -13,8 +13,11 @@ fn build(engineer: UnitId) -> Command {
 
 fn check(sim: &Simulator, unit: UnitId, tier: Option<RouteTier>) {
     let actor = sim.state().active_player();
-    let view = PlayerView::from_simulator(sim, actor).unwrap();
-    assert_eq!(view.buildable_route(unit), tier);
+    assert_eq!(
+        c6_sim::economy::routes::prepare(sim.rules(), sim.state(), actor, unit)
+            .map(|plan| plan.tier),
+        tier
+    );
     assert_eq!(sim.validate(actor, &build(unit)).is_ok(), tier.is_some());
 }
 
@@ -147,13 +150,15 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             sim.execute(owner, build(id)).unwrap();
             assert_eq!(score(sim.state(), owner), start + earned);
             state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-            let view = PlayerView::from_simulator(&sim, owner).unwrap();
-            assert_eq!(view.first_railroad(), state.first_railroad(owner));
+            assert_eq!(
+                sim.state().first_railroad(owner),
+                state.first_railroad(owner)
+            );
             if earned == 0 {
-                assert!(view.first_railroad().is_none());
+                assert!(sim.state().first_railroad(owner).is_none());
                 continue;
             }
-            let record = view.first_railroad().unwrap();
+            let record = sim.state().first_railroad(owner).unwrap();
             assert_eq!(record.plot, plot(x + 6));
             assert_eq!(record.world_first, owner == A);
             assert_eq!(

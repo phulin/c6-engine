@@ -292,12 +292,17 @@ fn deployment_requires_sight_free_air_slot_and_reach_from_base() {
         w.set_war(A, B, true);
         plane
     });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
     let legal = |x| {
-        view.can_order_aircraft(Order::Patrol {
-            unit: plane,
-            plot: plot(x),
-        })
+        c6_sim::combat::air::forecast_order(
+            sim.rules(),
+            sim.state(),
+            A,
+            Order::Patrol {
+                unit: plane,
+                plot: plot(x),
+            },
+        )
+        .is_some()
     };
     assert!(!legal(7));
     assert!(legal(8)); // Seven tiles away, within movement but beyond attack range.
@@ -403,11 +408,19 @@ fn incoming_projection_uses_only_observed_aircraft_and_keeps_interceptor_xp_cap(
         }
     );
     assert_eq!(f.interceptor_xp, Some(1));
-    assert_eq!(b.forecast_return(primary, bomber), Some(f.strike.combat));
+    assert_eq!(
+        b.own_unit(primary)
+            .and_then(|u| b.forecast_return_at(primary, bomber, u.plot)),
+        Some(f.strike.combat)
+    );
     let plan = prepare(&sim, bomber, AttackMode::Bombard);
     assert_eq!(preview(&sim, plan), f.strike.combat);
     let a = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(a.forecast_return(primary, bomber).is_none());
+    assert!(
+        a.own_unit(primary)
+            .and_then(|u| a.forecast_return_at(primary, bomber, u.plot))
+            .is_none()
+    );
     execute(&mut sim, plan);
     assert!(sim.state().units().get(ace).unwrap().can_promote());
     assert_eq!(sim.state().units().get(aa).unwrap().xp, 0);
@@ -497,8 +510,16 @@ fn air_reward_defense_forecast_excludes_a_hidden_launcher_and_unexplored_destina
         (bomber, infantry, hidden)
     });
     let b = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(b.forecast_return(infantry, bomber).is_some());
-    assert!(b.forecast_return(infantry, hidden).is_none());
+    assert!(
+        b.own_unit(infantry)
+            .and_then(|u| b.forecast_return_at(infantry, bomber, u.plot))
+            .is_some()
+    );
+    assert!(
+        b.own_unit(infantry)
+            .and_then(|u| b.forecast_return_at(infantry, hidden, u.plot))
+            .is_none()
+    );
     assert!(b.forecast_return_at(infantry, bomber, plot(23)).is_none());
     assert!(
         b.forecast_return_at(infantry, bomber, PlotId::NONE)
@@ -518,13 +539,25 @@ fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
         (city, ship, ace)
     });
     let order = Order::Return { unit: ace };
-    let a = PlayerView::from_simulator(&sim, A).unwrap();
-    let placement = a.forecast_air_order(order).unwrap();
+    let placement =
+        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).unwrap();
     assert_eq!(placement.base, Base::Center(city));
-    assert_eq!(a.carrier_capacity(ship), Some((1, 2)));
+    assert_eq!(
+        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), A, ship),
+        Some((1, 2))
+    );
     sim.execute(A, Command::Air(order)).unwrap();
     let a = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(a.flight(ace).unwrap().base, placement.base);
+    assert_eq!(
+        a.own_unit(ace)
+            .and_then(|_| sim.state().flight(ace))
+            .unwrap()
+            .base,
+        placement.base
+    );
     assert_eq!(a.own_unit(ace).unwrap().plot, placement.plot);
-    assert_eq!(a.carrier_capacity(ship), Some((0, 2)));
+    assert_eq!(
+        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), A, ship),
+        Some((0, 2))
+    );
 }

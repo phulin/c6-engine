@@ -52,7 +52,10 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
     // Palace, one citizen and a single project tick, then Prince's 8%.
     assert_eq!((rates.science, rates.culture), (641 + 51, 333 + 26));
     assert_eq!(rates, view.income_and_production().0);
-    assert_eq!(rates.research(), view.research_yields());
+    assert_eq!(
+        rates.research(),
+        c6_sim::economy::treasury::research_yields(preview.rules(), preview.state(), QIN)
+    );
     assert_eq!(cities[0].yields().culture, 140);
     for extra in [-1, 0, 1] {
         let mut s = initial.clone();
@@ -120,7 +123,8 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let v = PlayerView::from_simulator(&sim, QIN).unwrap();
     let rates = v.income_and_production().0;
     assert_eq!(rates.faith, 2);
-    let gold = (255 + rates.gold) * TICK - v.gold_budget().maintenance * CENT;
+    let gold = (255 + rates.gold) * TICK
+        - c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), QIN).maintenance * CENT;
     sim.execute(ROME, Command::EndTurn).unwrap();
     let sim = restore(sim.state());
     let p = sim.state().players().get(QIN).unwrap();

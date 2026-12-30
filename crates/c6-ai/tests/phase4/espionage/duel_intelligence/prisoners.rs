@@ -68,7 +68,9 @@ fn activation(s: &Simulator, owner: PlayerId, outcome: Outcome) -> Simulator {
             .unwrap();
         assert_eq!(branch.state().active_player(), owner);
         if view(&branch, owner)
-            .spy_history()
+            .player()
+            .espionage
+            .missions()
             .iter()
             .any(|m| m.mission == Mission::FomentUnrest && m.initial == outcome)
         {
@@ -119,7 +121,7 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
     let mut sim = activation(&sim, A, Outcome::SuccessMustEscape);
     let original = slot(&sim, A, 0);
     assert_eq!(sim.obligations(A).first(), Some(&Obligation::EscapeSpy(0)));
-    assert_eq!(view(&sim, A).spy_history()[0].level, 2);
+    assert_eq!(view(&sim, A).player().espionage.missions()[0].level, 2);
     let mut state = sim.snapshot();
     *state.world_mut(&mut context).gameplay_rng() = (0..10000)
         .map(StockRng::from_seed)
@@ -138,17 +140,20 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
         }),
     );
     assert_eq!(
-        view(&sim, A).spy_history()[0].escape,
+        view(&sim, A).player().espionage.missions()[0].escape,
         Some(Outcome::SuccessCaptured)
     );
-    assert!(view(&sim, B).spy_history().is_empty());
+    assert!(view(&sim, B).player().espionage.missions().is_empty());
     assert_eq!(agent(&sim, A).captured_by, Some(B));
     sim = activation(&sim, B, Outcome::Captured);
     let guard = view(&sim, A).player().espionage.spies[1].unwrap();
     assert_eq!(guard.choices.count(), 3);
     assert!(guard.station.unwrap().assignment.is_none());
-    assert_eq!(view(&sim, A).spy_history()[1].mission, Mission::Counterspy);
-    assert_eq!(view(&sim, A).spy_history()[1].level, 1);
+    assert_eq!(
+        view(&sim, A).player().espionage.missions()[1].mission,
+        Mission::Counterspy
+    );
+    assert_eq!(view(&sim, A).player().espionage.missions()[1].level, 1);
     assert_eq!(
         view(&sim, B).player().espionage.spies[1]
             .unwrap()
@@ -157,11 +162,8 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
         0
     );
     for (owner, host) in [(A, B), (B, A)] {
-        assert_eq!(
-            view(&sim, owner).deal_assets(host, owner).unwrap().captives,
-            [0]
-        );
         let p = view(&sim, owner).player();
+        assert!(p.captives_held_by(host).eq([0]));
         assert_eq!(
             p.espionage.occupied_slots(),
             espionage::capacity(r, sim.state(), p) - 1
@@ -219,7 +221,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
     }
     imprison(&mut w, B, 0, A);
     let sim = restore(&state);
-    assert_eq!(view(&sim, A).deal_assets(B, A).unwrap().captives, [1, 0]);
+    assert!(view(&sim, A).player().captives_held_by(B).eq([1, 0]));
     let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
     w.transfer_city(city, A);
@@ -370,7 +372,6 @@ fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
         w.set_active_player(B);
         c6_sim::visibility::refresh_all(&mut w);
         let mut branch = restore(&state);
-        assert_eq!(view(&branch, B).deal_assets(B, A).unwrap().captives, [0]);
         command(&mut branch, Command::Deal(Accept { from: A }));
         assert_eq!(
             agent(&branch, B).station.unwrap().city,
@@ -436,11 +437,32 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     });
     let mut sim = restore(&state);
     command(&mut sim, order(0, Mission::ListeningPost));
-    assert_eq!(view(&sim, B).diplomatic_visibility(A), Some(2));
+    assert_eq!(
+        view(&sim, B)
+            .has_met(A)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
+            ),
+        Some(2)
+    );
     command(&mut sim, order(1, Mission::ListeningPost));
-    assert_eq!(view(&sim, B).diplomatic_visibility(A), Some(1));
+    assert_eq!(
+        view(&sim, B)
+            .has_met(A)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
+            ),
+        Some(1)
+    );
     command(&mut sim, Command::Espionage(Order::Recall { spy: 1 }));
-    assert_eq!(view(&sim, B).diplomatic_visibility(A), Some(2));
+    assert_eq!(
+        view(&sim, B)
+            .has_met(A)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
+            ),
+        Some(2)
+    );
 }
 
 #[test]

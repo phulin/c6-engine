@@ -82,7 +82,13 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     )
     .unwrap();
     sim = change(&sim, A, |_| {});
-    assert!(view(&sim, A).alliance_progress(B).is_none());
+    assert!(
+        view(&sim, A)
+            .relation(B)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), A, B))
+            .is_none()
+    );
     agree(&mut sim, friendship());
     agree(
         &mut sim,
@@ -96,8 +102,19 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     );
     let mut sim = wrap(&sim, 30);
     let v = view(&sim, A);
-    let meter = v.alliance_progress(B).unwrap();
-    assert_eq!(meter, view(&sim, B).alliance_progress(A).unwrap());
+    let meter = v
+        .relation(B)
+        .and_then(|r| r.alliance_kind)
+        .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), A, B))
+        .unwrap();
+    assert_eq!(
+        meter,
+        view(&sim, B)
+            .relation(A)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), B, A))
+            .unwrap()
+    );
     assert_eq!(
         (
             meter.level,
@@ -108,19 +125,32 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
         ),
         (2, 0, 640, 4, 0)
     );
-    assert_eq!(v.iter_deals().count(), 1);
+    assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(14));
     assert!(v.player().tech_boosts.contains(TechKind::Chemistry.index()));
     assert!(v.player().tech_boosts.contains(TechKind::Sailing.index()));
     assert_eq!(
-        v.diplomatic_sources(B)
+        v.has_met(B)
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B))
             .unwrap()
             .sources()
             .collect::<Vec<_>>(),
         [Source::Mission, Source::Alliance]
     );
-    assert!(v.can_offer_alliance(B, Research));
-    assert!(!v.can_offer_alliance(B, Military));
+    assert!(c6_sim::diplomacy::deals::can_offer_treaty(
+        sim.rules(),
+        sim.state(),
+        A,
+        B,
+        Some(Research),
+    ));
+    assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
+        sim.rules(),
+        sim.state(),
+        A,
+        B,
+        Some(Military),
+    ));
     check(
         &mut sim,
         Offer {
@@ -130,9 +160,39 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
         true,
     );
     let mut lapse = wrap(&sim, 31);
-    assert_eq!(view(&lapse, A).iter_deals().count(), 0);
-    assert_eq!(view(&lapse, A).diplomatic_visibility(B), Some(1));
-    assert!(view(&lapse, A).alliance_progress(B).is_none());
+    assert_eq!(
+        lapse
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(
+                |d| d.partner(A).is_some() && !(d.active && lapse.state().is_at_war(d.from, d.to))
+            )
+            .count(),
+        0
+    );
+    assert_eq!(
+        view(&lapse, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(lapse.rules(), lapse.state(), A, B)
+                    .level()
+            ),
+        Some(1)
+    );
+    assert!(
+        view(&lapse, A)
+            .relation(B)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(
+                lapse.rules(),
+                lapse.state(),
+                A,
+                B
+            ))
+            .is_none()
+    );
     assert_ne!(
         lapse
             .state()
@@ -152,7 +212,11 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     agree(&mut lapse, friendship());
     agree(&mut lapse, terms(Military));
     let v = view(&lapse, A);
-    let next = v.alliance_progress(B).unwrap();
+    let next = v
+        .relation(B)
+        .and_then(|r| r.alliance_kind)
+        .and_then(|_| c6_sim::diplomacy::alliances::progress(lapse.rules(), lapse.state(), A, B))
+        .unwrap();
     assert_eq!(
         (next.kind, next.level, next.points, next.turns_remaining),
         (Military, 2, 4, 30)
@@ -165,7 +229,19 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     check(&mut renewed, AcceptOffer { proposal }, true);
     let renewed = wrap(&renewed, 31);
     let v = view(&renewed, A);
-    assert_eq!(v.alliance_progress(B).unwrap().turns_remaining, 29);
+    assert_eq!(
+        v.relation(B)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(
+                renewed.rules(),
+                renewed.state(),
+                A,
+                B
+            ))
+            .unwrap()
+            .turns_remaining,
+        29
+    );
     assert_eq!(renewed.state().units().get(unit).unwrap().plot, plot(14));
     assert!(!v.is_visible(plot(17)));
 }
@@ -284,7 +360,11 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
     ] {
         let mut s = change(&base, A, |_| {});
         agree(&mut s, terms(kind));
-        let q = view(&s, A).alliance_progress(B).unwrap();
+        let q = view(&s, A)
+            .relation(B)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(s.rules(), s.state(), A, B))
+            .unwrap();
         assert_eq!(
             (
                 q.kind,
@@ -295,21 +375,40 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
             ),
             (kind, 3, 960, 0, 5)
         );
-        assert!(view(&s, C).alliance_progress(A).is_none());
+        assert!(
+            view(&s, C)
+                .relation(A)
+                .and_then(|r| r.alliance_kind)
+                .and_then(|_| c6_sim::diplomacy::alliances::progress(s.rules(), s.state(), C, A))
+                .is_none()
+        );
         assert_eq!(yields(&s), before.map(|y| y + bonus), "{kind:?}");
         let without = change(&s, A, |w| {
             w.cancel_trade_route(route.unwrap());
         });
         assert_eq!(
             view(&without, A)
-                .alliance_progress(B)
+                .relation(B)
+                .and_then(|r| r.alliance_kind)
+                .and_then(|_| c6_sim::diplomacy::alliances::progress(
+                    without.rules(),
+                    without.state(),
+                    A,
+                    B
+                ))
                 .unwrap()
                 .points_per_turn,
             4
         );
         assert_eq!(
             view(&without, A)
-                .diplomatic_sources(B)
+                .has_met(B)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    without.rules(),
+                    without.state(),
+                    A,
+                    B
+                ))
                 .unwrap()
                 .sources()
                 .collect::<Vec<_>>(),

@@ -249,10 +249,24 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
         (city, remote)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.tourism_at(plot(1)), Some(7));
-    assert_eq!(view.tourism_at(plot(18)), None);
-    assert_eq!(view.lifetime_tourism_at(plot(1)), 0);
-    assert_eq!(view.tourists_at(plot(1)), 0);
+    assert_eq!(
+        view.player()
+            .tourism
+            .locations
+            .iter()
+            .find(|row| row.plot == plot(1))
+            .map_or(0, |row| row.lifetime),
+        0
+    );
+    assert_eq!(
+        view.player()
+            .tourism
+            .locations
+            .iter()
+            .find(|l| l.plot == plot(1))
+            .map_or(0, |l| l.visitors),
+        0
+    );
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut context = c6_sim::SimRuntime::setup();

@@ -20,9 +20,7 @@ fn fighters_rebase_from_the_active_hex_using_twice_their_movement() {
         });
         let order = Order::Rebase { unit: plane, base };
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_order_aircraft(order),
+            c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some(),
             valid
         );
         assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), valid);
@@ -48,19 +46,20 @@ fn patrol_can_return_to_its_own_reserved_slot_and_ignores_other_layers() {
         spawn(w, B, UnitKind::Builder, 7);
         (plane, home)
     });
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
     let patrol = |x| Order::Patrol {
         unit: plane,
         plot: plot(x),
     };
-    assert!(v.can_order_aircraft(patrol(5)));
-    assert!(v.can_order_aircraft(patrol(6)));
-    assert!(!v.can_order_aircraft(patrol(7)));
+    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, patrol(5)).is_some());
+    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, patrol(6)).is_some());
+    assert!(!c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, patrol(7)).is_some());
     let return_home = Order::Rebase {
         unit: plane,
         base: Base::Center(home),
     };
-    assert!(!v.can_order_aircraft(return_home));
+    assert!(
+        !c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, return_home).is_some()
+    );
     sim.execute(A, Command::Air(patrol(5))).unwrap();
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -70,9 +69,13 @@ fn patrol_can_return_to_its_own_reserved_slot_and_ignores_other_layers() {
         });
     let mut sim = Simulator::from_snapshot(s);
     assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_order_aircraft(Order::Return { unit: plane })
+        c6_sim::combat::air::forecast_order(
+            sim.rules(),
+            sim.state(),
+            A,
+            Order::Return { unit: plane }
+        )
+        .is_some()
     );
     sim.execute(A, Command::Air(return_home)).unwrap();
     assert_eq!(sim.state().flight(plane).unwrap().patrol, None);
@@ -110,9 +113,7 @@ fn war_occupation_of_an_aerodrome_prevents_rebasing() {
         });
         let order = Order::Rebase { unit: plane, base };
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_order_aircraft(order),
+            c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some(),
             open
         );
         assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), open);

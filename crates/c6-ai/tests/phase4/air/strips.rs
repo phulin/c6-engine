@@ -120,8 +120,10 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
     assert!(!view.is_visible(plot(15)));
     for (n, unit) in planes.into_iter().enumerate() {
         let order = Order::Rebase { unit, base };
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.can_order_aircraft(order), n < 3);
+        assert_eq!(
+            c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some(),
+            n < 3
+        );
         assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), n < 3);
     }
     let state: GameState =

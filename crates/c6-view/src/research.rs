@@ -6,10 +6,6 @@ impl PlayerView<'_> {
         self.player.tech_queue()
     }
 
-    pub fn civic_queue(&self) -> impl Iterator<Item = CivicKind> + '_ {
-        self.player.civic_queue()
-    }
-
     /// Match-specific base cost and prerequisites, once revealed.
     pub fn technology_node(&self, kind: TechKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules().techs.get(kind.index())?;

@@ -230,7 +230,10 @@ fn alpine_training_uses_the_combat_plot_alongside_choke_points() {
             (unit, enemy)
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let reply = view.forecast_return(unit, enemy).unwrap();
+        let reply = view
+            .own_unit(unit)
+            .and_then(|u| view.forecast_return_at(unit, enemy, u.plot))
+            .unwrap();
         let attack = PlayerView::from_simulator(&sim, B)
             .unwrap()
             .iter_legal_attacks(enemy)

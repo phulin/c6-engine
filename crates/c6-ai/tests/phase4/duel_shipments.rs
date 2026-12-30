@@ -30,7 +30,6 @@ fn duel() -> Simulator {
         },
     )
     .unwrap();
-    assert!(view(&sim, A).deal_assets(B, A).is_none());
     change(&sim, A, |w| {
         w.set_met(A, B);
         let rome = w.player_mut(A).unwrap();
@@ -46,8 +45,13 @@ fn duel() -> Simulator {
 
 pub(super) fn pending(sim: &Simulator) -> Box<Deal> {
     Box::new(
-        view(sim, A)
-            .iter_deals()
+        sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to))
+            })
             .find(|d| !d.active)
             .unwrap()
             .clone(),
@@ -64,7 +68,10 @@ fn payment(resources: &[(ResourceKind, u16)]) -> Payment {
 pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
     let actor = sim.state().active_player();
     let before = sim.snapshot();
-    assert_eq!(view(sim, actor).can_order_deal(order.clone()), legal);
+    assert_eq!(
+        c6_sim::diplomacy::deals::can_order(sim.rules(), sim.state(), actor, order.clone()),
+        legal
+    );
     let command = Command::Deal(order);
     assert_eq!(sim.validate(actor, &command).is_ok(), legal);
     assert!(sim.state() == &before);
@@ -94,20 +101,14 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
             .player()
             .sees_resource(s.rules().resource(ResourceKind::Iron))
     );
-    for actor in [A, B] {
-        let v = view(&s, actor);
-        let give = v.deal_assets(A, B).unwrap().resources;
-        assert!(give.contains(&(ResourceKind::Iron, 8)));
-        assert!(give.contains(&(ResourceKind::Silk, 2)));
-        assert!(
-            v.deal_assets(B, A)
-                .unwrap()
-                .resources
-                .contains(&(ResourceKind::Horses, 50))
-        );
-    }
-    assert!(view(&s, C).deal_assets(A, B).is_none());
-    assert!(view(&s, A).deal_assets(A, C).is_none());
+    let give = c6_sim::diplomacy::deals::tradable_resources(
+        s.rules(),
+        s.state(),
+        view(&s, A).player(),
+        view(&s, B).player(),
+    );
+    assert!(give.contains(&(ResourceKind::Iron, 8)));
+    assert!(give.contains(&(ResourceKind::Silk, 2)));
     for (iron, horses, ok) in [(9, 50, false), (8, 51, false), (8, 50, true)] {
         check(
             &mut s,
@@ -191,8 +192,23 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
         view(&s, B).player().strategic_amount(ResourceKind::Horses),
         4
     );
-    assert_eq!(view(&s, A).demand_opinion_of_me(B).unwrap().value, -5);
-    assert!(view(&s, A).iter_deals().next().is_none());
+    assert_eq!(
+        view(&s, A)
+            .has_met(B)
+            .then(|| { s.world().diplomacy().get(B, A).history.demands })
+            .unwrap()
+            .value,
+        -5
+    );
+    assert!(
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(A).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
+            .next()
+            .is_none()
+    );
 }
 
 #[test]
@@ -277,7 +293,12 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
                 .imported,
             remaining
         );
-        assert!(view(&s, A).can_order_deal(export(true)));
+        assert!(c6_sim::diplomacy::deals::can_order(
+            s.rules(),
+            s.state(),
+            A,
+            export(true)
+        ));
     }
     check(&mut s, export(true), true);
     let mut s = change(&s, B, |_| {});

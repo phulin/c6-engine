@@ -54,7 +54,13 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
         sim.execute(B, Command::Deal(deals::Order::Accept { from: A }))
             .unwrap();
         assert_eq!(
-            view(&sim, A).iter_deals().count(),
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(A).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .count(),
             if speed == Standard { 1 } else { 2 }
         );
         let mut s: GameState =
@@ -137,7 +143,10 @@ fn mission_price_rounds_after_scaling_and_only_transfers_on_consent() {
                         .insert(CivicKind::DiplomaticService.index());
                 }
             });
-            assert_eq!(view(&sim, A).available_mission(B), Some(mission));
+            assert_eq!(
+                c6_sim::diplomacy::missions::available(sim.state(), A, B),
+                Some(mission)
+            );
             sim.execute(
                 A,
                 Command::Diplomacy(Action::OfferMission { target: B, mission }),

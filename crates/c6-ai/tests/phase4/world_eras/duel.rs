@@ -79,19 +79,12 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 totals[id.index()] = score;
             }
             if announced.is_none()
-                && let Some(transition_turn) = PlayerView::from_simulator(&sim, A)
-                    .unwrap()
-                    .era_transition_turn()
+                && let Some(transition_turn) = sim.world().era_transition_turn()
             {
                 assert_eq!(transition_turn, sim.state().turn() + 10);
                 assert!((41..=61).contains(&transition_turn));
                 assert!(announced.replace(transition_turn).is_none());
-                assert_eq!(
-                    PlayerView::from_simulator(&sim, A)
-                        .unwrap()
-                        .era_transition_turn(),
-                    announced
-                );
+                assert_eq!(sim.world().era_transition_turn(), announced);
                 replay = Some(reload(sim.state()));
             }
             if transitions.is_empty() && sim.state().world_era() == Era::Classical {
@@ -206,14 +199,26 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
 
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(qin.player().ages.age, Age::Golden);
-    assert_eq!(qin.era_thresholds(), (50, 64));
+    assert_eq!(
+        c6_sim::progression::ages::thresholds_at_speed(qin.player(), qin.game_speed()),
+        (50, 64)
+    );
     assert!(!qin.available_policies().contains(&card));
     let rome = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(rome.era_thresholds(), (19, 33));
+    assert_eq!(
+        c6_sim::progression::ages::thresholds_at_speed(rome.player(), rome.game_speed()),
+        (19, 33)
+    );
     assert!(rome.available_policies().contains(&card));
     assert!(
-        rome.available_governments()
-            .contains(&GovernmentKind::Autocracy)
+        sim.rules()
+            .governments
+            .iter()
+            .filter(|g| {
+                c6_sim::progression::can_adopt_government(sim.rules(), sim.state(), A, g.kind)
+                    .is_ok()
+            })
+            .any(|g| g.kind == GovernmentKind::Autocracy)
     );
     let policy = Command::Progression(ProgressionOrder::SetPolicies {
         policies: vec![card],

@@ -23,9 +23,11 @@ fn exploration_forecast_and_choice_do_not_consult_unknown_elevations() {
     let forecast = |sim: &Simulator| {
         let v = PlayerView::from_simulator(sim, C).unwrap();
         assert!(!v.is_discovered(plot(12)));
-        v.projected_sight(scout, plot(12), |_| panic!("unexplored origin"));
+        c6_sim::visibility::projected_sight(sim.rules(), sim.state(), C, scout, plot(12), |_| {
+            panic!("unexplored origin")
+        });
         let mut plots = vec![];
-        v.projected_sight(scout, plot(11), |p| {
+        c6_sim::visibility::projected_sight(sim.rules(), sim.state(), C, scout, plot(11), |p| {
             assert!(!plots.contains(&p));
             plots.push(p)
         });

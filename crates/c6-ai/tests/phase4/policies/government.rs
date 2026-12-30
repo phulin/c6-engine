@@ -93,9 +93,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         p.set_gold(100000);
         *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     });
-    let price = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .policy_unlock_cost();
+    let price = c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
     assert!(price > 0);
     assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
     sim.execute(A, Command::Progression(ProgressionOrder::UnlockPolicies))
@@ -124,10 +122,15 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
     );
     assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
     assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .available_governments()
-            .is_empty()
+        sim.rules()
+            .governments
+            .iter()
+            .filter(|g| {
+                c6_sim::progression::can_adopt_government(sim.rules(), sim.state(), A, g.kind)
+                    .is_ok()
+            })
+            .next()
+            .is_none()
     );
 }
 
@@ -160,9 +163,10 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         });
         let start = sim.state().turn();
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .anarchy_turns(GovernmentKind::Chiefdom),
+            c6_sim::progression::government::anarchy_turns(
+                PlayerView::from_simulator(&sim, A).unwrap().player(),
+                GovernmentKind::Chiefdom
+            ),
             3
         );
         let report = sim
@@ -183,9 +187,9 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
         assert!(sim.validate(A, &policies(&[PolicyKind::GodKing])).is_err());
         assert!(
-            PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .gossip_reports()
+            sim.state()
+                .intelligence()
+                .reports(B)
                 .iter()
                 .any(|r| r.kind == Gossip::Anarchy(GovernmentKind::Chiefdom))
         );
@@ -298,9 +302,11 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
         let save = serde_json::to_vec(sim.state()).unwrap();
         let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .policy_placements(),
+            c6_sim::progression::government::placements(
+                sim.rules(),
+                sim.state(),
+                PlayerView::from_simulator(&sim, A).unwrap().player()
+            ),
             [placed(slot, 0, PolicyKind::Discipline)]
         );
         sim.execute(A, govern(GovernmentKind::ClassicalRepublic))
@@ -340,9 +346,7 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
             PolicyKind::UrbanPlanning,
         ];
     });
-    let price = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .policy_unlock_cost();
+    let price = c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
     assert!(price > 0);
     let before = sim.snapshot();
     for invalid in [
@@ -376,7 +380,10 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
     reversed.reverse();
     sim.execute(A, arrange(reversed)).unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.policy_placements(), cards);
+    assert_eq!(
+        c6_sim::progression::government::placements(sim.rules(), sim.state(), v.player()),
+        cards
+    );
     assert_eq!(v.player().gold, 1000000 - price);
     assert!(
         sim.validate(
@@ -511,9 +518,11 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
         sim.execute(id, Command::EndTurn).unwrap();
     }
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .policy_placements(),
+        c6_sim::progression::government::placements(
+            sim.rules(),
+            sim.state(),
+            PlayerView::from_simulator(&sim, A).unwrap().player()
+        ),
         [later]
     );
 }

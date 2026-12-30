@@ -130,7 +130,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         TechKind::Archery,
         TechKind::Irrigation
     ]));
-    assert!(v.civic_queue().eq([
+    assert!(v.player().civic_queue().eq([
         CivicKind::CodeOfLaws,
         CivicKind::Craftsmanship,
         CivicKind::ForeignTrade,
@@ -260,7 +260,7 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     s.execute(A, research).unwrap();
     s.execute(A, culture).unwrap();
     assert!(view(&s).tech_queue().eq([t.kind, t.kind]));
-    assert!(view(&s).civic_queue().eq([c.kind, c.kind]));
+    assert!(view(&s).player().civic_queue().eq([c.kind, c.kind]));
     let mut state = s.snapshot();
     let mut w = state.world_mut(&mut context);
     progression::credit_science(&mut w, A, view(&s).technology_cost(t.kind).unwrap());
@@ -371,7 +371,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     );
     let v = view(&live);
     assert!(v.tech_queue().eq([TechKind::Pottery]));
-    assert!(v.civic_queue().eq([CivicKind::ForeignTrade]));
+    assert!(v.player().civic_queue().eq([CivicKind::ForeignTrade]));
     assert!(
         !v.iter_obligations()
             .collect::<Vec<_>>()

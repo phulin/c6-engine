@@ -366,7 +366,10 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let (income, forecasts) = v.income_and_production();
         let rates = income.research();
-        assert_eq!(rates, v.research_yields());
+        assert_eq!(
+            rates,
+            c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A)
+        );
         assert_eq!(forecasts.len(), 1);
         let forecast = forecasts[0];
         assert_eq!(forecast.city().id, city);

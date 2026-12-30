@@ -21,13 +21,21 @@ fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote()
         (archer, q)
     });
     assert_eq!(
-        view(&game).attack_experience(archer, AttackMode::Ranged, target),
+        c6_sim::combat::prepare_unit_attack(
+            game.world(),
+            view(&game).actor(),
+            archer,
+            AttackMode::Ranged,
+            target
+        )
+        .ok()
+        .map(|plan| c6_sim::combat::forecast_experience(game.world(), plan)),
         Some(1)
     );
     assert_eq!(
-        PlayerView::from_simulator(&game, B)
-            .unwrap()
-            .attack_experience(archer, AttackMode::Ranged, target),
+        c6_sim::combat::prepare_unit_attack(game.world(), B, archer, AttackMode::Ranged, target)
+            .ok()
+            .map(|plan| c6_sim::combat::forecast_experience(game.world(), plan)),
         None
     );
     let mut copy = resume(&game);
@@ -44,7 +52,15 @@ fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote()
         assert_eq!(view(sim).own_unit(archer).unwrap().xp, 15);
         assert!(view(sim).iter_legal_promotions(archer).next().is_none());
         assert_eq!(
-            view(sim).attack_experience(archer, AttackMode::Ranged, target),
+            c6_sim::combat::prepare_unit_attack(
+                sim.world(),
+                view(sim).actor(),
+                archer,
+                AttackMode::Ranged,
+                target
+            )
+            .ok()
+            .map(|plan| c6_sim::combat::forecast_experience(sim.world(), plan)),
             None
         );
     }
@@ -81,7 +97,15 @@ fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multipl
             plot: plot(8),
         });
         assert_eq!(
-            view(&sim).attack_experience(a, AttackMode::Ranged, plot(8)),
+            c6_sim::combat::prepare_unit_attack(
+                sim.world(),
+                view(&sim).actor(),
+                a,
+                AttackMode::Ranged,
+                plot(8)
+            )
+            .ok()
+            .map(|plan| c6_sim::combat::forecast_experience(sim.world(), plan)),
             Some(expected)
         );
         let mut copy = resume(&sim);
@@ -134,7 +158,9 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
         let u = view(&game).own_unit(unit).unwrap();
         assert!(u.acted_this_turn && u.movement.is_zero() && u.charges == 0);
         assert_eq!(
-            view(&game).unit_recovery(unit),
+            view(&game)
+                .own_unit(unit)
+                .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
             Some(if moved { 0 } else { 15 })
         );
         game.execute(A, Command::ForceEndTurn).unwrap();
@@ -167,7 +193,12 @@ fn live_movement_allowance_gates_fortification_separately_from_the_heal_order() 
     .unwrap();
     let mut game = resume(&sim);
     assert_eq!(view(&game).own_unit(unit).unwrap().fortified_turns, 0);
-    assert_eq!(view(&game).unit_recovery(unit), Some(10));
+    assert_eq!(
+        view(&game)
+            .own_unit(unit)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(10)
+    );
     game.execute(A, Command::EndTurn).unwrap();
     crate::finish_recovery_round(&mut game);
     let u = view(&game).own_unit(unit).unwrap();

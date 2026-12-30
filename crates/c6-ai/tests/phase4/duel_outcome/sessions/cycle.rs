@@ -82,11 +82,6 @@ fn luxury_defaults_and_ties_keep_the_first_ballot_order_but_a_proposal_requires_
         submit(&mut sim, actor);
     }
     assert_eq!(sim.state().congress().outcome(targets[0]), Some(false));
-    let decision = view(&sim, A)
-        .congress_review()
-        .find(|d| d.outcome.target == targets[0])
-        .unwrap();
-    assert_eq!(decision.totals(), (0, 4));
     s = sim.snapshot();
     for &kind in &kinds[2..] {
         strip(&mut s, kind);

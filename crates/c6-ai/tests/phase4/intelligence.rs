@@ -30,43 +30,44 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut sim = setup(|w| {
         w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
     });
-    assert!(view(&sim, A).gossip_contact(B).is_none());
-    assert!(view(&sim, A).diplomatic_sources(C).is_none());
+    assert!(sim.world().intelligence().contact(A, B).is_none());
+    assert!(
+        view(&sim, A)
+            .has_met(C)
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, C))
+            .is_none()
+    );
     let mut rng = sim.state().rng().gameplay;
     let n = rng.below(22);
     sim.execute(A, Command::EndTurn).unwrap();
-    let contact = view(&sim, A).gossip_contact(B).unwrap();
+    let contact = sim.world().intelligence().contact(A, B).unwrap();
     assert_eq!(contact.level, 1);
     assert_eq!(contact.source, Some(Source::Trait));
     assert_eq!(
         u32::from(contact.citizen.unwrap().0),
         if n < 12 { n + 10 } else { n + 20 }
     );
-    assert!(view(&sim, B).gossip_contact(A).is_none());
+    assert!(sim.world().intelligence().contact(B, A).is_none());
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
         .unwrap();
-    let news = view(&sim, A).gossip_reports()[0];
+    let news = sim.state().intelligence().reports(A)[0];
     assert_eq!(
         (news.kind, news.subject, news.other),
         (Gossip::Denounced, Some(B), None)
     );
     assert_eq!(news.contact, contact);
     for p in [B, C] {
-        assert!(view(&sim, p).gossip_reports().is_empty());
+        assert!(sim.state().intelligence().reports(p).is_empty());
     }
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup()).set_met(A, C);
-    assert_eq!(
-        view(&Simulator::from_snapshot(s), A).gossip_reports(),
-        &[news]
-    );
 }
 
 #[test]
 fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     let mut sim = setup(|_| {});
     sim.execute(A, Command::EndTurn).unwrap();
-    assert_eq!(view(&sim, A).gossip_contact(B).unwrap().level, 0);
+    assert_eq!(sim.world().intelligence().contact(A, B).unwrap().level, 0);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
@@ -74,13 +75,20 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
         .techs
         .insert(TechKind::Printing.index());
     let mut sim = Simulator::from_snapshot(s);
-    assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(1));
+    assert_eq!(
+        view(&sim, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
+            ),
+        Some(1)
+    );
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
         .unwrap();
-    assert!(view(&sim, A).gossip_reports().is_empty());
+    assert!(sim.state().intelligence().reports(A).is_empty());
     sim.execute(B, Command::Diplomacy(Order::DeclareWar { target: C }))
         .unwrap();
-    let news = view(&sim, A).gossip_reports();
+    let news = sim.state().intelligence().reports(A);
     assert_eq!(news.len(), 1);
     assert_eq!(
         (news[0].kind, news[0].subject, news[0].other),
@@ -88,7 +96,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     );
     let mut sim = reload(&sim, B, 1);
     sim.execute(B, Command::EndTurn).unwrap();
-    let news = view(&sim, A).gossip_reports();
+    let news = sim.state().intelligence().reports(A);
     assert_eq!(news.len(), 2);
     assert_eq!(
         (news[1].kind, news[1].subject, news[1].other),
@@ -114,7 +122,7 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
     });
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(
-        view(&sim, A).gossip_contact(B).unwrap().source,
+        sim.world().intelligence().contact(A, B).unwrap().source,
         Some(Source::Mission)
     );
     sim.execute(
@@ -145,10 +153,10 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
         }),
     )
     .unwrap();
-    assert!(view(&sim, A).gossip_reports().is_empty());
+    assert!(sim.state().intelligence().reports(A).is_empty());
     let mut sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
-    let news = view(&sim, A).gossip_reports();
+    let news = sim.state().intelligence().reports(A);
     assert_eq!(news.len(), 1);
     assert_eq!(
         (news[0].kind, news[0].subject, news[0].other),
@@ -185,7 +193,10 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     });
     sim = Simulator::from_snapshot(s);
     let v = view(&sim, A);
-    let sources = v.diplomatic_sources(B).unwrap();
+    let sources = v
+        .has_met(B)
+        .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B))
+        .unwrap();
     assert_eq!(sources.level(), 4);
     assert_eq!(
         sources.sources().collect::<Vec<_>>(),
@@ -218,7 +229,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
         .set_current_civic(Some(CivicKind::Craftsmanship));
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
-    let saved = view(&sim, A).gossip_contact(B).unwrap();
+    let saved = sim.world().intelligence().contact(A, B).unwrap();
     assert_eq!(saved.source, Some(Source::SeniorSpy));
     assert_eq!(saved.citizen, Some(spy));
     assert_eq!(sim.state().intelligence().usage(A).iter().sum::<u32>(), 1);
@@ -276,7 +287,13 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     sim.execute(A, Command::EndTurn).unwrap();
     let mut sim = reload(&sim, C, 1);
     assert_eq!(
-        view(&sim, C).spy_promotions(0).collect::<Vec<_>>(),
+        sim.rules()
+            .promotions
+            .iter()
+            .map(|p| p.kind)
+            .filter(|&promotion| view(&sim, C)
+                .can_order_spy(c6_sim::espionage::Order::Promote { spy: 0, promotion }))
+            .collect::<Vec<_>>(),
         [demolition]
     );
     assert!(sim.execute(C, Command::Espionage(order(wrong))).is_err());
@@ -285,12 +302,6 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         .edit_spies(C, |s| s[0].as_mut().unwrap().rank = 3);
     // ESPIONAGE_MAX_LEVEL gates new mission awards in LevelUpSpy. An
     // external XP grant can still supply a valid offer at this rank.
-    assert_eq!(
-        view(&Simulator::from_snapshot(cap), C)
-            .spy_promotions(0)
-            .collect::<Vec<_>>(),
-        [demolition]
-    );
     for (trained, rank) in [(false, 1), (true, 1), (true, 3)] {
         let mut branch = reload(&sim, C, 1);
         if trained {
@@ -338,7 +349,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         }
         let mut result = reload(&Simulator::from_snapshot(state), A, 1);
         result.execute(A, Command::EndTurn).unwrap();
-        let reports = view(&result, A).gossip_reports();
+        let reports = result.state().intelligence().reports(A);
         let news = reports
             .iter()
             .find(|m| m.kind == Gossip::SabotageProduction)
@@ -356,11 +367,11 @@ fn unchanged_sources_skip_draws_and_lost_contact_levels_reuse_the_least_named_po
     let mut rng = sim.state().rng().gameplay;
     let first = rng.below(40) as usize;
     sim.execute(A, Command::EndTurn).unwrap();
-    let old = view(&sim, A).gossip_contact(B).unwrap();
+    let old = sim.world().intelligence().contact(A, B).unwrap();
     assert_eq!(old.citizen.unwrap().0 as usize, first);
     let mut sim = reload(&sim, A, 2);
     sim.execute(A, Command::EndTurn).unwrap();
-    assert_eq!(view(&sim, A).gossip_contact(B).unwrap(), old);
+    assert_eq!(sim.world().intelligence().contact(A, B).unwrap(), old);
     assert_eq!(sim.state().intelligence().usage(A).iter().sum::<u32>(), 1);
     let mut state = reload(&sim, A, 3).snapshot();
     state
@@ -370,7 +381,7 @@ fn unchanged_sources_skip_draws_and_lost_contact_levels_reuse_the_least_named_po
     let index = rng.below(39) as usize;
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
-    let contact = view(&sim, A).gossip_contact(B).unwrap();
+    let contact = sim.world().intelligence().contact(A, B).unwrap();
     assert_eq!(
         (contact.level, contact.source, contact.citizen),
         (0, None, None)

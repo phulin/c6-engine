@@ -73,18 +73,34 @@ fn step(sim: &mut Simulator, to: u32) {
 
 fn contact(sim: &mut Simulator, a: PlayerId, m: PlayerId, to: u32, quest: Quest) {
     let v = view(sim, a);
-    assert_eq!(v.city_state(m), None);
-    assert_eq!(v.effective_envoys(m), None);
-    assert_eq!(v.remembered_city_state_centers(m).next(), None);
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(m)
+            .filter(|_| m == a || v.has_met(m))
+            .and_then(|p| p.city_state),
+        None
+    );
+    assert_eq!(
+        v.has_met(m).then(|| sim.state().effective_envoys(a, m)),
+        None
+    );
+    assert_eq!(remembered_center(&v, m), None);
     let mut replay = restore(sim.state());
     step(sim, to);
     step(&mut replay, to);
     assert_eq!(sim.state(), replay.state());
     let v = view(sim, a);
-    assert_eq!(v.effective_envoys(m), Some(1));
+    assert_eq!(
+        v.has_met(m).then(|| sim.state().effective_envoys(a, m)),
+        Some(1)
+    );
     assert_eq!(v.player().envoys_available, 0);
-    assert_eq!(v.city_state_quest(m), Some(quest));
-    let (plot, id) = v.remembered_city_state_centers(m).next().unwrap();
+    assert_eq!(
+        v.has_met(m).then(|| sim.world().quest(a, m)).flatten(),
+        Some(quest)
+    );
+    let (plot, id) = remembered_center(&v, m).unwrap();
     assert_eq!(sim.state().players().get(m).unwrap().capital, id);
     assert!(!v.is_visible(plot));
     assert!(!v.iter_visible_foreign_cities().any(|c| c.id == id));
@@ -151,11 +167,19 @@ fn opening() -> Simulator {
         Quest::TrainUnit(UnitKind::Galley),
     );
     assert_eq!(
-        view(&sim, ROME).city_state(AYUTTHAYA),
+        sim.state()
+            .players()
+            .get(AYUTTHAYA)
+            .filter(|_| AYUTTHAYA == ROME || view(&sim, ROME).has_met(AYUTTHAYA))
+            .and_then(|p| p.city_state),
         Some(CityState::Ayutthaya)
     );
     assert_eq!(
-        view(&sim, QIN).city_state(ZANZIBAR),
+        sim.state()
+            .players()
+            .get(ZANZIBAR)
+            .filter(|_| ZANZIBAR == QIN || view(&sim, QIN).has_met(ZANZIBAR))
+            .and_then(|p| p.city_state),
         Some(CityState::Zanzibar)
     );
     sim
@@ -219,13 +243,35 @@ fn first_contacts_quests_influence_and_city_bonuses() {
         &mut sim,
         Command::GreatPerson(Order::Patronize(person, Currency::Gold)),
     );
-    assert_eq!(view(&sim, QIN).city_state_quest(ZANZIBAR), None);
-    assert_eq!(view(&sim, QIN).effective_envoys(ZANZIBAR), Some(2));
+    assert_eq!(
+        view(&sim, QIN)
+            .has_met(ZANZIBAR)
+            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .flatten(),
+        None
+    );
+    assert_eq!(
+        view(&sim, QIN)
+            .has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(2)
+    );
     assert_eq!(view(&sim, QIN).player().envoys_available, 0);
     until(&mut sim, ROME);
     assert!(view(&sim, ROME).player().has_tech(TechKind::Wheel));
-    assert_eq!(view(&sim, ROME).city_state_quest(AYUTTHAYA), None);
-    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(1));
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.world().quest(ROME, AYUTTHAYA))
+            .flatten(),
+        None
+    );
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(ROME, AYUTTHAYA)),
+        Some(1)
+    );
     send(&mut sim, AYUTTHAYA);
     assert_eq!(sim.state().suzerain(AYUTTHAYA), None);
     send(&mut sim, AYUTTHAYA);
@@ -314,7 +360,12 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
     .unwrap();
     settle_and_approach(&mut sim, mohenjo);
     step(&mut sim, 606);
-    assert_eq!(view(&sim, ROME).effective_envoys(mohenjo), Some(1));
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(mohenjo)
+            .then(|| sim.state().effective_envoys(ROME, mohenjo)),
+        Some(1)
+    );
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -333,18 +384,13 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
 #[test]
 fn recalled_information_and_war() {
     let sim = opening();
-    let (plot, city) = view(&sim, QIN)
-        .remembered_city_state_centers(ZANZIBAR)
-        .next()
-        .unwrap();
+    let (plot, city) = remembered_center(&view(&sim, QIN), ZANZIBAR).unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut s = sim.snapshot();
     s.world_mut(&mut context).transfer_city(city, ROME);
     let changed = restore(&s);
     assert_eq!(
-        view(&changed, QIN)
-            .remembered_city_state_centers(ZANZIBAR)
-            .next(),
+        remembered_center(&view(&changed, QIN), ZANZIBAR),
         Some((plot, city))
     );
     let mut sim = restore(sim.state());
@@ -353,8 +399,17 @@ fn recalled_information_and_war() {
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: ZANZIBAR }),
     );
     let v = view(&sim, QIN);
-    assert_eq!(v.city_state_quest(ZANZIBAR), None);
-    assert_eq!(v.effective_envoys(ZANZIBAR), Some(0));
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .flatten(),
+        None
+    );
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(0)
+    );
     assert!(v.is_at_war(ZANZIBAR));
     assert!(!v.can_assign_governor(Amani, city));
 }
@@ -380,10 +435,21 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     w.player_mut(ROME).unwrap().set_envoys_available(4);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = restore(&s);
-    assert_eq!(view(&sim, ROME).effective_envoys(ZANZIBAR), Some(0));
-    assert!(view(&sim, ROME).city_state_quest(ZANZIBAR).is_some());
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(ROME, ZANZIBAR)),
+        Some(0)
+    );
+    assert!(
+        view(&sim, ROME)
+            .has_met(ZANZIBAR)
+            .then(|| sim.world().quest(ROME, ZANZIBAR))
+            .flatten()
+            .is_some()
+    );
     let v = view(&sim, QIN);
-    let (plot, city) = v.remembered_city_state_centers(ZANZIBAR).next().unwrap();
+    let (plot, city) = remembered_center(&v, ZANZIBAR).unwrap();
     assert!(!v.is_visible(plot));
     assert!(v.can_assign_governor(Amani, city));
     issue(
@@ -395,14 +461,25 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     );
     for _ in 0..5 {
         let v = view(&sim, QIN);
-        assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
-        assert_eq!(v.levy_cost(ZANZIBAR), None);
+        assert_eq!(
+            v.has_met(ZANZIBAR)
+                .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+            Some(1)
+        );
+        assert_eq!(
+            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+            None
+        );
         until(&mut sim, QIN);
     }
     let v = view(&sim, QIN);
-    assert_eq!(v.effective_envoys(ZANZIBAR), Some(3));
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(3)
+    );
     assert!(v.is_visible(plot));
-    let cost = v.levy_cost(ZANZIBAR).unwrap();
+    let cost = c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR).unwrap();
     assert_eq!(cost, 8_000);
     let mut s = sim.snapshot();
     let levy = Command::Diplomacy(DiplomacyOrder::Levy {
@@ -462,7 +539,10 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     send(&mut sim, ZANZIBAR);
     assert_eq!(sim.state().suzerain(ZANZIBAR), Some(ROME));
     assert!(view(&sim, ROME).is_visible(plot));
-    assert_eq!(view(&sim, ROME).levy_cost(ZANZIBAR), Some(cost));
+    assert_eq!(
+        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), ROME, ZANZIBAR),
+        Some(cost)
+    );
 }
 
 #[test]
@@ -494,9 +574,17 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     assert!(!view(&sim, QIN).has_met(ZANZIBAR));
     step(&mut sim, 541);
     let v = view(&sim, QIN);
-    assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
-    let quest = v.city_state_quest(ZANZIBAR).unwrap();
-    assert_eq!(v.remembered_city_state_centers(ZANZIBAR).next(), None);
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(1)
+    );
+    let quest = v
+        .has_met(ZANZIBAR)
+        .then(|| sim.world().quest(QIN, ZANZIBAR))
+        .flatten()
+        .unwrap();
+    assert_eq!(remembered_center(&v, ZANZIBAR), None);
     until(&mut sim, ZANZIBAR);
     let (settler, unit) = view(&sim, ZANZIBAR)
         .owned_units()
@@ -512,12 +600,32 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     );
     let v = view(&sim, QIN);
     assert!(!v.is_discovered(plot));
-    assert_eq!(v.remembered_city_state_centers(ZANZIBAR).next(), None);
-    assert_eq!(v.city_state_quest(ZANZIBAR), Some(quest));
-    assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
+    assert_eq!(remembered_center(&v, ZANZIBAR), None);
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .flatten(),
+        Some(quest)
+    );
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(1)
+    );
 }
 
 #[path = "duel_minors/rounds.rs"]
 mod rounds;
 #[path = "duel_minors/sight.rs"]
 mod sight;
+
+fn remembered_center(v: &PlayerView<'_>, minor: PlayerId) -> Option<(PlotId, c6_core::CityId)> {
+    if !v.has_met(minor) {
+        return None;
+    }
+    v.player().discovered.iter_ones().find_map(|i| {
+        let p = v.player().remembered[i];
+        (p.owner() == Some(minor) && p.district_kind == c6_core::DistrictKind::CityCenter)
+            .then_some((PlotId::new(i as u32), p.district_city?))
+    })
+}

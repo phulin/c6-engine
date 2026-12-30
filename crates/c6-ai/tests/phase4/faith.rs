@@ -142,7 +142,22 @@ fn evangelization_controls_worship_and_faith_purchases() {
             .find(|(_, u)| u.kind == UnitKind::Apostle)
             .unwrap()
             .0;
-        let available = view.evangelizable_beliefs(apostle).collect::<Vec<_>>();
+        let available = sim
+            .rules()
+            .beliefs
+            .iter()
+            .map(|b| b.id)
+            .filter(|&id| {
+                c6_sim::progression::religion::can_evangelize(
+                    sim.rules(),
+                    sim.state(),
+                    A,
+                    apostle,
+                    id,
+                )
+                .is_ok()
+            })
+            .collect::<Vec<_>>();
         assert!(available.contains(&belief(key)));
         assert_eq!(available.contains(&belief("cathedral")), key == "mosque");
         sim.execute(

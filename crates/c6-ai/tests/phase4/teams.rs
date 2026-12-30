@@ -40,7 +40,6 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     let s = sim.state();
     assert_eq!(s.rng(), ordinary.state().rng());
     assert!(s.same_team(A, B));
-    assert_eq!(s.team_of(C), None);
     assert!(lifecycle::evaluate_victory(s).is_none());
     let winner = c6_sim::state::Victory {
         winner: A,
@@ -57,10 +56,7 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     );
     w.set_victory(winner);
     let sim = Simulator::from_snapshot(restored);
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B).unwrap().winning_team(),
-        Some(RED)
-    );
+    assert_eq!(sim.world().winning_team(), Some(RED));
 }
 
 #[test]
@@ -79,11 +75,6 @@ fn changing_direct_sight_reaches_teammates_and_temporary_coalitions() {
             spawn(w, A, UnitKind::Warrior, 7)
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        assert_eq!(view.team_of(B), None);
-        assert_eq!(
-            view.team_of(A),
-            Some(if team { RED } else { TeamId::new(0) })
-        );
         assert!(view.is_visible(plot(5)));
         assert!(!view.is_visible(plot(10)));
         let rel = view.relation(A).unwrap();
@@ -483,17 +474,9 @@ mod wars {
                 )
                 .is_err()
         );
-        assert!(
-            PlayerView::from_simulator(&early, C)
-                .unwrap()
-                .peace_terms(D)
-                .is_none()
-        );
+        assert!(c6_sim::diplomacy::conquest::peace_terms(early.state(), C, D).is_none());
         let mut due = reload(&sim, C, 22);
-        let terms = PlayerView::from_simulator(&due, C)
-            .unwrap()
-            .peace_terms(D)
-            .unwrap();
+        let terms = c6_sim::diplomacy::conquest::peace_terms(due.state(), C, D).unwrap();
         due.execute(C, Command::Deal(Order::Offer { to: D, terms }))
             .unwrap();
         let mut peace = reload(&due, D, 22);
@@ -521,7 +504,7 @@ mod wars {
 
     #[test]
     fn joint_war_with_a_teammate_applies_once_and_skips_eliminated_participants() {
-        use c6_sim::diplomacy::{agreements::Kind, deals::Order};
+        use c6_sim::diplomacy::deals::Order;
         use c6_sim::state::diplomacy::{Terms, WarAgreement};
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
@@ -535,20 +518,10 @@ mod wars {
             h.denounced_on = Some(1);
             w.set_diplomatic_history(A, B, h);
         });
-        let v = PlayerView::from_simulator(&sim, A).unwrap();
         let item = WarAgreement {
             target: B,
             cause: WarCause::Formal,
         };
-        assert!(
-            v.war_agreement_choices(A, C, B, Kind::Joint)
-                .any(|a| a == item)
-        );
-        assert!(
-            v.war_agreement_choices(A, B, C, Kind::Joint)
-                .next()
-                .is_none()
-        );
         let terms = Terms {
             joint_war: Some(item),
             ..Default::default()

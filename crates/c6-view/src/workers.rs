@@ -34,11 +34,6 @@ impl PlayerView<'_> {
         self.worker_sites(p, None, false)
     }
 
-    /// Check Plot clears the existing improvement first, then a blocking
-    /// feature, and only harvests a resource on a featureless tile.
-    pub fn worker_clearing(&self, p: PlotId) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
-        self.clearing(p, false)
-    }
     /// Forecasts allow a future unlock, never an unowned or unseen tile.
     pub fn worker_prospects(
         &self,
@@ -261,27 +256,11 @@ impl PlayerView<'_> {
             / (i32::from(self.rules().unit(UnitKind::Builder).charges) + extra).max(1)
     }
 
-    /// Current food rates and displayed timers, before any pending builds.
-    pub fn city_growth(&self, city: CityId) -> Option<economy::GrowthForecast> {
-        self.own_city(city)?;
-        economy::growth_forecast(self.rules(), self.world.state(), city)
-    }
-
     pub fn city_housing(&self, city: CityId) -> Option<i32> {
         self.player
             .cities
             .contains(&city)
             .then(|| economy::city_housing(self.rules(), self.world.state(), city))
-    }
-
-    /// Current grants before the next resource and park updates.
-    pub fn city_amenities(&self, city: CityId) -> Option<economy::CityAmenities> {
-        self.own_city(city)?;
-        Some(economy::city_amenities(
-            self.rules(),
-            self.world.state(),
-            city,
-        ))
     }
 
     pub fn city_net_amenities(&self, city: CityId) -> Option<i32> {
@@ -348,11 +327,5 @@ impl PlayerView<'_> {
             .count();
         cap(Source::Volcano, volcanoes, 0);
         Some(result)
-    }
-}
-
-impl PlayerView<'_> {
-    pub fn research_yields(&self) -> Yields {
-        economy::treasury::research_yields(self.rules(), self.world.state(), self.actor)
     }
 }

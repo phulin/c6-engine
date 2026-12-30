@@ -182,9 +182,11 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
         create(&mut sim, artist);
         assert_eq!(sim.state().units().get(artist).unwrap().charges, 0);
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .remaining_works(artist)
+            sim.state()
+                .great_people()
+                .individual(artist)
+                .into_iter()
+                .flat_map(|id| c6_sim::progression::works::remaining_works(sim.state(), id))
                 .count(),
             2
         );

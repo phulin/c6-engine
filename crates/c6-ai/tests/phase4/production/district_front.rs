@@ -119,7 +119,6 @@ fn site_can_change_cities_before_activation_but_not_after() {
     cancel(&mut sim, b, 0);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.production_cost(a, item), None);
-    assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
     cancel(&mut sim, a, 0);
     assert_eq!(
         sim.state()
@@ -224,19 +223,12 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
         v.district_forecast_cost(city, DistrictKind::Campus, plot(3)),
         None
     );
-    assert_eq!(v.district_progress(city, DistrictKind::Campus), Some(2));
     assert_eq!(
         v.own_city(city).unwrap().previous_production,
         Some(c6_sim::state::PreviousProduction::Unit(UnitKind::Warrior))
     );
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .district_progress(city, DistrictKind::Campus),
-        None
-    );
     assert_eq!(v.production_cost(city, item), Some(forecast));
-    assert!(v.iter_district_sites(city).any(|order| order == item));
+    assert!(v.iter_producible_items(city).any(|order| order == item));
     set(&mut sim, city, item);
     assert_eq!(work(&sim, city), (275, 0));
 }

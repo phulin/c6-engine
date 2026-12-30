@@ -109,7 +109,11 @@ fn passed_claim() -> Simulator {
         let sent = w.state().diplomacy().get(ROME, minor).envoys_sent;
         w.add_envoys(ROME, minor, 2 - sent);
     }
-    let golden = view(&sim, ROME).era_thresholds().1;
+    let golden = c6_sim::progression::ages::thresholds_at_speed(
+        view(&sim, ROME).player(),
+        view(&sim, ROME).game_speed(),
+    )
+    .1;
     w.edit_age(ROME, |ages| ages.era_score = golden - 5);
     w.change_person_points(ROME, Scientist, 4800);
     w.change_person_points(QIN, Scientist, 5900);
@@ -145,9 +149,20 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
         }));
         let v = view(&sim, QIN);
         assert!(v.is_at_war(minor));
-        assert_eq!(v.city_state_quest(minor), None);
+        assert_eq!(
+            v.has_met(minor)
+                .then(|| sim.world().quest(QIN, minor))
+                .flatten(),
+            None
+        );
         assert_eq!(sim.state().quests().previous(QIN, minor), None);
-        assert!(view(&sim, ROME).city_state_quest(minor).is_some());
+        assert!(
+            view(&sim, ROME)
+                .has_met(minor)
+                .then(|| sim.world().quest(ROME, minor))
+                .flatten()
+                .is_some()
+        );
     }
 }
 
@@ -155,7 +170,11 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
 fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     let mut sim = passed_claim();
     let person = sim.state().great_people().offer(Scientist).unwrap().person;
-    let golden = view(&sim, ROME).era_thresholds().1;
+    let golden = c6_sim::progression::ages::thresholds_at_speed(
+        view(&sim, ROME).player(),
+        view(&sim, ROME).game_speed(),
+    )
+    .1;
     let favor = view(&sim, ROME).player().diplomatic_favor;
     let score = view(&sim, ROME).player().ages.era_score;
     rollover(&mut sim);
@@ -170,7 +189,11 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
         .unwrap()
         .1;
     let v = view(&sim, ROME);
-    assert_eq!(v.great_person_identity(unit), Some(person));
+    assert_eq!(
+        v.own_unit(unit)
+            .and_then(|_| sim.state().great_people().individual(unit)),
+        Some(person)
+    );
     assert_eq!(v.player().ages.era_start_score, golden);
     assert_eq!(v.player().diplomatic_favor, favor + 2);
     assert_eq!(v.player().gp_points[Scientist as usize], 0);
@@ -180,20 +203,43 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
             sim.state().quests().previous(ROME, minor),
             Some(Quest::Recruit(Scientist))
         );
-        assert_eq!(v.effective_envoys(minor), Some(3));
-        assert_eq!(v.receives_suzerain_bonus(minor), Some(true));
+        assert_eq!(
+            v.has_met(minor)
+                .then(|| sim.state().effective_envoys(ROME, minor)),
+            Some(3)
+        );
+        assert_eq!(
+            v.has_met(minor)
+                .then(|| sim.state().receives_suzerain_bonus(ROME, minor)),
+            Some(true)
+        );
         assert!(!matches!(
-            v.city_state_quest(minor),
+            v.has_met(minor)
+                .then(|| sim.world().quest(ROME, minor))
+                .flatten(),
             None | Some(Quest::Recruit(_))
         ));
     }
     let rival = view(&sim, QIN);
     assert_eq!(
-        rival.city_state_quest(ZANZIBAR),
+        rival
+            .has_met(ZANZIBAR)
+            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .flatten(),
         Some(Quest::Recruit(Scientist))
     );
-    assert_eq!(rival.effective_envoys(ZANZIBAR), Some(1));
-    assert_eq!(rival.receives_suzerain_bonus(ZANZIBAR), Some(false));
+    assert_eq!(
+        rival
+            .has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+        Some(1)
+    );
+    assert_eq!(
+        rival
+            .has_met(ZANZIBAR)
+            .then(|| sim.state().receives_suzerain_bonus(QIN, ZANZIBAR)),
+        Some(false)
+    );
     let assignments = sim.state().quests().clone();
     vote(&mut sim);
     assert_eq!(sim.state().quests(), &assignments);
@@ -243,21 +289,50 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
 
     assert!(sim.state().quests().needs_cleanup());
     assert_eq!(sim.state().quests().previous(ROME, AYUTTHAYA), None);
-    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(2));
-    assert!(view(&sim, ROME).city_state_quest(AYUTTHAYA).is_some());
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(ROME, AYUTTHAYA)),
+        Some(2)
+    );
+    assert!(
+        view(&sim, ROME)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.world().quest(ROME, AYUTTHAYA))
+            .flatten()
+            .is_some()
+    );
     for (id, other) in [(ROME, QIN), (QIN, ROME)] {
         let v = view(&sim, id);
         assert!(v.player().tech_boosts.contains(chemistry.index()));
         assert_eq!(v.relation(other).unwrap().alliance_points, 320);
         assert!(!v.relation(other).unwrap().friendship);
-        assert_eq!(v.iter_deals().count(), 1);
+        assert_eq!(
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(id).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .count(),
+            1
+        );
         assert_eq!(v.pantheon_cost(), 2500);
         assert_eq!(v.available_pantheons().is_empty(), id == QIN);
     }
     vote(&mut sim);
 
     for actor in [ROME, QIN] {
-        assert_eq!(view(&sim, actor).iter_deals().count(), 0);
+        assert_eq!(
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(actor).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .count(),
+            0
+        );
     }
     let faith = view(&sim, ROME).player().faith_precise();
     assert!(faith > 2500 * CENT + TICK);

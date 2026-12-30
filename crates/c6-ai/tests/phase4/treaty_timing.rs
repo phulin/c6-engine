@@ -146,7 +146,8 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
         assert_eq!(view.luxury_supply(ResourceKind::Silk).unwrap().imported, 1);
         let mut sim = reload(&sim, B, 30);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let expected = v.player().gold + v.gold_budget().net();
+        let expected = v.player().gold
+            + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
         replay(&mut sim, B, Command::ForceEndTurn);
         let s = sim.state();
         assert_eq!(s.turn(), 31);
@@ -201,7 +202,9 @@ fn alliance_grants_access_and_sight_at_its_item_and_renewal_only_moves_the_clock
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.is_visible(plot(18)));
-        assert!(!v.can_trade_borders(B, A));
+        assert!(
+            ![B, A].contains(&A) && c6_sim::diplomacy::deals::can_trade_borders(sim.state(), B, A)
+        );
         reject(
             &mut sim,
             B,
@@ -277,11 +280,7 @@ fn denouncement_invalidates_pending_access_before_any_item_moves() {
         B,
         Command::Diplomacy(c6_sim::DiplomacyOrder::Denounce { target: A }),
     );
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_trade_borders(A, B)
-    );
+    assert!(![A, B].contains(&B) && c6_sim::diplomacy::deals::can_trade_borders(sim.state(), A, B));
     reject(&mut sim, B, accept(A));
     assert_eq!(sim.state().players().get(A).unwrap().gold, 10000);
 }
@@ -351,10 +350,7 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         Command::Diplomacy(c6_sim::DiplomacyOrder::DeclareWar { target: B }),
     );
     let mut sim = reload(&sim, A, 11);
-    let mut terms = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .peace_terms(B)
-        .unwrap();
+    let mut terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
     terms.give = Payment {
         open_borders: true,
         gold_per_turn: 1,
@@ -387,7 +383,8 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         for actor in [B, C, minor, A] {
             assert_eq!(sim.state().active_player(), actor);
             let payer = PlayerView::from_simulator(&sim, A).unwrap();
-            let expected = payer.player().gold + payer.gold_budget().net();
+            let expected = payer.player().gold
+                + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
             replay(&mut sim, actor, Command::ForceEndTurn);
             if actor == minor {
                 assert_eq!(sim.state().turn(), turn + 1);
@@ -437,8 +434,8 @@ fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty
                 ..Default::default()
             },
         };
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let preview = view.preview_deal(order.clone()).unwrap();
+        let preview =
+            c6_sim::diplomacy::deals::proposal(sim.rules(), sim.state(), A, order.clone()).unwrap();
         assert_eq!(
             preview
                 .terms
@@ -451,7 +448,16 @@ fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty
                 .collect::<Vec<_>>(),
             cities
         );
-        assert_eq!(view.iter_deals().count(), 0);
+        assert_eq!(
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(A).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .count(),
+            0
+        );
         replay(&mut sim, A, Command::Deal(order));
         assert_eq!(*incoming(&sim, B), preview);
         replay(
@@ -496,20 +502,26 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
         [first, last, b]
     });
     let mut sim = reload(&sim, A, 11);
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let terms = view.peace_terms(B).unwrap();
+    let terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
     let items = terms.peace.as_ref().unwrap();
     assert_eq!(items.iter().map(|i| i.city).collect::<Vec<_>>(), cities);
     let mut invalid = terms.clone();
     invalid.peace.as_mut().unwrap().pop();
     assert!(
-        view.preview_deal(Offer {
-            to: B,
-            terms: invalid
-        })
+        c6_sim::diplomacy::deals::proposal(
+            sim.rules(),
+            sim.state(),
+            A,
+            Offer {
+                to: B,
+                terms: invalid
+            }
+        )
         .is_none()
     );
-    let expected = view.preview_deal(Offer { to: B, terms }).unwrap();
+    let expected =
+        c6_sim::diplomacy::deals::proposal(sim.rules(), sim.state(), A, Offer { to: B, terms })
+            .unwrap();
     replay(
         &mut sim,
         A,
@@ -566,7 +578,17 @@ fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
     );
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        v.cancelled_deals().next().unwrap().terms.exchange_order,
+        sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.active && d.partner(A).is_some() && sim.state().is_at_war(d.from, d.to)
+            })
+            .next()
+            .unwrap()
+            .terms
+            .exchange_order,
         [
             RequestOpenBorders,
             RequestGoldPerTurn,
@@ -577,11 +599,24 @@ fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
     );
     assert!(!v.relation(B).unwrap().open_borders);
     let before = v.player().gold;
-    let net = v.gold_budget().net();
+    let net = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
     replay(&mut sim, B, Command::ForceEndTurn);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.player().gold, before + net);
-    assert_eq!(v.gold_budget().outgoing, 0);
-    assert_eq!(v.cancelled_deals().count(), 0);
+    assert_eq!(
+        c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).outgoing,
+        0
+    );
+    assert_eq!(
+        sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.active && d.partner(A).is_some() && sim.state().is_at_war(d.from, d.to)
+            })
+            .count(),
+        0
+    );
     assert!(!v.relation(B).unwrap().open_borders);
 }

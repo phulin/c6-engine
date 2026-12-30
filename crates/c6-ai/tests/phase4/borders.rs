@@ -523,10 +523,7 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
                 spawn(w, C, UnitKind::Missionary, 10),
             )
         });
-        let mut terms = PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .peace_terms(B)
-            .unwrap();
+        let mut terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
         terms.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
         sim.execute(A, Command::Deal(Offer { to: B, terms }))
             .unwrap();
@@ -712,21 +709,10 @@ fn usurpation_notice_is_private_dismissible_and_expires_at_the_global_turn() {
         sim.execute(A, send.clone()).unwrap();
         sim = reload(&sim, C, 10);
         sim.execute(C, send.clone()).unwrap();
-        assert_eq!(
-            PlayerView::from_simulator(&sim, C)
-                .unwrap()
-                .usurpation_notices()
-                .count(),
-            0
-        );
+        assert_eq!(sim.world().usurpation_notices(C).count(), 0);
         assert!(sim.validate(C, &dismiss).is_err());
         sim = reload(&sim, A, 10);
-        assert!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .usurpation_notices()
-                .eq([(B, Some(plot(12)))])
-        );
+        assert!(sim.world().usurpation_notices(A).eq([(B, Some(plot(12)))]));
     }
     assert_eq!(reload(&sim, A, 11).state().usurpation_notices(A).count(), 0);
     sim.execute(A, dismiss.clone()).unwrap();

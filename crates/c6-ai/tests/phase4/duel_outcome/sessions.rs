@@ -108,7 +108,11 @@ fn no_session(s: &GameState, actor: PlayerId, key: EmergencyKey) {
     assert!(s.congress().proposals.is_empty());
     assert_eq!(s.congress().last_special_session, None);
     let view = PlayerView::from_simulator(&replay, actor).unwrap();
-    assert!(view.emergency_proposals().next().is_none());
+    assert!(
+        c6_sim::diplomacy::congress::emergency::proposals(replay.state(), actor)
+            .next()
+            .is_none()
+    );
     assert!(view.emergencies().next().is_none());
     assert!(!s.congress().can_send_aid(actor));
     assert_eq!(s.active_player(), actor);

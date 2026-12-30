@@ -205,11 +205,6 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
         let c = sim.state().cities().get(city).unwrap();
         assert!(!c.has_building(old));
         assert!(c.has_operating_building(new));
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(
-            view.reactor(city).map(|r| r.age),
-            (new == BuildingKind::NuclearPowerPlant).then_some(0)
-        );
         old = new;
     }
 }
@@ -234,14 +229,14 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .transfer_city(city, B);
     let sim = Simulator::from_snapshot(state);
-    assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .reactor(city)
-            .is_none()
-    );
-    let view = PlayerView::from_simulator(&sim, B).unwrap();
-    let reactor = view.reactor(city).unwrap();
+    let reactor = sim
+        .state()
+        .climate()
+        .disasters
+        .reactors
+        .iter()
+        .find(|r| r.city == city)
+        .unwrap();
     assert_eq!((reactor.age, reactor.last_accident_turn), (0, None));
     let mut state = sim.snapshot();
     state

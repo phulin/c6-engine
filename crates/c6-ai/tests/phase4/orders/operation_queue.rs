@@ -9,11 +9,46 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         (spawn(w, A, UnitKind::Warrior, 5), other, hidden)
     });
     let before = *view(&game).own_unit(unit).unwrap();
-    assert!(view(&game).can_move_to_unit(unit, other));
-    assert!(!view(&game).can_move_to_unit(unit, unit));
-    assert!(view(&game).can_wait_for(unit, unit));
-    assert!(!view(&game).can_wait_for(unit, hidden));
-    assert!(!view(&game).can_move_to_unit(unit, hidden));
+    assert!(c6_sim::movement::orders::can_target_unit(
+        game.rules(),
+        game.state(),
+        view(&game).actor(),
+        unit,
+        other,
+        false,
+    ));
+    assert!(!c6_sim::movement::orders::can_target_unit(
+        game.rules(),
+        game.state(),
+        view(&game).actor(),
+        unit,
+        unit,
+        false,
+    ));
+    assert!(c6_sim::movement::orders::can_target_unit(
+        game.rules(),
+        game.state(),
+        view(&game).actor(),
+        unit,
+        unit,
+        true,
+    ));
+    assert!(!c6_sim::movement::orders::can_target_unit(
+        game.rules(),
+        game.state(),
+        view(&game).actor(),
+        unit,
+        hidden,
+        true,
+    ));
+    assert!(!c6_sim::movement::orders::can_target_unit(
+        game.rules(),
+        game.state(),
+        view(&game).actor(),
+        unit,
+        hidden,
+        false,
+    ));
     for target in [hidden, UnitId::NONE] {
         for order in [MoveToUnit { unit, target }, WaitFor { unit, target }] {
             let snapshot = game.snapshot();
@@ -55,7 +90,10 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         view(&game).own_unit(unit).unwrap().standing_order,
         StandingOrder::HeldMoveToUnit { .. }
     ));
-    assert!(view(&game).can_cancel(unit) && view(&game).can_wake(unit));
+    assert!(
+        view(&game).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(game.state(), view(&game).actor(), unit)
+    );
     let mut replay = restore(&game);
     issue(
         &mut game,
@@ -81,7 +119,11 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
     next(&mut game);
     assert_eq!(game.state(), replay.state());
     assert_eq!(view(&game).own_unit(unit).unwrap().plot, stop);
-    assert!(view(&game).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        game.state(),
+        view(&game).actor(),
+        unit
+    ));
 }
 
 #[test]
@@ -172,7 +214,10 @@ fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
     );
     let before = *view(&game).own_unit(unit).unwrap();
     assert!(before.has_pending_operation() && before.movement.is_zero());
-    let tier = view(&game).buildable_route(unit).unwrap();
+    let tier =
+        c6_sim::economy::routes::prepare(game.rules(), game.state(), view(&game).actor(), unit)
+            .map(|plan| plan.tier)
+            .unwrap();
     let mut replay = restore(&game);
     let command = Command::Unit(UnitOrder::BuildRoute { engineer: unit });
     assert_eq!(
@@ -181,7 +226,10 @@ fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
     );
     assert_eq!(game.state(), replay.state());
     assert_eq!(game.state().board().route_tier(before.plot), tier);
-    assert!(view(&game).can_wake(unit) && !view(&game).can_cancel(unit));
+    assert!(
+        c6_sim::movement::orders::can_wake(game.state(), view(&game).actor(), unit)
+            && !view(&game).can_cancel(unit)
+    );
     assert_eq!(
         view(&game).own_unit(unit).unwrap().charges,
         before.charges - 1
@@ -205,6 +253,10 @@ fn held_move_to_a_removed_target_expires_without_using_a_replacement_id() {
     next(&mut replay);
     next(&mut game);
     assert_eq!(game.state(), replay.state());
-    assert!(view(&game).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        game.state(),
+        view(&game).actor(),
+        unit
+    ));
     assert_eq!(view(&game).own_unit(unit).unwrap().plot, plot(5));
 }

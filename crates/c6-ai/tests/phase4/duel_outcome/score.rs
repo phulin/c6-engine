@@ -96,27 +96,33 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     settle(&mut sim, B);
     let mut replay = restore(sim.state());
     for game in [&mut sim, &mut replay] {
-        let view = |actor| PlayerView::from_simulator(game, actor).unwrap();
-        let rome = view(A).live_score();
-        let china = view(B).live_score();
+        let rome = c6_sim::lifecycle::live_score(game.rules(), game.state(), A);
+        let china = c6_sim::lifecycle::live_score(game.rules(), game.state(), B);
         assert_eq!((rome.buildings, china.buildings), (2, 1));
         assert!(rome.total() > china.total(), "{rome:?} {china:?}");
-        let frozen = view(B).victory_score();
+        let frozen = c6_sim::lifecycle::victory_score(game.rules(), game.state(), B);
         patronize(game, B);
-        let qin = PlayerView::from_simulator(game, B).unwrap();
-        assert_eq!(qin.victory_score(), frozen);
-        let revised = qin.live_score();
+        assert_eq!(
+            c6_sim::lifecycle::victory_score(game.rules(), game.state(), B),
+            frozen
+        );
+        let revised = c6_sim::lifecycle::live_score(game.rules(), game.state(), B);
         assert_eq!(revised.great_people, 1);
         assert_eq!(revised.era_score, china.era_score + 3);
         assert_eq!(revised.total(), china.total() + 8);
         assert!(revised.total() > rome.total());
         game.execute(B, Command::EndTurn).unwrap();
-        let before = PlayerView::from_simulator(game, C).unwrap().victory_score();
+        let before = c6_sim::lifecycle::victory_score(game.rules(), game.state(), C);
         settle(game, C);
-        let minor = PlayerView::from_simulator(game, C).unwrap();
-        assert_eq!(minor.live_score().era_score, 0);
-        assert_eq!(minor.victory_score(), before);
-        assert!(minor.live_score().total() > before);
+        assert_eq!(
+            c6_sim::lifecycle::live_score(game.rules(), game.state(), C).era_score,
+            0
+        );
+        assert_eq!(
+            c6_sim::lifecycle::victory_score(game.rules(), game.state(), C),
+            before
+        );
+        assert!(c6_sim::lifecycle::live_score(game.rules(), game.state(), C).total() > before);
     }
     replay = restore(replay.state());
     while sim.state().turn() == 500 {
@@ -131,8 +137,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
             replay.trace_decision(actor, Command::EndTurn).unwrap()
         );
         assert_eq!(sim.state(), replay.state());
-        if actor == last {
-        } else {
+        if actor != last {
             assert!(sim.state().victory().is_none());
         }
     }
@@ -255,7 +260,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     w.set_turn(501);
     assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
     let sim = restore(&s);
-    let dead = PlayerView::from_simulator(&sim, A).unwrap().live_score();
+    let dead = c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A);
     assert_eq!(
         (
             dead.cities,
@@ -265,13 +270,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         ),
         (0, 3, 1, 2)
     );
-    assert!(
-        dead.total()
-            > PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .live_score()
-                .total()
-    );
+    assert!(dead.total() > c6_sim::lifecycle::live_score(sim.rules(), sim.state(), B).total());
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
 }
 
@@ -318,12 +317,6 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
             base.total() - base.era_score as i32 + 5 * n as i32
         );
     }
-    assert_eq!(
-        PlayerView::from_simulator(&restore(&s), B)
-            .unwrap()
-            .victory_score(),
-        lifecycle::live_score(r, &s, B).total()
-    );
 }
 
 #[test]
@@ -371,11 +364,11 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         p.tourism.from[rival.index()].visitors = 1;
         let mut sim = restore(&s);
         assert_eq!(
-            PlayerView::from_simulator(&sim, A).unwrap().victory_score(),
+            c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),
             4
         );
         assert_eq!(
-            PlayerView::from_simulator(&sim, B).unwrap().victory_score(),
+            c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), B),
             4 + i32::from(extra)
         );
         sim.execute(last_seat(&s), Command::EndTurn).unwrap();

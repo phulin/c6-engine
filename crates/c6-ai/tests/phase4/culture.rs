@@ -52,9 +52,11 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     .unwrap();
     assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .remaining_works(creator)
+        sim.state()
+            .great_people()
+            .individual(creator)
+            .into_iter()
+            .flat_map(|id| c6_sim::progression::works::remaining_works(sim.state(), id))
             .count(),
         1
     );
@@ -151,13 +153,17 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     // CreatePark changes the next award. Current grants wait for activation.
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for city in [home, nearby] {
-        let live = view.city_amenities(city).unwrap();
+        let live = view
+            .own_city(city)
+            .map(|_| c6_sim::economy::city_amenities(sim.rules(), sim.state(), city))
+            .unwrap();
         assert_eq!(live.parks, 0);
         assert_eq!(view.city_net_amenities(city), Some(live.net()));
         assert!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
-                .city_amenities(city)
+                .own_city(city)
+                .map(|_| c6_sim::economy::city_amenities(sim.rules(), sim.state(), city))
                 .is_none()
         );
     }

@@ -43,7 +43,11 @@ fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sit
         assert_eq!(v.assault_site(site).is_some(), armed);
         assert!(v.assault_site(plot(8)).is_none());
         assert_eq!(v.visible_siege(plot(8)), None);
-        assert!(v.projected_site_return(attacker, plot(8)).is_none());
+        assert!(
+            v.own_unit(attacker)
+                .and_then(|u| v.projected_site_return_at(attacker, plot(8), u.plot))
+                .is_none()
+        );
         let mut ai = assault(&mut sim, city, vec![attacker]);
         let cmd = npc_order(&sim, &mut ai);
         assert_eq!(
@@ -71,7 +75,8 @@ fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_si
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.visible_siege(plot(8)), Some(closed));
         assert!(
-            v.projected_site_return(attacker, plot(8))
+            v.own_unit(attacker)
+                .and_then(|u| v.projected_site_return_at(attacker, plot(8), u.plot))
                 .unwrap()
                 .defender_damage
                 > 1

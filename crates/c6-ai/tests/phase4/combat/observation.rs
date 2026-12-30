@@ -254,7 +254,10 @@ fn hidden_drones_do_not_extend_observed_threats_or_projected_counters() {
             Some(2 + u32::from(visible))
         );
         assert_eq!(
-            v.forecast_return(target, gun).unwrap().attacker_strength,
+            v.own_unit(target)
+                .and_then(|u| v.forecast_return_at(target, gun, u.plot))
+                .unwrap()
+                .attacker_strength,
             63 + 5 * i32::from(visible)
         );
         assert_eq!(

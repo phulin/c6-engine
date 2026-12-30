@@ -216,18 +216,6 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
             );
             assert_eq!(c.suspended.is_empty(), queued);
             assert_eq!(
-                PlayerView::from_simulator(&sim, A)
-                    .unwrap()
-                    .building_progress(city, building),
-                Some(if queued { 0 } else { 2 })
-            );
-            assert_eq!(
-                PlayerView::from_simulator(&sim, B)
-                    .unwrap()
-                    .building_progress(city, building),
-                None
-            );
-            assert_eq!(
                 (c.production_overflow, c.overflow_fraction),
                 if queued { (326, 11) } else { (125, 50) },
                 "{name}"

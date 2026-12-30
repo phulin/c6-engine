@@ -39,7 +39,10 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
             (guard, knight)
         });
         let v = view(&sim);
-        let before = v.forecast_return(guard, knight).unwrap();
+        let before = v
+            .own_unit(guard)
+            .and_then(|u| v.forecast_return_at(guard, knight, u.plot))
+            .unwrap();
         let expected = v.forecast_return_at(guard, knight, plot(7)).unwrap();
         assert_eq!(
             expected.attacker_strength,
@@ -59,7 +62,12 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
         .unwrap();
         let saved = resume(&sim);
         assert_eq!(view(&saved).own_unit(guard).unwrap().fortified_turns, turns);
-        assert_eq!(view(&saved).forecast_return(guard, knight), Some(expected));
+        assert_eq!(
+            view(&saved)
+                .own_unit(guard)
+                .and_then(|u| view(&saved).forecast_return_at(guard, knight, u.plot)),
+            Some(expected)
+        );
         let b = PlayerView::from_simulator(&saved, B).unwrap();
         assert_eq!(
             b.projected_attack(knight, Melee, plot(7)).unwrap().forecast,
@@ -80,7 +88,10 @@ fn moving_a_garrison_changes_district_and_hold_the_line_bonuses_together() {
         learn(w, pike, "hold_the_line");
         (a, spawn(w, B, UnitKind::Horseman, 9))
     });
-    let before = view(&sim).forecast_return(archer, enemy).unwrap();
+    let before = view(&sim)
+        .own_unit(archer)
+        .and_then(|u| view(&sim).forecast_return_at(archer, enemy, u.plot))
+        .unwrap();
     let at = view(&sim)
         .forecast_return_at(archer, enemy, plot(7))
         .unwrap();
@@ -93,7 +104,12 @@ fn moving_a_garrison_changes_district_and_hold_the_line_bonuses_together() {
         }),
     )
     .unwrap();
-    assert_eq!(view(&sim).forecast_return(archer, enemy), Some(at));
+    assert_eq!(
+        view(&sim)
+            .own_unit(archer)
+            .and_then(|u| view(&sim).forecast_return_at(archer, enemy, u.plot)),
+        Some(at)
+    );
 }
 
 #[test]
@@ -266,7 +282,11 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
     let options = view(&sim).iter_legal_promotions(unit).collect::<Vec<_>>();
     assert!(options.contains(&k("sentry")) && options.contains(&k("guerrilla")));
     assert!(!options.contains(&k("spyglass")) && !options.contains(&k("ambush")));
-    assert!(view(&sim).can_alert(unit));
+    assert!(c6_sim::movement::orders::can_alert(
+        sim.world(),
+        view(&sim).actor(),
+        unit
+    ));
     sim.execute(
         A,
         Command::Unit(UnitOrder::PromoteUnit {
@@ -277,7 +297,11 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
     .unwrap();
     let saved = resume(&sim);
     assert!(view(&saved).is_visible(plot(6)));
-    assert!(!view(&saved).can_alert(unit));
+    assert!(!c6_sim::movement::orders::can_alert(
+        saved.world(),
+        view(&saved).actor(),
+        unit
+    ));
     assert!(
         saved
             .validate(A, &Command::Movement(MovementOrder::Alert { unit }))

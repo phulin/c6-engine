@@ -154,7 +154,12 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
         let siege = v.visible_siege(plot).unwrap();
         let district = sim.state().board().district(plot).unwrap();
         let defender = PlayerView::from_simulator(sim, QIN).unwrap();
-        assert_eq!(defender.is_besieged(district), Some(siege));
+        assert_eq!(
+            defender
+                .own_district(district)
+                .map(|_| c6_sim::combat::besieged(sim.world(), district)),
+            Some(siege)
+        );
         assert!(
             v.visible_city_defenses(id)
                 .any(|(p, strength, _)| p == plot && strength > 0)
@@ -225,7 +230,22 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
             assert!(s.victory().is_none());
             assert_eq!(
-                view(sim).legal_dispositions(id).collect::<Vec<_>>(),
+                [
+                    CaptureDisposition::Keep,
+                    CaptureDisposition::Raze,
+                    CaptureDisposition::Liberate,
+                    CaptureDisposition::LiberatePrevious,
+                    CaptureDisposition::Reject
+                ]
+                .into_iter()
+                .filter(|&x| c6_sim::lifecycle::ownership::validate_disposition(
+                    sim.state(),
+                    sim.state().active_player(),
+                    id,
+                    x
+                )
+                .is_ok())
+                .collect::<Vec<_>>(),
                 [CaptureDisposition::Keep]
             );
             let turn = s.turn();

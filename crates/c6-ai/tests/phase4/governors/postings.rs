@@ -29,9 +29,9 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
     );
     assert_eq!(s.state().players().get(C).unwrap().governor_titles, 0);
     for governor in G::ALL {
-        assert!(view(&s).can_appoint_governor(governor));
+        assert!(view(&s).player().can_appoint_governor(governor));
         issue(&mut s, ProgressionOrder::AppointGovernor { governor });
-        assert!(!view(&s).can_appoint_governor(governor));
+        assert!(!view(&s).player().can_appoint_governor(governor));
         let titles: Vec<_> = P::ALL
             .iter()
             .copied()
@@ -39,7 +39,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
             .collect();
         let last = titles[4];
         let before = s.snapshot();
-        assert!(!view(&s).can_promote_governor(last));
+        assert!(!view(&s).player().can_promote_governor(last));
         assert!(
             s.execute(
                 A,
@@ -49,9 +49,9 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
         );
         assert_eq!(s.state(), &before);
         for promotion in titles {
-            assert!(view(&s).can_promote_governor(promotion));
+            assert!(view(&s).player().can_promote_governor(promotion));
             issue(&mut s, ProgressionOrder::PromoteGovernor { promotion });
-            assert!(!view(&s).can_promote_governor(promotion));
+            assert!(!view(&s).player().can_promote_governor(promotion));
         }
         assert_eq!(view(&s).player().governor_title_count(governor), 6);
     }
@@ -109,8 +109,20 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     let (base_h, base_a) = totals(&s);
     let governor = G::Liang;
     let assign = |city| ProgressionOrder::AssignGovernor { governor, city };
-    assert_eq!(view(&s).governor_turns_remaining(governor, foreign), None);
-    assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(5));
+    assert_eq!(
+        (view(&s).player().governor_at(foreign) == Some(governor)
+            || view(&s).can_assign_governor(governor, foreign))
+        .then(|| view(&s)
+            .player()
+            .governor_turns_remaining(governor, foreign)),
+        None
+    );
+    assert_eq!(
+        (view(&s).player().governor_at(city) == Some(governor)
+            || view(&s).can_assign_governor(governor, city))
+        .then(|| view(&s).player().governor_turns_remaining(governor, city)),
+        Some(5)
+    );
     issue(&mut s, assign(city));
     issue(
         &mut s,
@@ -134,7 +146,12 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     assert_eq!(totals(&s), (base_h + 6, base_a + 2));
     issue(&mut s, assign(other));
     assert_eq!(totals(&s), (base_h, base_a));
-    assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(0));
+    assert_eq!(
+        (view(&s).player().governor_at(city) == Some(governor)
+            || view(&s).can_assign_governor(governor, city))
+        .then(|| view(&s).player().governor_turns_remaining(governor, city)),
+        Some(0)
+    );
     issue(&mut s, assign(city));
     assert_eq!(totals(&s), (base_h + 6, base_a + 2));
     issue(
@@ -150,8 +167,18 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
         state.world_mut(&mut context).advance_governors(A);
     }
     let mut s = Simulator::from_snapshot(state);
-    assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(2));
+    assert_eq!(
+        (view(&s).player().governor_at(city) == Some(governor)
+            || view(&s).can_assign_governor(governor, city))
+        .then(|| view(&s).player().governor_turns_remaining(governor, city)),
+        Some(2)
+    );
     issue(&mut s, assign(city));
     assert_eq!(totals(&s), (base_h, base_a));
-    assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(2));
+    assert_eq!(
+        (view(&s).player().governor_at(city) == Some(governor)
+            || view(&s).can_assign_governor(governor, city))
+        .then(|| view(&s).player().governor_turns_remaining(governor, city)),
+        Some(2)
+    );
 }

@@ -33,7 +33,13 @@ fn ready(sim: &Simulator, gun: UnitId, mode: AttackMode, target: PlotId, expecte
             .any(|a| a.target_plot == target && a.mode == mode),
         expected
     );
-    assert_eq!(v.attack_experience(gun, mode, target).is_some(), expected);
+    assert_eq!(
+        c6_sim::combat::prepare_unit_attack(sim.world(), A, gun, mode, target)
+            .ok()
+            .map(|plan| c6_sim::combat::forecast_experience(sim.world(), plan))
+            .is_some(),
+        expected
+    );
     assert_eq!(
         v.spatial_queries(Default::default())
             .attack_origins(gun, mode, target, 1)
@@ -222,7 +228,10 @@ fn hidden_generals_do_not_expand_projected_counters_or_next_turn_danger() {
             MovementPoints::from_whole(2 + u32::from(visible))
         );
         assert_eq!(
-            v.forecast_return(target, gun).unwrap().attacker_strength,
+            v.own_unit(target)
+                .and_then(|u| v.forecast_return_at(target, gun, u.plot))
+                .unwrap()
+                .attacker_strength,
             18 + 5 * i32::from(visible)
         );
         let mut q = v.spatial_queries(Default::default());
@@ -423,7 +432,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
     assert_eq!(v.own_unit(gun).unwrap().attacks_remaining, 1);
     assert_eq!(v.own_unit(worker), Some(&before));
     assert!(v.iter_legal_step_moves(worker).next().is_none());
-    assert!(v.can_queue_range_attack(gun, to));
+    assert!(c6_sim::combat::plot_order(sim.world(), A, gun, to, false).is_ok());
     ready(&sim, gun, Ranged, to, true);
     replay(&mut sim, fire(gun, Ranged, to));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -436,7 +445,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
             ..before
         })
     );
-    assert!(!v.can_queue_range_attack(gun, to));
+    assert!(!c6_sim::combat::plot_order(sim.world(), A, gun, to, false).is_ok());
     assert!(sim.validate(A, &order).is_err());
     ready(&sim, gun, Ranged, to, false);
 }

@@ -60,19 +60,38 @@ fn gold(sim: &Simulator, id: PlayerId) -> i64 {
 #[test]
 fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     let mut sim = setup(false);
-    assert_eq!(view(&sim, A).available_mission(B), Some(Delegation));
-    assert_eq!(view(&sim, A).available_mission(C), None);
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(sim.state(), A, B),
+        Some(Delegation)
+    );
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(sim.state(), A, C),
+        None
+    );
     assert!(sim.execute(A, offer(B, Embassy)).is_err());
     sim.execute(A, offer(B, Delegation)).unwrap();
     assert!(sim.execute(A, offer(B, Delegation)).is_err());
-    assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(0));
+    assert_eq!(
+        view(&sim, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
+            ),
+        Some(0)
+    );
     assert_eq!(gold(&sim, A), 10000);
     let mut host = reload(&sim, B, 1);
-    assert_eq!(view(&host, B).incoming_mission(A), Some(Delegation));
+    assert_eq!(
+        c6_sim::diplomacy::missions::pending(host.state(), B, A),
+        Some(Delegation)
+    );
     assert!(host.execute(B, reply(C, true)).is_err());
     host.execute(B, reply(A, false)).unwrap();
     assert_eq!(gold(&host, B), 10000);
-    assert_eq!(view(&host, A).available_mission(B), Some(Delegation));
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(host.state(), A, B),
+        Some(Delegation)
+    );
     let mut state = reload(&sim, B, 1).snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -82,16 +101,44 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     let mut broke = Simulator::from_snapshot(state);
     broke.execute(B, reply(A, true)).unwrap();
     assert_eq!(gold(&broke, B), 10000);
-    assert_eq!(view(&broke, B).incoming_mission(A), None);
-    assert_eq!(view(&broke, A).available_mission(B), None);
+    assert_eq!(
+        c6_sim::diplomacy::missions::pending(broke.state(), B, A),
+        None
+    );
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(broke.state(), A, B),
+        None
+    );
     let mut host = reload(&sim, B, 1);
     host.execute(B, reply(A, true)).unwrap();
     assert_eq!((gold(&host, A), gold(&host, B)), (7500, 12500));
-    assert_eq!(view(&host, A).diplomatic_visibility(B), Some(1));
-    assert_eq!(view(&host, B).diplomatic_visibility(A), Some(0));
+    assert_eq!(
+        view(&host, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), A, B)
+                    .level()
+            ),
+        Some(1)
+    );
+    assert_eq!(
+        view(&host, B)
+            .has_met(A)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), B, A)
+                    .level()
+            ),
+        Some(0)
+    );
     assert!(!view(&host, A).is_discovered(plot(12)));
-    assert_eq!(view(&host, B).available_mission(A), Some(Delegation));
-    assert_eq!(view(&host, A).available_mission(B), None);
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(host.state(), B, A),
+        Some(Delegation)
+    );
+    assert_eq!(
+        c6_sim::diplomacy::missions::available(host.state(), A, B),
+        None
+    );
 }
 
 #[test]
@@ -102,7 +149,15 @@ fn embassy_surveys_only_the_capital_ring_and_war_closes_both_missions() {
     let mut host = reload(&sim, B, 2);
     host.execute(B, reply(A, true)).unwrap();
     assert_eq!((gold(&host, A), gold(&host, B)), (5000, 15000));
-    assert_eq!(view(&host, A).diplomatic_visibility(B), Some(1));
+    assert_eq!(
+        view(&host, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), A, B)
+                    .level()
+            ),
+        Some(1)
+    );
     for p in host.state().board().geometry().neighborhood(plot(12), 1) {
         assert!(view(&host, A).is_discovered(p));
         assert!(!view(&host, A).is_visible(p));
@@ -122,8 +177,22 @@ fn embassy_surveys_only_the_capital_ring_and_war_closes_both_missions() {
             view(&sim, actor).relation(target).unwrap().representation,
             Representation::None
         );
-        assert_eq!(view(&sim, actor).diplomatic_visibility(target), Some(0));
-        assert_eq!(view(&sim, actor).available_mission(target), None);
+        assert_eq!(
+            view(&sim, actor)
+                .has_met(target)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    sim.rules(),
+                    sim.state(),
+                    actor,
+                    target
+                )
+                .level()),
+            Some(0)
+        );
+        assert_eq!(
+            c6_sim::diplomacy::missions::available(sim.state(), actor, target),
+            None
+        );
     }
     assert!(view(&sim, A).is_discovered(plot(12)));
 }
@@ -157,9 +226,34 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
             assert_eq!(progression::credit_culture(&mut w, A, cost), Some(civic));
         }
         let after = Simulator::from_snapshot(s);
-        assert_eq!(view(&after, A).available_mission(B), Some(Embassy));
-        assert_eq!(view(&after, A).diplomatic_visibility(B), Some(0));
-        assert_eq!(view(&after, B).diplomatic_visibility(A), Some(1));
+        assert_eq!(
+            c6_sim::diplomacy::missions::available(after.state(), A, B),
+            Some(Embassy)
+        );
+        assert_eq!(
+            view(&after, A)
+                .has_met(B)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    after.rules(),
+                    after.state(),
+                    A,
+                    B
+                )
+                .level()),
+            Some(0)
+        );
+        assert_eq!(
+            view(&after, B)
+                .has_met(A)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    after.rules(),
+                    after.state(),
+                    B,
+                    A
+                )
+                .level()),
+            Some(1)
+        );
     }
 }
 

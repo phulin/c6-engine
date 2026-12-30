@@ -92,9 +92,8 @@ fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
         spawn(w, A, UnitKind::GreatAdmiral, 8)
     });
     let mut sim = restore(&sim, A);
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        view.iter_transfer_destinations(admiral).collect::<Vec<_>>(),
+        c6_sim::movement::transfer::destinations(sim.world(), A, admiral).collect::<Vec<_>>(),
         [plot(18), plot(14)]
     );
     sim.execute(

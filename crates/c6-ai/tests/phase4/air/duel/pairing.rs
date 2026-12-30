@@ -164,9 +164,19 @@ fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() 
         let mut resumed = checkpoint(&sim);
         for g in [&mut sim, &mut resumed] {
             let order = Order::Rebase { unit, base: target };
-            assert!(view(g).can_order_aircraft(order));
+            assert!(
+                c6_sim::combat::air::forecast_order(g.rules(), g.state(), view(g).actor(), order)
+                    .is_some()
+            );
             g.execute(A, Command::Air(order)).unwrap();
-            assert_eq!(view(g).flight(unit).unwrap().base, expected);
+            assert_eq!(
+                view(g)
+                    .own_unit(unit)
+                    .and_then(|_| g.state().flight(unit))
+                    .unwrap()
+                    .base,
+                expected
+            );
         }
         assert_eq!(sim.state(), resumed.state());
     }

@@ -141,7 +141,15 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .plot_purchase_cost(city, plot(4)),
+                .is_visible(plot(4))
+                .then(|| c6_sim::economy::plot_purchase_cost(
+                    sim.rules(),
+                    sim.state(),
+                    A,
+                    city,
+                    plot(4)
+                ))
+                .flatten(),
             Some(cost)
         );
         assert!(sim.validate(A, &buy(5)).is_err());
@@ -659,10 +667,10 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         );
         let play = Command::Culture(CultureOrder::PerformConcert { unit });
         assert!(sim.validate(A, &play).is_err());
-        let status = PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .concert_status(unit)
-            .unwrap();
+        let plot = sim.state().units().get(unit).unwrap().plot;
+        let status =
+            c6_sim::progression::concerts::status_at(sim.rules(), sim.state(), A, unit, plot)
+                .unwrap();
         assert_eq!(
             status.unmet,
             Some(c6_sim::progression::concerts::ConcertRequirement::Name)
@@ -676,10 +684,8 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             }),
         )
         .unwrap();
-        let quote = PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .concert(unit)
-            .unwrap();
+        let quote =
+            c6_sim::progression::concerts::prepare(sim.rules(), sim.state(), A, unit).unwrap();
         assert_eq!(quote.base_tourism, 500);
         assert_eq!(quote.weights, [4, 16, 36, 52, 52, 36]);
         let save = serde_json::to_vec(sim.state()).unwrap();

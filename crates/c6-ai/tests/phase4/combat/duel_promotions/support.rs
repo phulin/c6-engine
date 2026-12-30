@@ -137,7 +137,11 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     );
     assert_eq!(mp(enemy), MovementPoints::from_whole(2));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.unit_recovery(unit), Some(50));
+    assert_eq!(
+        v.own_unit(unit)
+            .map(|u| c6_sim::movement::orders::recovery(sim.world(), u)),
+        Some(50)
+    );
     let mut q = v.spatial_queries(Default::default());
     let stop = q.reach(unit, 2).iter().find(|a| a.plot == plot(5)).unwrap();
     assert_eq!(stop.unit_remaining, Some(MovementPoints::from_whole(3)));
@@ -182,9 +186,10 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
             expected
         );
         assert_eq!(sim.state().units().get(battery).unwrap().embarked, water);
-        let b = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(
-            b.forecast_air_strike(plane, to).unwrap().combat,
+            c6_sim::combat::air::forecast(sim.world(), B, plane, to)
+                .unwrap()
+                .combat,
             expected.strike.combat
         );
     }
@@ -295,7 +300,10 @@ fn district_strike_counts_both_naval_promotions_and_stops_at_the_next_level() {
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .projected_site_return(target, plot(6)),
+            .own_unit(target)
+            .and_then(|u| PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .projected_site_return_at(target, plot(6), u.plot)),
         Some(attack)
     );
     issue(

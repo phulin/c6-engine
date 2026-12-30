@@ -143,7 +143,11 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
                 1
             );
             assert!(v.can_attack(unit, AttackMode::Melee, to));
-            assert!(!v.ready_to_move(unit));
+            assert!(!c6_sim::movement::orders::ready_to_move(
+                sim.state(),
+                A,
+                unit
+            ));
             replay(&mut sim, unit, to);
             assert_eq!(sim.state().units().get(victim).unwrap().hp, 100);
             let mut sim = restore(sim.state());
@@ -183,7 +187,11 @@ fn a_control_lock_keeps_personal_readiness_and_the_adjacent_node() {
     .unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.own_unit(unit).unwrap().moved_into_zoc);
-    assert!(v.ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        A,
+        unit
+    ));
     assert!(!v.can_step(unit, from));
     assert_eq!(
         v.spatial_queries(Default::default())

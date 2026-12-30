@@ -159,7 +159,11 @@ fn high_threat_precedes_capture_and_hidden_opponents_have_no_reverse_forecast() 
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
     assert!(v.visible_threat(hidden).is_none());
-    assert!(v.forecast_return(unit, hidden).is_none());
+    assert!(
+        v.own_unit(unit)
+            .and_then(|u| v.forecast_return_at(unit, hidden, u.plot))
+            .is_none()
+    );
     let cmd = npc_order(&s, &mut NpcDriver::new());
     assert_eq!(
         cmd,
@@ -203,7 +207,10 @@ fn ordinary_targets_require_favorable_return_exchange_and_capture_uses_live_unit
             assert!(s.state().units().get(target).is_none());
         } else {
             let v = PlayerView::from_simulator(&s, C).unwrap();
-            let reply = v.forecast_return(unit, target).unwrap();
+            let reply = v
+                .own_unit(unit)
+                .and_then(|u| v.forecast_return_at(unit, target, u.plot))
+                .unwrap();
             assert!(reply.defender_damage > reply.attacker_damage);
             assert!(!matches!(cmd, Command::Combat(CombatOrder::Attack { .. })));
         }

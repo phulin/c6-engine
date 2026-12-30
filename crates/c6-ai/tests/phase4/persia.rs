@@ -165,9 +165,8 @@ fn road_tier_follows_plot_owner_including_foreign_engineers() {
             .zip([RouteTier::Ancient, RouteTier::Ancient, RouteTier::Classical])
     {
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .buildable_route(engineer),
+            c6_sim::economy::routes::prepare(sim.rules(), sim.state(), A, engineer)
+                .map(|plan| plan.tier),
             Some(tier)
         );
         let plot = sim.state().units().get(engineer).unwrap().plot;

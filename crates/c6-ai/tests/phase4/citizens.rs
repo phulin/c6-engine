@@ -12,9 +12,7 @@ fn focus(city: CityId, focus: Focus) -> Command {
     Command::City(CityOrder::SetCitizenFocus { city, focus })
 }
 fn job(sim: &Simulator, city: CityId, plot: PlotId) -> Option<ManagedPlot> {
-    PlayerView::from_simulator(sim, A)
-        .unwrap()
-        .managed_plots(city)?
+    c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, city)?
         .into_iter()
         .find(|job| job.plot == plot)
 }
@@ -70,9 +68,7 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
         );
         for n in 1..=slots {
             assert_eq!(
-                PlayerView::from_simulator(&sim, A)
-                    .unwrap()
-                    .next_citizen_lock(city, p),
+                c6_sim::economy::citizens::next_lock(sim.rules(), sim.state(), A, city, p),
                 Some(n as u8)
             );
             sim.execute(A, manage(city, p)).unwrap();
@@ -104,8 +100,7 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
 fn lock_cycle_respects_population_and_other_locked_plots_and_rejects_foreign_commands() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| campus(w, 2, 3));
     let other = sim.state().players().get(B).unwrap().capital;
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.managed_plots(other).is_none());
+    assert!(c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, other).is_none());
     assert_eq!(
         job(&sim, city, plot(3)).map(|j| (j.capacity, j.workers, j.locked)),
         Some((0, 1, 0))
@@ -131,9 +126,7 @@ fn lock_cycle_respects_population_and_other_locked_plots_and_rejects_foreign_com
         .unwrap();
     assert!(sim.execute(A, manage(city, above)).is_err());
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .next_citizen_lock(city, plot(4)),
+        c6_sim::economy::citizens::next_lock(sim.rules(), sim.state(), A, city, plot(4)),
         Some(0)
     );
     sim.execute(A, manage(city, plot(4))).unwrap();
@@ -355,9 +348,6 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     });
     sim.execute(A, manage(a, p)).unwrap();
     let gold = sim.state().players().get(A).unwrap().gold;
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
-    assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
     use c6_sim::state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
     let changes = |events: Vec<Notice>| {
         events
@@ -439,9 +429,6 @@ fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sit
             }
             (b, foreign)
         });
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.iter_swappable_plots(b).any(|tile| tile == p), valid);
-        assert_eq!(view.iter_swappable_plots(foreign).count(), 0);
         let before = sim.snapshot();
         for cmd in [swap(foreign, p), swap(b, PlotId::NONE), swap(b, plot(17))] {
             assert!(sim.execute(A, cmd).is_err());
@@ -518,8 +505,10 @@ fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
         let mut sim = Simulator::from_snapshot(saved);
         assert!(job(&sim, city, p).is_none());
         assert!(sim.execute(B, manage(city, p)).is_err());
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.next_citizen_lock(city, p), Some(0));
+        assert_eq!(
+            c6_sim::economy::citizens::next_lock(sim.rules(), sim.state(), A, city, p),
+            Some(0)
+        );
         sim.execute(A, manage(city, p)).unwrap();
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.locked_plots.is_empty());

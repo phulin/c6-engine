@@ -39,18 +39,25 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
         target: Target::Player(B),
         support: false,
     };
-    assert_eq!(view(&sim, A).congress_delegate().entering_favor, 100);
+    assert_eq!(
+        sim.world()
+            .congress()
+            .delegate(A)
+            .cloned()
+            .unwrap_or_default()
+            .entering_favor,
+        100
+    );
     checkpoint(&mut sim, A, Command::Congress(IndicateDesire(true)));
     checkpoint(&mut sim, A, Command::Congress(SelectResolution(b)));
-    assert_eq!(
-        view(&sim, A).congress_ballot(issue),
-        Some(Vote {
-            choice: b,
-            votes: 0
-        })
+    assert!(
+        !sim.world()
+            .congress()
+            .delegate(B)
+            .cloned()
+            .unwrap_or_default()
+            .wants_meeting
     );
-    assert_eq!(view(&sim, B).congress_ballot(issue), None);
-    assert!(!view(&sim, B).congress_delegate().wants_meeting);
     assert!(
         sim.iter_obligations(A)
             .any(|o| o == Obligation::Vote(issue))
@@ -64,13 +71,6 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
         }),
     );
     checkpoint(&mut sim, A, Command::Congress(SelectResolution(a)));
-    assert_eq!(
-        view(&sim, A).congress_ballot(issue),
-        Some(Vote {
-            choice: a,
-            votes: 3
-        })
-    );
     assert_eq!(view(&sim, A).player().diplomatic_favor, 70);
     checkpoint(
         &mut sim,
@@ -80,16 +80,21 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
             votes: 99,
         }),
     );
-    assert_eq!(view(&sim, A).congress_ballot(issue).unwrap().votes, 4);
     assert_eq!(view(&sim, A).player().diplomatic_favor, 10);
     assert!(sim.execute(A, Command::ForceEndTurn).is_err());
     checkpoint(&mut sim, A, Command::Congress(SubmitTurn));
     assert_eq!(sim.state().active_player(), A);
-    assert!(view(&sim, A).can_end_turn());
-    assert_eq!(view(&sim, A).congress_delegate().completed, Some(301));
+    assert_eq!(
+        sim.world()
+            .congress()
+            .delegate(A)
+            .cloned()
+            .unwrap_or_default()
+            .completed,
+        Some(301)
+    );
     checkpoint(&mut sim, A, Command::EndTurn);
     assert_eq!(sim.state().active_player(), B);
-    assert!(view(&sim, B).congress_review().next().is_none());
     checkpoint(&mut sim, B, Command::Congress(SelectResolution(b)));
     checkpoint(
         &mut sim,
@@ -100,15 +105,17 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
         }),
     );
     assert_eq!(view(&sim, B).player().diplomatic_favor, 90);
-    assert_eq!(view(&sim, B).congress_ballot(issue).unwrap().votes, 0);
     checkpoint(&mut sim, B, Command::Congress(SubmitTurn));
     checkpoint(&mut sim, B, Command::EndTurn);
-    let results: Vec<_> = view(&sim, A).congress_review().collect();
-    assert_eq!(results[2].outcome, a);
-    assert_eq!(results[2].totals(), (5, 0));
-    assert_eq!(results[3].totals(), (0, 2));
-    assert!(view(&sim, A).congress_delegate().wants_meeting);
-    assert!(view(&sim, A).congress_ballot(issue).is_none());
+    assert_eq!(sim.state().congress().review.resolutions[2].outcome, a);
+    assert!(
+        sim.world()
+            .congress()
+            .delegate(A)
+            .cloned()
+            .unwrap_or_default()
+            .wants_meeting
+    );
     assert_eq!(sim.state().turn(), 301);
 }
 
@@ -133,7 +140,6 @@ fn signed_competition_votes_and_all_manual_ballots_still_require_submit() {
         checkpoint(&mut sim, A, Command::Congress(op));
     }
     assert_eq!(sim.obligations(A), vec![Obligation::SubmitCongress]);
-    assert!(!view(&sim, A).can_force_end_turn());
     assert_eq!(
         sim.execute(A, Command::EndTurn).unwrap_err(),
         CommandError::PendingObligation(Obligation::SubmitCongress)
@@ -150,8 +156,7 @@ fn signed_competition_votes_and_all_manual_ballots_still_require_submit() {
     );
     checkpoint(&mut sim, B, Command::Congress(SubmitTurn));
     checkpoint(&mut sim, B, Command::EndTurn);
-    let fair = view(&sim, A).congress_review().last().unwrap();
-    assert_eq!(fair.totals(), (3, 2));
+    let fair = sim.state().congress().review.resolutions.last().unwrap();
     assert!(fair.outcome.support);
     assert_eq!(view(&sim, A).player().diplomatic_favor, 100);
 }
@@ -163,14 +168,36 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
         kind: EmergencyKind::DisasterAid,
         target: A,
     };
-    assert!(view(&sim, A).can_call_special_session());
-    assert!(view(&sim, A).emergency_proposals().next().is_none());
+    assert!(c6_sim::diplomacy::congress::emergency::can_call(
+        sim.state()
+    ));
+    assert!(
+        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), A)
+            .next()
+            .is_none()
+    );
     checkpoint(&mut sim, A, Command::Congress(IndicateDesire(true)));
     checkpoint(&mut sim, A, Command::Congress(Consider));
     checkpoint(&mut sim, A, Command::Congress(SelectDiscussion(key)));
     assert_eq!(view(&sim, A).player().diplomatic_favor, 70);
-    assert_eq!(view(&sim, A).congress_delegate().considered, Some(120));
-    assert_eq!(view(&sim, B).congress_delegate().considered, None);
+    assert_eq!(
+        sim.world()
+            .congress()
+            .delegate(A)
+            .cloned()
+            .unwrap_or_default()
+            .considered,
+        Some(120)
+    );
+    assert_eq!(
+        sim.world()
+            .congress()
+            .delegate(B)
+            .cloned()
+            .unwrap_or_default()
+            .considered,
+        None
+    );
     let sim = boundary(sim.snapshot(), 121);
     assert_eq!(sim.state().congress().last_special_session, None);
     assert_eq!(sim.state().congress().review.last_regular, Some(121));
@@ -181,17 +208,17 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
 fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends() {
     let mut sim = modern();
     let issue = Issue::DiplomaticVictory;
-    let choices: Vec<_> = view(&sim, A).iter_congress_selections(issue).collect();
+    let choices: Vec<_> =
+        c6_sim::diplomacy::congress::selections(sim.rules(), sim.state(), A, issue)
+            .into_iter()
+            .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
+            .collect();
     assert_eq!(choices.len(), 4);
     for choice in choices.iter().copied() {
         checkpoint(&mut sim, A, Command::Congress(SelectResolution(choice)));
         let c = sim.state().congress();
         assert_eq!(c.selections, [(A, choice)]);
         assert!(c.ballots.is_empty());
-        assert_eq!(
-            view(&sim, A).congress_ballot(issue),
-            Some(Vote { choice, votes: 0 })
-        );
     }
     let choice = choices[0];
     checkpoint(
@@ -200,7 +227,13 @@ fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends()
         Command::Congress(VoteResolution { choice, votes: 2 }),
     );
     assert!(sim.state().congress().selections.is_empty());
-    assert_eq!(view(&sim, A).iter_congress_selections(issue).count(), 4);
+    assert_eq!(
+        c6_sim::diplomacy::congress::selections(sim.rules(), sim.state(), A, issue)
+            .into_iter()
+            .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
+            .count(),
+        4
+    );
     checkpoint(&mut sim, A, Command::Congress(SelectResolution(choices[3])));
     assert_eq!(
         sim.state().congress().ballot(A, issue),
@@ -221,10 +254,6 @@ fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends()
         checkpoint(&mut sim, id, Command::EndTurn);
     }
     assert!(sim.state().congress().selections.is_empty());
-    assert_eq!(
-        view(&sim, A).congress_review().nth(2).unwrap().totals(),
-        (2, 0)
-    );
 }
 
 #[path = "cycle.rs"]

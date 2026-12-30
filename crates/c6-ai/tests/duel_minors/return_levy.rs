@@ -19,21 +19,42 @@ fn contract() -> Simulator {
     w.player_mut(QIN).unwrap().set_gold(16_001);
     assign(&mut w, QIN, AYUTTHAYA, Quest::TrainUnit(UnitKind::Warrior));
     let mut sim = restore(&s);
-    let v = view(&sim, QIN);
-    assert!(v.can_levy(ZANZIBAR));
-    assert_eq!(v.levy_cost(ZANZIBAR), Some(8_000));
-    assert!(!v.can_return_levy(ZANZIBAR));
+    assert!(c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok());
+    assert_eq!(
+        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+        Some(8_000)
+    );
+    assert!(!c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR).is_some());
     assert!(sim.validate(QIN, &RETURN).is_ok());
     replay(&mut sim, HIRE);
     let v = view(&sim, QIN);
-    assert!(v.can_return_levy(ZANZIBAR));
-    assert!(!v.can_levy(ZANZIBAR));
-    assert_eq!(v.levy_turns_remaining(ZANZIBAR), Some(30));
-    assert_eq!(v.city_state_quest(AYUTTHAYA), None);
-    assert_eq!(v.effective_envoys(AYUTTHAYA), Some(1));
+    assert!(c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR).is_some());
+    assert!(!c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok());
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+        Some(30)
+    );
+    assert_eq!(
+        v.has_met(AYUTTHAYA)
+            .then(|| sim.world().quest(QIN, AYUTTHAYA))
+            .flatten(),
+        None
+    );
+    assert_eq!(
+        v.has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
+        Some(1)
+    );
     assert_eq!(v.player().gold, 8_001);
-    assert_eq!(view(&sim, ROME).levy_turns_remaining(ZANZIBAR), None);
-    assert!(!view(&sim, ROME).can_return_levy(ZANZIBAR));
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), ROME, ZANZIBAR)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+        None
+    );
+    assert!(!c6_sim::diplomacy::levy::contract(sim.state(), ROME, ZANZIBAR).is_some());
     sim
 }
 
@@ -45,14 +66,36 @@ fn early_return_and_rehire_charge_twice_and_pay_one_training_quest() {
         let score = view(&sim, QIN).player().ages.era_score;
         replay(&mut sim, RETURN);
         let v = view(&sim, QIN);
-        assert_eq!(v.levy_turns_remaining(ZANZIBAR), None);
+        assert_eq!(
+            c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
+                .map(|l| l.expires.saturating_sub(sim.state().turn())
+                    + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+            None
+        );
         assert_eq!(v.player().ages.era_score, score);
         assert_eq!(v.player().gold, gold);
-        assert_eq!(v.effective_envoys(AYUTTHAYA), Some(1));
-        assert_eq!(v.effective_envoys(ZANZIBAR), Some(3));
-        assert_eq!(v.levy_cost(ZANZIBAR), Some(8_000));
-        assert_eq!(v.can_levy(ZANZIBAR), gold > 8_000);
-        assert_eq!(sim.validate(QIN, &HIRE).is_ok(), v.can_levy(ZANZIBAR));
+        assert_eq!(
+            v.has_met(AYUTTHAYA)
+                .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
+            Some(1)
+        );
+        assert_eq!(
+            v.has_met(ZANZIBAR)
+                .then(|| sim.state().effective_envoys(QIN, ZANZIBAR)),
+            Some(3)
+        );
+        assert_eq!(
+            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+            Some(8_000)
+        );
+        assert_eq!(
+            c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok(),
+            gold > 8_000
+        );
+        assert_eq!(
+            sim.validate(QIN, &HIRE).is_ok(),
+            c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok()
+        );
         assert!(army.iter().all(|&id| sim.state().units().get(id).is_none()));
         let saved = sim.snapshot();
         replay(&mut sim, RETURN);
@@ -68,11 +111,26 @@ fn early_return_and_rehire_charge_twice_and_pay_one_training_quest() {
 fn provider_ticks_the_counter_then_resumes_returned_troops_under_npc_control() {
     let mut sim = contract();
     until(&mut sim, AYUTTHAYA);
-    assert_eq!(view(&sim, QIN).levy_turns_remaining(ZANZIBAR), Some(30));
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+        Some(30)
+    );
     replay(&mut sim, Command::EndTurn);
-    assert_eq!(view(&sim, QIN).levy_turns_remaining(ZANZIBAR), Some(29));
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+        Some(29)
+    );
     until(&mut sim, QIN);
-    assert_eq!(view(&sim, QIN).levy_turns_remaining(ZANZIBAR), Some(29));
+    assert_eq!(
+        c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
+            .map(|l| l.expires.saturating_sub(sim.state().turn())
+                + u32::from(sim.state().active_player().index() < ZANZIBAR.index())),
+        Some(29)
+    );
     replay(&mut sim, RETURN);
     let troops: Vec<_> = view(&sim, ZANZIBAR)
         .owned_units()

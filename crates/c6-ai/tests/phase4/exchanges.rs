@@ -114,22 +114,6 @@ fn prisoner_exchange_is_bilateral_and_rechecked_before_either_side_pays() {
         captive(w, A, B);
         captive(w, B, C);
     });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.deal_assets(A, B).unwrap().captives, vec![0]);
-    assert_eq!(view.deal_assets(B, A).unwrap().captives, vec![0]);
-    assert_eq!(view.deal_assets(B, C), None);
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .deal_assets(B, C),
-        None
-    );
-    assert_eq!(
-        PlayerView::from_simulator(&sim, C)
-            .unwrap()
-            .deal_assets(A, B),
-        None
-    );
     let spies = |captives| Payment {
         captives,
         ..Default::default()
@@ -225,12 +209,6 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
         w.set_resource(plot(9), ResourceKind::Wine);
         (a, b, city, work, other, unit)
     });
-    let menu = PlayerView::from_simulator(&sim, B)
-        .unwrap()
-        .deal_assets(A, B)
-        .unwrap();
-    assert_eq!(menu.cities, vec![city]);
-    assert!(menu.works.contains(&attached));
     for bad in [
         city_payment(a),
         city_payment(b),
@@ -303,14 +281,6 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     let id = w.state().board().district(plot(10)).unwrap();
     w.edit_district(id, |d| d.hp -= 1);
     let mut sim = Simulator::from_snapshot(s);
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .deal_assets(A, B)
-            .unwrap()
-            .cities
-            .contains(&city)
-    );
     sim.execute(B, accept(A)).unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
 }
@@ -361,18 +331,6 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
     sim.execute(B, accept(A)).unwrap();
     let work = sim.state().cities().get(b).unwrap().works[0];
     assert_eq!(work.artifact, Some(artifact));
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .artifact_excavator(work.slot),
-        Some((A, c6_sim::state::intelligence::CitizenId(24)))
-    );
-    assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .artifact_excavator(work.slot),
-        None
-    );
     assert_eq!(sim.state().archaeology().excavations.len(), 1);
     assert_eq!(
         work.slot,
@@ -395,10 +353,7 @@ fn negotiating_peace_allows_a_damaged_city_but_never_a_second_occupation_term() 
         (ordinary, occupied)
     });
     let mut sim = reload(&sim, A, 12);
-    let mut terms = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .peace_terms(B)
-        .unwrap();
+    let mut terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
     assert_eq!(terms.peace.as_ref().unwrap().len(), 1);
     terms.give = city_payment(occupied);
     reject(

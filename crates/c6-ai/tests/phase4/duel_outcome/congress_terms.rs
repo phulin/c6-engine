@@ -69,7 +69,7 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
             for &issue in &c.agenda {
                 let view = PlayerView::from_simulator(&sim, actor).unwrap();
                 assert!(view.congress_resolutions().is_empty());
-                let cmd = Command::Vote(view.iter_congress_votes(issue).next().unwrap());
+                let cmd = Command::Vote(crate::votes(&view, issue).next().unwrap());
                 sim.validate(actor, &cmd).unwrap();
                 sim.execute(actor, cmd).unwrap();
             }

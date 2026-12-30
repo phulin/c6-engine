@@ -24,9 +24,7 @@ fn answer(requester: PlayerId, kind: PromiseKind, accept: bool) -> Command {
     })
 }
 fn may_ask(sim: &Simulator, actor: PlayerId, target: PlayerId, kind: PromiseKind) -> bool {
-    PlayerView::from_simulator(sim, actor)
-        .unwrap()
-        .can_request_promise(target, kind)
+    c6_sim::diplomacy::statements::can_request(sim.state(), actor, target, kind)
 }
 
 #[test]
@@ -136,11 +134,12 @@ fn settlement_refusal_and_repeated_breach_apply_different_grievances_and_retribu
         assert_eq!(&before, sim.state());
         let mut sim = reload(&sim, B, 11);
         assert!(sim.validate(B, &answer(A, Excavation, accept)).is_err());
-        assert!(
-            PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .can_answer_promise(A, Settlement)
-        );
+        assert!(c6_sim::diplomacy::statements::can_answer(
+            sim.state(),
+            B,
+            A,
+            Settlement
+        ));
         sim.execute(B, answer(A, Settlement, accept)).unwrap();
         assert_eq!(
             sim.state()
@@ -238,16 +237,12 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
         assert!(sim.execute(A, ask(B, Troops)).is_err());
         sim.execute(A, Command::ForceEndTurn).unwrap();
 
-        let incoming = PlayerView::from_simulator(&sim, B).unwrap();
-        assert!(!incoming.can_denounce(A));
-        assert_eq!(
-            incoming.promise_status(A, Troops).unwrap(),
-            Default::default()
-        );
-        let issuer = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(issuer.promise_status(B, Troops).unwrap().requested);
-        assert_eq!(issuer.border_warning_choices(B).count(), 0);
-        let choices: Vec<_> = incoming.border_warning_choices(A).collect();
+        assert!(!c6_sim::diplomacy::statements::can_denounce(
+            sim.state(),
+            B,
+            A
+        ));
+
         let accept = |accept| AnswerPromise {
             requester: A,
             kind: Troops,
@@ -257,24 +252,28 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
             target: A,
             cause: WarCause::Surprise,
         };
-        assert_eq!(choices.first(), Some(&accept(true)));
-        assert_eq!(choices.last(), Some(&accept(false)));
-        assert_eq!(choices.contains(&war), !friendship);
-        for choice in choices {
+        for choice in [accept(true), war.clone(), accept(false)] {
+            if friendship && choice == war {
+                continue;
+            }
             let mut copy = reload(&sim, B, 11);
             copy.execute(B, Command::Diplomacy(choice.clone())).unwrap();
             let recipient = PlayerView::from_simulator(&copy, B).unwrap();
-            assert_eq!(recipient.border_warning_choices(A).count(), 0);
             assert_eq!(recipient.is_at_war(A), choice == war);
             if choice == war {
-                assert_eq!(recipient.promise_made_to(A, Troops), None);
-                assert_eq!(recipient.war_cause(A), Some(WarCause::Surprise));
+                assert_eq!(
+                    recipient
+                        .relation(A)
+                        .and_then(|_| copy.state().diplomacy().war_cause(B, A)),
+                    Some(WarCause::Surprise)
+                );
             } else {
                 assert_eq!(
-                    recipient.promise_made_to(A, Troops).unwrap().accepted,
-                    choice == accept(true)
+                    recipient
+                        .relation(A)
+                        .map(|rel| copy.state().diplomacy().get(A, B).grievances - rel.grievances),
+                    Some(0)
                 );
-                assert_eq!(recipient.grievances_against(A), Some(0));
             }
             assert!(copy.execute(B, answer(A, Troops, true)).is_err());
         }

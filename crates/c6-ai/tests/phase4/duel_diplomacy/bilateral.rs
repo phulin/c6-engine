@@ -88,11 +88,29 @@ fn blocked(s: &Simulator, responder: PlayerId) {
     for (a, b) in [(A, B), (B, A)] {
         let v = view(s, a);
         assert_eq!(v.iter_obligations().next(), Some(obligation));
-        assert!(!v.can_denounce(b));
-        assert!(!v.can_offer_friendship(b));
-        assert!(!v.can_demand(b));
-        assert_eq!(v.available_mission(b), None);
-        assert!(!v.can_request_promise(b, c6_sim::state::diplomacy::PromiseKind::Conversion));
+        assert!(!c6_sim::diplomacy::statements::can_denounce(
+            s.state(),
+            a,
+            b
+        ));
+        assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
+            s.rules(),
+            s.state(),
+            a,
+            b,
+            None,
+        ));
+        assert!(!c6_sim::diplomacy::deals::can_demand(s.state(), a, b));
+        assert_eq!(
+            c6_sim::diplomacy::missions::available(s.state(), a, b),
+            None
+        );
+        assert!(!c6_sim::diplomacy::statements::can_request(
+            s.state(),
+            a,
+            b,
+            c6_sim::state::diplomacy::PromiseKind::Conversion
+        ));
         for cmd in offers(b) {
             assert!(s.validate(a, &cmd).is_err());
         }
@@ -145,18 +163,45 @@ fn either_seat_can_reply_to_the_same_session_without_starting_a_second_one() {
             assert_eq!(view(&sim, b).player().diplomatic_favor, 90);
             execute(&mut sim, a, deal);
             blocked(&sim, b);
-            let proposal = Box::new(view(&sim, b).iter_deals().next().unwrap().clone());
+            let proposal = Box::new(
+                sim.state()
+                    .diplomacy()
+                    .deals()
+                    .iter()
+                    .filter(|d| {
+                        d.partner(b).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to))
+                    })
+                    .next()
+                    .unwrap()
+                    .clone(),
+            );
             let counter = Counter {
                 proposal: proposal.clone(),
                 terms: gift(4),
             };
-            assert!(view(&sim, b).can_order_deal(counter.clone()));
+            assert!(c6_sim::diplomacy::deals::can_order(
+                sim.rules(),
+                sim.state(),
+                b,
+                counter.clone()
+            ));
             execute(&mut sim, b, Command::Deal(counter));
             blocked(&sim, a);
-            assert!(!view(&sim, b).can_order_deal(AcceptOffer { proposal }));
+            assert!(!c6_sim::diplomacy::deals::can_order(
+                sim.rules(),
+                sim.state(),
+                b,
+                AcceptOffer { proposal }
+            ));
             execute(&mut sim, a, Command::Deal(Accept { from: b }));
             assert_eq!(view(&sim, a).player().gold, 7900);
-            assert!(view(&sim, b).can_offer_friendship(a));
+            assert!(c6_sim::diplomacy::deals::can_offer_treaty(
+                sim.rules(),
+                sim.state(),
+                b,
+                a,
+                None,
+            ));
             assert!(sim.validate(a, &Command::EndTurn).is_ok());
         }
     }
@@ -205,10 +250,34 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
                 w.mark_defeated(defeated);
                 w.revive(defeated);
                 let restored = Simulator::from_snapshot(s);
-                assert!(view(&restored, a).can_offer_friendship(b));
-                assert_eq!(view(&restored, b).incoming_mission(a), None);
-                assert!(!view(&restored, b).can_answer_promise(a, Settlement));
-                assert_eq!(view(&restored, b).iter_deals().count(), 0);
+                assert!(c6_sim::diplomacy::deals::can_offer_treaty(
+                    restored.rules(),
+                    restored.state(),
+                    a,
+                    b,
+                    None,
+                ));
+                assert_eq!(
+                    c6_sim::diplomacy::missions::pending(restored.state(), b, a),
+                    None
+                );
+                assert!(!c6_sim::diplomacy::statements::can_answer(
+                    restored.state(),
+                    b,
+                    a,
+                    Settlement
+                ));
+                assert_eq!(
+                    restored
+                        .state()
+                        .diplomacy()
+                        .deals()
+                        .iter()
+                        .filter(|d| d.partner(b).is_some()
+                            && !(d.active && restored.state().is_at_war(d.from, d.to)))
+                        .count(),
+                    0
+                );
             }
             let mut war = Simulator::from_snapshot(sim.snapshot());
             execute(&mut war, a, Command::Diplomacy(DeclareWar { target: b }));
@@ -216,19 +285,59 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
             s.world_mut(&mut c6_sim::SimRuntime::setup())
                 .set_war(a, b, false);
             let peace = Simulator::from_snapshot(s);
-            assert_eq!(view(&peace, b).incoming_mission(a), None);
-            assert!(!view(&peace, b).can_answer_promise(a, Settlement));
-            assert_eq!(view(&peace, b).iter_deals().count(), 0);
+            assert_eq!(
+                c6_sim::diplomacy::missions::pending(peace.state(), b, a),
+                None
+            );
+            assert!(!c6_sim::diplomacy::statements::can_answer(
+                peace.state(),
+                b,
+                a,
+                Settlement
+            ));
+            assert_eq!(
+                peace
+                    .state()
+                    .diplomacy()
+                    .deals()
+                    .iter()
+                    .filter(|d| d.partner(b).is_some()
+                        && !(d.active && peace.state().is_at_war(d.from, d.to)))
+                    .count(),
+                0
+            );
             let favor = view(&sim, a).player().diplomatic_favor;
             while sim.state().turn() == 11 {
                 sim.execute(sim.state().active_player(), Command::ForceEndTurn)
                     .unwrap();
             }
-            assert_eq!(view(&sim, b).incoming_mission(a), None);
-            assert!(!view(&sim, b).can_answer_promise(a, Settlement));
-            assert_eq!(view(&sim, b).iter_deals().count(), 0);
+            assert_eq!(
+                c6_sim::diplomacy::missions::pending(sim.state(), b, a),
+                None
+            );
+            assert!(!c6_sim::diplomacy::statements::can_answer(
+                sim.state(),
+                b,
+                a,
+                Settlement
+            ));
+            assert_eq!(
+                sim.state()
+                    .diplomacy()
+                    .deals()
+                    .iter()
+                    .filter(|d| d.partner(b).is_some()
+                        && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                    .count(),
+                0
+            );
             assert_eq!(view(&sim, a).player().diplomatic_favor, favor);
-            assert_eq!(view(&sim, a).grievances_against(b), Some(0));
+            assert_eq!(
+                view(&sim, a)
+                    .relation(b)
+                    .map(|rel| sim.state().diplomacy().get(b, a).grievances - rel.grievances),
+                Some(0)
+            );
         }
     }
 }
@@ -248,10 +357,20 @@ fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture
         execute(&mut sim, a, Command::Diplomacy(MakePeace { target: b }));
         blocked(&sim, b);
         let accept = Accept { from: a };
-        assert!(view(&sim, b).can_order_deal(accept.clone()));
+        assert!(c6_sim::diplomacy::deals::can_order(
+            sim.rules(),
+            sim.state(),
+            b,
+            accept.clone()
+        ));
         execute(&mut sim, b, Command::Deal(accept));
         assert!(!sim.state().is_at_war(a, b));
-        assert!(view(&sim, b).can_answer_promise(a, Troops));
+        assert!(c6_sim::diplomacy::statements::can_answer(
+            sim.state(),
+            b,
+            a,
+            Troops
+        ));
         blocked(&sim, b);
         let answer = Command::Diplomacy(AnswerPromise {
             requester: a,
@@ -265,10 +384,8 @@ fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture
                 previous_owner: b,
             }));
         let paused = Simulator::from_snapshot(s);
-        assert_eq!(view(&paused, b).border_warning_choices(a).count(), 0);
         assert!(paused.validate(b, &answer).is_err());
         execute(&mut sim, b, answer);
-        assert!(view(&sim, b).promise_made_to(a, Troops).unwrap().accepted);
     }
 }
 
@@ -291,7 +408,12 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
             .set_gold(499);
         let mut sim = Simulator::from_snapshot(s);
         let accept = Accept { from: a };
-        assert!(!view(&sim, b).can_order_deal(accept.clone()));
+        assert!(!c6_sim::diplomacy::deals::can_order(
+            sim.rules(),
+            sim.state(),
+            b,
+            accept.clone()
+        ));
         let before = sim.snapshot();
         assert!(sim.execute(b, Command::Deal(accept)).is_err());
         assert!(sim.state() == &before);
@@ -299,7 +421,13 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
         for (actor, order) in [(a, Withdraw { to: b }), (b, Decline { from: a })] {
             let mut closed = Simulator::from_snapshot(before.clone());
             execute(&mut closed, actor, Command::Deal(order));
-            assert!(view(&closed, a).can_offer_friendship(b));
+            assert!(c6_sim::diplomacy::deals::can_offer_treaty(
+                closed.rules(),
+                closed.state(),
+                a,
+                b,
+                None,
+            ));
             assert_eq!(view(&closed, a).player().gold, 499);
         }
     }
@@ -325,9 +453,12 @@ fn off_turn_surprise_war_is_a_response_only_to_the_live_troop_warning() {
                 target: b,
             }),
         );
-        assert!(
-            view(&sim, b).can_answer_promise(a, c6_sim::state::diplomacy::PromiseKind::Conversion)
-        );
+        assert!(c6_sim::diplomacy::statements::can_answer(
+            sim.state(),
+            b,
+            a,
+            c6_sim::state::diplomacy::PromiseKind::Conversion
+        ));
         assert_eq!(
             sim.validate(b, &declare),
             Err(CommandError::NotActivePlayer)
@@ -352,13 +483,12 @@ fn off_turn_surprise_war_is_a_response_only_to_the_live_troop_warning() {
             },
         );
         let mut sim = Simulator::from_snapshot(s);
-        assert!(
-            view(&sim, b)
-                .border_warning_choices(a)
-                .any(|choice| Command::Diplomacy(choice) == declare)
-        );
         execute(&mut sim, b, declare);
-        assert_eq!(view(&sim, b).war_cause(a), Some(Surprise));
-        assert_eq!(view(&sim, b).border_warning_choices(a).count(), 0);
+        assert_eq!(
+            view(&sim, b)
+                .relation(a)
+                .and_then(|_| sim.state().diplomacy().war_cause(b, a)),
+            Some(Surprise)
+        );
     }
 }

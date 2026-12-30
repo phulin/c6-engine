@@ -1,14 +1,5 @@
 use super::*;
 impl PlayerView<'_> {
-    /// Forecast a conventional air mission without advancing gameplay RNG.
-    pub fn forecast_air_strike(
-        &self,
-        attacker: UnitId,
-        plot: PlotId,
-    ) -> Option<combat::air::Forecast> {
-        combat::air::forecast(self.world, self.actor, attacker, plot)
-    }
-
     /// Project an observed aircraft's exchange against an owned unit.
     /// Range, attack balance and alternative primary targets are ignored.
     pub fn forecast_air_defense_at(

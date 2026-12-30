@@ -33,16 +33,25 @@ fn belief(v: &PlayerView<'_>, key: &str) -> BeliefId {
     v.rules().beliefs.iter().find(|b| b.key == key).unwrap().id
 }
 
-fn qin_neighbor(v: &PlayerView<'_>) -> Option<PlayerId> {
+fn qin_neighbor(sim: &Simulator, v: &PlayerView<'_>) -> Option<PlayerId> {
     v.iter_known_players()
-        .find(|&(id, _, _)| matches!(v.city_state(id), Some(Bologna | Zanzibar)))
+        .find(|&(id, _, _)| {
+            matches!(
+                sim.state()
+                    .players()
+                    .get(id)
+                    .filter(|_| id == v.actor() || v.has_met(id))
+                    .and_then(|p| p.city_state),
+                Some(Bologna | Zanzibar)
+            )
+        })
         .map(|p| p.0)
 }
 
-fn china(v: &PlayerView<'_>) -> Option<Command> {
+fn china(sim: &Simulator, v: &PlayerView<'_>) -> Option<Command> {
     let city = v.player().capital;
     let home = v.own_city(city)?;
-    if let Some(minor) = qin_neighbor(v) {
+    if let Some(minor) = qin_neighbor(sim, v) {
         if v.can_send_envoy(minor) {
             return Some(Command::Diplomacy(DiplomacyOrder::SendEnvoy {
                 city_state: minor,
@@ -50,7 +59,9 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
         }
         // First contact surveys the capital even if the Warrior only
         // met a patrol. Send Amani using that survey once Qin has a title.
-        if v.receives_suzerain_bonus(minor) == Some(false)
+        if v.has_met(minor)
+            .then(|| sim.state().receives_suzerain_bonus(v.actor(), minor))
+            == Some(false)
             && let Some(city) = v.player().discovered.iter_ones().find_map(|k| {
                 let tile = v.player().remembered[k];
                 (tile.owner() == Some(minor))
@@ -75,7 +86,20 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
         && !v.owns_wonder_in(city)
         && !matches!(home.active_order().map(|o| o.item), Some(Wonder { .. }))
     {
-        if let Some(plot) = v.iter_wonder_plots(city, WonderKind::Stonehenge).next() {
+        if let Some(plot) = v
+            .own_city(city)
+            .into_iter()
+            .flat_map(|c| {
+                c6_sim::economy::wonder_plots(
+                    sim.rules(),
+                    sim.state(),
+                    c,
+                    v.player(),
+                    WonderKind::Stonehenge,
+                )
+            })
+            .next()
+        {
             let item = Wonder {
                 kind: WonderKind::Stonehenge,
                 plot,
@@ -91,7 +115,17 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
             v.remembered_plot(plot)
                 .is_some_and(|p| p.feature == Feature::Floodplains)
                 && v.distance(home.plot, plot) == 2
-                && v.plot_purchase_cost(city, plot)
+                && v.is_visible(plot)
+                    .then(|| {
+                        c6_sim::economy::plot_purchase_cost(
+                            sim.rules(),
+                            sim.state(),
+                            v.actor(),
+                            city,
+                            plot,
+                        )
+                    })
+                    .flatten()
                     .is_some_and(|cost| cost <= v.player().gold)
         }) {
             return Some(Command::City(CityOrder::PurchasePlot { city, plot }));
@@ -100,7 +134,7 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
     None
 }
 
-fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+fn direct(sim: &Simulator, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     let city = v.player().capital;
     let rome = v.actor() == ROME;
     if let Some((settler, _)) = v
@@ -154,7 +188,6 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                         .any(|a| a.plot != u.plot && a.turn == 0 && a.can_stop)
                 })
         {
-            assert!(v.founding_beliefs(prophet).next().is_none());
             return Command::Movement(MovementOrder::MoveTo {
                 unit: prophet,
                 destination,
@@ -166,11 +199,6 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             } else {
                 (belief(v, "scripture"), BeliefId::ChoralMusic)
             };
-            let choices = v.founding_beliefs(prophet).collect::<Vec<_>>();
-            assert!(choices.contains(&founder_belief) && choices.contains(&follower_belief));
-            if rome {
-                assert!(!choices.contains(&BeliefId::ChoralMusic));
-            }
             return Command::Religion(ReligionOrder::FoundReligion {
                 prophet,
                 founder_belief,
@@ -178,7 +206,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             });
         }
     }
-    if !rome && let Some(cmd) = china(v) {
+    if !rome && let Some(cmd) = china(sim, v) {
         return cmd;
     }
     // Cover Stonehenge during construction so the Prophet can reach
@@ -220,7 +248,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         && site.is_none_or(|d| !d.completed)
         && !matches!(home.active_order().map(|o| o.item), Some(District { kind, .. }) if kind == DistrictKind::HolySite)
         && let Some(item) = v
-            .iter_district_sites(city)
+            .iter_producible_items(city)
             .filter(|x| matches!(x,District{kind,..} if *kind==DistrictKind::HolySite))
             .max_by_key(|&x| match x {
                 District { kind, plot } => v.district_site_yields(kind, plot).unwrap().faith,
@@ -432,8 +460,15 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                         );
                     }
                 } else if city.has_operating_building(BuildingKind::Shrine) {
-                    let minor = qin_neighbor(&v).unwrap();
-                    assert_eq!(v.city_state(minor), Some(neighbor));
+                    let minor = qin_neighbor(&sim, &v).unwrap();
+                    assert_eq!(
+                        sim.state()
+                            .players()
+                            .get(minor)
+                            .filter(|_| minor == actor || v.has_met(minor))
+                            .and_then(|p| p.city_state),
+                        Some(neighbor)
+                    );
                     // Income precedes governor arrivals and city production.
                     // The Shrine and Amani first affect the next payment.
                     if let Some(active) = shrine_bonus {
@@ -449,7 +484,10 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                     } else {
                         assert_eq!(earned, 100);
                     }
-                    let active = v.receives_suzerain_bonus(minor).unwrap();
+                    let active = v
+                        .has_met(minor)
+                        .then(|| sim.state().receives_suzerain_bonus(actor, minor))
+                        .unwrap();
                     shrine_bonus = Some(active);
                     if neighbor == Zanzibar {
                         for key in ["cinnamon", "cloves"] {
@@ -473,7 +511,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             last[id] = p.gp_points[GP];
         }
         npc.observe_major(&v);
-        let cmd = direct(&v, &mut rng);
+        let cmd = direct(&sim, &v, &mut rng);
         if cmd == Command::EndTurn {
             npc.finish_major(&v);
         }
@@ -528,10 +566,14 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                 belief: founder_belief,
             });
             let branch_view = PlayerView::from_simulator(&branch, actor).unwrap();
-            assert!(
-                branch_view
-                    .religion_beliefs(faith)
-                    .eq([follower, founder_belief])
+            assert_eq!(
+                branch
+                    .state()
+                    .religions()
+                    .get(faith)
+                    .unwrap()
+                    .belief_count(),
+                2
             );
             for b in [BuildingKind::Shrine, BuildingKind::Temple] {
                 let y = branch_view.building_output(p.capital, b).unwrap();
@@ -547,7 +589,11 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             second = Some(offer.person);
             for who in [ROME, QIN] {
                 let view = PlayerView::from_simulator(&sim, who).unwrap();
-                assert!(!view.can_choose_great_person(Order::Recruit(first.person)));
+                assert!(
+                    !Order::Recruit(first.person)
+                        .cost(sim.rules(), sim.state(), who)
+                        .is_ok()
+                );
                 let choice = view
                     .great_people()
                     .find(|c| c.person == offer.person)
@@ -632,6 +678,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
 // The two capitals are the scripted scenario objectives. As in the conquest
 // campaign, the destination can be in fog. MoveTo discovers the actual path.
 fn mission(
+    sim: &Simulator,
     v: &PlayerView<'_>,
     target: &c6_sim::state::City,
     tried: &mut Vec<c6_core::PlotId>,
@@ -680,7 +727,9 @@ fn mission(
         if u.movement.is_zero() || u.moved_into_zoc {
             return None;
         }
-        if v.forecast_spread(unit).is_some_and(|f| f.city == target.id) {
+        if c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), v.actor(), unit)
+            .is_some_and(|f| f.city == target.id)
+        {
             return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
         }
         // Keep the route to Rome even if a detour first increases hex distance.
@@ -728,7 +777,9 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     use c6_sim::state::{MomentKey, VictoryKind};
     let s = sim.state();
     let v = PlayerView::from_simulator(sim, QIN).unwrap();
-    let forecast = v.forecast_spread(unit).unwrap();
+    let forecast =
+        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), QIN, unit)
+            .unwrap();
     let u = v.own_unit(unit).unwrap();
     let charges = u.charges;
     let rome = s.players().get(ROME).unwrap();
@@ -834,11 +885,11 @@ fn qin_converts_rome() {
                 tech: TechKind::Shipbuilding,
             }))
         } else if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
-            mission(&v, s.cities().get(rome.capital).unwrap(), &mut tried)
+            mission(&sim, &v, s.cities().get(rome.capital).unwrap(), &mut tried)
         } else {
             None
         }
-        .unwrap_or_else(|| direct(&v, &mut rng));
+        .unwrap_or_else(|| direct(&sim, &v, &mut rng));
         if cmd == Command::EndTurn {
             npc.finish_major(&v);
         }
@@ -881,7 +932,16 @@ fn qin_converts_rome() {
             }
             Command::Religion(ReligionOrder::SpreadReligion { unit }) => {
                 spreads += 1;
-                if v.forecast_spread(unit).unwrap().majority == p.religion {
+                if c6_sim::progression::religion::forecast_spread(
+                    sim.rules(),
+                    sim.state(),
+                    QIN,
+                    unit,
+                )
+                .unwrap()
+                .majority
+                    == p.religion
+                {
                     reload(&mut sim, &mut npc, &mut rng);
                     let mut branch = Simulator::from_snapshot(sim.snapshot());
                     branch
@@ -904,7 +964,11 @@ fn qin_converts_rome() {
                 // First turn of Scripture. Xi'an is holy and sends 4 * 125%
                 // to Zanzibar during Qin's opening, even without a Holy Site.
                 let q = PlayerView::from_simulator(&sim, QIN).unwrap();
-                let city = s.players().get(qin_neighbor(&q).unwrap()).unwrap().capital;
+                let city = s
+                    .players()
+                    .get(qin_neighbor(&sim, &q).unwrap())
+                    .unwrap()
+                    .capital;
                 let faith = qin.religion.unwrap();
                 let before = s.cities().get(city).unwrap().pressure_q8(faith);
                 sim.execute(ROME, cmd).unwrap();

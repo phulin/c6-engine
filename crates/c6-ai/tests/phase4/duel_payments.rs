@@ -93,7 +93,8 @@ fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
     for actor in [B, A, B, A] {
         let next = if actor == B { A } else { B };
         let player = view(&sim, next);
-        let expected = player.player().gold + player.gold_budget().net();
+        let expected = player.player().gold
+            + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), next).net();
         let unchanged = view(&sim, actor).player().gold;
         let mut restored = switch(&sim, actor);
         sim.execute(actor, Command::EndTurn).unwrap();
@@ -124,7 +125,7 @@ fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
 #[test]
 fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let sim = setup(recurring(2), recurring(2));
-    assert_eq!(view(&sim, A).iter_deals().count(), 1);
+    assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
     let mut sim = edit(&sim, |w| {
         let p = w.player_mut(A).unwrap();
         p.set_gold(0);
@@ -138,7 +139,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
             }),
         );
     });
-    let budget = view(&sim, A).gold_budget();
+    let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
     assert_eq!(
         (budget.income, budget.maintenance, budget.tradable()),
         (0, 200, 0)
@@ -154,7 +155,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let tax = view(&sim, A).player().treasury_income;
     assert_eq!(tax.net, -2 * 6400);
     assert_eq!(tax.excluding_trade, 0);
-    assert_eq!(view(&sim, A).iter_deals().count(), 1);
+    assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
 }
 
 #[test]
@@ -172,7 +173,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
             spawn(w, A, UnitKind::Knight, x);
         }
     });
-    let due = -view(&sim, A).gold_budget().net();
+    let due = -c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
     assert!(due > 0);
     let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert!(
@@ -187,10 +188,20 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
     )
     .unwrap();
-    assert_eq!(view(&war, B).iter_deals().count(), 0);
+    assert_eq!(war.state().diplomacy().deals().iter().filter(|d|d.partner(B).is_some() && !(d.active && war.state().is_at_war(d.from,d.to))).count(), 0);
     // Access and working deals close on declaration. The registered
     // accounts still participate in the very next tax, even after restore.
-    assert_eq!(view(&war, A).cancelled_deals().count(), 1);
+    assert_eq!(
+        war.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.active && d.partner(A).is_some() && war.state().is_at_war(d.from, d.to)
+            })
+            .count(),
+        1
+    );
     assert_eq!(
         view(&war, B)
             .luxury_supply(ResourceKind::Silk)
@@ -198,7 +209,8 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
             .available(),
         0
     );
-    let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
+    let expected = view(&sim, B).player().gold
+        + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), B).net();
     let mut restored = edit(&war, |_| {});
     let report = war.execute_with_notices(A, Command::EndTurn).unwrap();
     assert_eq!(
@@ -207,7 +219,17 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     );
     assert_eq!(war.state(), restored.state());
     assert_eq!(view(&war, B).player().gold, expected);
-    assert_eq!(view(&war, B).cancelled_deals().count(), 0);
+    assert_eq!(
+        war.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.active && d.partner(B).is_some() && war.state().is_at_war(d.from, d.to)
+            })
+            .count(),
+        0
+    );
     assert_eq!(
         view(&war, B)
             .luxury_supply(ResourceKind::Silk)
@@ -219,7 +241,10 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
         view(&war, A).player().strategic_amount(ResourceKind::Iron),
         4
     );
-    assert_eq!(view(&war, A).gold_budget().outgoing, 0);
+    assert_eq!(
+        c6_sim::economy::treasury::gold_budget(war.rules(), war.state(), A).outgoing,
+        0
+    );
 
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, B).player().gold, expected);
@@ -234,16 +259,21 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
         let city = w.state().players().get(A).unwrap().capital;
         w.edit_city(city, |c| c.siphoned_gold = 1);
     });
-    let v = view(&sim, A);
-    let budget = v.gold_budget();
+    let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
     assert_eq!((budget.maintenance, budget.siphoned), (300, 100));
-    assert_eq!(v.tradable_gold_per_turn(), (budget.income / 100 - 3) as u32);
+    assert_eq!(
+        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A),
+        (budget.income / 100 - 3) as u32
+    );
     sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).player().gold, 10000 + budget.net());
     let tax = view(&sim, A).player().treasury_income;
     assert_eq!(tax.net, view(&sim, A).player().gold_precise() - 10000 * 64);
     assert_eq!(tax.excluding_trade - tax.net, 5 * 6400);
-    assert_eq!(view(&sim, A).gold_budget().siphoned, 0);
+    assert_eq!(
+        c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).siphoned,
+        0
+    );
 }
 
 #[test]
@@ -295,7 +325,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let before = view(&sim, A);
     assert_eq!(before.net_military_supply(ResourceKind::Oil), Some(-1));
     assert_eq!(before.player().strategic_amount(ResourceKind::Oil), 3);
-    let rate = before.research_yields().science;
+    let rate = c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A).science;
     let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert!(
         !report
@@ -312,7 +342,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!((balance.extracted, balance.units, balance.power), (0, 1, 2));
     assert_eq!(balance.net(), -3);
     assert_eq!(after.player().strategic_amount(ResourceKind::Oil), 0);
-    assert!(after.research_yields().science > rate);
+    assert!(c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A).science > rate);
 }
 
 #[test]
@@ -327,13 +357,23 @@ fn only_expiring_payer_items_refresh_the_trade_sample_after_tax() {
         let initial = party(&sim, payer);
         assert_eq!(
             initial.excluding_trade / 64,
-            view(&sim, payer).gold_budget().income_excluding_trade()
+            c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), payer)
+                .income_excluding_trade()
         );
         let mut sim = edit(&sim, |w| w.set_turn(30));
         let a = view(&sim, A).player().gold_precise();
         let b = party(&sim, B);
         sim.execute(B, Command::EndTurn).unwrap();
-        assert_eq!(view(&sim, A).iter_deals().count(), 0);
+        assert_eq!(
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(A).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .count(),
+            0
+        );
         let tax = party(&sim, A);
         assert_eq!(tax.net, view(&sim, A).player().gold_precise() - a);
         assert_eq!(party(&sim, B).net, b.net);
@@ -346,7 +386,7 @@ fn only_expiring_payer_items_refresh_the_trade_sample_after_tax() {
             assert_eq!(party(&sim, B), initial);
             assert_eq!(
                 initial.excluding_trade / 64,
-                view(&sim, B).gold_budget().income + 200
+                c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), B).income + 200
             );
         }
         assert_eq!(party(&edit(&sim, |_| {}), A), tax);

@@ -76,10 +76,7 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
     issue(&mut game, step(ship, next));
     assert_eq!(view(&game).own_unit(fighter).unwrap().plot, sector);
     pass_to(&mut game, B);
-    let f = PlayerView::from_simulator(&game, B)
-        .unwrap()
-        .forecast_air_strike(raider, sector)
-        .unwrap();
+    let f = c6_sim::combat::air::forecast(game.world(), B, raider, sector).unwrap();
     assert_eq!(f.target, CombatTarget::Location(sector));
     assert_eq!(f.visible_defense.interceptor, Some(fighter));
     assert_eq!(f.combat.defender_damage, 0);
@@ -98,20 +95,41 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
     assert!(defender.hp < 100 && defender.xp > 0);
     pass_to(&mut game, A);
     assert_eq!(
-        view(&game)
-            .forecast_air_strike(fighter, runway)
+        c6_sim::combat::air::forecast(game.world(), view(&game).actor(), fighter, runway)
             .unwrap()
             .target,
         CombatTarget::Unit(raider)
     );
     issue(&mut game, strike(fighter, runway, AttackMode::Ranged));
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, Some(sector));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        Some(sector)
+    );
     pass_to(&mut game, A);
     issue(&mut game, Command::Air(Order::Return { unit: fighter }));
     let u = view(&game).own_unit(fighter).unwrap();
     assert_eq!((u.plot, u.fortified_turns), (next, 0));
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, None);
-    assert_eq!(view(&game).carrier_capacity(ship), Some((1, 2)));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        None
+    );
+    assert_eq!(
+        c6_sim::combat::air::carrier_capacity(
+            game.rules(),
+            game.state(),
+            view(&game).actor(),
+            ship
+        ),
+        Some((1, 2))
+    );
 }
 
 #[test]
@@ -147,7 +165,15 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
         }),
     );
     for unit in wing {
-        assert!(view(&game).iter_rebase_targets(unit).any(|p| p == base));
+        assert!(
+            c6_sim::combat::air::rebase_targets(
+                game.rules(),
+                game.state(),
+                view(&game).actor(),
+                unit
+            )
+            .any(|p| p == base)
+        );
         issue(&mut game, Command::Air(Order::Rebase { unit, base }));
     }
     assert_eq!(game.state().flight(old).unwrap().base, base);
@@ -200,10 +226,21 @@ fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
         launcher: Launcher::Unit(bomber),
         target,
     };
-    assert!(view(&game).flight(bomber).is_none());
+    assert!(
+        view(&game)
+            .own_unit(bomber)
+            .and_then(|_| game.state().flight(bomber))
+            .is_none()
+    );
     assert!(!view(&game).is_visible(target));
-    assert!(view(&game).forecast_launch(launch).is_none());
-    assert!(view(&game).forecast_air_strike(bomber, target).is_none());
+    assert!(
+        c6_sim::combat::weapons::project(game.world(), view(&game).actor(), launch)
+            .map(|x| x.delivery)
+            .is_none()
+    );
+    assert!(
+        c6_sim::combat::air::forecast(game.world(), view(&game).actor(), bomber, target).is_none()
+    );
     issue(&mut game, Command::Launch(launch));
 
     assert!(!game.state().has_fallout());
@@ -233,7 +270,7 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
     });
     let v = view(&game);
     assert!(!v.is_visible(hidden));
-    let f = v.forecast_air_strike(bomber, target).unwrap();
+    let f = c6_sim::combat::air::forecast(game.world(), v.actor(), bomber, target).unwrap();
     assert_eq!(f.target, CombatTarget::Location(target));
     assert_eq!(f.visible_defense.interceptor, Some(jet));
     assert_eq!(f.visible_defense.anti_air, None);
@@ -286,14 +323,14 @@ fn destroying_the_screen_changes_the_next_bombers_target_and_forces_a_landing() 
         (first, second, screen, parked, target, qin)
     });
     assert_eq!(
-        view(&game)
-            .forecast_air_strike(second, target)
+        c6_sim::combat::air::forecast(game.world(), view(&game).actor(), second, target)
             .unwrap()
             .target,
         CombatTarget::Unit(screen)
     );
     issue(&mut game, strike(first, target, AttackMode::Bombard));
-    let f = view(&game).forecast_air_strike(second, target).unwrap();
+    let f =
+        c6_sim::combat::air::forecast(game.world(), view(&game).actor(), second, target).unwrap();
     assert_eq!(f.target, CombatTarget::Location(target));
     assert!(f.combat.pillaged && f.visible_defense.interceptor.is_none());
     issue(&mut game, strike(second, target, AttackMode::Bombard));
@@ -321,7 +358,15 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
         (base, engineer, old, reserve)
     });
     let order = Order::Return { unit: old };
-    assert!(!view(&game).can_order_aircraft(order));
+    assert!(
+        !c6_sim::combat::air::forecast_order(
+            game.rules(),
+            game.state(),
+            view(&game).actor(),
+            order
+        )
+        .is_some()
+    );
     issue(
         &mut game,
         Command::Unit(UnitOrder::ImproveTile {
@@ -329,11 +374,22 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
             improvement: ImprovementKind::Airstrip,
         }),
     );
-    assert!(!view(&game).can_order_aircraft(Order::Rebase {
-        unit: reserve,
-        base
-    }));
-    assert!(view(&game).can_order_aircraft(order));
+    assert!(
+        !c6_sim::combat::air::forecast_order(
+            game.rules(),
+            game.state(),
+            view(&game).actor(),
+            Order::Rebase {
+                unit: reserve,
+                base
+            }
+        )
+        .is_some()
+    );
+    assert!(
+        c6_sim::combat::air::forecast_order(game.rules(), game.state(), view(&game).actor(), order)
+            .is_some()
+    );
     pass_to(&mut game, A);
     issue(&mut game, Command::Air(order));
     assert_eq!(
@@ -367,7 +423,12 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
             plot: sector,
         }),
     );
-    assert_eq!(view(&game).unit_recovery(fighter), Some(0));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(0)
+    );
     pass_to(&mut game, A);
     let promotion = r
         .promotions
@@ -383,10 +444,20 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
         }),
     );
     assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 60);
-    assert_eq!(view(&game).unit_recovery(fighter), Some(0));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(0)
+    );
     pass_to(&mut game, A);
     assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 60);
-    assert_eq!(view(&game).unit_recovery(fighter), Some(10));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(10)
+    );
     pass_to(&mut game, A);
     assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 70);
 }
@@ -435,8 +506,20 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         (grants.training.xp_bonus(), grants.experience_percent),
         (75, 1)
     );
-    assert_eq!(v.flight(unit).unwrap().base, home);
-    assert_eq!(v.flight(unit).unwrap().patrol, Some(plot));
+    assert_eq!(
+        v.own_unit(unit)
+            .and_then(|_| sim.state().flight(unit))
+            .unwrap()
+            .base,
+        home
+    );
+    assert_eq!(
+        v.own_unit(unit)
+            .and_then(|_| sim.state().flight(unit))
+            .unwrap()
+            .patrol,
+        Some(plot)
+    );
     pass_to(&mut sim, A);
     let promotion = r
         .promotions
@@ -486,14 +569,32 @@ fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
         (unit, target)
     });
     let v = view(&sim);
-    assert!(v.forecast_air_strike(unit, target).unwrap().combat.pillaged);
+    assert!(
+        c6_sim::combat::air::forecast(sim.world(), v.actor(), unit, target)
+            .unwrap()
+            .combat
+            .pillaged
+    );
     assert_eq!(
-        v.attack_experience(unit, AttackMode::Bombard, target),
+        c6_sim::combat::prepare_unit_attack(
+            sim.world(),
+            v.actor(),
+            unit,
+            AttackMode::Bombard,
+            target
+        )
+        .ok()
+        .map(|plan| c6_sim::combat::forecast_experience(sim.world(), plan)),
         Some(0)
     );
     issue(&mut sim, strike(unit, target, AttackMode::Bombard));
     assert!(sim.state().board().is_improvement_pillaged(target));
-    assert_eq!(view(&sim).unit_recovery(unit), Some(20));
+    assert_eq!(
+        view(&sim)
+            .own_unit(unit)
+            .map(|u| c6_sim::movement::orders::recovery(sim.world(), u)),
+        Some(20)
+    );
     assert_eq!(view(&sim).own_unit(unit).unwrap().xp, 150);
 }
 
@@ -515,7 +616,9 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
         spawn_at(w, A, UnitKind::Scout, scout);
         (bomber, target)
     });
-    assert!(view(&game).can_queue_air_attack(bomber, target));
+    assert!(
+        c6_sim::combat::plot_order(game.world(), view(&game).actor(), bomber, target, true).is_ok()
+    );
     let report = issue(
         &mut game,
         Command::Combat(CombatOrder::AirAttack {
@@ -528,7 +631,10 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
             .iter()
             .any(|e| matches!(e, c6_sim::Observation::CombatResolved { .. }))
     );
-    assert!(view(&game).can_cancel(bomber) && view(&game).can_wake(bomber));
+    assert!(
+        view(&game).can_cancel(bomber)
+            && c6_sim::movement::orders::can_wake(game.state(), view(&game).actor(), bomber)
+    );
     let mut cancelled = checkpoint(&game);
     issue(
         &mut cancelled,
@@ -571,6 +677,10 @@ fn held_strike_drops_if_another_launcher_has_spent_the_only_device() {
     assert_eq!(view(&game).player().arsenal.weapons, [0, 0]);
     pass_to(&mut game, A);
     assert!(!view(&game).can_cancel(unit));
-    assert!(view(&game).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        game.state(),
+        view(&game).actor(),
+        unit
+    ));
     assert_eq!(view(&game).player().arsenal.city_hits, 1);
 }

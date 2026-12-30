@@ -84,7 +84,12 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(u.promotions.iter_ones().count(), 4);
         assert_eq!((u.level, u.xp), (2, 0));
-        assert!(view.can_name_unit(id));
+        assert!(c6_sim::progression::can_name_unit(
+            sim.rules(),
+            sim.state(),
+            A,
+            id
+        ));
         assert_eq!(
             u.movement,
             MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))
@@ -224,10 +229,13 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
         w.set_terrain(plot(7), Terrain::Mountain, false);
         (robot, charge)
     });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
     for (x, yes) in [(5, false), (7, false), (8, false), (10, true), (11, false)] {
         let to = plot(x);
-        assert_eq!(view.can_jump(robot, to), yes, "plot {x}");
+        assert_eq!(
+            c6_sim::movement::can_jump(sim.world(), A, robot, to),
+            yes,
+            "plot {x}"
+        );
         assert_eq!(
             sim.validate(
                 A,
@@ -237,7 +245,12 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
             yes
         );
     }
-    assert!(!view.can_jump(charge, plot(10)));
+    assert!(!c6_sim::movement::can_jump(
+        sim.world(),
+        A,
+        charge,
+        plot(10)
+    ));
     sim.execute(
         A,
         Command::Movement(MovementOrder::Jump {
@@ -285,7 +298,7 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         // Cybernetics increases the maximum after initialization. Jump
         // remains unavailable until the unit actually refills to that amount.
-        assert!(!view.can_jump(robot, plot(4)));
+        assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)));
         let mp = view.movement_allowance(robot).unwrap();
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -294,9 +307,11 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
                 u.movement_start = mp;
             });
         let sim = Simulator::from_snapshot(s);
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.can_jump(robot, plot(4)), !zoc);
-        assert!(!view.can_jump(robot, plot(10)));
+        assert_eq!(
+            c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)),
+            !zoc
+        );
+        assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(10)));
     }
 }
 
@@ -380,7 +395,7 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(7)));
     assert!(view.visible_field_target(plot(7)).is_none());
-    assert!(view.can_jump(robot, plot(7)));
+    assert!(c6_sim::movement::can_jump(sim.world(), A, robot, plot(7)));
     let before = sim.snapshot();
     assert!(
         sim.execute(

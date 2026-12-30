@@ -146,7 +146,10 @@ fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog()
         (spawn(w, C, UnitKind::Warrior, 10), opponent)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let plain = v.forecast_return(unit, opponent).unwrap();
+    let plain = v
+        .own_unit(unit)
+        .and_then(|u| v.forecast_return_at(unit, opponent, u.plot))
+        .unwrap();
     let hill = v.forecast_return_at(unit, opponent, plot(9)).unwrap();
     assert_eq!(hill.defender_strength, plain.defender_strength + 3);
     assert!(hill.defender_damage < plain.defender_damage);
@@ -168,7 +171,12 @@ fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog()
     )
     .unwrap();
     let after = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(after.forecast_return(unit, opponent), Some(hill));
+    assert_eq!(
+        after
+            .own_unit(unit)
+            .and_then(|u| after.forecast_return_at(unit, opponent, u.plot)),
+        Some(hill)
+    );
 }
 
 #[test]
@@ -188,7 +196,10 @@ fn district_reply_uses_the_projected_battery_position() {
         spawn(w, C, UnitKind::Catapult, 10)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let plain = v.projected_site_return(unit, plot(8)).unwrap();
+    let plain = v
+        .own_unit(unit)
+        .and_then(|u| v.projected_site_return_at(unit, plot(8), u.plot))
+        .unwrap();
     let hill = v.projected_site_return_at(unit, plot(8), plot(9)).unwrap();
     assert_eq!(hill.defender_strength, plain.defender_strength + 3);
     assert!(hill.defender_damage < plain.defender_damage);

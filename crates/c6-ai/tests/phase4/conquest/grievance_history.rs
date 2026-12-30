@@ -24,21 +24,35 @@ fn return_uses_current_resolution_on_original_penalty_then_clips_to_net() {
         let settled = reload(&agree(sim, proposal), A, 13);
         for (a, b) in [(A, B), (B, A)] {
             let v = PlayerView::from_simulator(&settled, a).unwrap();
-            let entries = v.grievance_log(b).unwrap().collect::<Vec<_>>();
+            let entries = v
+                .relation(b)
+                .map(|_| settled.state().diplomacy().grievance_log(a, b))
+                .unwrap()
+                .collect::<Vec<_>>();
             assert_eq!(entries.len(), 2);
             assert_eq!(entries[0].reason, CityOccupied("City 8".into()));
             assert_eq!(entries[1].reason, CityReturned("Renamed".into()));
             assert_eq!((entries[0].amount, entries[1].amount), (charged, -refund));
             assert_eq!((entries[0].turn, entries[1].turn), (1, 12));
-            let tension = v.tension(b).unwrap();
+            let tension = v
+                .relation(b)
+                .map(|_| settled.state().diplomacy().tension(a, b))
+                .unwrap();
             assert_eq!(tension.score, charged);
             assert_eq!(tension.last_increase, Some(1));
         }
         assert_eq!(points(&settled, B), charged - refund);
         let v = PlayerView::from_simulator(&settled, C).unwrap();
-        assert_eq!(v.grievance_log(B).unwrap().count(), 0);
         assert_eq!(
-            v.grievance_log(A)
+            v.relation(B)
+                .map(|_| settled.state().diplomacy().grievance_log(C, B))
+                .unwrap()
+                .count(),
+            0
+        );
+        assert_eq!(
+            v.relation(A)
+                .map(|_| settled.state().diplomacy().grievance_log(C, A))
                 .unwrap()
                 .map(|e| e.amount)
                 .collect::<Vec<_>>(),
@@ -103,10 +117,22 @@ fn city_state_conquest_and_raze_preserve_the_incident_name_after_removal() {
         resolve(&mut branch, city, choice);
         let branch = reload(&branch, C, 2);
         let observer = PlayerView::from_simulator(&branch, C).unwrap();
-        let report = observer.grievance_log(A).unwrap().next().unwrap();
+        let report = observer
+            .relation(A)
+            .map(|_| branch.state().diplomacy().grievance_log(C, A))
+            .unwrap()
+            .next()
+            .unwrap();
         assert_eq!(report.reason, reason);
         assert_eq!(report.amount, value);
-        assert_eq!(observer.grievance_log(B).unwrap().count(), 0);
+        assert_eq!(
+            observer
+                .relation(B)
+                .map(|_| branch.state().diplomacy().grievance_log(C, B))
+                .unwrap()
+                .count(),
+            0
+        );
     }
 }
 
@@ -164,7 +190,12 @@ fn conquest_reports_the_defender_but_disposition_charges_the_preoccupation_owner
         let view = PlayerView::from_simulator(branch, A).unwrap();
         assert_eq!(view.relation(d).unwrap().history.cities_razed, n);
         assert_eq!(
-            view.grievance_log(d).unwrap().last().unwrap().reason,
+            view.relation(d)
+                .map(|_| branch.state().diplomacy().grievance_log(A, d))
+                .unwrap()
+                .last()
+                .unwrap()
+                .reason,
             reason
         );
         assert_eq!(points(branch, d), 25);
@@ -202,7 +233,8 @@ fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_cit
     let sim = reload(&sim, A, 2);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        view.grievance_log(B)
+        view.relation(B)
+            .map(|_| sim.state().diplomacy().grievance_log(A, B))
             .unwrap()
             .map(|e| (e.amount, e.reason.clone()))
             .collect::<Vec<_>>(),
@@ -212,8 +244,18 @@ fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_cit
             (150, LastCityOccupied("City 8".into()))
         ]
     );
-    assert_eq!(view.grievances_against(B), Some(-195));
-    assert_eq!(view.tension(B).unwrap().score, 195);
+    assert_eq!(
+        view.relation(B)
+            .map(|rel| sim.state().diplomacy().get(B, A).grievances - rel.grievances),
+        Some(-195)
+    );
+    assert_eq!(
+        view.relation(B)
+            .map(|_| sim.state().diplomacy().tension(A, B))
+            .unwrap()
+            .score,
+        195
+    );
 }
 
 #[test]
@@ -234,7 +276,11 @@ fn minor_raze_signals_all_contacts_and_liberation_counts_the_recipient() {
     let sim = reload(&sim, A, 2);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.relation(B).unwrap().history.cities_razed, 1);
-    assert_eq!(view.grievances_against(d), Some(-100));
+    assert_eq!(
+        view.relation(d)
+            .map(|rel| sim.state().diplomacy().get(d, A).grievances - rel.grievances),
+        Some(-100)
+    );
     for kind in [MAJOR, MINOR] {
         let (sim, _) = revival(kind, Era::Medieval, false);
         let d = sim.state().diplomacy();

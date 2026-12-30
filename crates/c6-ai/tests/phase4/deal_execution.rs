@@ -8,9 +8,13 @@ use c6_sim::state::diplomacy::{Attachment, Deal, Exchange::*};
 
 fn incoming(s: &Simulator, actor: PlayerId) -> Box<Deal> {
     Box::new(
-        PlayerView::from_simulator(s, actor)
-            .unwrap()
-            .iter_deals()
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.partner(actor).is_some() && !(d.active && s.state().is_at_war(d.from, d.to))
+            })
             .find(|d| !d.active && d.to == actor)
             .unwrap()
             .clone(),
@@ -296,10 +300,7 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
         city
     });
     let mut sim = reload(&sim, A, 12);
-    let terms = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .peace_terms(B)
-        .unwrap();
+    let terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
     replay(&mut sim, A, Command::Deal(Offer { to: B, terms }));
     let mut sim = reload(&sim, B, 12);
     let proposal = incoming(&sim, B);

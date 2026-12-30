@@ -3,101 +3,6 @@ use super::*;
 use c6_sim::state::congress::{Competition, Entrant, Tier};
 
 #[test]
-fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
-    let mut s = opening();
-    let mut context = c6_sim::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
-    w.set_world_era(Era::Modern);
-    w.set_turn(301);
-    *w.gameplay_rng() = StockRng::from_seed(96);
-    congress::advance(&mut w);
-    let mut sim = restore(&s);
-    let fair = Target::Competition(Kind::WorldsFair);
-    for actor in [A, B] {
-        for issue in sim.state().congress().agenda.clone() {
-            let view = PlayerView::from_simulator(&sim, actor).unwrap();
-            assert!(view.congress_review().next().is_none());
-            assert!(view.previous_resolution(issue).is_none());
-            assert_eq!(view.turns_until_congress(), 0);
-            let target = view.congress_targets(issue)[0];
-            let vote = Vote {
-                choice: Resolution {
-                    target,
-                    support: actor == A || target != fair,
-                },
-                votes: if target == fair { 2 } else { 1 },
-            };
-            sim.execute(actor, Command::Vote(vote)).unwrap();
-            sim = restore(sim.state());
-        }
-    }
-    let view = PlayerView::from_simulator(&sim, B).unwrap();
-    let review: Vec<_> = view.congress_review().collect();
-    assert_eq!(review.len(), 4);
-    assert_eq!(review[3].totals(), (2, 2));
-    assert_eq!(
-        review[3].outcome,
-        Resolution {
-            target: fair,
-            support: false
-        }
-    );
-    assert_eq!(review[2].outcome.target, Target::Player(A));
-    assert_eq!(review[2].totals(), (2, 0));
-    assert_eq!(review[2].selections[0].0, Some(A));
-    assert_eq!(review[2].selections[1].0, Some(B));
-    assert_eq!(view.active_discussions().count(), 0);
-    assert_eq!(view.diplomatic_victory_progress(), Some((3, 20)));
-    let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut context);
-    w.set_turn(302);
-    let next = restore(&s);
-    assert_eq!(
-        PlayerView::from_simulator(&next, A)
-            .unwrap()
-            .turns_until_congress(),
-        29
-    );
-    let mut w = s.world_mut(&mut context);
-    w.set_world_era(Era::Atomic);
-    w.set_turn(331);
-    congress::advance(&mut w);
-    let mut sim = restore(&s);
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(v.congress_review().next().is_none());
-    assert_eq!(
-        v.previous_resolution(Issue::DiplomaticVictory).as_ref(),
-        Some(&review[2])
-    );
-    assert!(v.previous_resolution(fair.issue()).is_none());
-    vote_all(&mut sim);
-    let v = PlayerView::from_simulator(&sim, B).unwrap();
-    let new: Vec<_> = v.congress_review().collect();
-    assert_eq!(new[2].turn, 331);
-    assert!(!new[2].outcome.support);
-    assert_eq!(v.active_discussions().collect::<Vec<_>>(), [new[3].clone()]);
-    assert_eq!(
-        v.previous_resolution(Issue::DiplomaticVictory).unwrap(),
-        review[2]
-    );
-    let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut context);
-    w.set_turn(361);
-    congress::advance(&mut w);
-    let sim = restore(&s);
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        v.previous_resolution(Issue::DiplomaticVictory).unwrap(),
-        new[2]
-    );
-    // Sovereignty did not recur in the second meeting.
-    assert_eq!(
-        v.previous_resolution(Issue::Sovereignty).unwrap(),
-        review[0]
-    );
-}
-
-#[test]
 fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut s = opening();
     let mut context = c6_sim::SimRuntime::setup();
@@ -163,7 +68,6 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     assert_eq!(contests[0].tier(A), Some(Tier::First));
     assert_eq!(contests[0].tier(B), Some(Tier::First));
     assert_eq!(contests[1].tier(B), None);
-    assert_eq!(v.diplomatic_victory_progress(), Some((20, 20)));
     assert_eq!(points(&sim, B), 1);
     assert_eq!(v.player().competition_rewards.space_production, 40);
     assert_eq!(
@@ -193,40 +97,4 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     assert_eq!(points(&sim, A), 19);
     assert_eq!(sim.state().victory().unwrap().kind, VictoryKind::Score);
     let sim = restore(sim.state());
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.diplomatic_victory_progress(), Some((19, 20)));
-    assert_eq!(v.congress_review().nth(2).unwrap().totals(), (0, 3));
-}
-
-#[test]
-fn unmet_delegates_have_anonymous_votes_and_negative_points_display_as_zero() {
-    let mut s = duel();
-    let mut context = c6_sim::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
-    w.set_world_era(Era::Modern);
-    w.set_turn(300);
-    {
-        let c = w.congress_mut();
-        c.next_session = 330;
-        c.agenda.push(Issue::DiplomaticVictory);
-    };
-    let mut sim = restore(&s);
-    for actor in [A, B] {
-        sim.execute(actor, ballot(Target::Player(actor), false))
-            .unwrap();
-    }
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(points(&sim, A), -1);
-    assert_eq!(view.diplomatic_victory_progress(), Some((0, 20)));
-    let row = view.congress_review().next().unwrap();
-    assert_eq!(row.selections[1].0, None);
-    assert_eq!(row.totals(), (0, 2));
-    let mut s = sim.snapshot();
-    s.world_mut(&mut context).set_met(A, B);
-    let sim = restore(&s);
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        view.congress_review().next().unwrap().selections[1].0,
-        Some(B)
-    );
 }

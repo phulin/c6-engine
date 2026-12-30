@@ -65,7 +65,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
         (city, reef, ship, ace, bomber)
     });
     let v = view(&sim);
-    let f = v.forecast_air_strike(bomber, reef).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.world(), v.actor(), bomber, reef).unwrap();
     assert_eq!(f.target, CombatTarget::Unit(ship));
     assert_eq!(f.visible_defense.interceptor, Some(ace));
     assert_eq!(f.combat.defender_strength, 90);
@@ -90,7 +90,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
         let v = view(game);
-        let after = v.forecast_air_strike(bomber, reef).unwrap();
+        let after = c6_sim::combat::air::forecast(game.world(), v.actor(), bomber, reef).unwrap();
         assert_eq!(after.visible_defense, Default::default());
         assert_eq!(after.from_interceptor, 0);
         assert_eq!(after.combat.defender_strength, 90);
@@ -139,7 +139,10 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
         });
         let defender = PlayerView::from_simulator(&sim, B).unwrap();
         let home = sim.state().cities().get(city).unwrap().plot;
-        let projected = defender.projected_site_return(target, home).unwrap();
+        let projected = defender
+            .own_unit(target)
+            .and_then(|u| defender.projected_site_return_at(target, home, u.plot))
+            .unwrap();
         let f = view(&sim)
             .forecast_strike(Site::City(city), target)
             .unwrap();

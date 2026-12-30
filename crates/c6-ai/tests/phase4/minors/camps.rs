@@ -161,7 +161,10 @@ fn camp_damage_order_uses_sight_then_plot_index_and_rejects_lethal_return_fire()
             .projected_attack(g, AttackMode::Ranged, plot(8))
             .unwrap()
             .forecast;
-        let counter = v.forecast_return(g, first).unwrap();
+        let counter = v
+            .own_unit(g)
+            .and_then(|u| v.forecast_return_at(g, first, u.plot))
+            .unwrap();
         assert_eq!(direct.attacker_damage, 0);
         assert_eq!(counter.defender_damage >= i32::from(hp), hp == 12);
         let cmd = replay(&sim, &mut NpcDriver::new());

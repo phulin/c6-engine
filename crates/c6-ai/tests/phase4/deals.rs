@@ -60,9 +60,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     sim.execute(A, Command::Deal(Offer { to: B, terms }))
         .unwrap();
     assert_eq!(
-        PlayerView::from_simulator(&sim, C)
-            .unwrap()
-            .iter_deals()
+        sim.state().diplomacy().deals().iter().filter(|d|d.partner(C).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to)))
             .count(),
         0
     );
@@ -224,8 +222,7 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
             (Gossip::Deal, A, Some(B))
         ]
     );
-    let observer = PlayerView::from_simulator(&sim, C).unwrap();
-    let reports = observer.gossip_reports();
+    let reports = sim.state().intelligence().reports(C);
     assert_eq!(reports.len(), 1);
     let news = reports[0];
     assert_eq!(
@@ -233,11 +230,6 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
         (Gossip::Alliance, Some(B), Some(A), Some(Source::Mission))
     );
     for id in [A, B] {
-        assert!(
-            PlayerView::from_simulator(&sim, id)
-                .unwrap()
-                .gossip_reports()
-                .is_empty()
-        );
+        assert!(sim.state().intelligence().reports(id).is_empty());
     }
 }

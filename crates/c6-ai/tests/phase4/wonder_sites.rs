@@ -610,17 +610,46 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(
-        view.iter_wonder_plots(city, k)
+        view.own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                view.player(),
+                k
+            ))
             .eq([plot(3), plot(1), plot(4)])
     );
     let other = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(other.iter_wonder_plots(city, k).next().is_none());
+    assert!(
+        other
+            .own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                other.player(),
+                k
+            ))
+            .next()
+            .is_none()
+    );
     set(&mut sim, city, site(k, 1));
     set(&mut sim, city, ProductionItem::Unit(UnitKind::Scout));
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .iter_wonder_plots(city, k)
+            .own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                PlayerView::from_simulator(&sim, A).unwrap().player(),
+                k
+            ))
             .eq([plot(1)])
     );
 }
@@ -724,11 +753,7 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         let unit = spawn(&mut w, B, UnitKind::Warrior, 3);
         w.set_active_player(B);
         let mut other = Simulator::from_snapshot(state);
-        assert!(
-            !PlayerView::from_simulator(&other, B)
-                .unwrap()
-                .can_pillage_route(unit)
-        );
+        assert!(!c6_sim::economy::routes::pillage(other.rules(), other.state(), B, unit).is_ok());
         assert!(
             other
                 .execute(B, Command::Combat(CombatOrder::PillageRoute { unit }))

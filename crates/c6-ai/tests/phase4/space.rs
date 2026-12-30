@@ -82,7 +82,10 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
     assert!(lifecycle::evaluate_victory(&s).is_none());
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.expedition_speed(), 1);
+    assert_eq!(
+        c6_sim::progression::space::speed(sim.rules(), sim.state(), A),
+        1
+    );
     assert_eq!(view.iter_visible_foreign_units().count(), 0);
 }
 
@@ -213,7 +216,7 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
         w.set_war(A, B, true);
         (target, spawn(w, A, UnitKind::Warrior, 8))
     });
-    let speed = |s: &Simulator, p| PlayerView::from_simulator(s, p).unwrap().expedition_speed();
+    let speed = |s: &Simulator, p| c6_sim::progression::space::speed(s.rules(), s.state(), p);
     assert_eq!((speed(&sim, A), speed(&sim, B)), (1, 3));
     attack(&mut sim, attacker, 9);
     let snapshot = bincode::serialize(sim.state()).unwrap();

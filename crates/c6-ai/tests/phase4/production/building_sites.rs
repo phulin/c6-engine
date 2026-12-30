@@ -373,14 +373,38 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
         };
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.construction_target(city, request(3)),
+            view.own_city(city)
+                .and_then(|_| c6_sim::economy::construction_target(
+                    sim.rules(),
+                    sim.state(),
+                    city,
+                    request(3)
+                )
+                .ok()),
             Some(Building(k))
         );
-        assert!(view.construction_target(city, request(2)).is_none());
+        assert!(
+            view.own_city(city)
+                .and_then(|_| c6_sim::economy::construction_target(
+                    sim.rules(),
+                    sim.state(),
+                    city,
+                    request(2)
+                )
+                .ok())
+                .is_none()
+        );
         assert!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
-                .construction_target(city, request(1))
+                .own_city(city)
+                .and_then(|_| c6_sim::economy::construction_target(
+                    sim.rules(),
+                    sim.state(),
+                    city,
+                    request(1)
+                )
+                .ok())
                 .is_none()
         );
         set(&mut sim, city, Train(UnitKind::Scout));
@@ -493,7 +517,17 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
         plot: plot(1),
     };
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.construction_target(city, request), Some(item));
+    assert_eq!(
+        view.own_city(city)
+            .and_then(|_| c6_sim::economy::construction_target(
+                sim.rules(),
+                sim.state(),
+                city,
+                request
+            )
+            .ok()),
+        Some(item)
+    );
     sim.execute(
         A,
         Command::City(CityOrder::Construct {
@@ -508,7 +542,16 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.own_wonder_count(city), 1);
         assert_eq!(
-            view.iter_wonder_plots(city, kind).collect::<Vec<_>>(),
+            view.own_city(city)
+                .into_iter()
+                .flat_map(|c| c6_sim::economy::wonder_plots(
+                    sim.rules(),
+                    sim.state(),
+                    c,
+                    view.player(),
+                    kind
+                ))
+                .collect::<Vec<_>>(),
             [plot(1)]
         );
         assert!(
@@ -516,16 +559,55 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
                 .collect::<Vec<_>>()
                 .contains(&item)
         );
-        assert!(!view.can_contribute_wonder_production(builder));
+        assert!(
+            !c6_sim::economy::district_charge::prepare_wonder(sim.rules(), sim.state(), A, builder)
+                .is_some()
+        );
         let other = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(other.own_wonder_count(city), 0);
-        assert_eq!(other.construction_target(city, request), None);
-        assert!(other.iter_wonder_plots(city, kind).next().is_none());
+        assert_eq!(
+            other
+                .own_city(city)
+                .and_then(|_| c6_sim::economy::construction_target(
+                    sim.rules(),
+                    sim.state(),
+                    city,
+                    request
+                )
+                .ok()),
+            None
+        );
+        assert!(
+            other
+                .own_city(city)
+                .into_iter()
+                .flat_map(|c| c6_sim::economy::wonder_plots(
+                    sim.rules(),
+                    sim.state(),
+                    c,
+                    other.player(),
+                    kind
+                ))
+                .next()
+                .is_none()
+        );
         credit(&mut sim, city, credit_amount);
     }
     assert_eq!(sim.state().operating_wonder_city(kind), Some(city));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.own_wonder_count(city), 1);
-    assert!(view.iter_wonder_plots(city, kind).next().is_none());
+    assert!(
+        view.own_city(city)
+            .into_iter()
+            .flat_map(|c| c6_sim::economy::wonder_plots(
+                sim.rules(),
+                sim.state(),
+                c,
+                view.player(),
+                kind
+            ))
+            .next()
+            .is_none()
+    );
     assert_eq!(r.wonder(kind).cost, 220);
 }

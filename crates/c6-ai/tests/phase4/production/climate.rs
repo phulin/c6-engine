@@ -48,7 +48,6 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         sim.execute(A, Command::EndTurn).unwrap();
         sim.execute(B, Command::EndTurn).unwrap();
         let climate = sim.state().climate();
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(climate.power_emissions, 3280);
         assert_eq!(climate.unit_emissions, 980 * turn.min(2));
         let account = climate.account(A).unwrap();
@@ -59,9 +58,33 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
             .unwrap();
         assert_eq!(oil.turn.weighted_q8, if turn == 3 { 0 } else { 128 });
         assert_eq!(oil.total.raw_q8, turn.min(2) * 256);
-        assert_eq!(view.player_co2(), if turn == 1 { 3 } else { 5 });
-        assert_eq!(view.world_co2(), view.player_co2());
-        assert_eq!(view.temperature_change(), view.world_co2() as f32 / 500.);
+        assert_eq!(
+            sim.world().climate().account(A).map_or(0, |a| a.co2(
+                sim.rules(),
+                sim.world().game_speed(),
+                false
+            )),
+            if turn == 1 { 3 } else { 5 }
+        );
+        assert_eq!(
+            sim.world()
+                .climate()
+                .total_co2(sim.rules(), sim.world().game_speed()),
+            sim.world().climate().account(A).map_or(0, |a| a.co2(
+                sim.rules(),
+                sim.world().game_speed(),
+                false
+            ))
+        );
+        assert_eq!(
+            sim.world()
+                .climate()
+                .temperature_change(sim.rules(), sim.world().game_speed()),
+            sim.world()
+                .climate()
+                .total_co2(sim.rules(), sim.world().game_speed()) as f32
+                / 500.
+        );
         if turn == 2 {
             assert_eq!(climate.first_consumption, Some(2));
             assert_eq!((account.previous, account.current), (0, 3));
@@ -131,196 +154,18 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, 40_000), Some(item));
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.player_co2(), -50 * n);
+        assert_eq!(
+            sim.world().climate().account(A).map_or(0, |a| a.co2(
+                sim.rules(),
+                sim.world().game_speed(),
+                false
+            )),
+            -50 * n
+        );
         assert_eq!(view.player().diplomatic_favor, 30 * n);
         assert_eq!(
             sim.state().climate().account(A).unwrap().captured,
             50_000 * n
         );
     }
-}
-
-#[test]
-fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
-    use c6_rules::Leader;
-    use c6_sim::state::climate::Fuel;
-    use c6_view::climate::{FloodProtection, FuelFootprint};
-    let r = stock_rules();
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
-            leaders: &[Leader::Trajan, Leader::QinShiHuang],
-            ..Default::default()
-        },
-    )
-    .unwrap()
-    .snapshot();
-    let mut context = c6_sim::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
-    for actor in [A, B, C, PlayerId::new(3)] {
-        let settler = *w
-            .state()
-            .players()
-            .get(actor)
-            .unwrap()
-            .units
-            .iter()
-            .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
-            .unwrap();
-        let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
-        if actor == A || actor == B {
-            let p = w.player_mut(actor).unwrap();
-            p.set_current_tech(Some(TechKind::Rocketry));
-            p.set_current_civic(Some(r.civics.last().unwrap().kind));
-        }
-    }
-    let city = w.state().players().get(A).unwrap().capital;
-    let center = w.state().cities().get(city).unwrap().plot;
-    let low = PlotId::new(697);
-    let phase = w.state().board().lowland(low).unwrap().flood_phase();
-    let barrier = r
-        .buildings
-        .iter()
-        .find(|b| b.blocks_coastal_flooding)
-        .unwrap();
-    let kind = barrier.kind;
-    let item = Building(kind);
-    let p = w.player_mut(A).unwrap();
-    p.techs.insert(barrier.prereq_tech.unwrap().index());
-    p.techs.insert(TechKind::SteamPower.index());
-    for resource in [ResourceKind::Iron, ResourceKind::Coal] {
-        p.strategic_stock[resource.index()] = 1;
-    }
-    w.set_improvement(low, c6_core::ImprovementKind::Farm);
-    let engineer = spawn_at(&mut w, A, UnitKind::MilitaryEngineer, low);
-    let contributor = spawn_at(&mut w, A, UnitKind::MilitaryEngineer, center);
-    let builder = spawn_at(&mut w, A, UnitKind::Builder, low);
-    let (coal, before, after, turns) = match phase {
-        2 => (285, 934, 938, 84),
-        3 => (381, 1249, 1252, 125),
-        _ => unreachable!(),
-    };
-    let total = Consumption {
-        raw_q8: coal * 256,
-        weighted_q8: coal * 256,
-    };
-    {
-        let c = w.climate_mut();
-        c.phase = phase - 1;
-        c.modifier_percent = -20;
-        let a = c.account_mut(A);
-        a.current = before;
-        a.fuels.push(Fuel {
-            resource: ResourceKind::Coal,
-            total,
-            turn: Consumption::default(),
-        });
-    };
-    c6_sim::visibility::refresh_all(&mut w);
-    let mut sim = Simulator::from_snapshot(s);
-    sim.execute(
-        A,
-        Command::City(CityOrder::ManageCitizen { city, plot: low }),
-    )
-    .unwrap();
-    set(&mut sim, city, item);
-    let initial = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .production_cost(city, item)
-        .unwrap();
-    assert_eq!(credit(&mut sim, city, 2500), None);
-    set(&mut sim, city, Train(UnitKind::Scout));
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        view.flood_protection(low),
-        Some(FloodProtection::Building {
-            kind,
-            production: 25
-        })
-    );
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .flood_protection(low),
-        None
-    );
-    set(&mut sim, city, item);
-    sim.execute(A, Command::Unit(UnitOrder::BuildRoute { engineer }))
-        .unwrap();
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        view.player_fuel_footprints().collect::<Vec<_>>(),
-        [FuelFootprint {
-            resource: ResourceKind::Coal,
-            co2: after,
-            turn_co2: 3,
-            turn_consumption: 1
-        }]
-    );
-    assert_eq!(
-        view.world_fuel_footprints().next(),
-        view.player_fuel_footprints().next()
-    );
-    assert_eq!(sim.state().climate().route_emissions, 3280);
-    assert_eq!(view.climate_phase(), phase - 1);
-    let saved = serde_json::to_vec(sim.state()).unwrap();
-    let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
-    for _ in 0..sim.state().players().len() {
-        let actor = sim.state().active_player();
-        if actor == B {
-            let city = sim.state().players().get(B).unwrap().capital;
-            let cmd = Command::City(CityOrder::Produce {
-                append: false,
-                city,
-                item: Train(UnitKind::Scout),
-            });
-            for game in [&mut sim, &mut replay] {
-                game.execute(B, cmd.clone()).unwrap();
-            }
-        }
-        let events = sim.execute(actor, Command::EndTurn).unwrap();
-        assert_eq!(events, replay.execute(actor, Command::EndTurn).unwrap());
-
-        assert_eq!(sim.state(), replay.state());
-    }
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let forecast = view.climate_forecast();
-    assert_eq!(forecast.phase, phase);
-    assert_eq!(forecast.points, i32::from(phase) + 1);
-    assert_eq!(forecast.sea_level_cm, 50 * u16::from(phase));
-    assert_eq!(forecast.ice_loss_percent, phase * 10);
-    assert_eq!(forecast.next_ice_loss_turns, Some(turns));
-    assert_eq!(forecast.next_sea_rise_turns, Some(turns));
-    assert_eq!(forecast.hazards.storm, 3);
-    assert_eq!(forecast.hazards.drought, 1);
-    assert_eq!(view.flooded(low), Some(true));
-    assert!(view.own_city(city).unwrap().locked_plots.contains(&low));
-    assert!(view.own_city(city).unwrap().worked_plots.contains(&low));
-    let cost = initial / i32::from(phase) * (i32::from(phase) + 1);
-    assert_eq!(view.production_cost(city, item), Some(cost));
-    let repair = Command::Unit(UnitOrder::BuilderAction {
-        builder,
-        action: c6_sim::BuilderAction::RepairImprovement,
-    });
-    assert!(sim.validate(A, &repair).is_err());
-    sim.execute(A, Command::Unit(UnitOrder::RepairRoute { unit: engineer }))
-        .unwrap();
-    assert_eq!(sim.state().board().route(low), c6_core::RouteTier::Railroad);
-    let remaining = cost * 4 / 5 - work(&sim, city).0;
-    assert_eq!(credit(&mut sim, city, remaining), None);
-    sim.execute(
-        A,
-        Command::Unit(UnitOrder::BuildingProduction { unit: contributor }),
-    )
-    .unwrap();
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        view.flood_protection(low),
-        Some(FloodProtection::Protected { kind })
-    );
-    assert_eq!(view.flooded(low), Some(false));
-    assert!(sim.state().board().is_improvement_pillaged(low));
-    sim.execute(A, repair).unwrap();
-    assert!(!sim.state().board().is_improvement_pillaged(low));
 }

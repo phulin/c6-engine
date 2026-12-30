@@ -29,7 +29,7 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
     });
     let mut replay = checkpoint(&sim);
     let v = view(&sim);
-    let attack = v.forecast_air_strike(bomber, target).unwrap();
+    let attack = c6_sim::combat::air::forecast(sim.world(), v.actor(), bomber, target).unwrap();
     assert_eq!(attack.target, CombatTarget::Unit(ship));
     assert_eq!(attack.visible_defense.interceptor, None);
     assert_eq!(
@@ -42,12 +42,24 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
     let f = b.forecast_air_defense_at(ship, bomber, target).unwrap();
     assert_eq!(f.strike.combat, attack.combat);
     assert_eq!(f.strike.visible_defense.interceptor, Some(ace));
-    assert_eq!(b.forecast_return(ship, bomber), Some(attack.combat));
+    assert_eq!(
+        b.own_unit(ship)
+            .and_then(|u| b.forecast_return_at(ship, bomber, u.plot)),
+        Some(attack.combat)
+    );
     assert_eq!(f.lost_flights, [cargo, ace]);
     assert_eq!(f.defender_xp, 0);
     assert_eq!(f.interceptor_xp, Some(0));
-    assert!(b.forecast_return(escort, bomber).is_none());
-    assert!(b.forecast_return(cargo, bomber).is_none());
+    assert!(
+        b.own_unit(escort)
+            .and_then(|u| b.forecast_return_at(escort, bomber, u.plot))
+            .is_none()
+    );
+    assert!(
+        b.own_unit(cargo)
+            .and_then(|u| b.forecast_return_at(cargo, bomber, u.plot))
+            .is_none()
+    );
     assert!(sim.state() == replay.state());
     for game in [&mut sim, &mut replay] {
         game.execute(A, strike(bomber, target, AttackMode::Bombard))
@@ -79,20 +91,25 @@ fn redeploy_then_evaluate_enemy_patrol_and_resting_flight_without_spending_an_ac
         unit: ace,
         plot: pos,
     };
-    let plan = view(&sim).forecast_air_order(deploy).unwrap();
+    let plan =
+        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), view(&sim).actor(), deploy)
+            .unwrap();
     assert_eq!((plan.plot, plan.base, plan.patrol), (pos, base, true));
-    assert!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .forecast_air_order(deploy)
-            .is_none()
-    );
+    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), B, deploy).is_none());
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
         game.execute(A, Command::Air(deploy)).unwrap();
         let v = view(game);
-        assert!(v.forecast_air_strike(ace, target).is_none());
-        assert!(v.forecast_air_order(Order::Return { unit: ace }).is_none());
+        assert!(c6_sim::combat::air::forecast(game.world(), v.actor(), ace, target).is_none());
+        assert!(
+            c6_sim::combat::air::forecast_order(
+                game.rules(),
+                game.state(),
+                v.actor(),
+                Order::Return { unit: ace }
+            )
+            .is_none()
+        );
         let f = v.projected_attack(ace, AttackMode::Ranged, target).unwrap();
         assert_eq!(f.target, CombatTarget::Unit(defender));
         let b = PlayerView::from_simulator(game, B).unwrap();

@@ -345,7 +345,10 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     let visibility = |sim: &Simulator| {
         PlayerView::from_simulator(sim, A)
             .unwrap()
-            .diplomatic_visibility(B)
+            .has_met(B)
+            .then(|| {
+                c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
+            })
     };
     assert_eq!(visibility(&sim), Some(0));
     let report = sim

@@ -236,18 +236,30 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
                 .then_some(result)
             })
             .unwrap();
-        let offers = PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .spy_promotions(0)
+        let offers = sim
+            .rules()
+            .promotions
+            .iter()
+            .map(|p| p.kind)
+            .filter(|&promotion| {
+                PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .can_order_spy(c6_sim::espionage::Order::Promote { spy: 0, promotion })
+            })
             .collect::<Vec<_>>();
         assert_eq!(offers.len(), if unlimited { 17 } else { 3 });
         let mut restored = Simulator::from_snapshot(
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
         );
         assert!(
-            PlayerView::from_simulator(&restored, A)
-                .unwrap()
-                .spy_promotions(0)
+            restored
+                .rules()
+                .promotions
+                .iter()
+                .map(|p| p.kind)
+                .filter(|&promotion| PlayerView::from_simulator(&restored, A)
+                    .unwrap()
+                    .can_order_spy(c6_sim::espionage::Order::Promote { spy: 0, promotion }))
                 .eq(offers.iter().copied())
         );
         let command = Command::Espionage(Order::Promote {
@@ -657,7 +669,14 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut sim = Simulator::from_snapshot(s);
         sim.execute(A, operate(Mission::ListeningPost)).unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.diplomatic_visibility(B), Some(levels));
+        assert_eq!(
+            view.has_met(B)
+                .then(
+                    || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B)
+                        .level()
+                ),
+            Some(levels)
+        );
         assert_eq!(completion(&sim), 16);
         let score = |id, opp, attacking| {
             evaluate_unit_strength(
@@ -685,7 +704,14 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         assert_eq!(
             PlayerView::from_simulator(&after, A)
                 .unwrap()
-                .diplomatic_visibility(B),
+                .has_met(B)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    after.rules(),
+                    after.state(),
+                    A,
+                    B
+                )
+                .level()),
             Some(levels - if rank >= 2 { 2 } else { 1 })
         );
     }
@@ -949,17 +975,10 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
                 .world_mut(&mut c6_sim::SimRuntime::setup())
                 .gameplay_rng() = roll_seed(0..1);
             let (sim, _) = advance(state, 34);
-            let observer = PlayerView::from_simulator(&sim, B).unwrap();
-            let status = observer.promise_status(A, Espionage).unwrap();
+            let status = sim.state().diplomacy().promise(B, A, Espionage);
             assert_eq!(status.incursion, Some(34));
             assert!(status.promise.unwrap().broken);
             assert_eq!(sim.state().diplomacy().get(A, B).grievances, 100);
-            assert_eq!(
-                PlayerView::from_simulator(&sim, A)
-                    .unwrap()
-                    .promise_made_to(B, Espionage),
-                status.promise
-            );
         }
     }
 }

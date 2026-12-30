@@ -238,14 +238,6 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         w.set_active_player(C);
         (home, target)
     });
-    for (actor, share) in [(A, Some(8500)), (B, None), (C, None)] {
-        assert_eq!(
-            PlayerView::from_simulator(&sim, actor)
-                .unwrap()
-                .free_city_influence_percent_q8(home),
-            share
-        );
-    }
     let mut ai = NpcDriver::new();
     let mut mobilized = false;
     let mut walls = false;

@@ -88,14 +88,25 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     let v = view(&sim, QIN);
     assert!(!v.has_met(ROME) && !v.has_met(AYUTTHAYA));
     assert!(!v.can_send_envoy(AYUTTHAYA));
-    assert_eq!(v.diplomatic_sources(ROME), None);
+    assert_eq!(
+        v.has_met(ROME)
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)),
+        None
+    );
     assert!(sim.execute(QIN, envoy(AYUTTHAYA)).is_err());
     assert!(sim.state() == &state);
     replay(&mut sim, envoy(ZANZIBAR));
     let v = view(&sim, QIN);
     assert!(v.has_met(ROME) && view(&sim, ROME).has_met(QIN));
-    assert_eq!(v.diplomatic_visibility(ROME), Some(0));
-    assert_eq!(v.gossip_contact(ROME), None);
+    assert_eq!(
+        v.has_met(ROME)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)
+                    .level()
+            ),
+        Some(0)
+    );
+    assert_eq!(sim.world().intelligence().contact(QIN, ROME), None);
     for actor in [ROME, QIN] {
         assert!(
             view(&sim, actor)
@@ -109,11 +120,30 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
         assert!(!v.iter_visible_foreign_units().any(|u| u.plot == plot));
     }
     assert!(v.can_send_envoy(AYUTTHAYA));
-    assert!(v.city_state_quest(AYUTTHAYA).is_some());
-    assert_eq!(v.effective_envoys(AYUTTHAYA), Some(0));
-    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(1));
+    assert!(
+        v.has_met(AYUTTHAYA)
+            .then(|| sim.world().quest(QIN, AYUTTHAYA))
+            .flatten()
+            .is_some()
+    );
+    assert_eq!(
+        v.has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
+        Some(0)
+    );
+    assert_eq!(
+        view(&sim, ROME)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(ROME, AYUTTHAYA)),
+        Some(1)
+    );
     replay(&mut sim, envoy(AYUTTHAYA));
-    assert_eq!(view(&sim, QIN).effective_envoys(AYUTTHAYA), Some(1));
+    assert_eq!(
+        view(&sim, QIN)
+            .has_met(AYUTTHAYA)
+            .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
+        Some(1)
+    );
 }
 
 #[test]
@@ -158,7 +188,13 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         .unwrap();
     archive(&mut w, ZANZIBAR, remote);
     let mut sim = restore(&state);
-    assert!(view(&sim, QIN).can_offer_alliance(ROME, Alliance::Military));
+    assert!(c6_sim::diplomacy::deals::can_offer_treaty(
+        sim.rules(),
+        sim.state(),
+        QIN,
+        ROME,
+        Some(Alliance::Military),
+    ));
     replay(&mut sim, offer(ROME));
     assert!(!view(&sim, ROME).is_discovered(zanzibar));
     until(&mut sim, ROME);
@@ -167,16 +203,37 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         let v = view(&sim, actor);
         assert!(v.is_visible(plot));
         assert!(
-            v.diplomatic_sources(other)
+            v.has_met(other)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    sim.rules(),
+                    sim.state(),
+                    actor,
+                    other
+                ))
                 .unwrap()
                 .sources()
                 .any(|s| s == Source::Alliance)
         );
-        assert!(!v.can_offer_alliance(other, Alliance::Military));
+        assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
+            sim.rules(),
+            sim.state(),
+            actor,
+            other,
+            Some(Alliance::Military),
+        ));
     }
     let v = view(&sim, ROME);
-    assert_eq!(v.effective_envoys(ZANZIBAR), Some(0));
-    assert!(v.city_state_quest(ZANZIBAR).is_some());
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.state().effective_envoys(ROME, ZANZIBAR)),
+        Some(0)
+    );
+    assert!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.world().quest(ROME, ZANZIBAR))
+            .flatten()
+            .is_some()
+    );
     assert!(v.is_discovered(zanzibar) && !v.is_visible(zanzibar));
     until(&mut sim, QIN);
     replay(&mut sim, envoy(ZANZIBAR));
@@ -194,7 +251,13 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         .expires;
     state.world_mut(&mut context).set_turn(expiry - 5);
     let mut sim = restore(&state);
-    assert!(!view(&sim, QIN).can_offer_alliance(ROME, Alliance::Cultural));
+    assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
+        sim.rules(),
+        sim.state(),
+        QIN,
+        ROME,
+        Some(Alliance::Cultural),
+    ));
     replay(&mut sim, offer(ROME));
     until(&mut sim, ROME);
     replay(&mut sim, Command::Deal(Treaty::Accept { from: QIN }));
@@ -202,8 +265,13 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     assert!(!view(&sim, ROME).is_discovered(remote));
     assert!(!view(&sim, ROME).is_visible(zanzibar));
     assert!(
-        view(&sim, ROME)
-            .iter_deals()
+        sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(
+                |d| d.partner(ROME).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to))
+            )
             .any(|d| d.active && d.expires > expiry)
     );
 }
@@ -228,7 +296,11 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
     let mut sim = restore(&state);
     until(&mut sim, ZANZIBAR);
     assert_eq!(
-        view(&sim, QIN).gossip_contact(ROME).unwrap().source,
+        sim.world()
+            .intelligence()
+            .contact(QIN, ROME)
+            .unwrap()
+            .source,
         Some(Source::Alliance)
     );
     assert!(!view(&sim, ROME).has_met(ZANZIBAR));
@@ -240,19 +312,46 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
     {
         let v = view(&sim, actor);
         assert!(v.is_discovered(plot) && !v.is_visible(plot));
-        assert!(v.has_met(minor) && v.city_state_quest(minor).is_some());
-        assert_eq!(v.effective_envoys(minor), Some(0));
-        assert_eq!(v.diplomatic_visibility(other), Some(0));
+        assert!(
+            v.has_met(minor)
+                && v.has_met(minor)
+                    .then(|| sim.world().quest(actor, minor))
+                    .flatten()
+                    .is_some()
+        );
+        assert_eq!(
+            v.has_met(minor)
+                .then(|| sim.state().effective_envoys(actor, minor)),
+            Some(0)
+        );
+        assert_eq!(
+            v.has_met(other)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    sim.rules(),
+                    sim.state(),
+                    actor,
+                    other
+                )
+                .level()),
+            Some(0)
+        );
         assert_eq!(v.relation(other).unwrap().alliance_points, 320);
         assert!(!v.relation(other).unwrap().alliance);
     }
     assert_eq!(
-        view(&sim, QIN).gossip_contact(ROME).unwrap().source,
+        sim.world()
+            .intelligence()
+            .contact(QIN, ROME)
+            .unwrap()
+            .source,
         Some(Source::Alliance)
     );
     until(&mut sim, QIN);
     finish(&mut sim);
-    assert_eq!(view(&sim, QIN).gossip_contact(ROME).unwrap().level, 0);
+    assert_eq!(
+        sim.world().intelligence().contact(QIN, ROME).unwrap().level,
+        0
+    );
 }
 
 #[test]
@@ -312,7 +411,12 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
         Command::GreatPerson(Order::Patronize(person, Currency::Gold)),
     );
     let v = view(&sim, QIN);
-    assert_eq!(v.city_state_quest(ZANZIBAR), None);
+    assert_eq!(
+        v.has_met(ZANZIBAR)
+            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .flatten(),
+        None
+    );
     assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
     assert!(v.has_met(ROME) && v.is_visible(site));
     assert!(!v.player().detection.contains(site.index()));
@@ -323,7 +427,10 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     assert_eq!(sim.state().suzerain(ZANZIBAR), None);
     let v = view(&sim, QIN);
     assert!(v.has_met(ROME) && v.is_discovered(site) && !v.is_visible(site));
-    assert_eq!(v.levy_cost(ZANZIBAR), None);
+    assert_eq!(
+        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+        None
+    );
 }
 
 #[test]
@@ -356,8 +463,22 @@ fn defeat_breaks_a_delegation_tie_before_the_next_activation() {
     assert!(!view(&sim, ROME).player().alive);
     assert_eq!(view(&sim, ROME).player().visible.count_ones(), 0);
     assert_eq!(view(&sim, ROME).player().detection.count_ones(), 0);
-    assert_eq!(view(&sim, QIN).diplomatic_visibility(ROME), None);
-    assert!(!view(&sim, QIN).can_offer_friendship(ROME));
+    assert_eq!(
+        view(&sim, QIN)
+            .has_met(ROME)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)
+                    .level()
+            ),
+        None
+    );
+    assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
+        sim.rules(),
+        sim.state(),
+        QIN,
+        ROME,
+        None,
+    ));
     assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
     assert!(view(&sim, QIN).is_visible(zanzibar));
     assert!(view(&sim, QIN).is_discovered(archive_site));

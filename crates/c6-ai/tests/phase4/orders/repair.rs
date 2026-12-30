@@ -16,12 +16,16 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
         spawn(w, B, UnitKind::Settler, 18);
         hurt(w, UnitKind::Builder, 8)
     });
-    assert!(view(&sim).can_rest_repair(unit));
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_rest_repair(unit)
-    );
+    assert!(c6_sim::movement::orders::can_rest_repair(
+        sim.world(),
+        view(&sim).actor(),
+        unit
+    ));
+    assert!(!c6_sim::movement::orders::can_rest_repair(
+        sim.world(),
+        B,
+        unit
+    ));
     issue(&mut sim, RestRepair { unit });
     let mut saved = restore(&sim);
     for hp in [70, 80, 90] {
@@ -31,7 +35,10 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
             (hp, 0, StandingOrder::RestRepair)
         );
         assert!(u.movement.is_zero() && !u.acted_this_turn && !u.has_moved);
-        assert!(view(&saved).can_cancel(unit) && !view(&saved).can_wake(unit));
+        assert!(
+            view(&saved).can_cancel(unit)
+                && !c6_sim::movement::orders::can_wake(saved.state(), view(&saved).actor(), unit)
+        );
         saved.execute(A, Command::EndTurn).unwrap();
         // Unit::SetDamage clears Heal only. RestRepair checks at activation.
         assert_eq!(
@@ -41,11 +48,22 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
         saved.execute(B, Command::EndTurn).unwrap();
     }
     assert_eq!(view(&saved).own_unit(unit).unwrap().hp, 100);
-    assert!(view(&saved).ready_to_move(unit) && !view(&saved).can_rest_repair(unit));
+    assert!(
+        c6_sim::movement::orders::ready_to_move(saved.state(), view(&saved).actor(), unit)
+            && !c6_sim::movement::orders::can_rest_repair(
+                saved.world(),
+                view(&saved).actor(),
+                unit
+            )
+    );
     issue(&mut sim, Cancel { unit });
     assert!(view(&sim).own_unit(unit).unwrap().movement.is_zero());
     next(&mut sim);
-    assert!(view(&sim).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        view(&sim).actor(),
+        unit
+    ));
 }
 
 #[test]
@@ -63,15 +81,26 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
         });
         (unit, guard)
     });
-    assert!(!view(&sim).can_rest_repair(guard));
+    assert!(!c6_sim::movement::orders::can_rest_repair(
+        sim.world(),
+        view(&sim).actor(),
+        guard
+    ));
     issue(&mut sim, RestRepair { unit });
-    assert!(view(&sim).can_wake(unit) && view(&sim).can_cancel(unit));
+    assert!(
+        c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+            && view(&sim).can_cancel(unit)
+    );
     next(&mut sim);
     let u = view(&sim).own_unit(unit).unwrap();
     assert_eq!((u.hp, u.standing_order), (70, StandingOrder::RestRepair));
     assert!(u.movement.is_zero());
     assert!(!view(&sim).own_unit(guard).unwrap().movement.is_zero());
-    assert!(!view(&sim).ready_to_move(guard));
+    assert!(!c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        view(&sim).actor(),
+        guard
+    ));
 }
 
 #[test]
@@ -119,7 +148,11 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
         ]
     });
     for (unit, allowed, _) in units {
-        assert_eq!(view(&sim).can_rest_repair(unit), allowed, "{unit:?}");
+        assert_eq!(
+            c6_sim::movement::orders::can_rest_repair(sim.world(), view(&sim).actor(), unit),
+            allowed,
+            "{unit:?}"
+        );
         assert_eq!(
             sim.execute(A, Command::Movement(RestRepair { unit }))
                 .is_ok(),
@@ -147,7 +180,10 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             }
             id
         });
-        assert_eq!(view(&sim).can_rest_repair(unit), access);
+        assert_eq!(
+            c6_sim::movement::orders::can_rest_repair(sim.world(), view(&sim).actor(), unit),
+            access
+        );
         if access {
             issue(&mut sim, RestRepair { unit });
         }
@@ -169,7 +205,11 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         hurt(w, UnitKind::Builder, 8)
     });
     issue(&mut sim, Sleep { unit });
-    assert!(!view(&sim).can_rest_repair(unit));
+    assert!(!c6_sim::movement::orders::can_rest_repair(
+        sim.world(),
+        view(&sim).actor(),
+        unit
+    ));
     issue(&mut sim, Wake { unit });
     issue(&mut sim, RestRepair { unit });
     let mut snapshot = sim.snapshot();
@@ -192,7 +232,15 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
     }
     let mut resumed = Simulator::from_snapshot(snapshot);
     next(&mut resumed);
-    assert!(view(&resumed).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        resumed.state(),
+        view(&resumed).actor(),
+        unit
+    ));
     assert_eq!(view(&resumed).own_unit(unit).unwrap().hp, 70);
-    assert!(!view(&resumed).can_rest_repair(unit));
+    assert!(!c6_sim::movement::orders::can_rest_repair(
+        resumed.world(),
+        view(&resumed).actor(),
+        unit
+    ));
 }

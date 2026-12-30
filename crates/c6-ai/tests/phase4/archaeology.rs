@@ -85,15 +85,12 @@ fn purchase_dig_resume_choose_and_theme() {
     sim.execute(A, purchase(city)).unwrap();
     let assignment = sim.state().archaeology().assignments[0];
     let unit = assignment.unit;
-    let owner = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(owner.archaeologist_citizen(unit), Some(assignment.citizen));
-    assert!(!owner.can_name_unit(unit));
-    assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .archaeologist_home(unit),
-        Some(city)
-    );
+    assert!(!c6_sim::progression::can_name_unit(
+        sim.rules(),
+        sim.state(),
+        A,
+        unit
+    ));
     assert!(sim.execute(A, purchase(city)).is_err());
     assert!(
         sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
@@ -123,9 +120,8 @@ fn purchase_dig_resume_choose_and_theme() {
             );
         }
         assert!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_extract_artifact(unit)
+            c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), A, unit,)
+                .is_some()
         );
         sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
             .unwrap();
@@ -178,13 +174,18 @@ fn purchase_dig_resume_choose_and_theme() {
         .unwrap();
         let city = sim.state().cities().get(city).unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let progress = view.museum_progress(city.id, d.museum).unwrap();
+        let progress = view
+            .own_city(city.id)
+            .and_then(|c| {
+                c6_sim::progression::works::museum_progress(sim.rules(), sim.state(), c, d.museum)
+            })
+            .unwrap();
         assert_eq!(progress.slots, 3);
         assert_eq!(progress.matching as usize, i + 1);
         assert_eq!(progress.themed, i == 2);
         let source = city.works[0].slot;
         assert_eq!(
-            view.work_move_status(source),
+            c6_sim::progression::works::move_status(sim.rules(), sim.state(), A, source),
             Some(if i == 2 {
                 works::MoveStatus::Available
             } else {
@@ -192,7 +193,16 @@ fn purchase_dig_resume_choose_and_theme() {
             })
         );
         assert_eq!(
-            view.iter_work_destinations(source).count(),
+            view.iter_work_slots()
+                .filter(|&to| c6_sim::progression::works::prepare_move(
+                    sim.rules(),
+                    sim.state(),
+                    A,
+                    source,
+                    to
+                )
+                .is_ok())
+                .count(),
             if i == 2 { 2 } else { 0 }
         );
         let artifact = city.works[i].artifact.unwrap();
@@ -238,17 +248,37 @@ fn purchase_dig_resume_choose_and_theme() {
             .count(),
         3
     );
-    let owner = PlayerView::from_simulator(&sim, A).unwrap();
     let other = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(other.museum_progress(city, d.museum).is_none());
+    assert!(
+        other
+            .own_city(city)
+            .and_then(|c| c6_sim::progression::works::museum_progress(
+                sim.rules(),
+                sim.state(),
+                c,
+                d.museum
+            ))
+            .is_none()
+    );
     for work in &museum.works {
-        assert!(other.work_move_status(work.slot).is_none());
-        assert!(other.iter_work_destinations(work.slot).next().is_none());
-        assert_eq!(
-            owner.artifact_excavator(work.slot),
-            Some((A, assignment.citizen))
+        assert!(
+            c6_sim::progression::works::move_status(sim.rules(), sim.state(), B, work.slot)
+                .is_none()
         );
-        assert_eq!(other.artifact_excavator(work.slot), None);
+        assert!(
+            other
+                .iter_work_slots()
+                .filter(|&to| c6_sim::progression::works::prepare_move(
+                    sim.rules(),
+                    sim.state(),
+                    B,
+                    work.slot,
+                    to
+                )
+                .is_ok())
+                .next()
+                .is_none()
+        );
         assert_eq!(
             sim.state()
                 .archaeology()
@@ -551,7 +581,7 @@ fn spent_extraction_completes_before_choosing_and_leaves_hold_without_a_pending_
     );
     assert_eq!(sim.state(), replay.state());
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(v.can_wake(unit) && !v.can_cancel(unit));
+    assert!(c6_sim::movement::orders::can_wake(sim.state(), A, unit) && !v.can_cancel(unit));
     assert!(sim.state().archaeology().assignments[0].pending.is_some());
 }
 
@@ -567,9 +597,8 @@ fn extraction_keeps_the_site_record_after_the_map_deposit_is_gone() {
     assert_eq!(sim.state().board().resource(plot(3)), None);
     assert_eq!(sim.state().archaeology().sites, before);
     assert!(
-        !PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_extract_artifact(unit)
+        !c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), A, unit,)
+            .is_some()
     );
 }
 
@@ -581,10 +610,14 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
     let targets = |sim: &Simulator, actor| {
-        PlayerView::from_simulator(sim, actor)
-            .unwrap()
-            .iter_excavation_targets(unit, None)
-            .collect::<Vec<_>>()
+        c6_sim::progression::archaeology::activation_plots(
+            sim.rules(),
+            sim.state(),
+            actor,
+            unit,
+            None,
+        )
+        .collect::<Vec<_>>()
     };
     assert_eq!(targets(&sim, A), [plot(3)]);
     assert!(targets(&sim, B).is_empty());

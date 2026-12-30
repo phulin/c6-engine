@@ -216,7 +216,8 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     for sim in [&mut live, &mut replay] {
         let v = PlayerView::from_simulator(sim, A).unwrap();
-        let jobs = v.managed_plots(city).unwrap();
+        let jobs =
+            c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, city).unwrap();
         let job = jobs.iter().find(|j| j.plot == plot(5)).unwrap();
         assert_eq!((job.capacity, job.yields.science), (2, 300));
         let c = sim.state().cities().get(city).unwrap();

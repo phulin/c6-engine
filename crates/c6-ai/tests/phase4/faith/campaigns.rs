@@ -76,15 +76,33 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {
         let a = PlayerView::from_simulator(sim, A).unwrap();
         let b = PlayerView::from_simulator(sim, B).unwrap();
-        assert_eq!(a.next_religion(china), None);
+        assert_eq!(a.own_city(china).map(|c| c.next_religion), None);
         assert_eq!(
-            b.next_religion(china),
+            b.own_city(china).map(|c| c.next_religion),
             Some(sim.state().cities().get(china).unwrap().next_religion)
         );
-        assert_eq!(a.city_pressure_q8(china, frontier), Some((qin, reverse)));
-        assert_eq!(b.city_pressure_q8(frontier, china), Some((roman, forward)));
-        assert_eq!(b.city_pressure_q8(china, frontier), None);
-        assert!(b.forecast_spread(unit).is_none());
+        assert!(
+            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), B, unit)
+                .is_none()
+        );
+        assert_eq!(
+            c6_sim::progression::religion::city_pressure_q8(
+                sim.rules(),
+                sim.state(),
+                china,
+                frontier
+            ),
+            Some((qin, reverse))
+        );
+        assert_eq!(
+            c6_sim::progression::religion::city_pressure_q8(
+                sim.rules(),
+                sim.state(),
+                frontier,
+                china
+            ),
+            Some((roman, forward))
+        );
         if forward > 1024 {
             assert_eq!(a.trade_tourism_q8(), [5 * 256]);
             // Rome's two cities split the vote, so Qin has no penalty.
@@ -117,10 +135,8 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
         sim.state().cities().get(china).unwrap().pressure_q8(roman),
         1408
     );
-    let forecast = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .forecast_spread(unit)
-        .unwrap();
+    let forecast =
+        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, unit).unwrap();
     issue(&mut sim, spread(unit));
     issue(&mut restored, spread(unit));
     assert_eq!(sim.state(), restored.state());
@@ -164,7 +180,6 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let sim = Simulator::from_snapshot(s);
     let a = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!a.is_visible(PlotId::new(494)));
-    assert_eq!(a.city_pressure_q8(china, frontier), None);
 }
 
 #[test]

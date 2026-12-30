@@ -89,15 +89,6 @@ impl<'a> PlayerView<'a> {
     pub fn base_upgrade_price(&self, old: c6_core::UnitKind) -> Option<i64> {
         economy::actions::base_upgrade_price(self.rules(), self.world.state(), self.actor, old)
     }
-    /// Preview the city majority, placement, charges and promotion grants
-    /// without drawing a random proposal or consuming Faith.
-    pub fn religious_purchase(
-        &self,
-        city: CityId,
-        unit: c6_core::UnitKind,
-    ) -> Option<economy::ReligiousPurchase> {
-        economy::religious_purchase(self.rules(), self.world.state(), self.actor, city, unit)
-    }
 
     /// Repairs, trainable units and constructible buildings, in menu order.
     pub fn iter_city_construction(
@@ -139,47 +130,6 @@ impl<'a> PlayerView<'a> {
                     }))
                     .chain(self.rules().available_buildings().map(|b| Building(b.kind)))
                     .filter(allowed)
-            })
-    }
-
-    pub fn iter_district_sites(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
-        self.world
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)
-            .into_iter()
-            .flat_map(move |c| {
-                economy::district_sites(self.rules(), self.world.state(), c, self.player)
-            })
-    }
-
-    /// Current result of a location-bearing build operation. The plot on
-    /// an existing wonder remains its original construction or repair site.
-    pub fn construction_target(
-        &self,
-        city: CityId,
-        request: c6_sim::state::ConstructionRequest,
-    ) -> Option<ProductionItem> {
-        self.world
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        economy::construction_target(self.rules(), self.world.state(), city, request).ok()
-    }
-
-    /// Every legal site of this wonder in clockwise city-ring order.
-    pub fn iter_wonder_plots(
-        &self,
-        city: CityId,
-        kind: c6_core::WonderKind,
-    ) -> impl Iterator<Item = PlotId> + '_ {
-        self.world
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)
-            .into_iter()
-            .flat_map(move |c| {
-                economy::wonder_plots(self.rules(), self.world.state(), c, self.player, kind)
             })
     }
 
@@ -269,11 +219,6 @@ impl<'a> PlayerView<'a> {
         ))
     }
 
-    /// XP2 stockpile display and the rates sampled on each player's activation.
-    pub fn strategic_balances(&self) -> Vec<economy::stockpile::StrategicBalance> {
-        economy::stockpile::balances(self.rules(), self.world.state(), self.player)
-    }
-
     /// Prospective domestic gains on the current map, including grants.
     pub fn strategic_accumulation(&self) -> [i32; 64] {
         economy::stockpile::accumulation(self.rules(), self.world.state(), self.player)
@@ -312,30 +257,6 @@ impl<'a> PlayerView<'a> {
             .get(city)
             .is_some_and(|c| c.owner == self.actor && self.world.board().is_coastal_land(c.plot))
     }
-    /// The observer's share of a visible independent city's accumulated
-    /// pressure. XP2 rounds the ratio to Q8 before multiplying by 100.
-    pub fn free_city_influence_percent_q8(&self, city: CityId) -> Option<i32> {
-        let c = self.world.cities().get(city)?;
-        if self.player.kind != PlayerKind::Major
-            || !self.is_visible(c.plot)
-            || self.world.players().get(c.owner)?.kind != PlayerKind::FreeCities
-        {
-            return None;
-        }
-        let mut ours = 0;
-        let mut total = 0;
-        for &(player, amount) in &c.identity.accumulated {
-            total += amount;
-            if player == self.actor {
-                ours = amount;
-            }
-        }
-        Some(if total > 0 {
-            (ours * 256 / total) as i32 * 100
-        } else {
-            0
-        })
-    }
 
     pub fn current_loyalty_rate_q8(&self, city: CityId) -> Option<i32> {
         self.world
@@ -343,26 +264,6 @@ impl<'a> PlayerView<'a> {
             .get(city)
             .filter(|c| c.owner == self.actor)?;
         Some(diplomacy::loyalty::loyalty_per_turn_q8(self.world, city))
-    }
-
-    /// Conversion direction and timer shown at the last city refresh.
-    /// A nearby conquest can change the live estimate independently.
-    pub fn loyalty_trend(&self, city: CityId) -> Option<diplomacy::loyalty::LoyaltyTrend> {
-        self.world
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)
-            .map(|c| c.identity.trend)
-    }
-
-    /// Estimate from the owner's current aggregate rate. Never expose the
-    /// individual foreign sources or advance an unseen opponent.
-    pub fn current_loyalty_trend(&self, city: CityId) -> Option<diplomacy::loyalty::LoyaltyTrend> {
-        let rate = self.current_loyalty_rate_q8(city)?;
-        Some(diplomacy::loyalty::LoyaltyTrend::at_rate(
-            self.world.cities().get(city)?.loyalty_q8(),
-            rate,
-        ))
     }
 
     pub fn can_train_naval(&self, city: CityId) -> bool {
@@ -449,31 +350,6 @@ impl<'a> PlayerView<'a> {
             c,
             ProductionItem::District { kind, plot },
         ))
-    }
-
-    /// Whole production on a building, including suspended work and repair credit.
-    pub fn building_progress(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<i32> {
-        if !self.rules().content.building_enabled(kind) {
-            return None;
-        }
-        let city = self.own_city(city)?;
-        Some(
-            (economy::building_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
-                as i32,
-        )
-    }
-
-    /// XP2's city queue reports whole district production, including repair
-    /// credit and suspended investment. Unassigned overflow is separate.
-    pub fn district_progress(&self, city: CityId, kind: c6_core::DistrictKind) -> Option<i32> {
-        if !self.rules().content.district_enabled(kind) {
-            return None;
-        }
-        let city = self.own_city(city)?;
-        Some(
-            (economy::district_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
-                as i32,
-        )
     }
 
     pub fn district_site_housing(&self, kind: c6_core::DistrictKind, plot: PlotId) -> Option<i32> {
@@ -725,30 +601,6 @@ impl<'a> PlayerView<'a> {
             ) - economy::improvement_adjacency(self.rules(), self.world.state(), n, d);
         }
         Some(delta)
-    }
-
-    /// Live Tourism lens for owned plots, independent of the last distribution.
-    pub fn tourism_at(&self, plot: PlotId) -> Option<i32> {
-        if plot.index() >= self.world.board().geometry().plot_count()
-            || self.world.board().owner(plot) != Some(self.actor)
-        {
-            return None;
-        }
-        Some(progression::culture::tourism_at(
-            self.rules(),
-            self.world.state(),
-            plot,
-        ))
-    }
-
-    /// The owner's accumulated credits remain available after a site changes hands.
-    pub fn lifetime_tourism_at(&self, plot: PlotId) -> i32 {
-        self.player
-            .tourism
-            .locations
-            .iter()
-            .find(|row| row.plot == plot)
-            .map_or(0, |row| row.lifetime)
     }
 
     pub fn city_tourism(&self, city: CityId) -> Option<i32> {

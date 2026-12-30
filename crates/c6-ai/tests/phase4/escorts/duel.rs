@@ -125,19 +125,31 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
         assert_eq!(counter.attacker_damage > 0, landing);
         assert_ne!(
             counter.defender_strength,
-            v.forecast_return(warrior, enemy).unwrap().defender_strength
+            v.own_unit(warrior)
+                .and_then(|u| v.forecast_return_at(warrior, enemy, u.plot))
+                .unwrap()
+                .defender_strength
         );
         assert_ne!(
             strike.defender_strength,
-            v.projected_site_return(warrior, p.inland)
+            v.own_unit(warrior)
+                .and_then(|u| v.projected_site_return_at(warrior, p.inland, u.plot))
                 .unwrap()
                 .defender_strength
         );
         step(&mut sim, warrior, to);
         let v = view(&sim);
         assert_eq!(v.own_unit(warrior).unwrap().embarked, !landing);
-        assert_eq!(v.forecast_return(warrior, enemy), Some(counter));
-        assert_eq!(v.projected_site_return(warrior, p.inland), Some(strike));
+        assert_eq!(
+            v.own_unit(warrior)
+                .and_then(|u| v.forecast_return_at(warrior, enemy, u.plot)),
+            Some(counter)
+        );
+        assert_eq!(
+            v.own_unit(warrior)
+                .and_then(|u| v.projected_site_return_at(warrior, p.inland, u.plot)),
+            Some(strike)
+        );
     }
 }
 
@@ -337,8 +349,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     });
     let transfer = |to| Command::Movement(MovementOrder::TransferToCity { unit: admiral, to });
     assert!(
-        view(&sim)
-            .iter_transfer_destinations(admiral)
+        c6_sim::movement::transfer::destinations(sim.world(), view(&sim).actor(), admiral)
             .any(|p2| p2 == p.sea)
     );
     assert!(sim.validate(A, &transfer(p.bay)).is_err());
@@ -350,7 +361,10 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
         .edit_unit(admiral, |u| u.movement = u.movement_start);
     let sim = Simulator::from_snapshot(s);
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
-    assert_eq!(view(&sim).iter_transfer_destinations(admiral).count(), 0);
+    assert_eq!(
+        c6_sim::movement::transfer::destinations(sim.world(), view(&sim).actor(), admiral).count(),
+        0
+    );
 }
 
 #[path = "transitions.rs"]
@@ -379,7 +393,12 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
         let f = view(&sim).forecast_return_at(unit, enemy, p.beach).unwrap();
         step(&mut sim, unit, p.beach);
         assert_eq!(view(&sim).own_unit(unit).unwrap().escort.is_some(), center);
-        assert_eq!(view(&sim).forecast_return(unit, enemy), Some(f));
+        assert_eq!(
+            view(&sim)
+                .own_unit(unit)
+                .and_then(|u| view(&sim).forecast_return_at(unit, enemy, u.plot)),
+            Some(f)
+        );
     }
 }
 

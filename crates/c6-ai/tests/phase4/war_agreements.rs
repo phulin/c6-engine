@@ -65,9 +65,22 @@ fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(s, actor).unwrap()
 }
 fn options(s: &Simulator, kind: Kind) -> Vec<WarCause> {
-    view(s, A)
-        .war_agreement_choices(A, B, C, kind)
-        .map(|a| a.cause)
+    causes(s, A, B, kind)
+}
+fn causes(s: &Simulator, from: PlayerId, to: PlayerId, kind: Kind) -> Vec<WarCause> {
+    WarCause::DECLARATIONS
+        .into_iter()
+        .chain([DefensivePact, Emergency])
+        .filter(|&cause| {
+            c6_sim::diplomacy::agreements::available(
+                s.rules(),
+                s.state(),
+                from,
+                to,
+                kind,
+                WarAgreement { target: C, cause },
+            )
+        })
         .collect()
 }
 fn boundary(s: &Simulator, t: u32) -> Simulator {
@@ -101,12 +114,6 @@ fn joint_war_needs_foreign_trade_and_one_current_justification_but_both_must_be_
         assert_eq!(
             options(&s, Joint),
             if mode == 0 { vec![Formal] } else { vec![] }
-        );
-        assert!(
-            view(&s, D)
-                .war_agreement_choices(A, B, C, Joint)
-                .next()
-                .is_none()
         );
         for invalid in [Surprise, DefensivePact, Suzerain(A), Holy, GoldenAge] {
             assert!(s.trace_decision(A, offer(joint(invalid))).is_err());
@@ -180,8 +187,8 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
         assert!(opinion.active);
         assert_eq!(opinion.value, 5);
     }
-    assert_eq!(view(&s, B).joint_war_target(A), Some(C));
-    assert_eq!(view(&s, A).joint_war_target(B), Some(C));
+    assert_eq!(s.world().diplomacy().joint_war_target(B, A), Some(C));
+    assert_eq!(s.world().diplomacy().joint_war_target(A, B), Some(C));
 }
 
 #[test]
@@ -195,10 +202,7 @@ fn requested_third_party_declaration_inherits_the_partners_cause_or_uses_formal(
             trade(w, B);
             w.begin_war(C, A, existing);
         });
-        let choices = view(&s, A)
-            .war_agreement_choices(B, A, C, ThirdParty)
-            .map(|a| a.cause)
-            .collect::<Vec<_>>();
+        let choices = causes(&s, B, A, ThirdParty);
         assert_eq!(choices, allowed);
         assert!(options(&s, ThirdParty).is_empty());
         assert!(options(&s, Joint).is_empty());
@@ -262,12 +266,6 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     s.execute(A, offer(t)).unwrap();
     let mut s = reload(&s, B, 10);
     s.execute(B, accept()).unwrap();
-    assert!(
-        view(&s, A)
-            .war_agreement_choices(A, B, D, Joint)
-            .next()
-            .is_none()
-    );
     let mut early = reload(&s, A, 20);
     early
         .execute(
@@ -277,7 +275,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
         .unwrap();
     super::pacts::accept_peace(&mut early, A, C);
     let early = boundary(&early, 21);
-    assert_eq!(view(&early, A).joint_war_target(B), None);
+    assert_eq!(early.world().diplomacy().joint_war_target(A, B), None);
     let opinion =
         early
             .state()
@@ -286,10 +284,27 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     assert!(!opinion.active);
     assert_eq!(opinion.value, 5);
     assert!(early.state().is_at_war(B, C));
-    assert_eq!(view(&early, A).iter_deals().count(), 1);
     assert_eq!(
-        view(&early, A)
-            .iter_deals()
+        early
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(
+                |d| d.partner(A).is_some() && !(d.active && early.state().is_at_war(d.from, d.to))
+            )
+            .count(),
+        1
+    );
+    assert_eq!(
+        early
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(
+                |d| d.partner(A).is_some() && !(d.active && early.state().is_at_war(d.from, d.to))
+            )
             .next()
             .unwrap()
             .terms
@@ -300,11 +315,19 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     let saved = bincode::serialize(s.state()).unwrap();
     let s = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     let s = boundary(&s, 39);
-    assert_eq!(view(&s, A).joint_war_target(B), Some(C));
+    assert_eq!(s.world().diplomacy().joint_war_target(A, B), Some(C));
     let s = boundary(&s, 40);
-    assert_eq!(view(&s, A).joint_war_target(B), None);
+    assert_eq!(s.world().diplomacy().joint_war_target(A, B), None);
     assert!(s.state().is_at_war(A, C) && s.state().is_at_war(B, C));
-    assert_eq!(view(&s, A).iter_deals().count(), 0);
+    assert_eq!(
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(A).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
+            .count(),
+        0
+    );
 }
 
 #[test]

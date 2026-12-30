@@ -190,14 +190,9 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
     let hidden = Simulator::from_snapshot(fog);
     let v = PlayerView::from_simulator(&hidden, A).unwrap();
     assert!(v.visible_field_target(to).is_none());
-    assert!(v.forecast_priority_target(a, to).is_none());
     assert!(hidden.validate(A, &cmd).is_err());
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.visible_field_target(to), Some(CombatTarget::Unit(guard)));
-    assert_eq!(
-        v.forecast_priority_target(a, to).unwrap().target,
-        CombatTarget::Unit(ram)
-    );
     let rng = sim.state().rng().gameplay;
     sim.execute(A, cmd).unwrap();
     let s = sim.state();

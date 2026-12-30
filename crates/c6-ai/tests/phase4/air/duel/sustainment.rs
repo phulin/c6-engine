@@ -150,7 +150,9 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
-    let forecast = |sim: &Simulator| view(sim).forecast_air_strike(bomber, target).unwrap();
+    let forecast = |sim: &Simulator| {
+        c6_sim::combat::air::forecast(sim.world(), view(sim).actor(), bomber, target).unwrap()
+    };
     let f = forecast(&sim);
     assert_eq!(f.combat.attacker_strength, 65);
     assert_eq!(f.from_interceptor, combat::compute_damage(100, 65, 6, 100));
@@ -196,7 +198,7 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
         (bomber, target, ship)
     });
     assert_eq!(sim.state().units().get(ship).unwrap().fuel_penalty, 90);
-    let f = view(&sim).forecast_air_strike(bomber, target).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.world(), view(&sim).actor(), bomber, target).unwrap();
     assert_eq!(f.combat.defender_strength, 0);
     assert_eq!(
         (f.combat.defender_damage, f.combat.attacker_damage),
@@ -237,8 +239,22 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
     });
     pass_to(&mut sim, A);
     assert!(sim.state().board().is_flooded(site));
-    assert_eq!(view(&sim).flight(fighter).unwrap().base, Base::Center(city));
-    assert_eq!(view(&sim).flight(fighter).unwrap().patrol, None);
+    assert_eq!(
+        view(&sim)
+            .own_unit(fighter)
+            .and_then(|_| sim.state().flight(fighter))
+            .unwrap()
+            .base,
+        Base::Center(city)
+    );
+    assert_eq!(
+        view(&sim)
+            .own_unit(fighter)
+            .and_then(|_| sim.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        None
+    );
     assert!(available_base(r, sim.state(), A, base).is_none());
     let Base::Aerodrome(id) = base else {
         unreachable!()
@@ -253,7 +269,14 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
     }
     assert!(sim.state().board().is_submerged(site));
     assert!(sim.state().districts().get(id).is_none());
-    assert_eq!(view(&sim).flight(fighter).unwrap().base, Base::Center(city));
+    assert_eq!(
+        view(&sim)
+            .own_unit(fighter)
+            .and_then(|_| sim.state().flight(fighter))
+            .unwrap()
+            .base,
+        Base::Center(city)
+    );
 }
 
 #[test]

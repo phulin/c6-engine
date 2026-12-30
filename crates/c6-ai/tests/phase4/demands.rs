@@ -38,9 +38,11 @@ fn recurring(amount: u16) -> Payment {
 #[test]
 fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
     let (mut sim, _) = partners();
-    let me = view(&sim, A);
-    assert!(me.can_demand(B));
-    assert!(!me.can_demand(A) && !me.can_demand(C));
+    assert!(c6_sim::diplomacy::deals::can_demand(sim.state(), A, B));
+    assert!(
+        !c6_sim::diplomacy::deals::can_demand(sim.state(), A, A)
+            && !c6_sim::diplomacy::deals::can_demand(sim.state(), A, C)
+    );
     for t in [
         Payment::default(),
         Payment {
@@ -69,7 +71,7 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
         }),
     );
     let mut war = grant(&sim, A, |w| w.set_war(A, B, true));
-    assert!(!view(&war, A).can_demand(B));
+    assert!(!c6_sim::diplomacy::deals::can_demand(war.state(), A, B));
     reject(&mut war, A, demand(recurring(1)));
     let mut friends = switch(&sim, A);
     friends
@@ -83,7 +85,7 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
         .unwrap();
     let mut friends = switch(&friends, B);
     friends.execute(B, accept()).unwrap();
-    assert!(!view(&friends, A).can_demand(B));
+    assert!(!c6_sim::diplomacy::deals::can_demand(friends.state(), A, B));
     let mut friends = switch(&friends, A);
     reject(&mut friends, A, demand(recurring(2)));
     sim.execute(
@@ -91,13 +93,15 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
         Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
     )
     .unwrap();
-    assert!(view(&sim, A).can_demand(B));
+    assert!(c6_sim::diplomacy::deals::can_demand(sim.state(), A, B));
     sim.execute(A, demand(recurring(1))).unwrap();
-    assert!(!view(&sim, B).can_demand(A));
+    assert!(!c6_sim::diplomacy::deals::can_demand(sim.state(), B, A));
     let mut sim = switch(&sim, B);
     sim.execute(B, Command::Deal(Decline { from: A })).unwrap();
     assert_eq!(
-        view(&sim, A).demand_opinion_of_me(B),
+        view(&sim, A)
+            .has_met(B)
+            .then(|| { sim.world().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }
@@ -160,9 +164,20 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     assert_eq!(bincode::deserialize::<Command>(&wire).unwrap(), ask);
     sim.execute(A, ask.clone()).unwrap();
     for id in [A, B] {
-        assert!(view(&sim, id).iter_deals().next().unwrap().terms.demand);
+        assert!(
+            sim.state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(id).is_some()
+                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
+                .next()
+                .unwrap()
+                .terms
+                .demand
+        );
     }
-    assert_eq!(view(&sim, C).iter_deals().count(), 0);
+    assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(C).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 0);
     let mut outsider = switch(&sim, C);
     reject(&mut outsider, C, accept());
     let mut sim = reload(&sim, B, 2);
@@ -175,13 +190,23 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
             value,
             turns_since_change,
         };
-        assert_eq!(view(s, A).demand_opinion_of_me(B), Some(expected));
+        assert_eq!(
+            view(s, A)
+                .has_met(B)
+                .then(|| { s.world().diplomacy().get(B, A).history.demands }),
+            Some(expected)
+        );
         assert_eq!(view(s, B).relation(A).unwrap().history.demands, expected);
         assert_eq!(
             view(s, A).relation(B).unwrap().history.demands,
             Default::default()
         );
-        assert_eq!(view(s, C).demand_opinion_of_me(B), Some(Default::default()));
+        assert_eq!(
+            view(s, C)
+                .has_met(B)
+                .then(|| { s.world().diplomacy().get(B, C).history.demands }),
+            Some(Default::default())
+        );
         assert_eq!(view(s, B).relation(A).unwrap().grievances, 0);
     };
     check(&sim, -5, 0);
@@ -281,8 +306,8 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
 #[test]
 fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     let (mut sim, _) = partners();
-    let income = view(&sim, A).tradable_gold_per_turn() as u16;
-    let received = view(&sim, B).tradable_gold_per_turn();
+    let income = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A) as u16;
+    let received = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B);
     assert!(income > 0);
     let proposal = |n| {
         offer(Terms {
@@ -298,22 +323,27 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     reject(&mut stale, B, accept());
     let mut sim = switch(&sim, B);
     sim.execute(B, accept()).unwrap();
-    assert_eq!(view(&sim, A).tradable_gold_per_turn(), 0);
     assert_eq!(
-        view(&sim, B).tradable_gold_per_turn(),
+        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A),
+        0
+    );
+    assert_eq!(
+        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B),
         received + u32::from(income)
     );
     let mut sim = switch(&sim, A);
     reject(&mut sim, A, proposal(1));
     reject(&mut sim, A, demand(recurring(u16::MAX)));
-    let available = view(&sim, B).tradable_gold_per_turn() as u16;
+    let available = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B) as u16;
     sim.execute(A, demand(recurring(available))).unwrap();
     let mut sim = grant(&sim, B, |w| {
         spawn(w, B, UnitKind::Swordsman, 11);
     });
     reject(&mut sim, B, accept());
     assert_eq!(
-        view(&sim, A).demand_opinion_of_me(B),
+        view(&sim, A)
+            .has_met(B)
+            .then(|| { sim.world().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }
@@ -351,7 +381,9 @@ fn unilateral_ordinary_request_is_not_tribute_and_favor_cannot_be_swapped() {
     s.execute(B, accept()).unwrap();
     assert_eq!(view(&s, A).player().diplomatic_favor, 13);
     assert_eq!(
-        view(&s, A).demand_opinion_of_me(B),
+        view(&s, A)
+            .has_met(B)
+            .then(|| { s.world().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }

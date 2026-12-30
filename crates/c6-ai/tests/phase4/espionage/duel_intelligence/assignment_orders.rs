@@ -12,9 +12,6 @@ fn check(sim: &Simulator, actor: PlayerId, order: Order, legal: bool) {
     for v in [view(sim, actor), detached] {
         assert_eq!(v.can_order_spy(order), legal);
         let offered = match order {
-            Order::Dispatch { spy, city } => v.spy_destinations(spy).any(|id| id == city),
-            Order::Operate { spy, mission } => v.spy_missions(spy).any(|m| m == mission),
-            Order::Promote { spy, promotion } => v.spy_promotions(spy).any(|p| p == promotion),
             Order::Escape { spy, route } => v.spy_escape_routes(spy).any(|r| r == route),
             _ => continue,
         };
@@ -89,14 +86,36 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         check(&sim, actor, CANCEL, false);
         until(&mut sim, 6, actor);
         run(&mut sim, actor, job(Mission::ListeningPost));
-        assert_eq!(view(&sim, actor).diplomatic_visibility(host), Some(1));
+        assert_eq!(
+            view(&sim, actor)
+                .has_met(host)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    sim.rules(),
+                    sim.state(),
+                    actor,
+                    host
+                )
+                .level()),
+            Some(1)
+        );
         run(&mut sim, actor, CANCEL);
         assert_eq!(agent(&sim, actor).station.unwrap().city, city);
-        assert_eq!(view(&sim, actor).diplomatic_visibility(host), Some(0));
+        assert_eq!(
+            view(&sim, actor)
+                .has_met(host)
+                .then(|| c6_sim::diplomacy::intelligence::sources(
+                    sim.rules(),
+                    sim.state(),
+                    actor,
+                    host
+                )
+                .level()),
+            Some(0)
+        );
         check(&sim, actor, CANCEL, false);
         run(&mut sim, actor, job(Mission::GainSources));
         until(&mut sim, 14, actor);
-        assert!(view(&sim, actor).spy_history().is_empty());
+        assert!(view(&sim, actor).player().espionage.missions().is_empty());
         check(&sim, actor, job(Mission::GainSources), false);
         run(&mut sim, actor, CANCEL);
         let return_post = agent(&sim, actor).station.unwrap();
@@ -151,7 +170,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     let mut sim = restore(&state);
     check(&sim, A, CANCEL, false);
     until(&mut sim, 9, A);
-    assert!(view(&sim, A).spy_history().is_empty());
+    assert!(view(&sim, A).player().espionage.missions().is_empty());
     assert_eq!(sim.state().cities().get(city).unwrap().siphoned_gold, 0);
     run(&mut sim, A, CANCEL);
     assert_eq!(
@@ -170,7 +189,10 @@ fn copied_civics_cannot_open_a_city_state_spy_slot() {
         w.player_mut(C).unwrap().civics.insert(civic.kind.index());
     }
     let sim = restore(&state);
-    assert_eq!(view(&sim, C).spy_capacity(), 0);
+    assert_eq!(
+        c6_sim::espionage::capacity(sim.rules(), sim.state(), view(&sim, C).player()),
+        0
+    );
     assert!(
         economy::can_produce(
             rules,
@@ -203,11 +225,6 @@ fn unavailable_orders_do_not_disclose_hidden_cities_or_foreign_agents() {
         assert_eq!(error(release(0)), error(release(u16::MAX)));
         let travel = |city| Order::Dispatch { spy: 0, city };
         assert_eq!(error(travel(city)), error(travel(CityId::NONE)));
-        assert!(
-            view(&sim, actor)
-                .spy_missions(0)
-                .all(|m| matches!(m, Mission::Counterspy | Mission::GuardDistrict(_)))
-        );
     }
 }
 
@@ -276,7 +293,18 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
     let mut continuing = restore(sim.state());
     until(&mut continuing, 9, B);
     assert!(agent(&continuing, A).moves_spent);
-    assert_eq!(view(&continuing, A).diplomatic_visibility(B), Some(1));
+    assert_eq!(
+        view(&continuing, A)
+            .has_met(B)
+            .then(|| c6_sim::diplomacy::intelligence::sources(
+                continuing.rules(),
+                continuing.state(),
+                A,
+                B
+            )
+            .level()),
+        Some(1)
+    );
     // A pending choice is a separate control. An active assignment still
     // blocks promotion, even after movement is restored.
     let promotion = stock_rules()
@@ -302,11 +330,18 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
     run(&mut ready, A, promote);
     check(&ready, A, CANCEL, false);
     run(&mut sim, A, CANCEL);
-    assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(0));
+    assert_eq!(
+        view(&sim, A)
+            .has_met(B)
+            .then(
+                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
+            ),
+        Some(0)
+    );
     run(&mut sim, A, CANCEL);
     assert_eq!(
         agent(&sim, A).station.unwrap().assignment.unwrap().mission,
         Mission::Travel
     );
-    assert!(view(&sim, A).spy_history().is_empty());
+    assert!(view(&sim, A).player().espionage.missions().is_empty());
 }

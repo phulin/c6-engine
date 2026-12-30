@@ -67,14 +67,38 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                     .world_mut(&mut context)
                     .edit_unit(apostle, |u| u.religion = Some(id));
                 sim = Simulator::from_snapshot(state);
-                let view = PlayerView::from_simulator(&sim, A).unwrap();
                 assert!(
-                    !view
-                        .evangelizable_beliefs(apostle)
+                    !sim.rules()
+                        .beliefs
+                        .iter()
+                        .map(|b| b.id)
+                        .filter(|&id| {
+                            c6_sim::progression::religion::can_evangelize(
+                                sim.rules(),
+                                sim.state(),
+                                A,
+                                apostle,
+                                id,
+                            )
+                            .is_ok()
+                        })
                         .any(|b| b == same_classes[first])
                 );
                 assert!(
-                    view.evangelizable_beliefs(apostle)
+                    sim.rules()
+                        .beliefs
+                        .iter()
+                        .map(|b| b.id)
+                        .filter(|&id| {
+                            c6_sim::progression::religion::can_evangelize(
+                                sim.rules(),
+                                sim.state(),
+                                A,
+                                apostle,
+                                id,
+                            )
+                            .is_ok()
+                        })
                         .any(|b| b == choices[index])
                 );
                 sim.execute(

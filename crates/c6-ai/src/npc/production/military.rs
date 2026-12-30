@@ -189,7 +189,7 @@ impl Military {
         };
         let mut own = 0;
         let mut defenders = 0;
-        let mut known = v.known_players();
+        let mut known = v.iter_known_players().collect::<Vec<_>>();
         // Met players missing from the live roster were eliminated.
         // Unmet reports can still come from barbarian attacks.
         let relevant = |id| id == v.actor() || !v.has_met(id) || known.iter().any(|p| p.0 == id);

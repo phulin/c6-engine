@@ -24,13 +24,9 @@ fn encounter(kind: UnitKind) -> (Simulator, (UnitId, UnitId)) {
 fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
     let v = view(&sim);
-    assert!(v.can_queue_range_attack(unit, plot(7)));
+    assert!(c6_sim::combat::plot_order(sim.world(), v.actor(), unit, plot(7), false).is_ok());
     assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_queue_range_attack(unit, plot(7))
-    );
+    assert!(!c6_sim::combat::plot_order(sim.world(), B, unit, plot(7), false).is_ok());
     let report = sim.trace_decision(A, fire(unit)).unwrap();
     assert!(
         !report
@@ -42,7 +38,10 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
         view(&sim).own_unit(unit).unwrap().standing_order,
         StandingOrder::HeldRangeAttack { plot: plot(7) }
     );
-    assert!(view(&sim).can_cancel(unit) && view(&sim).can_wake(unit));
+    assert!(
+        view(&sim).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+    );
     let mut replay = restore(&sim);
     let mut canceled = restore(&sim);
     issue(&mut canceled, Cancel { unit });
@@ -54,7 +53,9 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     assert!(sim.state().units().get(target).unwrap().hp < 100);
     assert!(!view(&sim).can_cancel(unit));
     assert_eq!(view(&sim).own_unit(unit).unwrap().attacks_remaining, 0);
-    assert!(!view(&sim).can_queue_range_attack(unit, plot(7)));
+    assert!(
+        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(7), false).is_ok()
+    );
 }
 
 #[test]
@@ -84,7 +85,10 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
         sim.execute(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
         assert!(!view(&sim).can_cancel(unit));
-        assert_eq!(view(&sim).ready_to_move(unit), !replace);
+        assert_eq!(
+            c6_sim::movement::orders::ready_to_move(sim.state(), view(&sim).actor(), unit),
+            !replace
+        );
         if let Some(id) = replacement {
             assert!(sim.state().units().get(id).unwrap().hp < 100);
         }
@@ -99,12 +103,20 @@ fn setup_and_visibility_gate_the_order_even_while_held() {
         UnitKind::BatteringRam,
     ] {
         let (sim, (unit, _)) = encounter(kind);
-        assert!(!view(&sim).can_queue_range_attack(unit, plot(7)));
+        assert!(
+            !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(7), false)
+                .is_ok()
+        );
         assert!(sim.validate(A, &fire(unit)).is_err());
     }
     let (sim, (unit, _)) = encounter(UnitKind::Archer);
-    assert!(!view(&sim).can_queue_range_attack(unit, plot(16)));
-    assert!(!view(&sim).can_queue_range_attack(unit, PlotId::NONE));
+    assert!(
+        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(16), false).is_ok()
+    );
+    assert!(
+        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, PlotId::NONE, false)
+            .is_ok()
+    );
 }
 
 #[test]

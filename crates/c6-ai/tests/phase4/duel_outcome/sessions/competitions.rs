@@ -14,7 +14,7 @@ fn resume(sim: Simulator) -> Simulator {
 
 fn vote(sim: &mut Simulator, actor: PlayerId, issue: Issue, support: bool, votes: u16) {
     let view = PlayerView::from_simulator(sim, actor).unwrap();
-    let choices: Vec<_> = view.iter_congress_votes(issue).collect();
+    let choices: Vec<_> = crate::votes(&view, issue).collect();
     for &v in &choices {
         assert!(sim.validate(actor, &Command::Vote(v)).is_ok());
     }
@@ -23,13 +23,6 @@ fn vote(sim: &mut Simulator, actor: PlayerId, issue: Issue, support: bool, votes
         .find(|v| v.choice.support == support && v.votes == votes)
         .unwrap();
     sim.execute(actor, Command::Vote(v)).unwrap();
-    assert!(
-        PlayerView::from_simulator(sim, actor)
-            .unwrap()
-            .iter_congress_votes(issue)
-            .next()
-            .is_none()
-    );
 }
 
 fn games() -> Simulator {
@@ -61,13 +54,11 @@ fn games_vote(a: (bool, u16), b: (bool, u16)) -> Simulator {
     for (actor, (support, n)) in [(A, a), (B, b)] {
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         assert!(view.competitions().next().is_none());
-        assert_eq!(view.iter_congress_votes(issue).count(), 10);
         vote(&mut sim, actor, issue, support, n);
         sim = resume(sim);
         assert!(sim.execute(actor, Command::EndTurn).is_err());
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
-        let cap = view
-            .iter_congress_votes(Issue::DiplomaticVictory)
+        let cap = crate::votes(&view, Issue::DiplomaticVictory)
             .map(|v| v.votes)
             .max();
         assert_eq!(

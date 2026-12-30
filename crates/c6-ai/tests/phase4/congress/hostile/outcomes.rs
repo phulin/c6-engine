@@ -513,8 +513,11 @@ fn rejected_vote_does_not_call_another_session_for_a_fresh_incident() {
     assert!(sim.state().congress().agenda.is_empty());
     assert_eq!(sim.state().congress().last_special_session, Some(31));
     for (actor, allowed) in [(B, false), (C, true)] {
-        let v = PlayerView::from_simulator(&sim, actor).unwrap();
-        assert_eq!(v.emergency_proposals().any(|k| k == key(kind)), allowed);
+        assert_eq!(
+            c6_sim::diplomacy::congress::emergency::proposals(sim.state(), actor)
+                .any(|k| k == key(kind)),
+            allowed
+        );
     }
     let mut sim = branch(&sim, C, |_| {});
     replay(&mut sim, C, proposal(kind));

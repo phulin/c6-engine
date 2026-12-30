@@ -279,7 +279,18 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
         let valid = case == "valid";
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(!v.legal_improvements(builder).contains(&ski));
-        assert_eq!(v.can_build_adjacent(builder, p, ski), valid, "{case}");
+        assert_eq!(
+            c6_sim::movement::infrastructure::can_build_adjacent(
+                sim.rules(),
+                sim.state(),
+                A,
+                builder,
+                p,
+                ski,
+            ),
+            valid,
+            "{case}"
+        );
         let order = Command::Unit(UnitOrder::ImproveAdjacent {
             builder,
             plot: p,

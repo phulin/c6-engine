@@ -86,7 +86,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         .find(|d| d.flags.requires_inquisition)
         .unwrap()
         .kind;
-    let (mut sim, (guru, foreign, civilian, missionary, inq, apostle, ours)) =
+    let (mut sim, (guru, foreign, civilian, missionary, inq, apostle, _)) =
         position(|w, city, _, ours, theirs| {
             w.edit_city(city, |c| c.add_religion_pressure(theirs, 100));
             let guru = religious(w, A, guru_kind, SITE, ours, 20);
@@ -110,14 +110,16 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
             w.player_mut(A).unwrap().active_policies_mut().push(card);
             (guru, foreign, civilian, missionary, inq, apostle, ours)
         });
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let heal = v.religious_healing(guru).collect::<Vec<_>>();
+    let heal =
+        c6_sim::progression::religion::religious_healing(sim.world(), A, guru).collect::<Vec<_>>();
     assert_eq!(heal.len(), 3);
     for pair in [(foreign, 5), (guru, 40), (missionary, 40)] {
         assert!(heal.contains(&pair));
     }
-    assert_eq!(v.unit_religion(foreign), Some(ours));
-    assert_eq!(v.inquisition_cost(apostle), Some(1));
+    assert_eq!(
+        c6_sim::progression::religion::inquisition_cost(sim.rules(), sim.state(), A, apostle,).ok(),
+        Some(1)
+    );
     replay(
         &mut sim,
         Command::Religion(ReligionOrder::ReligiousHeal { unit: guru }),
@@ -127,9 +129,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
     );
     assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .forecast_spread(inq)
+        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, inq)
             .unwrap()
             .remove_heresy
     );
@@ -241,8 +241,7 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
         w.edit_unit(captive, |u| u.charges = 1);
         (apostle, warrior, captive)
     });
-    let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let targets = v.convertible_barbarians(apostle).collect::<Vec<_>>();
+    let targets = c6_sim::progression::religion::conversion::targets(sim.world(), A, apostle);
     assert_eq!(targets.len(), 2);
     assert!(targets.contains(&warrior) && targets.contains(&captive));
     replay(
@@ -328,7 +327,10 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
     assert_eq!(u.level, 1);
     next(&mut sim, A);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(v.inquisition_cost(id), Some(5));
+    assert_eq!(
+        c6_sim::progression::religion::inquisition_cost(sim.rules(), sim.state(), A, id,).ok(),
+        Some(5)
+    );
     assert!(v.iter_legal_promotions(id).next().is_none());
     replay(
         &mut sim,

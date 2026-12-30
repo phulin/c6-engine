@@ -1,11 +1,6 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
-    /// This seat's tally against one known opponent, in 1/256 points.
-    pub fn current_war_score_q8(&self, other: PlayerId) -> i32 {
-        self.relation(other).map_or(0, |r| r.war_score_q8)
-    }
-
     /// Defensive sites seen now. A visible city banner does not expose
     /// outlying districts still hidden by fog.
     pub fn visible_city_defenses(
@@ -51,19 +46,6 @@ impl<'a> PlayerView<'a> {
                     c6_rules::RuleFlag::ConductCoastalRaid,
                 )
         })
-    }
-
-    /// Explore the unit’s sight footprint from a known tile using only
-    /// remembered obstructions. This does not reveal or update any plots.
-    pub fn projected_sight(&self, unit: UnitId, from: PlotId, visit: impl FnMut(PlotId)) {
-        c6_sim::visibility::projected_sight(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            unit,
-            from,
-            visit,
-        )
     }
 
     /// Latest combat signal per attacker and type received by this seat
@@ -124,13 +106,6 @@ impl<'a> PlayerView<'a> {
             .filter_map(|u| Some((u, self.world.players().get(u.owner)?.kind)))
     }
 
-    /// Whether an owned district is cut off from garrison healing by enemy troops.
-    pub fn is_besieged(&self, id: c6_core::DistrictId) -> Option<bool> {
-        let d = self.world.districts().get(id)?;
-        (self.world.cities().get(d.city)?.owner == self.actor)
-            .then(|| combat::besieged(self.world, id))
-    }
-
     pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
         combat::formations::prepare(
             self.rules(),
@@ -144,54 +119,6 @@ impl<'a> PlayerView<'a> {
 
     pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
         movement::prepare_swap(self.world, self.actor, first, second).is_ok()
-    }
-
-    /// Plots another city can release to this city at no gold cost.
-    pub fn iter_swappable_plots(&self, city: CityId) -> impl Iterator<Item = PlotId> + '_ {
-        self.world
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)
-            .into_iter()
-            .flat_map(|c| self.world.board().geometry().city_plots(c.plot))
-            .filter(move |&p| {
-                economy::citizens::can_swap(self.rules(), self.world.state(), self.actor, city, p)
-            })
-    }
-
-    /// City center and workable plots in city index order.
-    pub fn managed_plots(&self, city: CityId) -> Option<Vec<economy::citizens::ManagedPlot>> {
-        economy::citizens::managed_plots(self.rules(), self.world.state(), self.actor, city)
-    }
-    /// Number of citizens locked after the next assignment, zero for unlock.
-    pub fn next_citizen_lock(&self, city: CityId, plot: PlotId) -> Option<u8> {
-        economy::citizens::next_lock(self.rules(), self.world.state(), self.actor, city, plot)
-    }
-    pub fn can_contribute_building_production(&self, unit: UnitId) -> bool {
-        economy::district_charge::prepare_building(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            unit,
-        )
-        .is_some()
-    }
-    pub fn can_contribute_wonder_production(&self, unit: UnitId) -> bool {
-        economy::district_charge::prepare_wonder(self.rules(), self.world.state(), self.actor, unit)
-            .is_some()
-    }
-    pub fn can_contribute_project_production(&self, unit: UnitId) -> bool {
-        economy::district_charge::prepare_project(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            unit,
-        )
-        .is_some()
-    }
-    pub fn can_contribute_district_production(&self, unit: UnitId) -> bool {
-        economy::district_charge::prepare(self.rules(), self.world.state(), self.actor, unit)
-            .is_some()
     }
 
     /// Returns the immediate harvest reward, or None when the action is unavailable.
@@ -209,51 +136,6 @@ impl<'a> PlayerView<'a> {
         )
         .ok()
         .map(|plan| plan.yields)
-    }
-
-    /// Best currently buildable road or railroad on this engineer's plot.
-    pub fn buildable_route(&self, engineer: UnitId) -> Option<c6_core::RouteTier> {
-        economy::routes::prepare(self.rules(), self.world.state(), self.actor, engineer)
-            .map(|plan| plan.tier)
-    }
-
-    pub fn can_repair_route(&self, unit: UnitId) -> bool {
-        economy::routes::repair(self.rules(), self.world.state(), self.actor, unit).is_some()
-    }
-    pub fn can_pillage_route(&self, unit: UnitId) -> bool {
-        economy::routes::pillage(self.rules(), self.world.state(), self.actor, unit).is_ok()
-    }
-    pub fn can_build_adjacent(
-        &self,
-        builder: UnitId,
-        plot: PlotId,
-        improvement: ImprovementKind,
-    ) -> bool {
-        movement::infrastructure::can_build_adjacent(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            builder,
-            plot,
-            improvement,
-        )
-    }
-
-    pub fn can_build_tunnel(&self, engineer: UnitId, mountain: PlotId) -> bool {
-        movement::infrastructure::can_build_tunnel(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            engineer,
-            mountain,
-        )
-    }
-
-    /// Uses the last observed tunnel network. A hidden change can
-    /// invalidate the crossing when the order actually executes.
-    pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
-        self.spatial_queries(Default::default())
-            .can_cross_tunnel(unit, to)
     }
 
     /// All members in formation order, including the selected unit.
@@ -306,46 +188,12 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_cancel(self.world.state(), self.actor, unit)
     }
 
-    pub fn can_wake(&self, unit: UnitId) -> bool {
-        movement::orders::can_wake(self.world.state(), self.actor, unit)
-    }
-
-    pub fn can_rest_repair(&self, unit: UnitId) -> bool {
-        movement::orders::can_rest_repair(self.world, self.actor, unit)
-    }
-
-    /// Project this unit's end-of-round healing under current conditions.
-    pub fn unit_recovery(&self, unit: UnitId) -> Option<i16> {
-        Some(movement::orders::recovery(self.world, self.own_unit(unit)?))
-    }
-
-    pub fn can_heal(&self, unit: UnitId) -> bool {
-        movement::orders::can_heal(self.world, self.actor, unit)
-    }
-
     pub fn can_skip(&self, unit: UnitId) -> bool {
         movement::orders::can_skip(self.world, self.actor, unit)
     }
 
-    pub fn can_sleep(&self, unit: UnitId) -> bool {
-        movement::orders::can_sleep(self.world, self.actor, unit)
-    }
-
-    /// Only the fixed operation's availability is observable.
-    pub fn can_automate_explore(&self, unit: UnitId) -> bool {
-        movement::exploration::can_automate_explore(self.world, self.actor, unit)
-    }
-
-    pub fn can_alert(&self, unit: UnitId) -> bool {
-        movement::orders::can_alert(self.world, self.actor, unit)
-    }
-
     pub fn can_fortify(&self, unit: UnitId) -> bool {
         movement::orders::can_fortify(self.world, self.actor, unit)
-    }
-
-    pub fn ready_to_move(&self, unit: UnitId) -> bool {
-        movement::orders::ready_to_move(self.world.state(), self.actor, unit)
     }
 
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
@@ -366,71 +214,6 @@ impl<'a> PlayerView<'a> {
             self.actor,
             scratch,
         )
-    }
-
-    /// A foreign unit's faith is visible only while the unit itself is visible.
-    pub fn unit_religion(&self, id: UnitId) -> Option<c6_core::ReligionId> {
-        let u = self.world.units().get(id)?;
-        if u.owner != self.actor
-            && !c6_sim::visibility::sees_unit(self.rules(), self.world.state(), self.player, u)
-        {
-            return None;
-        }
-        u.religion
-    }
-
-    /// An Apostle retires when the quoted cost equals its remaining charges.
-    pub fn inquisition_cost(&self, apostle: UnitId) -> Option<u8> {
-        progression::religion::inquisition_cost(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            apostle,
-        )
-        .ok()
-    }
-
-    pub fn religious_healing(&self, unit: UnitId) -> impl Iterator<Item = (UnitId, i16)> + '_ {
-        progression::religion::religious_healing(self.world, self.actor, unit)
-    }
-
-    pub fn can_religious_heal(&self, unit: UnitId) -> bool {
-        self.religious_healing(unit).next().is_some()
-    }
-
-    /// Show the observable part of the conversion in execution order.
-    pub fn convertible_barbarians(&self, unit: UnitId) -> impl Iterator<Item = UnitId> + '_ {
-        progression::religion::conversion::targets(self.world, self.actor, unit)
-            .into_iter()
-            .filter(|&id| {
-                self.world.units().get(id).is_some_and(|u| {
-                    c6_sim::visibility::sees_unit(self.rules(), self.world.state(), self.player, u)
-                })
-            })
-    }
-
-    pub fn can_convert_barbarians(&self, unit: UnitId) -> bool {
-        self.convertible_barbarians(unit).next().is_some()
-    }
-
-    pub fn can_jump(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::can_jump(self.world, self.actor, unit, to)
-    }
-
-    /// Capture and levy can preserve the previous controller's embarkation
-    /// permission. Only disclose the effective permission for our own units.
-    pub fn can_embark(&self, unit: UnitId) -> bool {
-        self.own_unit(unit).is_some()
-            && movement::can_embark(self.rules(), self.world.state(), unit)
-    }
-
-    /// Capture provenance is replaced on recapture and never identifies
-    /// an unmet player or a unit under another player's control.
-    pub fn captured_from(&self, unit: UnitId) -> Option<PlayerId> {
-        self.own_unit(unit)?;
-        self.world
-            .captured_from(unit)
-            .filter(|&id| self.has_met(id))
     }
 
     pub fn movement_allowance(&self, unit: UnitId) -> Option<c6_core::MovementPoints> {
@@ -472,15 +255,6 @@ impl<'a> PlayerView<'a> {
     /// Plot-level military target before the weapon's domain restrictions.
     pub fn visible_field_target(&self, plot: PlotId) -> Option<combat::CombatTarget> {
         combat::field_target(self.world, self.actor, plot)
-    }
-
-    /// XP the acting unit keeps at forecast damage, up to its next promotion.
-    pub fn attack_experience(&self, unit: UnitId, mode: AttackMode, plot: PlotId) -> Option<u16> {
-        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
-            return None;
-        }
-        let plan = combat::prepare_unit_attack(self.world, self.actor, unit, mode, plot).ok()?;
-        Some(combat::forecast_experience(self.world, plan))
     }
 
     /// A single attack legality check, without computing damage forecasts.
@@ -610,42 +384,6 @@ impl<'a> PlayerView<'a> {
             .filter(move |&id| combat::strikes::prepare(self.world, self.actor, site, id).is_ok())
     }
 
-    /// Revealed candidate tiles using the player's knowledge of borders and units.
-    pub fn launch_targets(
-        &self,
-        launcher: combat::weapons::Launcher,
-        device: c6_rules::Device,
-    ) -> impl Iterator<Item = PlotId> + '_ {
-        combat::weapons::projected_targets(self.world, self.actor, launcher, device)
-    }
-
-    /// Requires sight of every affected tile. Concealed defenders remain hidden.
-    pub fn project_launch(
-        &self,
-        strike: combat::weapons::Strike,
-    ) -> Option<combat::weapons::Projection> {
-        combat::weapons::project(self.world, self.actor, strike)
-    }
-
-    pub fn forecast_launch(
-        &self,
-        strike: combat::weapons::Strike,
-    ) -> Option<combat::weapons::Forecast> {
-        Some(self.project_launch(strike)?.delivery)
-    }
-
-    /// Exposure at the end of the round if the unit remains here.
-    pub fn fallout_damage(&self, unit: UnitId) -> Option<i16> {
-        let u = self.own_unit(unit)?;
-        Some(
-            if self.world.fallout(u.plot) > 0 && self.player.kind != PlayerKind::Barbarian {
-                combat::weapons::fallout_damage(self.rules().unit(u.kind))
-            } else {
-                0
-            },
-        )
-    }
-
     pub fn forecast_strike(
         &self,
         site: combat::strikes::Site,
@@ -698,13 +436,6 @@ impl PlayerView<'_> {
                 self.actor,
             ),
         })
-    }
-
-    /// Simulate the reverse exchange at the current firing position.
-    /// This is a strength comparison, independent of remaining attacks,
-    /// movement, and whether the target can currently reach that position.
-    pub fn forecast_return(&self, unit: UnitId, opponent: UnitId) -> Option<CombatForecast> {
-        self.forecast_return_at(unit, opponent, self.own_unit(unit)?.plot)
     }
 
     pub fn forecast_return_at(
@@ -813,10 +544,6 @@ impl PlayerView<'_> {
         };
         let district = self.world.board().district(plot)?;
         Some(combat::besieged(self.world, district))
-    }
-
-    pub fn projected_site_return(&self, unit: UnitId, plot: PlotId) -> Option<CombatForecast> {
-        self.projected_site_return_at(unit, plot, self.own_unit(unit)?.plot)
     }
 
     pub fn projected_site_return_at(
@@ -938,7 +665,8 @@ fn war_history_exposes_only_the_observers_direction_after_contact() {
         let sim = Simulator::from_snapshot(s.clone());
         PlayerView::from_simulator(&sim, actor)
             .unwrap()
-            .current_war_score_q8(other)
+            .relation(other)
+            .map_or(0, |rel| rel.war_score_q8)
     };
     assert_eq!(observe(w.state(), a, b), 0);
     w.set_met(a, b);

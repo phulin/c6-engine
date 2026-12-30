@@ -472,11 +472,8 @@ fn clan_transactions_reprice_and_survive_save() {
             deal,
         })
     };
-    let quotes = |s: &Simulator, actor| {
-        PlayerView::from_simulator(s, actor)
-            .unwrap()
-            .clan_offers(plot(7))
-    };
+    let quotes =
+        |s: &Simulator, actor| c6_sim::world::clan_offers(s.rules(), s.state(), actor, plot(7));
     assert!(quotes(&sim, B).is_empty());
     let list = quotes(&sim, A);
     assert_eq!(
@@ -550,9 +547,7 @@ fn clan_deals_online_prices_and_funds() {
         spawn(w, A, UnitKind::Warrior, 6);
         w.player_mut(A).unwrap().gold = 4999;
     });
-    let offers = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .clan_offers(plot(7));
+    let offers = c6_sim::world::clan_offers(sim.rules(), sim.state(), A, plot(7));
     let o = offers.iter().find(|o| o.deal == Bribe).unwrap();
     assert_eq!((o.gold, o.affordable), (50, false));
     assert!(

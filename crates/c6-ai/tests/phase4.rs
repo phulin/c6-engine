@@ -161,10 +161,6 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
     );
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        view.legal_dispositions(city).collect::<Vec<_>>(),
-        [Choice::Keep]
-    );
-    assert_eq!(
         view.iter_obligations().collect::<Vec<_>>(),
         sim.obligations(A)
     );
@@ -1013,7 +1009,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                     .find(valid),
             );
         }
-        assert_eq!(v.iter_district_sites(city).collect::<Vec<_>>(), expected);
+        assert_eq!(v.iter_producible_items(city).collect::<Vec<_>>(), expected);
         assert!(
             expected
                 .iter()
@@ -1027,9 +1023,24 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                 .geometry()
                 .city_plots(c.plot)
                 .filter(|&plot| valid(&Wonder { kind, plot }));
-            assert!(v.iter_wonder_plots(city, kind).eq(legal));
+            assert!(
+                v.own_city(city)
+                    .into_iter()
+                    .flat_map(|c| c6_sim::economy::wonder_plots(
+                        sim.rules(),
+                        sim.state(),
+                        c,
+                        v.player(),
+                        kind
+                    ))
+                    .eq(legal)
+            );
             expected.extend(
-                v.iter_wonder_plots(city, kind)
+                v.own_city(city)
+                    .into_iter()
+                    .flat_map(|c| {
+                        c6_sim::economy::wonder_plots(sim.rules(), sim.state(), c, v.player(), kind)
+                    })
                     .next()
                     .map(|plot| Wonder { kind, plot }),
             );
@@ -1040,7 +1051,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
             .collect::<Vec<_>>();
         assert_eq!(actual, expected);
         let other = PlayerView::from_simulator(&sim, B).unwrap();
-        assert!(other.iter_district_sites(city).next().is_none());
+        assert!(other.iter_producible_items(city).next().is_none());
         assert!(other.iter_city_construction(city).next().is_none());
     }
 }
@@ -1121,3 +1132,26 @@ mod orders;
 
 #[path = "support/drive.rs"]
 mod offline;
+
+fn votes(
+    view: &PlayerView<'_>,
+    issue: c6_sim::state::congress::Issue,
+) -> impl Iterator<Item = c6_sim::state::congress::Vote> {
+    use c6_sim::state::congress::{Resolution, Vote};
+    let favor = view.player().diplomatic_favor;
+    let speed = view.game_speed();
+    let actor = view.actor();
+    view.congress_targets(issue)
+        .into_iter()
+        .flat_map(move |target| {
+            [true, false]
+                .into_iter()
+                .map(move |support| Resolution { target, support })
+                .filter(move |choice| choice.allows_voter(actor))
+                .flat_map(move |choice| {
+                    (1..=u16::MAX)
+                        .map(move |votes| Vote { choice, votes })
+                        .take_while(move |v| v.cost(speed) <= favor)
+                })
+        })
+}

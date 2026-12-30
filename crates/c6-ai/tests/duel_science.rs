@@ -368,7 +368,15 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             CityState::Ayutthaya
         };
         for (city_state, _, _) in v.iter_known_players() {
-            if v.city_state(city_state) == Some(patron) && v.can_send_envoy(city_state) {
+            if sim
+                .state()
+                .players()
+                .get(city_state)
+                .filter(|_| city_state == v.actor() || v.has_met(city_state))
+                .and_then(|p| p.city_state)
+                == Some(patron)
+                && v.can_send_envoy(city_state)
+            {
                 return Some(Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy {
                     city_state,
                 }));
@@ -765,7 +773,8 @@ fn units(
             if let Some(promotion) = v.iter_legal_promotions(unit).next() {
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
-            if v.is_overstacked(unit)
+            if v.own_unit(unit)
+                .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.world(), u))
                 && let Some(to) = v
                     .iter_legal_step_moves(unit)
                     .min_by_key(|&p| v.distance(p, PlotId::new(16 * 44 + 33)))
@@ -817,9 +826,14 @@ fn units(
                 }
             }
         }
-        if let Some(person) = v.great_person_identity(unit) {
+        if let Some(person) = v
+            .own_unit(unit)
+            .and_then(|_| sim.state().great_people().individual(unit))
+        {
             use c6_rules::great_people::{actions::Site, individuals};
-            if v.can_activate_great_person(unit) {
+            if c6_sim::progression::great_people::actions::prepare(sim.world(), v.actor(), unit)
+                .is_some()
+            {
                 return Some(Command::Unit(UnitOrder::ActivateGreatPerson { unit }));
             }
             if let Some(action) = individuals()
@@ -916,7 +930,14 @@ fn units(
         }
         if u.kind == UnitKind::Builder {
             if let Some(destination) = launch_site {
-                if v.can_contribute_project_production(unit) {
+                if c6_sim::economy::district_charge::prepare_project(
+                    sim.rules(),
+                    sim.state(),
+                    v.actor(),
+                    unit,
+                )
+                .is_some()
+                {
                     return Some(Command::Unit(UnitOrder::ProjectProduction { unit }));
                 }
                 if v.can_queue_move_to(unit, destination) {

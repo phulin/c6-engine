@@ -112,31 +112,6 @@ impl PlayerView<'_> {
             })
     }
 
-    /// City panel pressure from one observed source, including active
-    /// trade in either direction. Never sample a remembered foreign city.
-    pub fn city_pressure_q8(&self, from: CityId, to: CityId) -> Option<(c6_core::ReligionId, i32)> {
-        let target = self.own_city(to)?;
-        let source = self.world.cities().get(from)?;
-        if source.owner != self.actor && !self.is_visible(source.plot) {
-            return None;
-        }
-        progression::religion::city_pressure_q8(self.rules(), self.world.state(), from, target.id)
-    }
-
-    /// Current balances and rates against living, contacted majors.
-    pub fn international_tourism(&self) -> Vec<progression::culture::InternationalTourism> {
-        progression::culture::international_tourism(self.rules(), self.world.state(), self.actor)
-    }
-
-    /// Additional percentage points from the player's policies and merchants.
-    pub fn extra_trade_route_tourism_modifier(&self) -> i32 {
-        progression::culture::extra_trade_route_tourism_modifier(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-        )
-    }
-
     /// The player's own current tourism gains from major trading partners.
     pub fn trade_tourism_q8(&self) -> Vec<i64> {
         progression::culture::trade_tourism_q8(self.rules(), self.world.state(), self.actor)

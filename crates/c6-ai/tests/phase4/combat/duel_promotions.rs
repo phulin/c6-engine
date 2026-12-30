@@ -159,7 +159,17 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
         .unwrap();
         check_visible(&sim, id, false);
         assert_eq!(
-            PlayerView::from_simulator(&sim, B).unwrap().unit_name(id),
+            sim.state()
+                .units()
+                .get(id)
+                .filter(|u| u.owner == B
+                    || c6_sim::visibility::sees_unit(
+                        sim.rules(),
+                        sim.state(),
+                        PlayerView::from_simulator(&sim, B).unwrap().player(),
+                        u
+                    ))
+                .and_then(|_| sim.state().unit_name(id)),
             None
         );
         let command = fire(id, target);
@@ -171,7 +181,17 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
         assert_eq!(sim.state(), replay.state());
         check_visible(&sim, id, true);
         assert_eq!(
-            PlayerView::from_simulator(&sim, B).unwrap().unit_name(id),
+            sim.state()
+                .units()
+                .get(id)
+                .filter(|u| u.owner == B
+                    || c6_sim::visibility::sees_unit(
+                        sim.rules(),
+                        sim.state(),
+                        PlayerView::from_simulator(&sim, B).unwrap().player(),
+                        u
+                    ))
+                .and_then(|_| sim.state().unit_name(id)),
             Some("Vigil")
         );
         assert!(!sim.state().units().get(id).unwrap().movement.is_zero());

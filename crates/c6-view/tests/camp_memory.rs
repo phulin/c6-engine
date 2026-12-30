@@ -32,7 +32,15 @@ fn camp_memory_is_separate_from_live_sight() {
     let check = |s: &GameState, known, visible| {
         let rt = SimRuntime::rebuild(s);
         let view = PlayerView::new(c6_sim::World::from_parts(r, s, &rt), major).unwrap();
-        assert_eq!(view.is_known_camp(plot), known);
+        assert_eq!(
+            if view.is_visible(plot) {
+                view.is_visible_camp(plot)
+            } else {
+                view.remembered_plot(plot)
+                    .is_some_and(c6_sim::state::RememberedPlot::has_camp)
+            },
+            known
+        );
         assert_eq!(view.is_visible_camp(plot), visible);
     };
     check(w.state(), false, false);

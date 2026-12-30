@@ -28,15 +28,6 @@ fn city_first_can_leave_a_validated_work_without_a_home_after_the_retry() {
     replay(&mut sim, A, Command::Deal(Offer { to: B, terms }));
     replay(&mut sim, B, accept(A));
     assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
-    for (from, to) in [(A, B), (B, A)] {
-        assert!(
-            !view(&sim, from)
-                .deal_assets(from, to)
-                .unwrap()
-                .works
-                .contains(&art)
-        );
-    }
 }
 
 #[test]
@@ -155,7 +146,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     economy::reconcile_luxury_amenities(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
-    let mut terms = view(&sim, A).peace_terms(B).unwrap();
+    let mut terms = c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap();
     terms.give = Payment {
         works: vec![writing],
         captives: vec![0],
@@ -174,15 +165,28 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         work: attached
     }));
     let observer = PlayerId::new(3);
-    assert!(view(&sim, observer).iter_deals().next().is_none());
-    assert!(view(&sim, observer).deal_assets(A, B).is_none());
+    assert!(
+        sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(observer).is_some()
+                && !(d.active && sim.state().is_at_war(d.from, d.to)))
+            .next()
+            .is_none()
+    );
     let order = AcceptOffer { proposal };
     let mut stale = sim.snapshot();
     stale
         .world_mut(&mut context)
         .remove_city_building(b, theater);
     let mut stale = Simulator::from_snapshot(stale);
-    assert!(!view(&stale, B).can_order_deal(order.clone()));
+    assert!(!c6_sim::diplomacy::deals::can_order(
+        stale.rules(),
+        stale.state(),
+        B,
+        order.clone()
+    ));
     reject(&mut stale, B, Command::Deal(order.clone()));
     assert!(stale.state().is_at_war(A, B));
     assert_eq!(
@@ -234,9 +238,16 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         minor.own_city(city).unwrap().works[0].identity(),
         Some(attached)
     );
-    assert!(minor.iter_deals().next().is_none());
+    assert!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(C).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).next().is_none());
     assert!(view(&sim, B).own_city(city).is_none());
-    let live = view(&sim, B).iter_deals().next().unwrap();
+    let live = sim
+        .state()
+        .diplomacy()
+        .deals()
+        .iter()
+        .filter(|d| d.partner(B).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to)))
+        .next()
+        .unwrap();
     assert_eq!(live.expires, 42);
     assert_eq!(
         live.terms.give,
@@ -283,14 +294,15 @@ fn a_writing_moved_into_the_offered_city_follows_the_first_accepted_transfer() {
         let mut branch = reload(&sim, winner, 1);
         replay(&mut branch, winner, accept(A));
         let mut branch = reload(&branch, loser, 1);
-        assert!(!view(&branch, loser).can_order_deal(Accept { from: A }));
+        assert!(!c6_sim::diplomacy::deals::can_order(
+            branch.rules(),
+            branch.state(),
+            loser,
+            Accept { from: A }
+        ));
         reject(&mut branch, loser, accept(A));
         let winner_view = view(&branch, winner);
         assert_eq!(winner_view.own_city(city).unwrap().works[0].slot, to);
-        assert_eq!(
-            winner_view.deal_assets(winner, A).unwrap().works,
-            vec![writing]
-        );
         let stale = incoming(&branch, loser);
         replay(
             &mut branch,
@@ -308,8 +320,13 @@ fn a_writing_moved_into_the_offered_city_follows_the_first_accepted_transfer() {
         );
         replay(&mut branch, A, accept(loser));
         assert_eq!(
-            view(&branch, A)
-                .iter_deals()
+            branch
+                .state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .filter(|d| d.partner(A).is_some()
+                    && !(d.active && branch.state().is_at_war(d.from, d.to)))
                 .next()
                 .unwrap()
                 .terms

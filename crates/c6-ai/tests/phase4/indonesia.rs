@@ -565,7 +565,8 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
             !v.worker_improvements_at(plot(4))
                 .contains(&ImprovementKind::Kampung)
         );
-        for plan in [forecast, v.worker_clearing(plot(4))] {
+        {
+            let plan = forecast;
             assert_eq!(
                 plan.is_some_and(
                     |(a, kinds)| a == HarvestResource && kinds.contains(&ImprovementKind::Kampung)
@@ -616,15 +617,9 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
         ships
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.promotion_notice().eq([second, first]));
+    assert!(sim.world().promotion_notice(A).eq([second, first]));
     assert!(view.iter_legal_promotions(first).next().is_none());
-    assert!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .promotion_notice()
-            .next()
-            .is_none()
-    );
+    assert!(sim.world().promotion_notice(B).next().is_none());
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

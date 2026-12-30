@@ -151,11 +151,7 @@ fn visit(name: &str, war: bool) -> (Simulator, UnitId) {
             w.set_war(A, B, true);
         }
     });
-    assert!(
-        !PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_activate_great_person(gp)
-    );
+    assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), A, gp).is_some());
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(gp, plot(14));
@@ -166,11 +162,7 @@ fn visit(name: &str, war: bool) -> (Simulator, UnitId) {
 fn mead_requires_peace_while_tupac_requires_war() {
     for (name, war) in [("margaret_mead", false), ("tupac_amaru", true)] {
         let (sim, gp) = visit(name, !war);
-        assert!(
-            !PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_activate_great_person(gp)
-        );
+        assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), A, gp).is_some());
         let (mut sim, gp) = visit(name, war);
         activate(&mut sim, gp);
         let s = sim.state();
@@ -252,11 +244,7 @@ fn minor_delegations_use_free_tokens_and_direct_assignment_separately() {
 #[test]
 fn raffles_requires_suzerainty_and_preserves_the_gifted_population() {
     let (sim, _, gp) = minor("stamford_raffles", 4);
-    assert!(
-        !PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_activate_great_person(gp)
-    );
+    assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), A, gp).is_some());
     let (mut sim, city, gp) = minor("stamford_raffles", 5);
     let pop = sim.state().cities().get(city).unwrap().population;
     activate(&mut sim, gp);

@@ -241,7 +241,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             if active { 3 } else { 0 }
         );
         assert_eq!(
-            PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
+            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
             Some(if active { 2000 } else { 4000 })
         );
         let strength = |sim: &Simulator, u| {
@@ -415,9 +415,13 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);
         let mut sim = Simulator::from_snapshot(s);
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(view.can_contribute_project_production(unit));
-        assert!(!view.can_contribute_district_production(unit));
+        assert!(
+            c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
+                .is_some()
+        );
+        assert!(
+            !c6_sim::economy::district_charge::prepare(sim.rules(), sim.state(), A, unit).is_some()
+        );
         sim.execute(A, project_command(unit)).unwrap();
         assert!(sim.state().units().get(unit).is_none());
         let c = sim.state().cities().get(city).unwrap();
@@ -464,9 +468,8 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
         let mut sim = Simulator::from_snapshot(s);
         let prior = sim.snapshot();
         assert!(
-            !PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_contribute_project_production(unit)
+            !c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
+                .is_some()
         );
         assert!(sim.trace_decision(A, project_command(unit)).is_err());
         assert_eq!(&prior, sim.state());
@@ -511,9 +514,8 @@ fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
         let charges = sim.state().units().get(unit).unwrap().charges;
         assert_ne!(charges, 0);
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_contribute_project_production(unit),
+            c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
+                .is_some(),
             kind == toa
         );
         assert_eq!(

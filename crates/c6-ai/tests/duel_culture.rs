@@ -20,7 +20,13 @@ mod finish;
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
-fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
+fn direct(
+    sim: &Simulator,
+    v: &PlayerView<'_>,
+    rng: &mut Rng,
+    center: PlotId,
+    marched: bool,
+) -> Command {
     let rome = v.actor() == ROME;
     let city = v.player().capital;
     if city.is_none() {
@@ -155,7 +161,8 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                 });
             }
             if !marched
-                && v.is_overstacked(unit)
+                && v.own_unit(unit)
+                    .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.world(), u))
                 && let Some(to) = v.iter_legal_step_moves(unit).next()
             {
                 return Command::Movement(MovementOrder::MoveUnit { unit, to });
@@ -173,9 +180,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         return Command::Religion(ReligionOrder::FoundPantheon { belief: spark });
     }
     if rome
-        && let Some((prophet, _)) = v
-            .owned_units()
-            .find(|(id, _)| v.founding_beliefs(*id).any(|b| b == BeliefId::Tithe))
+        && let Some((prophet, _)) = v.owned_units().find(|(id, _)| {
+            c6_sim::progression::religion::founding_site(sim.rules(), sim.state(), v.actor(), *id)
+                .is_ok()
+                && !c6_sim::progression::religion::belief_claimed(sim.state(), BeliefId::Tithe)
+        })
     {
         return Command::Religion(ReligionOrder::FoundReligion {
             prophet,
@@ -193,13 +202,32 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     {
         return Command::Movement(MovementOrder::MoveTo { unit, destination });
     }
-    if rome && v.iter_deals().any(|d| !d.active && d.from == QIN) {
+    if rome
+        && sim
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.partner(v.actor()).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to))
+            })
+            .any(|d| !d.active && d.from == QIN)
+    {
         return Command::Deal(Accept { from: QIN });
     }
     if !rome
         && v.has_met(ROME)
         && v.player().has_civic(CivicKind::EarlyEmpire)
-        && v.iter_deals().next().is_none()
+        && sim
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| {
+                d.partner(v.actor()).is_some() && !(d.active && sim.state().is_at_war(d.from, d.to))
+            })
+            .next()
+            .is_none()
     {
         let mut terms = c6_sim::state::diplomacy::Terms::default();
         terms.give.open_borders = true;
@@ -300,19 +328,25 @@ impl Ledger {
         let supply = q.player().lifetime_culture / 10_000;
         let visitors = (self.foreign_q8 / 256 / 400).min(supply);
         let domestic = supply - visitors;
-        assert_eq!(q.domestic_tourists(), domestic);
-        assert_eq!(v.visiting_tourists(), visitors);
         assert_eq!(
-            locations
-                .iter()
-                .map(|l| i64::from(v.tourists_at(l.plot)))
-                .sum::<i64>(),
+            c6_sim::progression::culture::domestic_tourists(sim.state(), QIN),
+            domestic
+        );
+        assert_eq!(
+            c6_sim::progression::culture::visiting_tourists(sim.state(), v.actor()),
+            visitors
+        );
+        assert_eq!(
+            locations.iter().map(|l| i64::from(l.visitors)).sum::<i64>(),
             visitors
         );
         // One visitor also leaves the domestic pool. With odd supply the
         // margin can go straight from one behind to one ahead.
         self.trailing |= visitors > 0 && visitors <= domestic;
-        assert_eq!(v.culturally_dominant_over(QIN), visitors > domestic);
+        assert_eq!(
+            v.player().tourism.dominant_over.contains(QIN.index()),
+            visitors > domestic
+        );
         assert!(s.victory().is_none());
     }
 }
@@ -402,7 +436,7 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
         if actor == ROME && ledger.sampled != t && sim.state().congress().agenda.is_empty() {
             ledger.opening(&sim);
         }
-        let cmd = direct(&v, &mut rng, center, marched[actor.index()] == t);
+        let cmd = direct(&sim, &v, &mut rng, center, marched[actor.index()] == t);
         if matches!(cmd, Command::Movement(_)) {
             marched[actor.index()] = t;
         }
@@ -413,7 +447,7 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
         if end {
             check_sources(&sim);
         }
-        let won = end && v.culturally_dominant_over(QIN);
+        let won = end && v.player().tourism.dominant_over.contains(QIN.index());
         if won {
             let report = finish::replay(&mut sim, cmd);
             finish::check(&sim, &report, ROME, VictoryKind::Culture, t, Some(QIN));

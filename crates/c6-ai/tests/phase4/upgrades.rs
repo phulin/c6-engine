@@ -181,6 +181,9 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
         let u = v.own_unit(new).unwrap();
         assert_eq!((u.standing_order, u.fortified_turns), (expected, 0));
         assert!(!v.can_cancel(new));
-        assert_eq!(v.can_wake(new), expected != StandingOrder::None);
+        assert_eq!(
+            c6_sim::movement::orders::can_wake(game.state(), A, new),
+            expected != StandingOrder::None
+        );
     }
 }

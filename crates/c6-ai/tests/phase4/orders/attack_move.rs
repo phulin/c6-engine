@@ -71,7 +71,11 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     let mut restored = restore(&sim);
     next(&mut restored);
     assert_eq!(view(&restored).own_unit(unit).unwrap().plot, plot(6));
-    assert!(view(&restored).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        restored.state(),
+        view(&restored).actor(),
+        unit
+    ));
     assert_eq!(restored.state().units().get(enemy).unwrap().hp, 100);
 }
 
@@ -125,7 +129,11 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
             destination: plot(6),
         },
     );
-    assert!(view(&sim).ready_to_move(partner));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        view(&sim).actor(),
+        partner
+    ));
     assert_eq!(view(&sim).own_unit(unit).unwrap().plot, plot(5));
 }
 
@@ -208,7 +216,11 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     for sim in [&mut sim, &mut branch] {
         sim.execute(B, Command::EndTurn).unwrap();
         let v = view(sim);
-        assert!(v.ready_to_move(unit));
+        assert!(c6_sim::movement::orders::ready_to_move(
+            sim.state(),
+            v.actor(),
+            unit
+        ));
         assert_eq!(v.own_unit(unit).unwrap().attacks_remaining, 1);
         assert_eq!(sim.state().units().get(replacement).unwrap().hp, 100);
         assert_eq!(sim.state().units().get(enemy).unwrap().hp, 100);

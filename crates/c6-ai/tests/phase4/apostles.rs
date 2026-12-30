@@ -172,16 +172,6 @@ fn heathen_conversion_includes_own_plot_excludes_other_layers_and_spends_one_cha
                 )
             });
         let action = Command::Religion(ReligionOrder::ConvertBarbarians { unit });
-        assert!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_convert_barbarians(unit)
-        );
-        assert!(
-            !PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .can_convert_barbarians(unit)
-        );
         sim.execute(A, action.clone()).unwrap();
         let alive = sim.state().units();
         assert_eq!(

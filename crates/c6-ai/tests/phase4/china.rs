@@ -247,9 +247,12 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     assert!(sim.validate(A, &cmd(unit)).is_err());
     start(&mut sim, city, Item::Building(barrier));
     let mut sim = edit(&sim, |w| w.set_lowland(plot(3), Lowland::TwoMeters));
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
     for (id, valid) in [(unit, true), (builder, false), (other, false)] {
-        assert_eq!(view.can_contribute_building_production(id), valid);
+        assert_eq!(
+            c6_sim::economy::district_charge::prepare_building(sim.rules(), sim.state(), A, id,)
+                .is_some(),
+            valid
+        );
         assert_eq!(sim.validate(A, &cmd(id)).is_ok(), valid);
     }
     sim.execute(A, cmd(unit)).unwrap();
@@ -317,9 +320,8 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
         let cmd = Command::Unit(UnitOrder::WonderProduction { unit });
         let check = |sim: &Simulator, ok| {
             assert_eq!(
-                PlayerView::from_simulator(sim, A)
-                    .unwrap()
-                    .can_contribute_wonder_production(unit),
+                c6_sim::economy::district_charge::prepare_wonder(sim.rules(), sim.state(), A, unit)
+                    .is_some(),
                 ok,
                 "{key}"
             );

@@ -38,9 +38,16 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
     );
     let before = *view(&sim).own_unit(unit).unwrap();
     assert!(before.movement.is_zero() && before.has_pending_operation());
-    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    assert!(
+        view(&sim).can_cancel(unit)
+            && !c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+    );
     let foreign = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(!foreign.can_cancel(unit) && !foreign.can_wake(unit) && !foreign.ready_to_move(unit));
+    assert!(
+        !foreign.can_cancel(unit)
+            && !c6_sim::movement::orders::can_wake(sim.state(), B, unit)
+            && !c6_sim::movement::orders::ready_to_move(sim.state(), B, unit)
+    );
     assert!(!foreign.can_queue_move_to(unit, plot(10)));
     let mut game = restore(&sim);
     issue(&mut game, Cancel { unit });
@@ -67,7 +74,11 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
     assert!(game.execute(A, Command::Movement(Cancel { unit })).is_err());
     next(&mut game);
     assert_eq!(view(&game).own_unit(unit).unwrap().plot, before.plot);
-    assert!(view(&game).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        game.state(),
+        view(&game).actor(),
+        unit
+    ));
 }
 
 #[test]
@@ -84,12 +95,22 @@ fn hold_and_operation_are_separate_even_for_a_saved_route() {
             destination: plot(9),
         },
     );
-    assert!(view(&sim).can_cancel(unit) && view(&sim).can_wake(unit));
+    assert!(
+        view(&sim).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+    );
     let mut cancel = restore(&sim);
     issue(&mut cancel, Cancel { unit });
-    assert!(view(&cancel).can_wake(unit) && !view(&cancel).can_cancel(unit));
+    assert!(
+        c6_sim::movement::orders::can_wake(cancel.state(), view(&cancel).actor(), unit)
+            && !view(&cancel).can_cancel(unit)
+    );
     issue(&mut cancel, Wake { unit });
-    assert!(!view(&cancel).ready_to_move(unit));
+    assert!(!c6_sim::movement::orders::ready_to_move(
+        cancel.state(),
+        view(&cancel).actor(),
+        unit
+    ));
     let mut wake = restore(&sim);
     issue(&mut wake, Wake { unit });
     assert_eq!(wake.state(), cancel.state());
@@ -111,7 +132,8 @@ fn fortify_finishes_before_the_opponent_can_attack() {
         )
     });
     let base = view(&sim)
-        .forecast_return(guard, enemy)
+        .own_unit(guard)
+        .and_then(|u| view(&sim).forecast_return_at(guard, enemy, u.plot))
         .unwrap()
         .defender_strength;
     issue(&mut sim, FortifyUnit { unit: guard });
@@ -144,16 +166,25 @@ fn fortify_pending_then_sentry_wakes_without_dropping_defense() {
         (u.fortified_turns, u.movement, u.acted_this_turn),
         (1, moves, false)
     );
-    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    assert!(
+        view(&sim).can_cancel(unit)
+            && !c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+    );
     let mut cancel = restore(&sim);
     issue(&mut cancel, Cancel { unit });
-    assert!(view(&cancel).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        cancel.state(),
+        view(&cancel).actor(),
+        unit
+    ));
     next(&mut cancel);
     assert_eq!(view(&cancel).own_unit(unit).unwrap().fortified_turns, 1);
     next(&mut sim);
     assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 2);
     assert!(
-        !view(&sim).can_cancel(unit) && view(&sim).can_wake(unit) && !view(&sim).can_fortify(unit)
+        !view(&sim).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+            && !view(&sim).can_fortify(unit)
     );
     issue(&mut sim, Wake { unit });
     assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 2);
@@ -196,7 +227,10 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
     assert!(view(&sim).iter_legal_promotions(guard).next().is_none());
     issue(&mut sim, Cancel { unit: guard });
     let v = view(&sim);
-    assert!(v.can_cancel(charge) && !v.ready_to_move(guard));
+    assert!(
+        v.can_cancel(charge)
+            && !c6_sim::movement::orders::ready_to_move(sim.state(), v.actor(), guard)
+    );
     assert_eq!(v.formation_members(guard).unwrap().count(), 2);
     assert!(
         v.iter_legal_promotions(guard)
@@ -213,9 +247,17 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         );
     }
     issue(&mut sim, Cancel { unit: charge });
-    assert!(view(&sim).ready_to_move(guard));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        view(&sim).actor(),
+        guard
+    ));
     issue(&mut sim, Sleep { unit: charge });
-    assert!(!view(&sim).ready_to_move(guard));
+    assert!(!c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        view(&sim).actor(),
+        guard
+    ));
     issue(&mut sim, Wake { unit: charge });
     sim.execute(
         A,
@@ -226,7 +268,11 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
     )
     .unwrap();
     let v = view(&sim);
-    assert!(!v.ready_to_move(charge));
+    assert!(!c6_sim::movement::orders::ready_to_move(
+        sim.state(),
+        v.actor(),
+        charge
+    ));
     assert_eq!(
         v.own_unit(charge).unwrap().movement,
         MovementPoints::from_whole(2)
@@ -244,8 +290,15 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let builder = spawn(&mut w, A, UnitKind::Builder, 5);
     let mut sim = Simulator::from_snapshot(state);
     let v = view(&sim);
-    assert!(v.can_heal(unit) && !v.can_sleep(unit));
-    assert!(!v.can_heal(builder) && !v.can_fortify(builder) && v.can_sleep(builder));
+    assert!(
+        c6_sim::movement::orders::can_heal(sim.world(), v.actor(), unit)
+            && !c6_sim::movement::orders::can_sleep(sim.world(), v.actor(), unit)
+    );
+    assert!(
+        !c6_sim::movement::orders::can_heal(sim.world(), v.actor(), builder)
+            && !v.can_fortify(builder)
+            && c6_sim::movement::orders::can_sleep(sim.world(), v.actor(), builder)
+    );
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(view(&sim).can_cancel(unit));
     next(&mut sim);
@@ -271,13 +324,25 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
         (spawn(w, A, UnitKind::Builder, 4), scout)
     });
     let v = view(&sim);
-    assert!(!v.can_wake(scout) && v.can_cancel(scout) && !v.ready_to_move(scout));
+    assert!(
+        !c6_sim::movement::orders::can_wake(sim.state(), v.actor(), scout)
+            && v.can_cancel(scout)
+            && !c6_sim::movement::orders::ready_to_move(sim.state(), v.actor(), scout)
+    );
     for cmd in [SkipUnit { unit: builder }, Sleep { unit: builder }] {
         issue(&mut sim, cmd);
         let v = view(&sim);
-        assert!(v.can_wake(builder) && !v.can_skip(builder) && !v.can_cancel(builder));
+        assert!(
+            c6_sim::movement::orders::can_wake(sim.state(), v.actor(), builder)
+                && !v.can_skip(builder)
+                && !v.can_cancel(builder)
+        );
         issue(&mut sim, Wake { unit: builder });
-        assert!(view(&sim).ready_to_move(builder));
+        assert!(c6_sim::movement::orders::ready_to_move(
+            sim.state(),
+            view(&sim).actor(),
+            builder
+        ));
     }
 }
 
@@ -357,11 +422,18 @@ fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
         });
     let mut sim = Simulator::from_snapshot(s);
     issue(&mut sim, FortifyUntilHealed { unit });
-    assert!(view(&sim).can_wake(unit));
+    assert!(c6_sim::movement::orders::can_wake(
+        sim.state(),
+        view(&sim).actor(),
+        unit
+    ));
     next(&mut sim);
     let u = view(&sim).own_unit(unit).unwrap();
     assert_eq!((u.hp, u.fortified_turns), (60, 0));
-    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    assert!(
+        view(&sim).can_cancel(unit)
+            && !c6_sim::movement::orders::can_wake(sim.state(), view(&sim).actor(), unit)
+    );
     let mut saved = restore(&sim);
     issue(&mut sim, Cancel { unit });
     for (game, turns) in [(&mut sim, 0), (&mut saved, 1)] {

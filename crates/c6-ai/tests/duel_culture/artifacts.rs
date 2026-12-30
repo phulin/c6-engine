@@ -14,17 +14,23 @@ fn requires(v: &PlayerView<'_>, target: CivicKind, candidate: CivicKind) -> bool
             .any(|i| requires(v, CivicKind::new(i as u16), candidate))
 }
 
-fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
+fn orders(
+    sim: &Simulator,
+    v: &PlayerView<'_>,
+    rng: &mut Rng,
+    center: PlotId,
+    marched: bool,
+) -> Command {
     let a = v.rules().archaeology.unwrap();
     let city = v.player().capital;
     if city.is_none() {
-        return direct(v, rng, center, marched);
+        return direct(sim, v, rng, center, marched);
     }
     match v.iter_obligations().next() {
         Some(Obligation::Vote(_)) => {
             // Alternate opposition in regular sessions. Identical votes by
             // both leaders win the game diplomatically before the expedition.
-            let mut cmd = direct(v, rng, center, marched);
+            let mut cmd = direct(sim, v, rng, center, marched);
             if let Command::Vote(ref mut ballot) = cmd {
                 if matches!(
                     ballot.choice.target,
@@ -96,7 +102,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                 item,
             });
         }
-        Some(_) => return direct(v, rng, center, marched),
+        Some(_) => return direct(sim, v, rng, center, marched),
         None => {}
     }
     // Keep the museum and the trade routes funding the expedition defended.
@@ -107,7 +113,11 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         && v.turn() > 30
         && let Some((unit, _)) = v.owned_units().find(|(unit, u)| {
             u.kind == UnitKind::Warrior
-                && v.can_automate_explore(*unit)
+                && c6_sim::movement::exploration::can_automate_explore(
+                    sim.world(),
+                    v.actor(),
+                    *unit,
+                )
                 && u.standing_order == c6_sim::state::StandingOrder::None
         })
     {
@@ -135,7 +145,9 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         });
     }
     for (unit, u) in v.owned_units().filter(|(_, u)| u.kind == a.archaeologist) {
-        if v.can_extract_artifact(unit) {
+        if c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), v.actor(), unit)
+            .is_some()
+        {
             return Command::Culture(CultureOrder::ExtractArtifact { unit });
         }
         if !marched && !u.movement.is_zero() {
@@ -171,7 +183,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             });
         }
     }
-    direct(v, rng, center, marched)
+    direct(sim, v, rng, center, marched)
 }
 
 #[test]
@@ -196,9 +208,12 @@ fn natural_history_excavation_and_attribution_survive_reload() {
             npc.decide(&sim)
         } else {
             npc.observe_major(&v);
-            if let Some(a) = v.pending_artifact() {
+            if let Some(a) = c6_sim::progression::archaeology::pending(sim.state(), actor) {
                 let offer = a.pending.unwrap();
-                assert_eq!(v.archaeologist_home(a.unit), Some(a.city));
+                assert_eq!(
+                    sim.state().archaeology().assignment(a.unit).map(|a| a.city),
+                    Some(a.city)
+                );
                 assert!(
                     v.iter_obligations()
                         .any(|o| o == Obligation::ChooseArtifactPlayer(a.unit))
@@ -206,7 +221,10 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                 let before = v.work_tourism(a.city).unwrap();
                 reload(&mut sim, &mut npc, &mut rng);
                 let v = PlayerView::from_simulator(&sim, actor).unwrap();
-                assert_eq!(v.pending_artifact(), Some(a));
+                assert_eq!(
+                    c6_sim::progression::archaeology::pending(sim.state(), actor),
+                    Some(a)
+                );
                 let player = v.artifact_player_choices().last().unwrap();
                 sim.execute(
                     actor,
@@ -214,7 +232,10 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                 )
                 .unwrap();
                 let v = PlayerView::from_simulator(&sim, actor).unwrap();
-                assert_eq!(v.pending_artifact(), None);
+                assert_eq!(
+                    c6_sim::progression::archaeology::pending(sim.state(), actor),
+                    None
+                );
                 let work = v
                     .own_city(a.city)
                     .unwrap()
@@ -233,7 +254,7 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                 eprintln!("T{t} {actor:?} {offer:?}");
                 return;
             }
-            let cmd = orders(&v, &mut rng, center, marched[actor.index()] == t);
+            let cmd = orders(&sim, &v, &mut rng, center, marched[actor.index()] == t);
             if cmd == Command::EndTurn {
                 npc.finish_major(&v);
             }

@@ -50,15 +50,6 @@ fn order(actor: PlayerId, prophet: UnitId, kind: ReligionKind, name: Option<&str
 #[test]
 fn founding_rejects_invalid_names_and_claimed_icons_but_accepts_duplicate_names() {
     let (mut sim, [(_, a), (_, b)]) = start();
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.founding_religions(a).eq(ReligionKind::ALL));
-    assert_eq!(view.founding_religions(b).count(), 0);
-    assert_eq!(
-        view.founding_religions(a)
-            .filter(|k| k.requires_custom_name())
-            .count(),
-        12
-    );
     let before = sim.snapshot();
     for (kind, name) in [
         (Custom1, None),
@@ -74,11 +65,6 @@ fn founding_rejects_invalid_names_and_claimed_icons_but_accepts_duplicate_names(
     let name = "星".repeat(32);
     sim.execute(A, order(A, a, Custom12, Some(&name))).unwrap();
     let mut sim = checkpoint(&sim, |w| w.set_active_player(B));
-    let view = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(
-        view.founding_religions(b)
-            .eq(ReligionKind::ALL.into_iter().take(23))
-    );
     let before = sim.snapshot();
     assert!(
         sim.execute(B, order(B, b, Custom12, Some("Other")))
@@ -90,7 +76,7 @@ fn founding_rejects_invalid_names_and_claimed_icons_but_accepts_duplicate_names(
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let mut identities = view
         .founded_religions()
-        .map(|id| view.religion_identity(id).unwrap());
+        .map(|id| sim.state().religion_identity(id).unwrap());
     for kind in [Custom12, Custom1] {
         let identity = identities.next().unwrap();
         assert_eq!(identity.kind(), kind);
@@ -144,8 +130,8 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
         [Target::Religion(chinese), Target::Religion(roman)]
     );
     assert_eq!(
-        view.religion_identity(roman).unwrap().name(),
-        view.religion_identity(chinese).unwrap().name()
+        sim.state().religion_identity(roman).unwrap().name(),
+        sim.state().religion_identity(chinese).unwrap().name()
     );
     for (actor, id) in [(A, chinese), (B, roman)] {
         sim.execute(
@@ -243,7 +229,10 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         Some(home.turn())
     );
     assert_eq!(home.own_city(city).unwrap().majority_religion(), Some(id));
-    assert_eq!(home.live_score().beliefs, 0);
+    assert_eq!(
+        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A).beliefs,
+        0
+    );
     assert_eq!(home.pending_beliefs().count(), 9);
     assert!(
         home.pending_beliefs()
@@ -267,16 +256,24 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         }
     });
     for &apostle in &apostles[..2] {
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(view.can_evangelize(apostle));
+        assert!(
+            c6_sim::progression::religion::can_earn_belief(sim.rules(), sim.state(), A, apostle,)
+                .is_ok()
+        );
         sim.execute(A, Command::Religion(ReligionOrder::Evangelize { apostle }))
             .unwrap();
         sim = checkpoint(&sim, |_| {});
         assert!(sim.state().units().get(apostle).is_none());
     }
     let home = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(!home.can_evangelize(apostles[2]));
-    assert_eq!(home.live_score().beliefs, 2);
+    assert!(
+        !c6_sim::progression::religion::can_earn_belief(sim.rules(), sim.state(), A, apostles[2],)
+            .is_ok()
+    );
+    assert_eq!(
+        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A).beliefs,
+        2
+    );
     assert_eq!(home.player().religion_progress.unspent_beliefs, 2);
     let before = home.player().ages.era_score;
     let enhancer = belief("scripture");
@@ -288,13 +285,6 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     );
     assert!(sim.obligations(A).contains(&ChooseBelief));
     sim.execute(A, select(BeliefId::Tithe)).unwrap();
-    let away = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(away.religion_beliefs(id).eq([
-        BeliefId::WorkEthic,
-        worship,
-        enhancer,
-        BeliefId::Tithe
-    ]));
     assert_eq!(
         sim.state().players().get(A).unwrap().ages.era_score,
         before + 4

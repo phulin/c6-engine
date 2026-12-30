@@ -47,14 +47,13 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         }),
     )
     .unwrap();
-    assert!(view(&sim, A).gossip_reports().is_empty());
-    assert_eq!(view(&sim, B).gossip_reports().len(), 1);
+    assert!(sim.state().intelligence().reports(A).is_empty());
+    assert_eq!(sim.state().intelligence().reports(B).len(), 1);
     assert_eq!(
-        view(&sim, B).gossip_reports()[0].kind,
+        sim.state().intelligence().reports(B)[0].kind,
         Gossip::Pantheon(belief)
     );
-    let s = view(&sim, C);
-    let messages = s.gossip_reports();
+    let messages = sim.state().intelligence().reports(C);
     assert_eq!(messages.len(), 2);
     assert_eq!(
         messages[1].kind,
@@ -163,15 +162,16 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
             .count(),
         1
     );
-    let high = view(&sim, B);
     assert_eq!(
-        high.gossip_reports()
+        sim.state()
+            .intelligence()
+            .reports(B)
             .iter()
             .map(|r| r.kind)
             .collect::<Vec<_>>(),
         [Gossip::WeaponBuilt(1); 2]
     );
-    assert!(view(&sim, C).gossip_reports().is_empty());
+    assert!(sim.state().intelligence().reports(C).is_empty());
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
     sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
     assert_eq!(
-        view(&sim, A).gossip_reports()[1].kind,
+        sim.state().intelligence().reports(A)[1].kind,
         Gossip::Civic(CivicKind::CodeOfLaws)
     );
 }
@@ -244,12 +244,12 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
     });
     let mut sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
-    let news = view(&sim, A).gossip_reports()[0];
+    let news = sim.state().intelligence().reports(A)[0];
     assert_eq!(
         (news.kind, news.subject, news.other),
         (Gossip::Razed, None, Some(B))
     );
-    assert!(view(&sim, C).gossip_reports().is_empty());
+    assert!(sim.state().intelligence().reports(C).is_empty());
 }
 
 #[test]
@@ -328,8 +328,10 @@ fn religion_founding_is_public_but_the_empire_majority_requires_secret_access() 
         )
     });
     for observer in [B, C] {
-        let v = view(&sim, observer);
-        assert_eq!(v.gossip_reports()[0].kind, Gossip::ReligionFounded(rel));
+        assert_eq!(
+            sim.state().intelligence().reports(observer)[0].kind,
+            Gossip::ReligionFounded(rel)
+        );
     }
     assert_eq!(
         sim.state()
@@ -417,12 +419,15 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
     let mut sim = reload(&sim, B, 1);
     sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().intelligence().concerts.len(), 2);
-    assert_eq!(view(&sim, A).gossip_reports().len(), 1);
-    assert_eq!(view(&sim, A).gossip_band_name(0), Some("Middle Beats"));
-    assert_eq!(view(&sim, A).gossip_band_name(1), None);
+    assert_eq!(sim.state().intelligence().reports(A).len(), 1);
+    assert_eq!(
+        sim.state().intelligence().band_name(A, 0),
+        Some("Middle Beats")
+    );
+    assert_eq!(sim.state().intelligence().band_name(A, 1), None);
     for observer in [B, C] {
-        assert!(view(&sim, observer).gossip_reports().is_empty());
-        assert_eq!(view(&sim, observer).gossip_band_name(0), None);
+        assert!(sim.state().intelligence().reports(observer).is_empty());
+        assert_eq!(sim.state().intelligence().band_name(observer, 0), None);
     }
 }
 

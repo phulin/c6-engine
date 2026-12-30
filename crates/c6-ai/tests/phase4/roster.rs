@@ -213,9 +213,11 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
         .unwrap()
         .0;
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .city_state(minor),
+        sim.state()
+            .players()
+            .get(minor)
+            .filter(|_| minor == A || PlayerView::from_simulator(&sim, A).unwrap().has_met(minor))
+            .and_then(|p| p.city_state),
         None
     );
     state
@@ -225,8 +227,24 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );
     let view = PlayerView::from_simulator(&resumed, A).unwrap();
-    assert_eq!(view.city_state(minor), Some(Wolin));
-    assert_eq!(view.city_state(B), None);
+    assert_eq!(
+        resumed
+            .state()
+            .players()
+            .get(minor)
+            .filter(|_| minor == A || view.has_met(minor))
+            .and_then(|p| p.city_state),
+        Some(Wolin)
+    );
+    assert_eq!(
+        resumed
+            .state()
+            .players()
+            .get(B)
+            .filter(|_| B == A || view.has_met(B))
+            .and_then(|p| p.city_state),
+        None
+    );
 }
 
 #[test]
@@ -243,7 +261,10 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     );
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.has_met(C));
-    assert_eq!(view.city_state_quest(C), None);
+    assert_eq!(
+        view.has_met(C).then(|| sim.world().quest(A, C)).flatten(),
+        None
+    );
     assert!(!view.is_discovered(plot(21)));
     sim.execute(
         A,
@@ -251,11 +272,17 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     )
     .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let quest = view.city_state_quest(C).unwrap();
+    let quest = view
+        .has_met(C)
+        .then(|| sim.world().quest(A, C))
+        .flatten()
+        .unwrap();
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .city_state_quest(C),
+            .has_met(C)
+            .then(|| sim.world().quest(B, C))
+            .flatten(),
         None
     );
     for p in sim.state().board().geometry().neighborhood(plot(21), 1) {
@@ -268,7 +295,12 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
     );
     let cold = PlayerView::from_simulator(&resumed, A).unwrap();
-    assert_eq!(cold.city_state_quest(C), Some(quest));
+    assert_eq!(
+        cold.has_met(C)
+            .then(|| resumed.world().quest(A, C))
+            .flatten(),
+        Some(quest)
+    );
     assert_eq!(
         cold.iter_legal_step_moves(unit).collect::<Vec<_>>(),
         view.iter_legal_step_moves(unit).collect::<Vec<_>>()

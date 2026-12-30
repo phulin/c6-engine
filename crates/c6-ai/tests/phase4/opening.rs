@@ -568,7 +568,10 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
         let mut sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.policy_slots(), [0; 4]);
-        assert_eq!(view.anarchy_turns(GovernmentKind::Chiefdom), 0);
+        assert_eq!(
+            c6_sim::progression::government::anarchy_turns(view.player(), GovernmentKind::Chiefdom),
+            0
+        );
         assert_eq!(
             sim.obligations(A).contains(&Obligation::ConsiderGovernment),
             offset <= 1

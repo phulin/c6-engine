@@ -47,12 +47,16 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
         spawn(w, B, UnitKind::Settler, 22);
         spawn(w, A, UnitKind::Warrior, 11)
     });
-    assert!(view(&sim).can_automate_explore(unit));
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_automate_explore(unit)
-    );
+    assert!(c6_sim::movement::exploration::can_automate_explore(
+        sim.world(),
+        view(&sim).actor(),
+        unit
+    ));
+    assert!(!c6_sim::movement::exploration::can_automate_explore(
+        sim.world(),
+        B,
+        unit
+    ));
     let known = view(&sim).player().discovered.count_ones();
     issue(&mut sim, AutomateExplore { unit });
     let u = *view(&sim).own_unit(unit).unwrap();
@@ -73,7 +77,11 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
     issue(&mut stopped, Cancel { unit });
     next(&mut stopped);
     assert_eq!(view(&stopped).own_unit(unit).unwrap().plot, u.plot);
-    assert!(view(&stopped).ready_to_move(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        stopped.state(),
+        view(&stopped).actor(),
+        unit
+    ));
     next(&mut saved);
     next(&mut sim);
     assert_ne!(view(&sim).own_unit(unit).unwrap().plot, u.plot);
@@ -114,7 +122,14 @@ fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_p
             }
             id
         });
-        assert!(!view(&sim).can_automate_explore(unit), "case {case}");
+        assert!(
+            !c6_sim::movement::exploration::can_automate_explore(
+                sim.world(),
+                view(&sim).actor(),
+                unit
+            ),
+            "case {case}"
+        );
         assert!(
             sim.execute(A, Command::Movement(AutomateExplore { unit }))
                 .is_err()
@@ -144,7 +159,11 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
             id
         });
         next(&mut sim);
-        assert!(view(&sim).ready_to_move(unit));
+        assert!(c6_sim::movement::orders::ready_to_move(
+            sim.state(),
+            view(&sim).actor(),
+            unit
+        ));
         assert_eq!(view(&sim).own_unit(unit).unwrap().plot, plot(10));
     }
 }

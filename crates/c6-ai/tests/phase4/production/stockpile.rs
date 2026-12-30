@@ -343,8 +343,7 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
     set(&mut sim, city, Train(UnitKind::Swordsman));
     assert_eq!(balance(&sim, ResourceKind::Iron), (82, 62));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let iron = view
-        .strategic_balances()
+    let iron = c6_sim::economy::stockpile::balances(sim.rules(), sim.state(), view.player())
         .into_iter()
         .find(|b| b.resource == ResourceKind::Iron)
         .unwrap();
@@ -376,9 +375,11 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
             w.pillage_building(city, BuildingKind::Lighthouse);
         });
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .stockpile_capacity(),
+            c6_sim::economy::stockpile::capacity(
+                sim.rules(),
+                sim.state(),
+                PlayerView::from_simulator(&sim, A).unwrap().player()
+            ),
             if leader.is_some() { 100 } else { 80 }
         );
     }

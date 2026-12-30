@@ -25,8 +25,8 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
     let mut s = sim.snapshot();
     settle(&mut s, A);
     let snapshot = Simulator::from_snapshot(s.clone());
-    let view = PlayerView::from_simulator(&snapshot, A).unwrap();
-    let ledger = view.international_tourism();
+    let ledger =
+        c6_sim::progression::culture::international_tourism(snapshot.rules(), snapshot.state(), A);
     // Unmet C stays hidden. Show allocated visitors even when the
     // accumulated balance would otherwise entitle A to four.
     assert_eq!(
@@ -90,9 +90,14 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
         assert_eq!(s, restored);
         let sim = Simulator::from_snapshot(restored);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.visiting_tourists(), 1);
-        assert_eq!(view.culturally_dominant_over(B), dominant);
-        assert_eq!(view.turns_until_dominant(B), dominant.then_some(0));
+        assert_eq!(
+            c6_sim::progression::culture::visiting_tourists(sim.state(), A),
+            1
+        );
+        assert_eq!(
+            view.player().tourism.dominant_over.contains(B.index()),
+            dominant
+        );
         assert_eq!(domestic_tourists(&s, B), citizens - 1);
         assert_eq!(evaluate_culture_victory(&s).is_some(), victory);
     }
@@ -284,12 +289,22 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
     });
     let mut s = sim.snapshot();
     let check = |s: &GameState, b, c, victory| {
+        let from = &s.players().get(A).unwrap().tourism.from;
+        for (id, expected) in [(B, b), (C, c)] {
+            let known = s.diplomacy().has_met(A, id);
+            assert_eq!(
+                known
+                    .then(|| from[id.index()].turns_until_dominant)
+                    .flatten(),
+                expected
+            );
+        }
         let restored = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
         let sim = Simulator::from_snapshot(restored);
-        let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.turns_until_dominant(B), b);
-        assert_eq!(v.turns_until_dominant(C), c);
-        assert_eq!(v.turns_until_culture_victory(), victory);
+        assert_eq!(
+            c6_sim::progression::culture::turns_until_culture_victory(sim.state(), A),
+            victory
+        );
     };
     settle(&mut s, A);
     check(&s, None, None, None);

@@ -52,12 +52,7 @@ fn offer(terms: Terms) -> deals::Order {
 #[test]
 fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
     let mut s = duel();
-    let q = view(&s, A).deal_assets(B, A).unwrap();
-    assert_eq!(q, view(&s, B).deal_assets(B, A).unwrap());
-    assert_eq!((q.gold, q.favor, q.open_borders), (10, 31, true));
-    assert!(q.gold_per_turn > 0);
-    assert!(view(&s, C).deal_assets(B, A).is_none());
-    let n = q.gold_per_turn;
+    let n = economy::treasury::tradable_income(s.rules(), s.state(), B) as u16;
     let bundle = |request| Terms {
         give: pay(10, 1, 0),
         request,
@@ -67,8 +62,15 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
         check(&mut s, offer(bundle(request)), false);
     }
     check(&mut s, offer(bundle(pay(10, n, 31))), true);
-    assert_eq!(view(&s, A).deal_assets(B, A).unwrap(), q);
-    assert!(view(&s, C).iter_deals().next().is_none());
+    assert!(
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(C).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
+            .next()
+            .is_none()
+    );
     let first = pending(&s);
     let mut s = change(&s, B, |w| w.player_mut(A).unwrap().set_gold(999));
     check(&mut s, Accept { from: A }, false);
@@ -80,7 +82,7 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
             ..Default::default()
         },
     };
-    let a = view(&s, B).deal_assets(A, B).unwrap().gold_per_turn;
+    let a = economy::treasury::tradable_income(s.rules(), s.state(), A) as u16;
     for request in [pay(10, 1, 31), pay(9, a + 1, 31), pay(9, 1, 32)] {
         check(&mut s, counter(request), false);
     }
@@ -95,12 +97,15 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
         10 * 6400 - c6_sim::state::income::TICK
     );
     assert_eq!(view(&s, B).player().diplomatic_favor, 62);
-    assert_eq!(view(&s, A).deal_assets(B, A).unwrap().gold_per_turn, 1);
     assert_eq!(
-        view(&s, B).deal_assets(A, B).unwrap().gold_per_turn,
-        a + n - 1
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(A).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
+            .count(),
+        1
     );
-    assert_eq!(view(&s, A).iter_deals().count(), 1);
 }
 
 #[test]
@@ -134,7 +139,6 @@ fn promise_spending_invalidates_pending_favor_until_refunded() {
     )
     .unwrap();
     let mut s = change(&s, B, |_| {});
-    assert_eq!(view(&s, B).deal_assets(A, B).unwrap().favor, 1);
     let accept = AcceptOffer {
         proposal: pending(&s),
     };
@@ -162,20 +166,18 @@ fn promise_spending_invalidates_pending_favor_until_refunded() {
 #[test]
 fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
     let mut s = duel();
-    let q = view(&s, A).demand_assets(B).unwrap();
-    assert_eq!((q.gold, q.favor, q.open_borders), (0, 0, false));
-    for request in [pay(1, 1, 0), pay(0, 1, 1), pay(0, q.gold_per_turn + 1, 0)] {
+    let income = economy::treasury::tradable_income(s.rules(), s.state(), B) as u16;
+    for request in [pay(1, 1, 0), pay(0, 1, 1), pay(0, income + 1, 0)] {
         check(&mut s, Demand { to: B, request }, false);
     }
     check(
         &mut s,
         Demand {
             to: B,
-            request: pay(0, q.gold_per_turn, 0),
+            request: pay(0, income, 0),
         },
         true,
     );
-    assert!(view(&s, A).demand_assets(B).is_none());
     let mut s = change(&s, B, |_| {});
     let proposal = pending(&s);
     check(
@@ -190,7 +192,6 @@ fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
         false,
     );
     check(&mut s, Accept { from: A }, true);
-    assert_eq!(view(&s, A).deal_assets(B, A).unwrap().gold_per_turn, 0);
     // A saved demand can contain manager-level items absent from the picker.
     let mut loaded = change(&duel(), B, |w| {
         w.add_deal(Deal {
@@ -218,8 +219,7 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
         w.set_war(A, B, true);
         w.set_turn(11);
     });
-    assert!(view(&s, A).demand_assets(B).is_none());
-    let mut terms = view(&s, A).peace_terms(B).unwrap();
+    let mut terms = c6_sim::diplomacy::conquest::peace_terms(s.state(), A, B).unwrap();
     terms.give = pay(5, 1, 0);
     terms.request = pay(11, 1, 31);
     check(&mut s, offer(terms.clone()), false);
@@ -233,7 +233,9 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
     assert!(!s.state().is_at_war(A, B));
     assert_eq!(view(&s, A).player().diplomatic_favor, 62);
     assert_eq!(
-        view(&s, A).demand_opinion_of_me(B),
+        view(&s, A)
+            .has_met(B)
+            .then(|| { s.world().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }
@@ -297,7 +299,14 @@ fn friendship_and_renewal_are_standalone_and_cannot_replace_a_bargain() {
     );
     assert_eq!(
         view(&final_day, B)
-            .alliance_progress(A)
+            .relation(A)
+            .and_then(|r| r.alliance_kind)
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(
+                final_day.rules(),
+                final_day.state(),
+                B,
+                A
+            ))
             .unwrap()
             .turns_remaining,
         30
@@ -322,17 +331,22 @@ fn friendship_and_renewal_are_standalone_and_cannot_replace_a_bargain() {
         },
         false,
     );
-    let before = view(&s, A).deal_assets(A, B).unwrap();
+
     check(&mut s, Accept { from: A }, true);
-    assert_eq!(view(&s, A).deal_assets(A, B).unwrap(), before);
     assert!(
-        view(&s, A)
-            .iter_deals()
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(A).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
             .any(|d| d.terms.give.gold_per_turn == 1 && d.expires == 31)
     );
     assert!(
-        view(&s, A)
-            .iter_deals()
+        s.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(A).is_some() && !(d.active && s.state().is_at_war(d.from, d.to)))
             .any(|d| d.terms.alliance == Some(Research) && d.expires == 60)
     );
 }

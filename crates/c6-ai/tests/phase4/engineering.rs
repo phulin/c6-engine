@@ -36,8 +36,23 @@ fn adjacent_tunnel_checks_its_origin_and_installs_the_best_unit_route_for_free()
             unit
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.can_build_tunnel(unit, plot(7)), valid);
-        assert!(!view.can_build_tunnel(unit, plot(5)));
+        assert_eq!(
+            c6_sim::movement::infrastructure::can_build_tunnel(
+                sim.rules(),
+                sim.state(),
+                A,
+                unit,
+                plot(7),
+            ),
+            valid
+        );
+        assert!(!c6_sim::movement::infrastructure::can_build_tunnel(
+            sim.rules(),
+            sim.state(),
+            A,
+            unit,
+            plot(5),
+        ));
         assert!(
             !view
                 .legal_improvements(unit)
@@ -245,10 +260,12 @@ fn route_pillage_uses_war_and_movement_rules_but_has_no_plunder_and_preserves_th
             w.edit_unit(unit, |u| u.movement = MovementPoints::from_q8(q8));
             (unit, spawn(w, A, UnitKind::MilitaryEngineer, x))
         });
-        let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.can_pillage_route(unit), legal);
-        assert!(!view.can_pillage_route(engineer));
-        assert!(!view.can_repair_route(engineer));
+        assert_eq!(
+            c6_sim::economy::routes::pillage(sim.rules(), sim.state(), A, unit).is_ok(),
+            legal
+        );
+        assert!(!c6_sim::economy::routes::pillage(sim.rules(), sim.state(), A, engineer).is_ok());
+        assert!(!c6_sim::economy::routes::repair(sim.rules(), sim.state(), A, engineer).is_some());
         let gold = sim.state().players().get(A).unwrap().gold;
         let order = Command::Combat(CombatOrder::PillageRoute { unit });
         assert_eq!(sim.execute(A, order).is_ok(), legal);
@@ -261,11 +278,7 @@ fn route_pillage_uses_war_and_movement_rules_but_has_no_plunder_and_preserves_th
         assert_eq!(b.route(plot(x)), RouteTier::None);
         assert_eq!(b.route_tier(plot(x)), RouteTier::Railroad);
         assert!(!b.is_improvement_pillaged(plot(x)));
-        assert!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .can_repair_route(engineer)
-        );
+        assert!(c6_sim::economy::routes::repair(sim.rules(), sim.state(), A, engineer).is_some());
         sim.execute(A, Command::Unit(UnitOrder::RepairRoute { unit: engineer }))
             .unwrap();
         assert_eq!(sim.state().board().route(plot(x)), RouteTier::Railroad);
@@ -305,11 +318,7 @@ fn religious_charges_do_not_repair_and_advanced_route_pillage_costs_one_move() {
         moves.spend(MovementPoints::from_whole(1))
     );
     assert!(sim.state().units().get(missionary).unwrap().charges > 0);
-    assert!(
-        !PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .can_repair_route(missionary)
-    );
+    assert!(!c6_sim::economy::routes::repair(sim.rules(), sim.state(), A, missionary).is_some());
     assert!(
         sim.execute(
             A,

@@ -220,9 +220,26 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
         assert_eq!(w.state().rng().gameplay, expected);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let offered: Vec<_> = view.spy_promotions(0).collect();
+    let offered: Vec<_> = sim
+        .rules()
+        .promotions
+        .iter()
+        .map(|p| p.kind)
+        .filter(|&promotion| {
+            view.can_order_spy(c6_sim::espionage::Order::Promote { spy: 0, promotion })
+        })
+        .collect();
     assert_eq!(offered.len(), 3);
-    assert_eq!(view.spy_promotions(1).collect::<Vec<_>>(), [promo]);
+    assert_eq!(
+        sim.rules()
+            .promotions
+            .iter()
+            .map(|p| p.kind)
+            .filter(|&promotion| view
+                .can_order_spy(c6_sim::espionage::Order::Promote { spy: 1, promotion }))
+            .collect::<Vec<_>>(),
+        [promo]
+    );
     for index in [2, 3] {
         assert_eq!(
             view.player().espionage.spies[index]

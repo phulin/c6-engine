@@ -110,10 +110,27 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
         assert!(u.movement.is_zero() && u.acted_this_turn);
         for actor in [A, B, C] {
             let v = PlayerView::from_simulator(&sim, actor).unwrap();
-            assert_eq!(v.captured_from(id), (actor == A).then_some(B));
-            assert_eq!(v.can_embark(id), actor == A);
-            assert!(!v.can_embark(old));
-            assert_eq!(v.captured_from(old), None);
+            assert_eq!(
+                v.own_unit(id)
+                    .and_then(|_| sim.state().captured_from(id))
+                    .filter(|&id| v.has_met(id)),
+                (actor == A).then_some(B)
+            );
+            assert_eq!(
+                (v.own_unit(id).is_some()
+                    && c6_sim::movement::can_embark(sim.rules(), sim.state(), id)),
+                actor == A
+            );
+            assert!(
+                !(v.own_unit(old).is_some()
+                    && c6_sim::movement::can_embark(sim.rules(), sim.state(), old))
+            );
+            assert_eq!(
+                v.own_unit(old)
+                    .and_then(|_| sim.state().captured_from(old))
+                    .filter(|&id| v.has_met(id)),
+                None
+            );
         }
     }
 }

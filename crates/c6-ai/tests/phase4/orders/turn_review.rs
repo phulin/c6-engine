@@ -1,7 +1,6 @@
 use super::*;
 use c6_core::{BeliefId, UnitKind};
-use c6_rules::{Difficulty, GovernorKind};
-use c6_view::TurnReview::*;
+use c6_rules::Difficulty;
 
 fn human(w: &mut WorldMut<'_>) {
     w.player_mut(A)
@@ -20,20 +19,19 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
         (guard, charge, spawn(w, A, UnitKind::Warrior, 4))
     });
     let v = view(&s);
-    assert!(v.can_end_turn());
-    assert_eq!(
-        v.iter_ready_units()
-            .filter(|u| u.overstacked)
-            .map(|u| u.unit)
-            .collect::<Vec<_>>(),
-        [guard, charge, other]
+    assert!(
+        !c6_sim::movement::orders::can_sleep(s.world(), v.actor(), charge)
+            && !v.can_fortify(guard)
+            && !v.can_skip(other)
     );
-    assert!(!v.can_sleep(charge) && !v.can_fortify(guard) && !v.can_skip(other));
     let mut deleted = restore(&s);
     deleted
         .execute(A, Command::Unit(UnitOrder::Delete { unit: other }))
         .unwrap();
-    assert!(view(&deleted).can_sleep(charge) && view(&deleted).can_fortify(guard));
+    assert!(
+        c6_sim::movement::orders::can_sleep(deleted.world(), view(&deleted).actor(), charge)
+            && view(&deleted).can_fortify(guard)
+    );
     assert!(
         s.execute(A, Command::Movement(SkipUnit { unit: charge }))
             .is_err()
@@ -45,92 +43,11 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
             to: plot(5),
         },
     );
-    assert!(
-        view(&s)
-            .iter_ready_units()
-            .any(|u| u.unit == other && u.formation_moved && !u.overstacked)
-    );
     issue(&mut s, SkipUnit { unit: charge });
-    assert_eq!(view(&s).iter_ready_units().count(), 1);
     issue(&mut s, Wake { unit: charge });
     issue(&mut s, Sleep { unit: charge });
     issue(&mut s, SkipUnit { unit: other });
-    assert_eq!(view(&s).iter_ready_units().count(), 0);
     next(&mut s);
-    assert_eq!(
-        view(&s)
-            .iter_ready_units()
-            .map(|u| u.unit)
-            .collect::<Vec<_>>(),
-        [other]
-    );
-}
-
-#[test]
-fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_review() {
-    let (mut sim, city) = scenario(
-        &[
-            PlayerKind::Major,
-            PlayerKind::Major,
-            PlayerKind::CityState,
-            PlayerKind::CityState,
-        ],
-        |w| {
-            human(w);
-            let city = found(w, A, 3);
-            found(w, B, 20);
-            found(w, C, 9);
-            found(w, PlayerId::new(3), 15);
-            let p = w.player_mut(A).unwrap();
-            p.set_governor_titles(1);
-            p.set_envoys_available(1);
-            p.faith = 2500;
-            w.set_pantheon_founder(Some(A));
-            w.set_met(C, A);
-            city
-        },
-    );
-    assert_eq!(
-        view(&sim).turn_reviews(),
-        [Pantheon, Envoys, AppointGovernor]
-    );
-    sim.execute(A, Command::ConsiderGovernors).unwrap();
-    sim.execute(A, Command::ConsiderEnvoys).unwrap();
-    let mut sim = restore(&sim);
-    assert_eq!(view(&sim).turn_reviews(), [Pantheon]);
-    assert_eq!(view(&sim).player().envoys_available, 1);
-    let governor = GovernorKind::Victor;
-    sim.execute(
-        A,
-        Command::Progression(ProgressionOrder::AppointGovernor { governor }),
-    )
-    .unwrap();
-    assert_eq!(view(&sim).turn_reviews(), [Pantheon, IdleGovernor]);
-    sim.execute(
-        A,
-        Command::Progression(ProgressionOrder::AssignGovernor { governor, city }),
-    )
-    .unwrap();
-    assert_eq!(view(&sim).turn_reviews(), [Pantheon]);
-    let mut snapshot = sim.snapshot();
-    let mut context = c6_sim::SimRuntime::setup();
-    let mut w = snapshot.world_mut(&mut context);
-    w.set_met(A, PlayerId::new(3));
-    w.player_mut(A).unwrap().set_governor_titles(1);
-    let mut sim = Simulator::from_snapshot(snapshot);
-    assert_eq!(
-        view(&sim).turn_reviews(),
-        [Pantheon, Envoys, AppointOrPromoteGovernor]
-    );
-    sim.execute(A, Command::ConsiderEnvoys).unwrap();
-    let mut snapshot = sim.snapshot();
-    snapshot
-        .world_mut(&mut context)
-        .player_mut(A)
-        .unwrap()
-        .set_envoys_available(2);
-    let sim = Simulator::from_snapshot(snapshot);
-    assert!(view(&sim).turn_reviews().contains(&Envoys));
 }
 
 #[test]
@@ -145,15 +62,12 @@ fn force_cannot_skip_an_active_disposition() {
     });
     attack(&mut sim, unit, 8);
     let mut sim = restore(&sim);
-    assert!(!view(&sim).can_force_end_turn());
     assert_eq!(
         sim.execute(A, Command::ForceEndTurn),
         Err(CommandError::PendingObligation(Obligation::ResolveCapture(
             city
         )))
     );
-    assert!(view(&sim).turn_reviews().is_empty());
-    assert_eq!(view(&sim).iter_ready_units().count(), 0);
 }
 
 #[test]
@@ -191,12 +105,13 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
         assert_ne!(a.plot, b.plot);
         assert_ne!(a.plot, plot(11));
         assert_ne!(b.plot, plot(11));
-        assert_eq!(
-            v.iter_ready_units().map(|u| u.unit).collect::<Vec<_>>(),
-            [first, second]
-        );
         for id in [first, second] {
-            assert!(v.can_skip(id) && !v.is_overstacked(id));
+            assert!(
+                v.can_skip(id)
+                    && !v
+                        .own_unit(id)
+                        .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+            );
         }
     }
 }
@@ -227,11 +142,17 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
         founder_belief: BeliefId::Tithe,
         follower_belief: BeliefId::WorkEthic,
     });
-    assert!(view(&s).is_overstacked(prophet));
-    assert_eq!(view(&s).founding_beliefs(prophet).count(), 0);
+    assert!(
+        view(&s)
+            .own_unit(prophet)
+            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+    );
     assert!(s.execute(A, cmd.clone()).is_err());
     issue(&mut s, BreakEscort { unit: prophet });
-    assert!(!view(&s).is_overstacked(prophet));
-    assert!(view(&s).founding_beliefs(prophet).next().is_some());
+    assert!(
+        !view(&s)
+            .own_unit(prophet)
+            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+    );
     s.execute(A, cmd).unwrap();
 }

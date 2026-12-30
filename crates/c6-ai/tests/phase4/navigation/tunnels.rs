@@ -51,7 +51,10 @@ fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
             spawn(w, A, UnitKind::Warrior, 2)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(v.can_cross_tunnel(u, plot(10)));
+        assert!(
+            v.spatial_queries(Default::default())
+                .can_cross_tunnel(u, plot(10))
+        );
         let mut q = v.spatial_queries(Default::default());
         let path = q.route(u, plot(10)).unwrap();
         assert_eq!(path.len(), 1);
@@ -114,7 +117,10 @@ fn a_shared_tunnel_cannot_bypass_adjacent_terrain() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.distance(plot(2), plot(27)), 1);
     assert_eq!(v.distance(plot(3), plot(27)), 1);
-    assert!(!v.can_cross_tunnel(u, plot(3)));
+    assert!(
+        !v.spatial_queries(Default::default())
+            .can_cross_tunnel(u, plot(3))
+    );
     assert!(
         !v.spatial_queries(Default::default())
             .route(u, plot(3))
@@ -145,7 +151,10 @@ fn pillage_closes_a_tunnel_exit_in_fog() {
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.is_visible(plot(11)));
-    assert!(!v.can_cross_tunnel(u, plot(12)));
+    assert!(
+        !v.spatial_queries(Default::default())
+            .can_cross_tunnel(u, plot(12))
+    );
     assert!(
         v.spatial_queries(Default::default())
             .ordered(u, plot(12), MovePolicy::KNOWN)
@@ -169,7 +178,10 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
         spawn(w, A, UnitKind::Warrior, 2)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(!v.can_cross_tunnel(u, plot(10)));
+    assert!(
+        !v.spatial_queries(Default::default())
+            .can_cross_tunnel(u, plot(10))
+    );
     let mut q = v.spatial_queries(Default::default());
     let path = q.ordered(u, plot(11), MovePolicy::KNOWN).unwrap();
     assert!(path[0].tunnel && !path[0].can_stop);
@@ -207,7 +219,10 @@ fn tunnel_built_after_exploration_opens_a_fogged_exit_without_reporting_the_rail
     let exit = v.remembered_plot(plot(11)).unwrap();
     assert_eq!(exit.improvement, ImprovementKind::MountainTunnel);
     assert_eq!(exit.route, RouteTier::None);
-    assert!(v.can_cross_tunnel(unit, plot(12)));
+    assert!(
+        v.spatial_queries(Default::default())
+            .can_cross_tunnel(unit, plot(12))
+    );
     assert!(
         v.spatial_queries(Default::default())
             .route(unit, plot(12))

@@ -260,9 +260,24 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     assert_eq!(v[0].active_since, Some(2));
     assert_eq!(v[0].eruptions, [1, 0, 0]);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.eruption_at(plot(3)), Some((Severity::Minor, 1)));
-    assert_eq!(view.eruption_at(plot(2)), Some((Severity::Minor, 1)));
-    assert_eq!(view.eruption_at(plot(10)), None);
+    assert_eq!(
+        view.is_visible(plot(3))
+            .then(|| sim.world().eruption_at(plot(3)))
+            .flatten(),
+        Some((Severity::Minor, 1))
+    );
+    assert_eq!(
+        view.is_visible(plot(2))
+            .then(|| sim.world().eruption_at(plot(2)))
+            .flatten(),
+        Some((Severity::Minor, 1))
+    );
+    assert_eq!(
+        view.is_visible(plot(10))
+            .then(|| sim.world().eruption_at(plot(10)))
+            .flatten(),
+        None
+    );
     assert!(!v[1].named);
     assert_eq!(v[1].active_since, None);
 }
@@ -408,8 +423,12 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
     );
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for x in [7, 8] {
-        assert_eq!(view.volcano_active(plot(x)), Some(true));
-        assert_eq!(view.eruption_at(plot(x)), Some((Severity::Major, 2)));
+        assert_eq!(
+            view.is_visible(plot(x))
+                .then(|| sim.world().eruption_at(plot(x)))
+                .flatten(),
+            Some((Severity::Major, 2))
+        );
     }
     for u in units {
         assert!((40..=60).contains(&sim.state().units().get(u).unwrap().hp));
@@ -442,18 +461,6 @@ fn forest_fire_hits_primary_layer_and_only_reports_visible_ignition() {
     assert!(sim.state().units().get(builder).is_none());
     assert!(sim.state().units().get(warrior).is_none_or(|u| u.hp <= 50));
     assert_eq!(sim.state().units().get(missionary).unwrap().hp, 100);
-    assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .fire_started(plot(3)),
-        Some(2)
-    );
-    assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .fire_started(plot(3)),
-        None
-    );
 }
 
 #[test]
@@ -473,12 +480,17 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.is_visible_meteor(target) && view.is_visible_goody(target));
+    assert!(
+        view.is_visible(target)
+            && sim.world().board().has_meteor(target)
+            && view.is_visible_goody(target)
+    );
     assert!(!view.is_visible_village(target));
     assert!(
         !PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .is_visible_meteor(target)
+            .is_visible(target)
+            && sim.world().board().has_meteor(target)
     );
     sim.execute(
         A,

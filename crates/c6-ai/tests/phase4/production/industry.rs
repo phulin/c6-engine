@@ -78,7 +78,10 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let sim = resume(w.state());
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         let output = |k| view.building_output(city, k).unwrap();
-        assert_eq!(view.stockpile_capacity(), 50);
+        assert_eq!(
+            c6_sim::economy::stockpile::capacity(sim.rules(), sim.state(), view.player()),
+            50
+        );
         // Isolate the raw building yields with the same power supply.
         // Without the Prince AI bonus, power exactly doubles production.
         let mut control = sim.snapshot();
@@ -170,7 +173,11 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     assert_eq!(view.available_strategic_resource(ResourceKind::Aluminum), 0);
     assert_eq!(view.own_unit(flight).unwrap().fuel_penalty, 420);
     assert_eq!(s.climate().unit_emissions, 0);
-    assert!(!view.can_rest_repair(flight));
+    assert!(!c6_sim::movement::orders::can_rest_repair(
+        sim.world(),
+        A,
+        flight
+    ));
     assert_eq!(
         economy::actions::prepare_upgrade(r, &s, A, flight)
             .unwrap()
@@ -184,7 +191,11 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     economy::power::settle(&mut w, A);
     let restored = resume(w.state());
     let view = PlayerView::from_simulator(&restored, A).unwrap();
-    assert!(view.can_rest_repair(flight));
+    assert!(c6_sim::movement::orders::can_rest_repair(
+        restored.world(),
+        A,
+        flight
+    ));
     assert_eq!(view.own_unit(flight).unwrap().fuel_penalty, 0);
     assert_eq!(
         view.available_strategic_resource(ResourceKind::Aluminum),

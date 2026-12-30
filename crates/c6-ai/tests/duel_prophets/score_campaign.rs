@@ -30,9 +30,6 @@ fn ballot(v: &PlayerView<'_>, issue: Issue) -> Command {
 
 impl Policy for Capital {
     fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-        if v.player().religion.is_none() || v.live_score().specialty_districts == 0 {
-            return direct(v, rng);
-        }
         match v.iter_obligations().next() {
             None => Command::EndTurn,
             Some(Obligation::Vote(issue)) if !matches!(issue, Issue::Emergency(_)) => {
@@ -43,7 +40,7 @@ impl Policy for Capital {
                     .iter_city_construction(city)
                     .find(|x| matches!(x, RepairDistrict(_) | RepairBuilding(_) | Building(_)))
                     .or_else(|| {
-                        v.iter_district_sites(city)
+                        v.iter_producible_items(city)
                             .find(|x| matches!(x, District { kind, .. } if *kind == c6_core::DistrictKind::Campus))
                     })
                     .or_else(|| v.iter_city_projects(city).next())
@@ -116,7 +113,12 @@ fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
             .filter(|c| c.majority_religion() == Some(faith))
             .count() as u32;
     }
-    assert_eq!(v.live_score(), expected, "turn {} {actor:?}", v.turn());
+    assert_eq!(
+        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor),
+        expected,
+        "turn {} {actor:?}",
+        v.turn()
+    );
     let empire = 5 * expected.cities
         + expected.population
         + 2 * expected.specialty_districts
@@ -125,7 +127,7 @@ fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
     let history = expected.era_score + 5 * expected.great_people + 15 * expected.wonders;
     let research = 3 * expected.civics + 2 * expected.technologies;
     assert_eq!(
-        v.live_score().total(),
+        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor).total(),
         (empire + religion + history + research) as i32
     );
 }
@@ -228,7 +230,15 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             npc.decide(&sim)
         } else {
             npc.observe_major(&v);
-            let cmd = Capital.choose_command(&v, &mut rng);
+            let cmd = if v.player().religion.is_none()
+                || c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor)
+                    .specialty_districts
+                    == 0
+            {
+                direct(&sim, &v, &mut rng)
+            } else {
+                Capital.choose_command(&v, &mut rng)
+            };
             let s = &mut scores[actor.index()];
             match cmd {
                 Command::Vote(vote)
@@ -292,8 +302,10 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             v.player().score_turn,
             Some(if actor == ROME { 501 } else { 500 })
         );
-        assert!(v.can_extend_game());
-        assert!(v.live_score().foreign_conversions > 0);
+        assert!(sim.world().can_extend_game(actor));
+        assert!(
+            c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor).foreign_conversions > 0
+        );
     }
     reload(&mut sim, &mut npc, &mut rng);
     assert_eq!(

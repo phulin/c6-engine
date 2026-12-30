@@ -147,11 +147,7 @@ fn establish(
     step(sim, prophet, site);
     let mut combined = reload(sim);
     issue(&mut combined, cmd);
-    let kind = PlayerView::from_simulator(sim, actor)
-        .unwrap()
-        .founding_religions(prophet)
-        .next()
-        .unwrap();
+    let kind = sim.state().available_religions().next().unwrap();
     for action in [
         ReligionOrder::ActivateProphet { prophet },
         ReligionOrder::DefineReligion {
@@ -560,15 +556,12 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
         });
         let snapshot = sim.snapshot();
         assert!(
-            PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .forecast_spread(unit)
+            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), B, unit)
                 .is_none()
         );
-        let forecast = PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .forecast_spread(unit)
-            .unwrap();
+        let forecast =
+            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, unit)
+                .unwrap();
         assert_eq!(sim.state(), &snapshot);
         assert_eq!(
             (forecast.city, forecast.religion, forecast.remove_heresy),
@@ -608,10 +601,18 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
         .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::GreatProphet)
         .unwrap();
     let choices = |s: &Simulator| {
-        PlayerView::from_simulator(s, A)
-            .unwrap()
-            .founding_beliefs(prophet)
-            .collect::<Vec<_>>()
+        if c6_sim::progression::religion::founding_site(s.rules(), s.state(), A, prophet).is_err() {
+            return Vec::new();
+        }
+        s.rules()
+            .beliefs
+            .iter()
+            .filter(|b| {
+                b.kind != c6_rules::BeliefKind::Pantheon
+                    && !c6_sim::progression::religion::belief_claimed(s.state(), b.id)
+            })
+            .map(|b| b.id)
+            .collect()
     };
     issue(
         &mut sim,
@@ -637,9 +638,7 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
     let first = buy(&mut sim, rome, UnitKind::Apostle);
     let second = buy(&mut sim, rome, UnitKind::Apostle);
     let can_launch = |s: &Simulator, u| {
-        PlayerView::from_simulator(s, A)
-            .unwrap()
-            .can_launch_inquisition(u)
+        c6_sim::progression::religion::can_launch_inquisition(s.rules(), s.state(), A, u)
     };
     assert!(!can_launch(&sim, first) && !can_launch(&sim, second));
     next(&mut sim, A);

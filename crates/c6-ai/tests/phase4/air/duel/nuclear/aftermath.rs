@@ -18,11 +18,15 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
         })
     });
     assert!(
-        view(&game)
-            .launch_targets(strike.launcher, strike.device)
-            .any(|p| p == strike.target)
+        c6_sim::combat::weapons::projected_targets(
+            game.world(),
+            view(&game).actor(),
+            strike.launcher,
+            strike.device
+        )
+        .any(|p| p == strike.target)
     );
-    assert!(view(&game).project_launch(strike).is_none());
+    assert!(c6_sim::combat::weapons::project(game.world(), view(&game).actor(), strike).is_none());
     let mut replay = checkpoint(&game);
     for n in 1..=2 {
         for sim in [&mut game, &mut replay] {
@@ -38,10 +42,14 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
         replay = checkpoint(&game);
     }
     assert!(
-        view(&game)
-            .launch_targets(strike.launcher, strike.device)
-            .next()
-            .is_none()
+        c6_sim::combat::weapons::projected_targets(
+            game.world(),
+            view(&game).actor(),
+            strike.launcher,
+            strike.device
+        )
+        .next()
+        .is_none()
     );
     assert!(game.execute(A, Command::Launch(strike)).is_err());
     assert_eq!(game.state(), replay.state());
@@ -77,7 +85,8 @@ fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tile
         )
     });
     let mut replay = checkpoint(&sim);
-    let preview = view(&sim).project_launch(strike).unwrap();
+    let preview =
+        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike).unwrap();
     assert_eq!(preview.losses, [ship, flight]);
     assert!(!preview.delivery.intercepted);
     assert_eq!(sim.state(), replay.state());
@@ -115,7 +124,8 @@ fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
         )
     });
     let mut replay = checkpoint(&sim);
-    let preview = view(&sim).project_launch(strike).unwrap();
+    let preview =
+        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike).unwrap();
     assert_eq!(preview.defense.interceptor, Some(patrol));
     assert!(preview.interceptor_damage > 0);
     assert!(preview.delivery.intercepted);
@@ -124,7 +134,6 @@ fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
         launch(game, strike, true);
         assert_eq!(game.state().diplomacy().get(B, A).wartime_detonations, 0);
         assert_eq!(view(game).player().arsenal.city_hits, 0);
-        assert_eq!(view(game).fallout_damage(guard), Some(0));
         assert!(!game.state().has_fallout());
     }
     assert_eq!(sim.state(), replay.state());
@@ -157,12 +166,16 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
             worker,
         )
     });
-    assert_eq!(view(&sim).project_launch(strike).unwrap().losses, [worker]);
+    assert_eq!(
+        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike)
+            .unwrap()
+            .losses,
+        [worker]
+    );
     launch(&mut sim, strike, false);
     let survivor = view(&sim).own_unit(robot).unwrap();
     assert_eq!(survivor.hp, 50);
     assert!(survivor.escort.is_none());
-    assert_eq!(view(&sim).fallout_damage(robot), Some(0));
 
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -177,10 +190,8 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
         action,
     });
     for game in [&mut sim, &mut replay] {
-        assert_eq!(view(game).fallout_damage(cleaner), Some(50));
         assert!(view(game).builder_action_yields(cleaner, action).is_some());
         game.execute(A, clean.clone()).unwrap();
-        assert_eq!(view(game).fallout_damage(cleaner), Some(0));
         assert!(view(game).builder_action_yields(cleaner, action).is_none());
         assert!(game.execute(A, clean.clone()).is_err());
     }

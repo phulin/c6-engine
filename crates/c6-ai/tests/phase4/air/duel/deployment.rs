@@ -94,12 +94,24 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         unit: fighter,
         plot: next,
     };
-    assert!(v.iter_patrol_targets(fighter).any(|p| p == next));
-    assert!(!v.can_order_aircraft(Order::Patrol {
-        unit: fighter,
-        plot: enemy
-    }));
-    let prediction = v.forecast_air_order(deploy).unwrap();
+    assert!(
+        c6_sim::combat::air::patrol_targets(game.rules(), game.state(), v.actor(), fighter)
+            .any(|p| p == next)
+    );
+    assert!(
+        !c6_sim::combat::air::forecast_order(
+            game.rules(),
+            game.state(),
+            v.actor(),
+            Order::Patrol {
+                unit: fighter,
+                plot: enemy
+            }
+        )
+        .is_some()
+    );
+    let prediction =
+        c6_sim::combat::air::forecast_order(game.rules(), game.state(), v.actor(), deploy).unwrap();
     assert_eq!(
         (prediction.plot, prediction.base, prediction.patrol),
         (origin, base, true)
@@ -107,7 +119,14 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
     let stamp = game.state().arrival_order(fighter);
     issue(&mut game, Command::Air(deploy));
     assert_eq!(game.state().arrival_order(fighter), stamp);
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, Some(origin));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        Some(origin)
+    );
     assert!(!view(&game).can_cancel(fighter));
     assert_eq!(view(&game).own_unit(fighter).unwrap().attacks_remaining, 1);
     for order in [
@@ -117,7 +136,15 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         },
         Order::Return { unit: fighter },
     ] {
-        assert!(!view(&game).can_order_aircraft(order));
+        assert!(
+            !c6_sim::combat::air::forecast_order(
+                game.rules(),
+                game.state(),
+                view(&game).actor(),
+                order
+            )
+            .is_some()
+        );
         assert!(game.validate(A, &Command::Air(order)).is_err());
     }
     issue(&mut game, step(deck, next));
@@ -128,10 +155,7 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         device: Device::Nuclear,
         target: origin,
     };
-    let forecast = PlayerView::from_simulator(&game, B)
-        .unwrap()
-        .project_launch(launch)
-        .unwrap();
+    let forecast = c6_sim::combat::weapons::project(game.world(), B, launch).unwrap();
     assert_eq!(forecast.defense.interceptor, Some(fighter));
     assert!(forecast.delivery.intercepted && forecast.interceptor_damage > 0);
     issue(&mut game, Command::Launch(launch));
@@ -148,7 +172,14 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         (u.plot, u.attacks_remaining, u.movement),
         (origin, 1, u.movement_start)
     );
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, Some(origin));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        Some(origin)
+    );
     issue(&mut game, Command::Air(Order::Return { unit: fighter }));
     assert_eq!(view(&game).own_unit(fighter).unwrap().plot, next);
 }
@@ -183,9 +214,7 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
         }),
     );
     let defense = |game: &Simulator| {
-        PlayerView::from_simulator(game, B)
-            .unwrap()
-            .forecast_air_strike(bomber, origin)
+        c6_sim::combat::air::forecast(game.world(), B, bomber, origin)
             .unwrap()
             .visible_defense
             .interceptor
@@ -200,7 +229,14 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
     );
     assert_eq!(defense(&game), None);
     assert_eq!(view(&game).own_unit(fighter).unwrap().plot, next);
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, None);
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        None
+    );
     let mut canceled = checkpoint(&game);
     issue(
         &mut canceled,
@@ -212,7 +248,14 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
         view(&canceled).own_unit(fighter).unwrap().attacks_remaining,
         1
     );
-    assert_eq!(view(&canceled).flight(fighter).unwrap().patrol, None);
+    assert_eq!(
+        view(&canceled)
+            .own_unit(fighter)
+            .and_then(|_| canceled.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        None
+    );
     // Move through the original patrol plot and back while HOLD is active.
     issue(&mut game, step(deck, next));
     issue(&mut game, step(deck, origin));
@@ -228,7 +271,14 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
         (u.plot, u.attacks_remaining, u.standing_order),
         (origin, 0, StandingOrder::None)
     );
-    assert_eq!(view(&game).flight(fighter).unwrap().patrol, Some(origin));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .and_then(|_| game.state().flight(fighter))
+            .unwrap()
+            .patrol,
+        Some(origin)
+    );
     assert!(game.state().units().get(bomber).is_none());
     assert!(game.state().units().get(target).is_some());
 }
@@ -241,7 +291,10 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
         w.edit_unit(unit, |u| u.hp = 40);
         (unit, base.plot(w.state()).unwrap())
     });
-    let recovery = view(&game).unit_recovery(fighter).unwrap();
+    let recovery = view(&game)
+        .own_unit(fighter)
+        .map(|u| c6_sim::movement::orders::recovery(game.world(), u))
+        .unwrap();
     assert!(recovery > 0);
     issue(
         &mut game,
@@ -251,10 +304,20 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
         }),
     );
     assert!(view(&game).own_unit(fighter).unwrap().movement.is_zero());
-    assert_eq!(view(&game).unit_recovery(fighter), Some(recovery));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(recovery)
+    );
     pass_to(&mut game, A);
     assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 40 + recovery);
-    assert_eq!(view(&game).unit_recovery(fighter), Some(0));
+    assert_eq!(
+        view(&game)
+            .own_unit(fighter)
+            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+        Some(0)
+    );
 }
 
 #[test]
@@ -296,7 +359,8 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
     assert_eq!(view(&game).visible_siege(center), Some(true));
     for (id, hp) in [(first, 1), (second, 0)] {
         let mut rng = game.state().rng().gameplay;
-        let f = view(&game).forecast_air_strike(id, center).unwrap();
+        let f =
+            c6_sim::combat::air::forecast(game.world(), view(&game).actor(), id, center).unwrap();
         assert_eq!(f.target, CombatTarget::City(city));
         if id == first {
             assert_eq!(f.combat.defender_damage, 1);

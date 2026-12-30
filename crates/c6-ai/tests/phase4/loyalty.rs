@@ -35,26 +35,26 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     assert_eq!(saved.cities().get(city).unwrap().loyalty_q8(), 12);
     {
-        use c6_sim::diplomacy::loyalty::LoyaltyTrend;
         let mut changed = saved.clone();
         let other = changed.players().get(B).unwrap().capital;
         changed
             .world_mut(&mut context)
             .edit_city(other, |c| c.population = 1);
         let sim = Simulator::from_snapshot(changed);
-        let owner = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            owner.loyalty_trend(city),
+            sim.world()
+                .cities()
+                .get(city)
+                .filter(|c| c.owner == A)
+                .map(|c| c.identity.trend),
             Some(LoyaltyTrend::Losing { turns: 1 })
         );
-        assert!(matches!(
-            owner.current_loyalty_trend(city),
-            Some(LoyaltyTrend::Gaining { .. })
-        ));
         assert_eq!(
-            PlayerView::from_simulator(&sim, B)
-                .unwrap()
-                .loyalty_trend(city),
+            sim.world()
+                .cities()
+                .get(city)
+                .filter(|c| c.owner == B)
+                .map(|c| c.identity.trend),
             None
         );
     }
@@ -161,11 +161,6 @@ fn one_tick_breaks_a_tie_and_rejecting_preserves_other_influence() {
     let (sim, city) = accession(1);
     assert_eq!(sim.state().active_player(), C);
     assert_eq!(sim.state().cities().get(city).unwrap().owner, C);
-    let view = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(
-        view.legal_dispositions(city).collect::<Vec<_>>(),
-        [Choice::Keep, Choice::Reject]
-    );
     let mut branch = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
     );
@@ -303,15 +298,8 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         );
         assert_eq!(rebel, !protected);
         if protected {
-            use c6_sim::diplomacy::loyalty::LoyaltyTrend;
             let owner = PlayerView::from_simulator(&sim, A).unwrap();
-            let rival = PlayerView::from_simulator(&sim, B).unwrap();
             assert_eq!(owner.current_loyalty_rate_q8(city), Some(0));
-            assert_eq!(
-                owner.current_loyalty_trend(city),
-                Some(LoyaltyTrend::Stable)
-            );
-            assert_eq!(rival.current_loyalty_trend(city), None);
             // Restore 99, then retain that change on a zero-delta turn.
             settle_city_loyalty(
                 &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),

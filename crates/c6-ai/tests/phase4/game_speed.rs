@@ -137,9 +137,10 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 w.set_turn(duration - 11);
             });
             assert_eq!(
-                PlayerView::from_simulator(&sim, A)
-                    .unwrap()
-                    .era_thresholds(),
+                c6_sim::progression::ages::thresholds_at_speed(
+                    PlayerView::from_simulator(&sim, A).unwrap().player(),
+                    PlayerView::from_simulator(&sim, A).unwrap().game_speed()
+                ),
                 thresholds
             );
             for expected in [None, Some(duration + 1)] {
@@ -165,11 +166,8 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
             p.set_gold(expected * 100 - 1);
         });
-        let cost = |sim: &Simulator| {
-            PlayerView::from_simulator(sim, A)
-                .unwrap()
-                .policy_unlock_cost()
-        };
+        let cost =
+            |sim: &Simulator| c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
         assert_eq!(cost(&sim), expected * 100);
         let change = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![PolicyKind::Discipline],
@@ -362,7 +360,10 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
     .unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.available_strategic_resource(ResourceKind::Iron), 13);
-    assert_eq!(v.stockpile_capacity(), 33 + 6 + 6);
+    assert_eq!(
+        c6_sim::economy::stockpile::capacity(sim.rules(), sim.state(), v.player()),
+        33 + 6 + 6
+    );
     assert_eq!(
         sim.state()
             .cities()
@@ -419,7 +420,10 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
             points * 100
         );
         assert!(offer.can_recruit);
-        assert_eq!(v.expedition_target(), target);
+        assert_eq!(
+            c6_rules::SpaceProject::distance(sim.world().game_speed()),
+            target
+        );
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());
         sim.execute(A, Command::EndTurn).unwrap();
         assert_eq!(

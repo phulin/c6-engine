@@ -4,11 +4,7 @@ use c6_core::UnitKind;
 #[test]
 fn alert_defends_after_moving_then_reaches_sentry_on_a_later_update() {
     let (mut game, unit) = fresh();
-    assert!(
-        !PlayerView::from_simulator(&game, B)
-            .unwrap()
-            .can_alert(unit)
-    );
+    assert!(!c6_sim::movement::orders::can_alert(game.world(), B, unit));
     issue(&mut game, MoveUnit { unit, to: plot(6) });
     issue(&mut game, Alert { unit });
     for expected in [1, 2] {
@@ -18,14 +14,25 @@ fn alert_defends_after_moving_then_reaches_sentry_on_a_later_update() {
             (u.fortified_turns, u.standing_order),
             (expected, StandingOrder::Alert)
         );
-        assert!(v.can_cancel(unit) && !v.can_wake(unit) && !v.ready_to_move(unit));
+        assert!(
+            v.can_cancel(unit)
+                && !c6_sim::movement::orders::can_wake(game.state(), v.actor(), unit)
+                && !c6_sim::movement::orders::ready_to_move(game.state(), v.actor(), unit)
+        );
         next(&mut game);
     }
-    assert!(view(&game).can_cancel(unit) && view(&game).can_wake(unit));
+    assert!(
+        view(&game).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(game.state(), view(&game).actor(), unit)
+    );
     for action in [Cancel { unit }, Wake { unit }] {
         let mut restored = restore(&game);
         issue(&mut restored, action);
-        assert!(view(&restored).ready_to_move(unit));
+        assert!(c6_sim::movement::orders::ready_to_move(
+            restored.state(),
+            view(&restored).actor(),
+            unit
+        ));
         assert_eq!(view(&restored).own_unit(unit).unwrap().fortified_turns, 2);
     }
 }
@@ -37,12 +44,19 @@ fn alert_at_exhaustion_waits_without_fortifying() {
         issue(&mut game, MoveUnit { unit, to: plot(x) });
     }
     issue(&mut game, Alert { unit });
-    assert!(view(&game).can_cancel(unit) && view(&game).can_wake(unit));
+    assert!(
+        view(&game).can_cancel(unit)
+            && c6_sim::movement::orders::can_wake(game.state(), view(&game).actor(), unit)
+    );
     assert_eq!(view(&game).own_unit(unit).unwrap().fortified_turns, 0);
     let mut restored = restore(&game);
     next(&mut restored);
     assert_eq!(view(&restored).own_unit(unit).unwrap().fortified_turns, 1);
-    assert!(!view(&restored).can_wake(unit));
+    assert!(!c6_sim::movement::orders::can_wake(
+        restored.state(),
+        view(&restored).actor(),
+        unit
+    ));
 }
 
 #[test]
@@ -57,7 +71,11 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
         )
     });
     assert!(view(&game).player().visible.contains(plot(8).index()));
-    assert!(view(&game).can_alert(unit));
+    assert!(c6_sim::movement::orders::can_alert(
+        game.world(),
+        view(&game).actor(),
+        unit
+    ));
     issue(&mut game, Alert { unit });
     game.execute(A, Command::EndTurn).unwrap();
     game.execute(
@@ -71,8 +89,16 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
     assert!(view(&game).own_unit(unit).unwrap().is_on_alert());
     let mut restored = restore(&game);
     restored.execute(B, Command::EndTurn).unwrap();
-    assert!(view(&restored).ready_to_move(unit));
-    assert!(!view(&restored).can_alert(unit));
+    assert!(c6_sim::movement::orders::ready_to_move(
+        restored.state(),
+        view(&restored).actor(),
+        unit
+    ));
+    assert!(!c6_sim::movement::orders::can_alert(
+        restored.world(),
+        view(&restored).actor(),
+        unit
+    ));
     assert_eq!(view(&restored).own_unit(unit).unwrap().fortified_turns, 1);
     assert!(
         restored
@@ -96,7 +122,10 @@ fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
             spawn(w, A, UnitKind::Settler, 1),
         )
     });
-    assert!(!view(&game).can_alert(land) && !view(&game).can_alert(settler));
+    assert!(
+        !c6_sim::movement::orders::can_alert(game.world(), view(&game).actor(), land)
+            && !c6_sim::movement::orders::can_alert(game.world(), view(&game).actor(), settler)
+    );
     issue(&mut game, Alert { unit });
     next(&mut game);
     let u = view(&game).own_unit(unit).unwrap();

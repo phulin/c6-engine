@@ -83,9 +83,7 @@ fn bomber_exchanges_fire_before_the_delivery_threshold_is_checked() {
     assert_eq!(average.damage, 25 + 36);
     assert!(average.intercepted && !average.launcher_destroyed);
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .forecast_launch(strike),
+        c6_sim::combat::weapons::project(sim.world(), A, strike).map(|x| x.delivery),
         Some(average)
     );
     let mut roll = || rng.below(12) as i32;
@@ -249,12 +247,12 @@ fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
     let before = sim.snapshot();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.is_visible(plot(11)));
-    let targets: Vec<_> = view
-        .launch_targets(strike.launcher, strike.device)
-        .collect();
+    let targets: Vec<_> =
+        c6_sim::combat::weapons::projected_targets(sim.world(), A, strike.launcher, strike.device)
+            .collect();
     assert!(targets.contains(&strike.target));
     assert!(!targets.contains(&plot(5)));
-    assert!(view.project_launch(strike).is_none());
+    assert!(c6_sim::combat::weapons::project(sim.world(), A, strike).is_none());
     assert!(sim.trace_decision(A, Command::Launch(strike)).is_err());
     assert_eq!(sim.state(), &before);
 }

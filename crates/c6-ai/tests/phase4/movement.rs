@@ -152,6 +152,7 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
+            .spatial_queries(Default::default())
             .can_cross_tunnel(unit, plot(7))
     );
     sim.execute(A, order).unwrap();

@@ -49,10 +49,7 @@ fn points(sim: &Simulator, observer: PlayerId) -> i32 {
     sim.state().diplomacy().get(A, observer).grievances
 }
 fn terms(sim: &Simulator) -> Terms {
-    PlayerView::from_simulator(sim, A)
-        .unwrap()
-        .peace_terms(B)
-        .unwrap()
+    c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).unwrap()
 }
 fn agree(mut sim: Simulator, terms: Terms) -> Simulator {
     sim.execute(A, Command::Deal(Offer { to: B, terms }))
@@ -116,12 +113,7 @@ fn size_discount_rounds_down_before_defensive_and_friend_shares() {
 fn peace_cannot_bypass_an_outstanding_offer_or_its_cession_charges() {
     let (mut sim, city) = pending(WarCause::Territorial, |_, _, _| {});
     resolve(&mut sim, city, Choice::Keep);
-    assert!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .peace_terms(B)
-            .is_none()
-    );
+    assert!(c6_sim::diplomacy::conquest::peace_terms(sim.state(), A, B).is_none());
     let mut sim = reload(&sim, A, 11);
     let mut state = sim.snapshot();
     state
@@ -400,12 +392,11 @@ fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
-    let choices = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .legal_dispositions(city)
-        .collect::<Vec<_>>();
     for (choice, to) in [(Choice::Liberate, C), (Choice::LiberatePrevious, d)] {
-        assert!(choices.contains(&choice));
+        assert!(
+            c6_sim::lifecycle::ownership::validate_disposition(sim.state(), A, city, choice)
+                .is_ok()
+        );
         let mut branch = reload(&sim, A, 1);
         resolve(&mut branch, city, choice);
         let restored = branch.state().cities().get(city).unwrap();
