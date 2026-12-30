@@ -818,12 +818,10 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
             .count()
     };
     let before = boosts(&sim);
-    let scientist = PlayerView::from_simulator(&sim, A)
-        .unwrap()
-        .great_people()
-        .find(|o| o.person.definition().unwrap().class == G::Scientist)
-        .unwrap()
-        .person;
+    let scientist =
+        c6_sim::progression::great_people::quote(sim.rules(), sim.state(), A, G::Scientist)
+            .unwrap()
+            .person;
     sim.execute(
         A,
         Command::GreatPerson(Order::Patronize(scientist, Currency::Gold)),

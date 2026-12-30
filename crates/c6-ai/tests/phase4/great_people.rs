@@ -14,10 +14,7 @@ use c6_sim::state::{ProductionItem, climate::MapSize};
 use c6_sim::{CityOrder, ProgressionOrder};
 
 fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
-    PlayerView::from_simulator(sim, id)
-        .unwrap()
-        .great_people()
-        .find(|o| o.person.definition().unwrap().class == class)
+    c6_sim::progression::great_people::quote(sim.rules(), sim.state(), id, class)
 }
 
 fn perform(sim: &mut Simulator, id: PlayerId, order: Order) {

@@ -594,10 +594,13 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                         .cost(sim.rules(), sim.state(), who)
                         .is_ok()
                 );
-                let choice = view
-                    .great_people()
-                    .find(|c| c.person == offer.person)
-                    .unwrap();
+                let choice = c6_sim::progression::great_people::quote(
+                    sim.rules(),
+                    sim.state(),
+                    who,
+                    Prophet,
+                )
+                .unwrap();
                 let missing = 60 - view.player().gp_points[GP] / 100;
                 assert_eq!(
                     choice.faith_cost,

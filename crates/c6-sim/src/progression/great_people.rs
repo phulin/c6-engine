@@ -401,17 +401,7 @@ fn price(
     }
 }
 
-pub fn choices<'a>(
-    rules: &'a CompiledRules,
-    s: &'a GameState,
-    actor: PlayerId,
-) -> impl Iterator<Item = Choice> + 'a {
-    Class::TIMELINE
-        .into_iter()
-        .filter_map(move |class| quote(rules, s, actor, class))
-}
-
-pub(crate) fn quote(
+pub fn quote(
     rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,

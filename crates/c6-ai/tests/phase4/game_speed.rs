@@ -410,10 +410,9 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
             },
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let offer = v
-            .great_people()
-            .find(|o| o.person.definition().unwrap().class == Class::Writer)
-            .unwrap();
+        let offer =
+            c6_sim::progression::great_people::quote(sim.rules(), sim.state(), C, Class::Writer)
+                .unwrap();
         assert_eq!(offer.points_cost, cost);
         assert_eq!(
             v.player().person_points_at_speed(Class::Writer, speed),

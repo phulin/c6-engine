@@ -361,11 +361,14 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             settle_great_people(w, A);
         });
         let before = view(&sim, A).player().diplomatic_favor;
-        let writer = view(&sim, A)
-            .great_people()
-            .find(|p| p.person.definition().unwrap().class == GreatPersonClass::Writer)
-            .unwrap()
-            .person;
+        let writer = c6_sim::progression::great_people::quote(
+            sim.rules(),
+            sim.state(),
+            A,
+            GreatPersonClass::Writer,
+        )
+        .unwrap()
+        .person;
         sim.execute(A, Command::GreatPerson(Order::Recruit(writer)))
             .unwrap();
         assert_eq!(

@@ -425,11 +425,6 @@ impl<'a> PlayerView<'a> {
             .map(|capture| capture.city)
     }
 
-    /// All public offers, with this player's recruitment, pass and patronage terms.
-    pub fn great_people(&self) -> impl Iterator<Item = progression::great_people::Choice> + '_ {
-        progression::great_people::choices(self.rules(), self.sim.state(), self.actor)
-    }
-
     pub fn available_dedications(&self) -> impl Iterator<Item = c6_rules::Dedication> + '_ {
         progression::ages::available(self.player, self.sim.state().world_era())
     }
