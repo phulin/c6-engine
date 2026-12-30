@@ -320,14 +320,12 @@ mod appeal_tests {
     fn resort_values(bridge: bool) {
         let (r, ids) = stock_rules();
         let resort = r
-            .improvements
-            .iter()
+            .available_improvements()
             .find(|d| d.seaside_resort)
             .unwrap()
             .kind;
         let science = r
-            .improvements
-            .iter()
+            .available_improvements()
             .find(|d| d.science_from_appeal_percent != 0)
             .unwrap();
         assert_eq!(science.science_from_appeal_percent, 50);
@@ -395,8 +393,7 @@ mod appeal_tests {
             // Forecasts use the current plot even before Flight. A Colossal
             // Head contributes its developed Faith until pillage.
             let head = r
-                .improvements
-                .iter()
+                .available_improvements()
                 .find(|d| d.city_state == Some(c6_rules::CityState::LaVenta))
                 .unwrap();
             let mut w = s.world_mut(&mut context);

@@ -227,8 +227,7 @@ pub(crate) fn move_capital(w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
     }
     let Some(palace) = w
         .rules()
-        .buildings
-        .iter()
+        .available_buildings()
         .find(|b| b.palace)
         .map(|b| b.kind)
     else {
@@ -272,8 +271,7 @@ fn palaces(
 ) {
     let Some(palace) = w
         .rules()
-        .buildings
-        .iter()
+        .available_buildings()
         .find(|b| b.palace)
         .map(|b| b.kind)
     else {

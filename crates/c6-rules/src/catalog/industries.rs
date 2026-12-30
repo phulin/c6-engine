@@ -3,9 +3,46 @@
 use super::*;
 
 pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
+    use crate::works::{Collection, Product};
     use IndustryEffect::*;
     use ModifierOp::{Add, AddPercent, AddYields, GreatPersonPoints};
     use Predicate::{All, Any, CityIndustry, IndustryUnit, ProducingBuildingIn};
+    for product in Product::ALL {
+        let Some(res) = r.resources.iter().find(|res| res.key == product.key()) else {
+            continue;
+        };
+        let kind = ProjectKind::new(r.projects.len() as u16);
+        if r.content.project_enabled(kind) {
+            r.industry
+                .as_mut()
+                .unwrap()
+                .products
+                .push((kind, res.kind, product));
+        }
+        r.projects.push(ProjectDef {
+            collection_index: 38 + product as u16,
+            prerequisite: None,
+            aid_score: 0,
+            competition: None,
+            repair_outer_defenses: false,
+            plant: None,
+            prereq_civic: None,
+            recapture: None,
+            kind,
+            key: format!("create_corporation_product_{}", res.key),
+            name: format!("Create {} Product", res.name),
+            district: ids.city_center,
+            cost: 500,
+            progress_target_percent: None,
+            activity: None,
+            once_per_player: false,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
+            space: None,
+            weapon: None,
+            prereq_tech: None,
+        });
+    }
     let merchant = GreatPersonClass::Merchant.unit(r);
     let Some(industry) = &mut r.industry else {
         return;
@@ -73,45 +110,11 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         GreatPersonPoints(GreatPersonClass::Merchant, 1),
     );
 
-    use crate::works::{Collection, Product};
     for building in &mut r.buildings {
         if matches!(building.key.as_str(), "stock_exchange" | "seaport") {
             building.collection = Collection::Products;
             building.work_slots = 3;
         }
-    }
-    for product in Product::ALL {
-        let Some(res) = r.resources.iter().find(|res| res.key == product.key()) else {
-            continue;
-        };
-        if industry.effects[res.kind.index()].is_none() {
-            continue;
-        }
-        let kind = ProjectKind::new(r.projects.len() as u16);
-        industry.products.push((kind, res.kind, product));
-        r.projects.push(ProjectDef {
-            collection_index: 38 + product as u16,
-            prerequisite: None,
-            aid_score: 0,
-            competition: None,
-            repair_outer_defenses: false,
-            plant: None,
-            prereq_civic: None,
-            recapture: None,
-            kind,
-            key: format!("create_corporation_product_{}", res.key),
-            name: format!("Create {} Product", res.name),
-            district: ids.city_center,
-            cost: 500,
-            progress_target_percent: None,
-            activity: None,
-            once_per_player: false,
-            citizen_pressure_q8: 0,
-            completion_loyalty: 0,
-            space: None,
-            weapon: None,
-            prereq_tech: None,
-        });
     }
     // Each Product modifier has SubjectStackLimit=1 per luxury. Other
     // luxuries with the same effect have distinct modifier definitions.

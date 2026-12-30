@@ -363,17 +363,11 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("dam", "Dam", Tech("buttress"), DistrictRole::Dam, PlunderKind::Heal, false, false, false, false, 81, 0, 3, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("cothon", "Cothon", Tech("celestial_navigation"), DistrictRole::General, PlunderKind::Gold, true, false, true, true, 27, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
     district("suguba", "Suguba", Tech("currency"), DistrictRole::General, PlunderKind::Gold, true, false, false, true, 27, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
-    if r.content.ethiopia {
-        district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
-    }
-    if r.content.vietnam_kublai_khan {
-        district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
-    }
+    district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
+    district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
     district("oppidum", "Oppidum", Tech("iron_working"), DistrictRole::IndustrialZone, PlunderKind::None, true, true, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
     district("thanh", "Thành", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, false, true, false, true, 27, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
-    if r.content.maya_gran_colombia {
-        district("observatory", "Observatory", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
-    }
+    district("observatory", "Observatory", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
     // The saved XP2 concert modifiers also reference foreign unique
     // districts whose leaders are not playable in this ruleset.
     district("hippodrome", "Hippodrome", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, true, 27, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
@@ -543,11 +537,6 @@ pub(crate) fn install(r: &mut Ruleset) {
     ];
     for (key, name, district, req, cost, maintenance, housing, amenities, defense, walls,
          unique, worship, yields, power, bonus) in buildings_data {
-        match district {
-            "diplomatic_quarter" if !r.content.ethiopia => continue,
-            "preserve" if !r.content.vietnam_kublai_khan => continue,
-            _ => {}
-        }
         let (prereq_tech,prereq_civic,_) = unlock(req);
         let mut modifiers = Vec::new();
         let regional=match key{

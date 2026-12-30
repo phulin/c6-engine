@@ -130,6 +130,9 @@ pub fn projected_improvement_site(
     clearing: Option<actions::BuilderAction>,
     prospective: bool,
 ) -> Result<PlotId, &'static str> {
+    if !rules.content.improvement_enabled(kind) {
+        return Err("unknown improvement");
+    }
     let idef = rules.improvement(kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
     if idef.civilization.is_some_and(|civ| {

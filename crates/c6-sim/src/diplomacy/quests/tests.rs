@@ -185,7 +185,10 @@ fn ancient_district_quests_use_the_installed_district_pool() {
             Quest::ZoneDistrict(ids.government_plaza),
         ];
         if vietnam_kublai_khan {
-            let preserve = r.districts.iter().find(|d| d.key == "preserve").unwrap();
+            let preserve = r
+                .available_districts()
+                .find(|d| d.key == "preserve")
+                .unwrap();
             expected.push(Quest::ZoneDistrict(preserve.kind));
         }
         assert_eq!(choices[4], expected);
@@ -199,7 +202,7 @@ fn ancient_district_quests_use_the_installed_district_pool() {
         );
         for key in ["grove", "sanctuary"] {
             assert_eq!(
-                r.buildings.iter().any(|b| b.key == key),
+                r.available_buildings().any(|b| b.key == key),
                 vietnam_kublai_khan
             );
         }

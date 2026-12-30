@@ -150,8 +150,7 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
     }
     w.set_improvement(
         p(3686),
-        r.improvements
-            .iter()
+        r.available_improvements()
             .find(|d| d.key == "alcazar")
             .unwrap()
             .kind,

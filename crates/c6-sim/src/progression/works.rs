@@ -811,8 +811,7 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     let city =
         crate::lifecycle::apply_found_city(ids, &mut world, actor, settler, plot, "Capital".into());
     let building = rules
-        .buildings
-        .iter()
+        .available_buildings()
         .find(|b| b.collection == Collection::Dedicated(WorkKind::Art))
         .unwrap()
         .kind;

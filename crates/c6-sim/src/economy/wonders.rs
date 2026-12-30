@@ -60,8 +60,7 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                     // GrantFreeCheapestBuilding uses base cost and collection
                     // order. Palace is the sole player-limited regular building.
                     let chosen = rules
-                        .buildings
-                        .iter()
+                        .available_buildings()
                         .filter(|b| !b.palace && !c.has_building(b.kind))
                         .filter(|b| {
                             super::can_produce(

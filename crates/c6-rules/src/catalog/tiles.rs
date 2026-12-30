@@ -222,13 +222,11 @@ pub(super) fn install(r: &mut Ruleset) {
     for (key, name, tech, yields, housing, defense, plunder, hills, water, terrain) in
         later_improvements
     {
-        if key != "rock_hewn_church" || r.content.ethiopia {
-            add_imp(
-                key, name, tech, yields, housing, defense, plunder, hills, water, terrain,
-            );
-        }
+        add_imp(
+            key, name, tech, yields, housing, defense, plunder, hills, water, terrain,
+        );
     }
-    if r.content.monopolies {
+    {
         let kind = add_imp(
             "industry",
             "Industry",
@@ -255,7 +253,7 @@ pub(super) fn install(r: &mut Ruleset) {
         );
         r.improvements[corporation.index()].requires_resource = true;
         r.improvements[kind.index()].requires_resource = true;
-        r.industry = Some(IndustryRules {
+        r.industry = r.content.monopolies.then_some(IndustryRules {
             corporation,
             products: Vec::new(),
             unit_effects: Vec::new(),

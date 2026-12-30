@@ -261,8 +261,7 @@ impl<'a> Evaluation<'a> {
             let gains = v.strategic_accumulation();
             let mut fuels = c6_core::BitMask64::EMPTY;
             let possible = r
-                .buildings
-                .iter()
+                .available_buildings()
                 .filter_map(|b| b.plant.as_ref())
                 .filter_map(|plant| {
                     let i = plant.fuel.index();
@@ -314,8 +313,7 @@ impl<'a> Evaluation<'a> {
         // Other districts can have higher adjacency even before unlock.
         self.v
             .rules()
-            .districts
-            .iter()
+            .available_districts()
             .filter(|d| {
                 d.kind != kind
                     && d.cost > 0
@@ -349,8 +347,7 @@ impl<'a> Evaluation<'a> {
         let range = self
             .v
             .rules()
-            .buildings
-            .iter()
+            .available_buildings()
             .filter(|b| b.district == kind && !b.unique)
             .filter_map(|b| b.regional.as_ref().map(|a| u32::from(a.range)))
             .max()
@@ -538,7 +535,7 @@ impl<'a> Evaluation<'a> {
         let mut points = 0;
         // XP2 includes each descendant at a floor of 200, even when
         // its completion lies beyond the current forecast horizon.
-        for child in r.projects.iter().filter(|p| p.prerequisite == Some(k)) {
+        for child in r.available_projects().filter(|p| p.prerequisite == Some(k)) {
             let future = self
                 .forecast
                 .turns(ProductionItem::Project(child.kind))
@@ -643,8 +640,7 @@ mod assaults {
                     assert!(plan.considers(rules.district(plan.favored.unwrap())));
                     for role in [DistrictRole::Aerodrome, DistrictRole::Encampment] {
                         let district = rules
-                            .districts
-                            .iter()
+                            .available_districts()
                             .find(|d| d.role == role && !d.unique)
                             .unwrap();
                         assert!(!plan.considers(district));

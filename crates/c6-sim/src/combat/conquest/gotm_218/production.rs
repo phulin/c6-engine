@@ -52,8 +52,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
     let (r, ids) = stock_rules();
     let owner = PlayerId::new(0);
     let kind = r
-        .districts
-        .iter()
+        .available_districts()
         .find(|d| d.key == "water_entertainment_complex")
         .unwrap()
         .kind;

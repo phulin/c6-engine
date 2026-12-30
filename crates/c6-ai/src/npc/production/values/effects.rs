@@ -347,7 +347,7 @@ pub(super) mod tests {
     fn plot_effects_use_assigned_passable_subjects_and_truncate_individually() {
         fixture(|eval| {
             let r = eval.v.rules();
-            let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap();
+            let building = |key: &str| r.available_buildings().find(|b| b.key == key).unwrap();
             let turn = (1..30).find(|&t| eval.stream(256, t) % 512 >= 256).unwrap();
             let per = Q8::floor_whole(eval.stream(256, turn) / 2);
             let water = building("water_mill");
@@ -400,8 +400,7 @@ pub(super) mod tests {
             let find = |key: &str| {
                 eval.v
                     .rules()
-                    .buildings
-                    .iter()
+                    .available_buildings()
                     .find(|b| b.key == key)
                     .unwrap()
             };

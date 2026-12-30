@@ -11,7 +11,7 @@ fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 
     // including those which do not consume a population slot.
     let mut specialties = BitMask64::EMPTY;
     let mut eligible = BitMask64::EMPTY;
-    for def in &rules.districts {
+    for def in rules.available_districts() {
         if super::sites::unlocked(rules, p, def.kind).is_err() {
             continue;
         }

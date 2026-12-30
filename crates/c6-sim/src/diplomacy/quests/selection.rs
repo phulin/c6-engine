@@ -59,7 +59,7 @@ pub(super) fn candidates(
             choices[3].push(Quest::TrainUnit(d.kind));
         }
     }
-    for d in &r.districts {
+    for d in r.available_districts() {
         if !d.specialty
             || (d.unique && !p.unique_districts.contains(d.kind.index()))
             || r.leader(p.leader)

@@ -257,8 +257,7 @@ impl PlayerView<'_> {
             districts: self.district_icons(c),
             buildings: self
                 .rules()
-                .buildings
-                .iter()
+                .available_buildings()
                 .filter_map(|b| c.buildings.contains(b.kind.index()).then_some(b.kind))
                 .collect(),
             wonders: self

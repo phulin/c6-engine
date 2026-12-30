@@ -47,7 +47,7 @@ pub(super) fn establish(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
             f.recruits[slot] = Some(d.kind);
         }
     }
-    for d in &r.buildings {
+    for d in r.available_buildings() {
         if d.outer_defense_hp > 0
             && economy::inherited_option(r, s, id, ProductionItem::Building(d.kind))
         {

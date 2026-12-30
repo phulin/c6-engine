@@ -362,8 +362,7 @@ pub fn district_sites<'a>(
     player: &'a Player,
 ) -> impl Iterator<Item = ProductionItem> + 'a {
     rules
-        .districts
-        .iter()
+        .available_districts()
         .filter(|d| d.role != c6_rules::DistrictRole::Center)
         .filter_map(move |d| {
             let kind = d.kind;

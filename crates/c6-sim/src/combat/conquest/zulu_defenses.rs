@@ -119,8 +119,7 @@ fn capture(breached_camp: bool) {
     }
     strikes::restore(&mut w, city);
     let repair = r
-        .projects
-        .iter()
+        .available_projects()
         .find(|p| p.repair_outer_defenses)
         .unwrap()
         .kind;

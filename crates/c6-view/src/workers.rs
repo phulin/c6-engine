@@ -149,8 +149,7 @@ impl PlayerView<'_> {
         }
         let ids = self.stock_ids;
         self.rules()
-            .improvements
-            .iter()
+            .available_improvements()
             .filter(|d| {
                 if d.engineer_only
                     || d.adjacent_build

@@ -45,8 +45,7 @@ pub fn can_build_tunnel(
     plot: PlotId,
 ) -> bool {
     rules
-        .improvements
-        .iter()
+        .available_improvements()
         .find(|d| d.tunnel)
         .is_some_and(|d| can_build_adjacent(rules, state, actor, engineer, plot, d.kind))
 }

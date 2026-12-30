@@ -32,7 +32,7 @@ pub(crate) fn pillage_district(world: &mut WorldMut<'_>, id: DistrictId) {
         return;
     }
     let (city, kind, pillaged, plot) = (d.city, d.kind, d.pillaged, d.plot);
-    for b in &rules.buildings {
+    for b in rules.available_buildings() {
         if b.pillageable
             && (b.district == kind || def.replaces == Some(b.district))
             && world

@@ -58,8 +58,7 @@ fn exercise_sites() {
     let (rules, ids) = super::industries::enabled();
     let r = &*rules;
     let kind = r
-        .improvements
-        .iter()
+        .available_improvements()
         .find(|i| i.key == "mekewap")
         .unwrap()
         .kind;
@@ -156,8 +155,7 @@ fn exercise_sites() {
     // the saved Raid policy and Chapel with a wounded stand-in.
     w.set_war(indonesia, cree, true);
     let chapel = r
-        .buildings
-        .iter()
+        .available_buildings()
         .find(|b| b.key == "gov_faith")
         .unwrap()
         .kind;

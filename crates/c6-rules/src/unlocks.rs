@@ -36,17 +36,17 @@ impl UnlockIndex {
             civics: vec![ResearchUnlocks::default(); r.civics.len()],
         };
         macro_rules! catalog {
-            ($field:ident) => {
-                for d in &r.$field {
+            ($field:ident, $rows:expr) => {
+                for d in $rows {
                     index.insert(d.prereq_tech, d.prereq_civic, |row| row.$field.push(d.kind));
                 }
             };
         }
-        catalog!(units);
-        catalog!(buildings);
-        catalog!(wonders);
-        catalog!(districts);
-        catalog!(projects);
+        catalog!(units, r.units.iter());
+        catalog!(buildings, r.available_buildings());
+        catalog!(wonders, r.wonders.iter());
+        catalog!(districts, r.available_districts());
+        catalog!(projects, r.available_projects());
         for resource in &r.resources {
             for improvement in [Some(resource.improvement), resource.water_improvement]
                 .into_iter()
@@ -90,20 +90,19 @@ mod tests {
         matches: impl Fn(Option<TechKind>, Option<CivicKind>) -> bool,
     ) -> ResearchUnlocks {
         macro_rules! ids {
-            ($field:ident) => {
-                r.$field
-                    .iter()
+            ($field:ident, $rows:expr) => {
+                $rows
                     .filter(|d| matches(d.prereq_tech, d.prereq_civic))
                     .map(|d| d.kind)
                     .collect()
             };
         }
         ResearchUnlocks {
-            units: ids!(units),
-            buildings: ids!(buildings),
-            wonders: ids!(wonders),
-            districts: ids!(districts),
-            projects: ids!(projects),
+            units: ids!(units, r.units.iter()),
+            buildings: ids!(buildings, r.available_buildings()),
+            wonders: ids!(wonders, r.wonders.iter()),
+            districts: ids!(districts, r.available_districts()),
+            projects: ids!(projects, r.available_projects()),
             resources: r
                 .resources
                 .iter()

@@ -75,6 +75,7 @@ pub(super) fn check(
     let def = rules
         .buildings
         .get(kind.index())
+        .filter(|_| rules.content.building_enabled(kind))
         .ok_or("unknown building")?;
     let leader = rules.leader(player.leader);
     if super::super::congress::banned(rules, state, player.id, kind) {

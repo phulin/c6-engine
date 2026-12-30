@@ -259,6 +259,9 @@ fn district_site<const FORECAST: bool>(
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
+    if !rules.content.district_enabled(def.kind) {
+        return Err("unknown district");
+    }
     let b = state.board();
     let neighbors = || {
         b.geometry()

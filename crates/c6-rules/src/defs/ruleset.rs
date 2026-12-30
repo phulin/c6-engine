@@ -17,6 +17,47 @@ pub struct Content {
 }
 
 impl Content {
+    pub fn district_enabled(self, kind: DistrictKind) -> bool {
+        match kind {
+            DistrictKind::DiplomaticQuarter => self.ethiopia,
+            DistrictKind::Preserve => self.vietnam_kublai_khan,
+            DistrictKind::Observatory => self.maya_gran_colombia,
+            _ => kind.is_some(),
+        }
+    }
+
+    pub fn building_enabled(self, kind: BuildingKind) -> bool {
+        match kind {
+            BuildingKind::Consulate | BuildingKind::Chancery => self.ethiopia,
+            BuildingKind::Grove | BuildingKind::Sanctuary => self.vietnam_kublai_khan,
+            _ => kind.is_some(),
+        }
+    }
+
+    pub fn improvement_enabled(self, kind: ImprovementKind) -> bool {
+        match kind {
+            ImprovementKind::RockHewnChurch => self.ethiopia,
+            ImprovementKind::Industry | ImprovementKind::Corporation => self.monopolies,
+            _ => kind.is_some(),
+        }
+    }
+
+    pub fn project_enabled(self, kind: ProjectKind) -> bool {
+        match kind {
+            ProjectKind::CreateCorporationProductHoney => {
+                self.monopolies && self.maya_gran_colombia
+            }
+            ProjectKind::NONE => false,
+            _ if (ProjectKind::CreateCorporationProductCitrus
+                ..=ProjectKind::CreateCorporationProductTurtles)
+                .contains(&kind) =>
+            {
+                self.monopolies
+            }
+            _ => true,
+        }
+    }
+
     pub const INSTALLED: Self = Self {
         ethiopia: true,
         monopolies: false,
@@ -74,6 +115,30 @@ pub struct Ruleset {
 }
 
 impl Ruleset {
+    pub fn available_improvements(&self) -> impl DoubleEndedIterator<Item = &ImprovementDef> {
+        self.improvements
+            .iter()
+            .filter(|row| self.content.improvement_enabled(row.kind))
+    }
+
+    pub fn available_projects(&self) -> impl DoubleEndedIterator<Item = &ProjectDef> {
+        self.projects
+            .iter()
+            .filter(|row| self.content.project_enabled(row.kind))
+    }
+
+    pub fn available_buildings(&self) -> impl DoubleEndedIterator<Item = &BuildingDef> {
+        self.buildings
+            .iter()
+            .filter(|row| self.content.building_enabled(row.kind))
+    }
+
+    pub fn available_districts(&self) -> impl DoubleEndedIterator<Item = &DistrictDef> {
+        self.districts
+            .iter()
+            .filter(|row| self.content.district_enabled(row.kind))
+    }
+
     #[inline]
     pub fn unit(&self, kind: UnitKind) -> &UnitDef {
         &self.units[kind.index()]

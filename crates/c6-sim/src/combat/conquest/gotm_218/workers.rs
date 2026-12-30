@@ -109,8 +109,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     w.edit_age(b, |age| age.age = Age::Golden);
     w.edit_age(third, |age| age.age = Age::Dark);
     let chamber = r
-        .buildings
-        .iter()
+        .available_buildings()
         .find(|d| d.key == "gov_tall")
         .unwrap()
         .kind;

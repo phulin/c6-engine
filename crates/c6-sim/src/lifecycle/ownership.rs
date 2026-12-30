@@ -466,7 +466,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
                 crate::diplomacy::neighbors::revived(world, recipient);
                 crate::diplomacy::agendas::refresh_advocates(world, recipient);
                 crate::diplomacy::opinion::religious_contact_changed(world, recipient);
-                if let Some(palace) = rules.buildings.iter().find(|b| b.palace) {
+                if let Some(palace) = rules.available_buildings().find(|b| b.palace) {
                     economy::create_building(world, city, palace.kind);
                 }
             }

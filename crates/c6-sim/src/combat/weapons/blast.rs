@@ -67,7 +67,7 @@ fn district(w: &mut WorldMut<'_>, id: DistrictId) {
             }
         });
         economy::site_supply_changed(w, d.plot);
-        for project in &rules.projects {
+        for project in rules.available_projects() {
             if project.district == kind {
                 erase(w, city, |item| {
                     item == ProductionItem::Project(project.kind)

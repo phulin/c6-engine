@@ -35,8 +35,7 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
     let center = w.state().cities().get(city).unwrap().plot;
     let ring = w.state().board().geometry().neighbors_raw(center);
     let wall = r
-        .improvements
-        .iter()
+        .available_improvements()
         .find(|d| d.key == "great_wall")
         .unwrap()
         .kind;
@@ -488,7 +487,7 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
     let mut w = state.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let [port, academy] = ["seaport", "military_academy"]
-        .map(|key| r.buildings.iter().find(|b| b.key == key).unwrap().kind);
+        .map(|key| r.available_buildings().find(|b| b.key == key).unwrap().kind);
     let card = r
         .policies
         .iter()
@@ -545,8 +544,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
     );
     w.add_city_building(
         city,
-        r.buildings
-            .iter()
+        r.available_buildings()
             .find(|b| b.key == "seaport")
             .unwrap()
             .kind,

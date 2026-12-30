@@ -820,8 +820,7 @@ impl<'a> PlayerView<'a> {
 
     pub fn legal_improvements(&self, builder: UnitId) -> Vec<ImprovementKind> {
         self.rules()
-            .improvements
-            .iter()
+            .available_improvements()
             .filter(|imp| {
                 economy::can_build_improvement(
                     self.rules(),

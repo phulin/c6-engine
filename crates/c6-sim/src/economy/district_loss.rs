@@ -101,7 +101,7 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
     // every account with this exact prerequisite, even in another
     // Neighborhood. Keep commissioned buildings and their works elsewhere.
     let mut dependent = c6_core::BitMask128::default();
-    for b in &r.buildings {
+    for b in r.available_buildings() {
         if linked(b.district) && city.building_plot(b.kind).is_none_or(|p| p == d.plot) {
             affected.insert(b.kind.index());
         }
@@ -126,8 +126,7 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
         });
     }
     for building in r
-        .buildings
-        .iter()
+        .available_buildings()
         .filter(|b| affected.contains(b.kind.index()))
     {
         if w.state()

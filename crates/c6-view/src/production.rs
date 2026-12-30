@@ -174,7 +174,7 @@ impl<'a> PlayerView<'a> {
                                 .map(move |rank| Formation { kind, rank }),
                         )
                     }))
-                    .chain(self.rules().buildings.iter().map(|b| Building(b.kind)))
+                    .chain(self.rules().available_buildings().map(|b| Building(b.kind)))
                     .filter(allowed)
             })
     }
@@ -230,8 +230,7 @@ impl<'a> PlayerView<'a> {
             .flat_map(move |c| {
                 let projects = self
                     .rules()
-                    .projects
-                    .iter()
+                    .available_projects()
                     .map(|p| ProductionItem::Project(p.kind))
                     .filter(move |item| {
                         economy::can_produce(self.rules(), self.world.state(), city, *item).is_ok()
@@ -428,7 +427,12 @@ impl<'a> PlayerView<'a> {
         else {
             return false;
         };
-        let Some(d) = self.rules().districts.get(kind.index()) else {
+        let Some(d) = self
+            .rules()
+            .districts
+            .get(kind.index())
+            .filter(|_| self.rules().content.district_enabled(kind))
+        else {
             return false;
         };
         c.territory.contains(&plot)
@@ -489,7 +493,10 @@ impl<'a> PlayerView<'a> {
 
     /// Whole production on a building, including suspended work and repair credit.
     pub fn building_progress(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<i32> {
-        self.rules().buildings.get(kind.index())?;
+        self.rules()
+            .buildings
+            .get(kind.index())
+            .filter(|_| self.rules().content.building_enabled(kind))?;
         let city = self.own_city(city)?;
         Some(
             (economy::building_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
@@ -500,7 +507,10 @@ impl<'a> PlayerView<'a> {
     /// XP2's city queue reports whole district production, including repair
     /// credit and suspended investment. Unassigned overflow is separate.
     pub fn district_progress(&self, city: CityId, kind: c6_core::DistrictKind) -> Option<i32> {
-        self.rules().districts.get(kind.index())?;
+        self.rules()
+            .districts
+            .get(kind.index())
+            .filter(|_| self.rules().content.district_enabled(kind))?;
         let city = self.own_city(city)?;
         Some(
             (economy::district_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
@@ -509,7 +519,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn district_site_housing(&self, kind: c6_core::DistrictKind, plot: PlotId) -> Option<i32> {
-        let d = self.rules().districts.get(kind.index())?;
+        let d = self
+            .rules()
+            .districts
+            .get(kind.index())
+            .filter(|_| self.rules().content.district_enabled(kind))?;
         if plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.world.board().owner(plot) != Some(self.actor)
@@ -623,8 +637,8 @@ impl<'a> PlayerView<'a> {
                 kind.index() < self.rules().wonders.len() && c.territory.contains(&plot)
             }
             Unit(k) | Formation { kind: k, .. } => k.index() < self.rules().units.len(),
-            Building(k) | RepairBuilding(k) => k.index() < self.rules().buildings.len(),
-            Project(k) => k.index() < self.rules().projects.len(),
+            Building(k) | RepairBuilding(k) => self.rules().content.building_enabled(k),
+            Project(k) => self.rules().content.project_enabled(k),
             RepairDistrict(id) => c.districts.contains(&id),
         };
         valid.then_some(c)
@@ -716,7 +730,7 @@ impl<'a> PlayerView<'a> {
         kind: c6_core::DistrictKind,
         plot: PlotId,
     ) -> Option<Yields> {
-        if kind.index() >= self.rules().districts.len()
+        if !self.rules().content.district_enabled(kind)
             || plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.world.board().owner(plot) != Some(self.actor)
@@ -738,7 +752,10 @@ impl<'a> PlayerView<'a> {
         kind: c6_core::DistrictKind,
         plot: PlotId,
     ) -> Option<Yields> {
-        self.rules().districts.get(kind.index())?;
+        self.rules()
+            .districts
+            .get(kind.index())
+            .filter(|_| self.rules().content.district_enabled(kind))?;
         if plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.world.board().owner(plot) != Some(self.actor)
@@ -854,8 +871,7 @@ impl<'a> PlayerView<'a> {
 
     pub fn iter_city_projects(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
         self.rules()
-            .projects
-            .iter()
+            .available_projects()
             .map(|p| ProductionItem::Project(p.kind))
             .filter(move |item| self.production_cost(city, *item).is_some())
     }

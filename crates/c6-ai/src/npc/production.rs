@@ -532,8 +532,7 @@ fn district(
     let scoring = DistrictScoring::new(eval.forecast, v, buildings);
     let mut candidates: Vec<_> = v
         .rules()
-        .districts
-        .iter()
+        .available_districts()
         .filter(|d| scoring.considers(d))
         .collect();
     candidates.sort_unstable_by_key(|d| d.collection_index);

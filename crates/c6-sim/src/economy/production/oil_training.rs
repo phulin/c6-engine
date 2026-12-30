@@ -133,8 +133,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             },
         );
         let academy = r
-            .buildings
-            .iter()
+            .available_buildings()
             .find(|b| b.key == "military_academy")
             .unwrap()
             .kind;

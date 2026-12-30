@@ -125,7 +125,7 @@ impl Contracts {
             return;
         }
         let mut best = None;
-        for b in &v.rules().buildings {
+        for b in v.rules().available_buildings() {
             if let Some(score) = buildings.score(b.kind)
                 && eval.building_requestable(b)
                 && let Some(item) = eval.forecast.prospective_building(b.kind)

@@ -697,11 +697,11 @@ impl CompiledModifiers {
         for g in &rules.governments {
             push(ModifierSource::Government(g.kind), &g.modifiers);
         }
-        for b in &rules.buildings {
+        for b in rules.available_buildings() {
             push(ModifierSource::Building(b.kind), &b.modifiers);
             push(ModifierSource::EmpireBuilding(b.kind), &b.empire_modifiers);
         }
-        for d in &rules.districts {
+        for d in rules.available_districts() {
             push(ModifierSource::District(d.kind), &d.modifiers);
         }
         for w in &rules.wonders {

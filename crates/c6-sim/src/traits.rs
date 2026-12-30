@@ -71,7 +71,10 @@ pub(crate) fn first_district(
     let leader = r.leader(p.leader);
     // XP2 tests civilization availability, not ordinary research or queue
     // prerequisites. The building collection order breaks equal-cost ties.
-    let mut rows: Vec<_> = r.buildings.iter().filter(|b| b.district == kind).collect();
+    let mut rows: Vec<_> = r
+        .available_buildings()
+        .filter(|b| b.district == kind)
+        .collect();
     rows.sort_unstable_by_key(|b| b.collection_index);
     let mut best = None;
     let mut minimum = i32::MAX;

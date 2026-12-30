@@ -303,8 +303,7 @@ impl PlayerView<'_> {
         let mut best = None;
         for def in self
             .rules()
-            .buildings
-            .iter()
+            .available_buildings()
             .filter(|def| def.blocks_coastal_flooding)
         {
             let kind = def.kind;

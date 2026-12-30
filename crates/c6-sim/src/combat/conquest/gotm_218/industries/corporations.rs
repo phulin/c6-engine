@@ -118,7 +118,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     assert_eq!(r.project(project).cost, 500);
     assert!(can(w.state(), origin).is_err());
     for (city, key) in [(other, "seaport"), (origin, "stock_exchange")] {
-        let building = r.buildings.iter().find(|b| b.key == key).unwrap();
+        let building = r.available_buildings().find(|b| b.key == key).unwrap();
         assert_eq!(building.work_slots, 3);
         w.add_city_building(city, building.kind);
     }

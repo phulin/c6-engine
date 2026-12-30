@@ -79,8 +79,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     if naval {
         w.set_terrain(site, Terrain::Coast, false);
         let kind = r
-            .districts
-            .iter()
+            .available_districts()
             .find(|d| d.key == "royal_navy_dockyard")
             .unwrap()
             .kind;
@@ -94,8 +93,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         w.set_improvement(site, r.industry.as_ref().unwrap().kind);
         assert_eq!(supply(w.state()), 1);
         let chapel = r
-            .buildings
-            .iter()
+            .available_buildings()
             .find(|b| b.key == "gov_faith")
             .unwrap()
             .kind;

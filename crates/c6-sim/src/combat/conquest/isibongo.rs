@@ -191,7 +191,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             },
         );
         for key in ["barracks", "armory", "military_academy"] {
-            let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+            let k = r.available_buildings().find(|b| b.key == key).unwrap().kind;
             economy::create_building(&mut w, city, k);
         }
         let capacity = |s: &GameState, player| {
@@ -217,8 +217,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         // Controlled damage and repair after transfer. The v10 records
         // establish only the operating state at submission.
         let academy = r
-            .buildings
-            .iter()
+            .available_buildings()
             .find(|b| b.key == "military_academy")
             .unwrap()
             .kind;
@@ -311,7 +310,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         "military_academy",
         "renaissance_walls",
     ] {
-        let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+        let k = r.available_buildings().find(|b| b.key == key).unwrap().kind;
         economy::create_building(&mut w, city, k);
     }
     let preview =

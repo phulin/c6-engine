@@ -56,7 +56,10 @@ fn independent(
         kind: ids.theater_square,
         ..template
     });
-    let museum = r.buildings.iter().find(|b| b.key == "museum_art").unwrap();
+    let museum = r
+        .available_buildings()
+        .find(|b| b.key == "museum_art")
+        .unwrap();
     w.player_mut(actor)
         .unwrap()
         .insert_civic(museum.prereq_civic.unwrap());
@@ -179,7 +182,11 @@ fn gotm_228_museum_center_evaluations() {
             ("museum_art", 0, "score"),
             ("museum_artifact", 10, "archaeology"),
         ] {
-            let b = v.rules().buildings.iter().find(|b| b.key == name).unwrap();
+            let b = v
+                .rules()
+                .available_buildings()
+                .find(|b| b.key == name)
+                .unwrap();
             let turn = turns(eval.c, b.kind, first) + delay;
             assert_ne!(
                 v.building_output(city, b.kind).unwrap().culture,
@@ -207,7 +214,10 @@ fn gotm_228_museum_center_evaluations() {
 #[test]
 fn completed_host_and_research_control_era_credit_independently_of_build_orders() {
     let (r, i) = stock_rules();
-    let museum = r.buildings.iter().find(|b| b.key == "museum_art").unwrap();
+    let museum = r
+        .available_buildings()
+        .find(|b| b.key == "museum_art")
+        .unwrap();
     for (complete, known) in [(false, true), (true, false), (true, true)] {
         with_city(
             |w, p, city| {

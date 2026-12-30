@@ -46,8 +46,7 @@ impl CompiledRules {
             .map(|d| d.kind)
             .collect();
         let mut spy_routes: Vec<_> = rules
-            .districts
-            .iter()
+            .available_districts()
             .filter(|d| d.spy_travel_turns.is_some_and(|n| n > 0))
             .map(|d| d.kind)
             .collect();

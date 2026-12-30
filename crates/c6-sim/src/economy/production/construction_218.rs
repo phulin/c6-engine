@@ -75,7 +75,7 @@ pub(crate) fn compare_construction_tables(
         }
         w.player_mut(owner).unwrap().active_policies_mut().push(sky);
         let ticks = |item| factor(r, w.state(), id, item);
-        for d in &r.buildings {
+        for d in r.available_buildings() {
             assert_eq!(
                 group[1][d.collection_index as usize],
                 ticks(Building(d.kind)),
@@ -93,7 +93,7 @@ pub(crate) fn compare_construction_tables(
                 group[0]
             );
         }
-        for d in &r.districts {
+        for d in r.available_districts() {
             assert_eq!(
                 group[2][d.collection_index as usize],
                 ticks(District { kind: d.kind, plot }),

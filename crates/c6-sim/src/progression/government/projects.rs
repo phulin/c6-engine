@@ -87,8 +87,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
                 // even for buildings that this player cannot produce.
                 let player = w.state().players().get(actor).unwrap();
                 let Some(base) = r
-                    .districts
-                    .iter()
+                    .available_districts()
                     .find(|d| d.role == *role && d.replaces.is_none())
                 else {
                     continue;

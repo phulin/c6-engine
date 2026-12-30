@@ -176,8 +176,7 @@ pub(super) fn panama(
 ) -> Option<(DistrictKind, [Option<PlotId>; 2])> {
     let b = state.board();
     let canal = rules
-        .districts
-        .iter()
+        .available_districts()
         .find(|d| d.role == DistrictRole::Canal)?
         .kind;
     let ring = b.geometry().neighbors_raw(plot).map(PlotId::into_option);

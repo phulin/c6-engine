@@ -167,7 +167,8 @@ fn gotm_218_industry_construction_and_transfer() {
     let (rules, ids) = enabled();
     let r = &*rules;
     let industry = r.industry.as_ref().unwrap();
-    assert_eq!(industry.kind.index(), plain.improvements.len());
+    assert_eq!(plain.improvement(industry.kind).key, "industry");
+    assert!(!plain.content.improvement_enabled(industry.kind));
     assert_eq!(industry.effects.iter().flatten().count(), 28);
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();

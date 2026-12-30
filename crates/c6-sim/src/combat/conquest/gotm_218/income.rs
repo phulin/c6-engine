@@ -365,8 +365,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     });
     w.player_mut(actor).unwrap().set_faith_precise(996_093 * 25);
     let item = ProductionItem::Project(
-        r.projects
-            .iter()
+        r.available_projects()
             .find(|p| p.key == "campus_research_grants")
             .unwrap()
             .kind,

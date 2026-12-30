@@ -30,7 +30,7 @@ impl BuildingBids {
             districts: vec![0; r.districts.len()],
         };
         let mut considered = Vec::new();
-        for b in &r.buildings {
+        for b in r.available_buildings() {
             if let Some(item) = eval.forecast.prospective_building(b.kind)
                 && let Some(turn) = eval.building_delay(b, item)
             {

@@ -69,13 +69,13 @@ pub(super) fn check_item(
         {
             Err("unknown unit")
         }
-        ProductionItem::District { kind, .. } if kind.index() >= rules.districts.len() => {
+        ProductionItem::District { kind, .. } if !rules.content.district_enabled(kind) => {
             Err("unknown district")
         }
         ProductionItem::Wonder { kind, .. } if kind.index() >= rules.wonders.len() => {
             Err("unknown wonder")
         }
-        ProductionItem::Project(kind) if kind.index() >= rules.projects.len() => {
+        ProductionItem::Project(kind) if !rules.content.project_enabled(kind) => {
             Err("unknown project")
         }
         ProductionItem::RepairDistrict(id) => {
