@@ -17,7 +17,7 @@ pub struct Frame {
     pub event_index: u64,
     pub random: [u32; 2],
     pub units: Vec<Sample>,
-    pub cities: Vec<(u32, u32, u32, u16, u32)>,
+    pub cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
     pub land: Vec<(u32, u32, u32)>,
     wonders: HashMap<u32, String>,
     districts: Vec<(u32, u32, String, bool)>,
@@ -56,7 +56,7 @@ pub const UNRESOLVED: &[&str] = &[
     "phase, controller cursor and pending choices",
     "player survival, era, economy, policies, governors, religion, research grants and diplomacy",
     "visibility, memory, espionage, gossip and contacts",
-    "capital, city production, buildings, loyalty, workers, damage and founding history",
+    "city production, buildings, loyalty, workers, damage and founding history",
     "district health, costs, progress, wonder completion and trade routes",
     "unit orders, promotions, formations, charges, fuel, experience, religion and movement modifiers",
     "climate, routes, tribal history, great people, congress and victory",
@@ -126,7 +126,9 @@ impl Template {
             return Err("incomplete board or player accounts".into());
         }
         if f.units.iter().any(|u| !self.owners.contains(&u.owner))
-            || f.cities.iter().any(|c| !self.owners.contains(&c.2))
+            || f.cities
+                .iter()
+                .any(|c| !self.owners.contains(&c.2) || !self.owners.contains(&c.5))
             || f.land.iter().any(|p| !self.owners.contains(&p.1))
         {
             return Err("unknown native owner".into());
@@ -256,7 +258,7 @@ impl Template {
                 .or_default()
                 .push(PlotId::new(plot));
         }
-        for &(x, y, raw, population, id) in &f.cities {
+        for &(x, y, raw, population, id, founder, _, original) in &f.cities {
             let plot = coordinate(x, y)?;
             let owner = seat(raw);
             let plots = territory
@@ -267,11 +269,29 @@ impl Template {
             }
             let city = w.insert_city(City {
                 population,
+                original_owner: seat(founder),
+                is_original_capital: original,
                 territory: plots,
                 ..City::new(owner, plot, 0)
             });
             if cities.insert((owner, id), city).is_some() {
                 return Err("duplicate city".into());
+            }
+        }
+        // Insertion assigns a first city by default. Rebuild both links
+        // after all cities exist, as a capital may have changed hands.
+        for &raw in &self.owners {
+            let p = w.player_mut(seat(raw)).unwrap();
+            p.capital = CityId::NONE;
+            p.original_capital = CityId::NONE;
+        }
+        for &(_, _, raw, _, id, founder, current, original) in &f.cities {
+            let city = cities[&(seat(raw), id)];
+            if current {
+                w.player_mut(seat(raw)).unwrap().capital = city;
+            }
+            if original {
+                w.player_mut(seat(founder)).unwrap().original_capital = city;
             }
         }
         if !territory.is_empty() {
@@ -346,6 +366,12 @@ impl Template {
                 return Err("duplicate unit".into());
             }
         }
+        for &raw in &self.owners {
+            let p = w.state().players().get(seat(raw)).unwrap();
+            if raw < 15 && p.cities.is_empty() && p.units.is_empty() {
+                w.set_alive(seat(raw), false);
+            }
+        }
         if f.random[1] > 10_000_000 {
             return Err("implausible RNG cursor".into());
         }
@@ -392,10 +418,23 @@ impl Sample {
 // Check the import itself independently of comparisons with a future save.
 impl Snapshot {
     pub fn check_import(&self, f: &Frame) -> Result<(), String> {
-        for &(x, y, raw, pop, native) in &f.cities {
+        for &(x, y, raw, pop, native, founder, current, original) in &f.cities {
             let id = self.cities[&(seat(raw), native)];
             let c = self.state.cities().get(id).ok_or("missing imported city")?;
-            if c.plot != coordinate(x, y)? || c.population != pop || c.owner != seat(raw) {
+            if c.plot != coordinate(x, y)?
+                || c.population != pop
+                || c.owner != seat(raw)
+                || c.original_owner != seat(founder)
+                || (self.state.players().get(seat(raw)).unwrap().capital == id) != current
+                || (self
+                    .state
+                    .players()
+                    .get(seat(founder))
+                    .unwrap()
+                    .original_capital
+                    == id)
+                    != original
+            {
                 return Err(format!("city {raw}/{native} failed import"));
             }
         }

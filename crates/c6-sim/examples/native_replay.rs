@@ -4,6 +4,8 @@
 mod import;
 #[path = "windows_game/opening.rs"]
 mod opening;
+#[path = "native_replay/units.rs"]
+mod units;
 
 use c6_core::{PlayerId, PlotId};
 use import::{Frame, Template};
@@ -44,37 +46,91 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let template = Template::new(&header, &start);
     eprintln!("Unresolved in each import: {:?}", import::UNRESOLVED);
+    let mut rows = BufReader::new(File::open(Path::new(&run).join("units.jsonl"))?)
+        .lines()
+        .map(|line| {
+            line.map_err(|e| e.to_string())
+                .and_then(|l| serde_json::from_str::<units::Action>(&l).map_err(|e| e.to_string()))
+        });
+    let mut action = rows.next().transpose()?;
+    let mut audit = units::Audit::default();
     let mut imported = 0;
     let mut failed = 0;
     let mut unknown = std::collections::BTreeSet::new();
+    let mut previous: Option<(u64, units::Interval)> = None;
     for (n, line) in saves.enumerate() {
         let line = line?;
         let result = serde_json::from_str::<Frame>(&line)
             .map_err(|e| e.to_string())
             .and_then(|frame| {
                 let snapshot = template.load(&frame)?;
-                snapshot
-                    .check_import(&frame)
-                    .map_err(|e| format!("turn {} event {}: {e}", frame.turn, frame.event_index))?;
-                Ok::<_, String>(snapshot)
+                snapshot.check_import(&frame)?;
+                Ok::<_, String>((frame, snapshot))
             });
-        match result {
-            Ok(s) => {
-                imported += 1;
-                unknown.extend(s.unknown);
-            }
+        let (frame, snapshot) = match result {
+            Ok(s) => s,
             Err(error) => {
                 failed += 1;
                 eprintln!("seed {} save {n}: {error}", header["seed"]);
+                previous = None;
+                continue;
             }
+        };
+        imported += 1;
+        unknown.extend(snapshot.unknown.iter().cloned());
+        while let Some(a) = action
+            .as_ref()
+            .filter(|a| a.result_index < frame.event_index)
+        {
+            if let Some((first, interval)) = &mut previous
+                && a.event_index > *first
+            {
+                interval.apply(a, &mut audit);
+            } else {
+                audit.actions.entry(a.name.clone()).or_default().skipped += 1;
+            }
+            action = rows.next().transpose()?;
         }
+        if let Some((_, interval)) = previous.take() {
+            interval.compare(&frame, &mut audit);
+        }
+        previous = Some((frame.event_index, units::Interval::new(snapshot)));
+    }
+    while let Some(a) = action {
+        audit.actions.entry(a.name).or_default().skipped += 1;
+        action = rows.next().transpose()?;
+    }
+    let mut total = units::Counts::default();
+    for (name, c) in &audit.actions {
+        println!("{name} {c:?}");
+        total.compared += c.compared;
+        total.failed += c.failed;
+        total.unknown += c.unknown;
+        total.unsupported += c.unsupported;
+        total.skipped += c.skipped;
     }
     println!(
-        "seed {} imported {imported}, failed {failed}, unknown {unknown:?}",
+        "seed {} imported {imported}, failed {failed}, unknown definitions {unknown:?}",
         header["seed"]
     );
-    if imported == 0 || failed > 0 {
-        return Err("incomplete import".into());
+    println!(
+        "intervals {} without checks {} fields {:?}",
+        audit.intervals, audit.uncovered, audit.boundaries
+    );
+    println!(
+        "allowance diagnostic {:?}\nrecords {} {total:?}",
+        audit.limits,
+        total.total()
+    );
+    if imported == 0
+        || failed > 0
+        || audit.intervals == 0
+        || audit.uncovered > 0
+        || audit.boundaries.compared == 0
+        || total.compared == 0
+        || total.failed + audit.boundaries.failed > 0
+    {
+        return Err("incomplete or divergent replay".into());
     }
     Ok(())
 }

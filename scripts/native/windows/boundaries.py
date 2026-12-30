@@ -135,7 +135,7 @@ def decode(data, header, frame, names, unit_types):
         "terminal": frame["terminal"],
         "random": random_state(data, header["seed"]),
         "units": units,
-        "cities": cities(data),
+        "cities": cities(data, capitals=True),
         "land": land,
         "districts": list(sites.values()),
         "wonders": {y * 74 + x: t["wonder"] for (x, y), t in tiles.items() if t.get("wonder")},

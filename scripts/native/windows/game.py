@@ -224,14 +224,14 @@ def rivers(data):
     return result
 
 
-def cities(data):
+def cities(data, *, capitals=False):
     # City v51. Cross-check with the independent city-center district list.
     centers = {(x, y) for ident, x, y in city_centers(data) if ident >= 65536}
     result = []
     for m in re.finditer(struct.pack("<I", 51), data):
         if len(data) - m.start() < 42:
             continue
-        _, city, x, y, owner, _, _, _, _, population = struct.unpack_from(
+        _, city, x, y, owner, founder, _, _, _, population = struct.unpack_from(
             "<10i", data, m.start()
         )
         if (
@@ -243,6 +243,9 @@ def cities(data):
             in (b"\0\0", b"\0\1", b"\1\0", b"\1\1")
         ):
             result.append([x, y, owner, population, city])
+            if capitals:
+                current, original = data[m.start() + 40 : m.start() + 42]
+                result[-1].extend([founder, bool(current), bool(original)])
     if len(result) != len(centers) or {(x, y) for x, y, *_ in result} != centers:
         raise ValueError("city headers disagree with city centers")
     return sorted(result)

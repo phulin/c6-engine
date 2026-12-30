@@ -227,9 +227,9 @@ fn apply(
             }
         }
         Reward::Experience(n) => experience::change(w, required_unit().id, n),
-        Reward::Heal { amount, .. } => w.edit_unit(required_unit().id, |u| {
-            u.change_damage(-amount)
-        }),
+        Reward::Heal { amount, .. } => {
+            w.edit_unit(required_unit().id, |u| u.change_damage(-amount))
+        }
         Reward::Population { inspiration } => {
             let city = nearest(s, required_unit());
             progression::religion::benefits::change(w, city, |c| c.population += 1);
