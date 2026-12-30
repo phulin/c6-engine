@@ -137,7 +137,7 @@ fn rink_limits_damage_and_stadium_adjacency() {
     assert!(!legal(w.state(), p));
     w.set_terrain(p, Terrain::Snow, true);
     assert!(legal(w.state(), p));
-    assert!(economy::citizens::swap(r, w.state(), id, second, p).is_some());
+    assert!(economy::citizens::can_swap(r, w.state(), id, second, p));
     w.set_improvement(p, k);
     let tile = |s: &GameState| economy::plot_yields(r, s, p, Some(id));
     let base = tile(w.state());
@@ -178,7 +178,7 @@ fn rink_limits_damage_and_stadium_adjacency() {
     w.set_improvement_pillaged(p, true);
     assert_eq!(tile(w.state()).culture, 0);
     assert_eq!(economy::city_amenities(r, w.state(), first).improvements, 0);
-    assert!(economy::citizens::swap(r, w.state(), id, second, p).is_none());
+    assert!(!economy::citizens::can_swap(r, w.state(), id, second, p));
     assert!(!legal(w.state(), PlotId::new(39)));
     assert!(legal(w.state(), PlotId::new(41)));
 }

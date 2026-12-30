@@ -155,8 +155,7 @@ impl<'a> PlayerView<'a> {
             .into_iter()
             .flat_map(|c| self.world.board().geometry().city_plots(c.plot))
             .filter(move |&p| {
-                economy::citizens::swap(self.rules(), self.world.state(), self.actor, city, p)
-                    .is_some()
+                economy::citizens::can_swap(self.rules(), self.world.state(), self.actor, city, p)
             })
     }
 

@@ -234,9 +234,10 @@ impl Dispatch<'_> {
                 });
             }
             CityOrder::SwapTileOwner { city, plot } => {
-                let swap = economy::citizens::swap(r, s, actor, city, plot)
-                    .ok_or("cannot swap tile owner")?;
-                return self.edit(|w| swap.apply(w));
+                if !economy::citizens::can_swap(r, s, actor, city, plot) {
+                    return Err("cannot swap tile owner".into());
+                }
+                return self.edit(|w| economy::borders::annex(w, city, plot));
             }
             CityOrder::ManageCitizen { city, plot } => {
                 let locked = economy::citizens::next_lock(r, s, actor, city, plot)

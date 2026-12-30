@@ -96,21 +96,18 @@ pub struct ManagedPlot {
     pub yields: Yields,
 }
 
-pub struct PlotSwap {
-    destination: CityId,
-    plot: PlotId,
-}
-
 /// The recipient must already border the tile. Another city center
 /// reserves its first ring, including when it belongs to a third city.
-pub fn swap(
+pub fn can_swap(
     r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     destination: CityId,
     plot: PlotId,
-) -> Option<PlotSwap> {
-    let target = s.cities().get(destination).filter(|c| c.owner == actor)?;
+) -> bool {
+    let Some(target) = s.cities().get(destination).filter(|c| c.owner == actor) else {
+        return false;
+    };
     let b = s.board();
     if plot.index() >= b.plot_count()
         || b.owner(plot) != Some(actor)
@@ -122,16 +119,17 @@ pub fn swap(
             .is_some_and(|i| b.improvement(plot).is_some_and(|k| i.enterprise(k)))
         || b.geometry().distance(target.plot, plot) > super::CITY_WORK_RADIUS
     {
-        return None;
+        return false;
     }
-    let source = b.city_owner(plot)?;
-    let from = s.cities().get(source)?;
-    if source == destination
+    let Some(from) = b.city_owner(plot).and_then(|id| s.cities().get(id)) else {
+        return false;
+    };
+    if from.id == destination
         || from.owner != actor
         || from.occupied
-        || s.pending_capture().is_some_and(|c| c.city == source)
+        || s.pending_capture().is_some_and(|c| c.city == from.id)
     {
-        return None;
+        return false;
     }
     let mut adjacent = false;
     for n in b
@@ -143,16 +141,10 @@ pub fn swap(
         if b.city_owner(n) == Some(destination) {
             adjacent = true;
         } else if s.city_at_plot(n).is_some() {
-            return None;
+            return false;
         }
     }
-    adjacent.then_some(PlotSwap { destination, plot })
-}
-
-impl PlotSwap {
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>) {
-        super::borders::annex(w, self.destination, self.plot);
-    }
+    adjacent
 }
 
 pub fn managed_plots(

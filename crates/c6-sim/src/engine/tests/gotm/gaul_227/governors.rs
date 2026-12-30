@@ -155,9 +155,14 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
     assert_eq!(panel(&w, donor), (4, 3, 0));
     assert_eq!(panel(&w, recipient), (0, 0, 0));
     let before = economy::city_yields(r, w.state(), donor).science;
-    economy::citizens::swap(r, w.state(), A, recipient, site)
-        .unwrap()
-        .apply(&mut w);
+    assert!(economy::citizens::can_swap(
+        r,
+        w.state(),
+        A,
+        recipient,
+        site
+    ));
+    economy::borders::annex(&mut w, recipient, site);
     assert_eq!(panel(&w, donor), (0, 5, 5));
     assert_eq!(panel(&w, recipient), (2, 3, 1));
     assert!(economy::city_yields(r, w.state(), donor).science < before);

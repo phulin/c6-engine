@@ -283,7 +283,7 @@ fn industry_mode_and_water_site() {
         w.set_resource(site, resource(&r, "pearls"));
         w.set_improvement(site, ImprovementKind::FishingBoats);
     }
-    let swappable = |s: &GameState| economy::citizens::swap(&r, s, owner, target, p).is_some();
+    let swappable = |s: &GameState| economy::citizens::can_swap(&r, s, owner, target, p);
     assert!(swappable(w.state()));
     assert_eq!(
         economy::improvement_site(&r, w.state(), owner, p, industry),

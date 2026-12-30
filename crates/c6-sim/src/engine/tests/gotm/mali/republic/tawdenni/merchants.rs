@@ -93,9 +93,14 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
         89 => {
             // Temporarily reassign flat Desert before the final Industrial Zone.
             assert_eq!(pair["end"]["plots"][3056]["oc"], pair["cities"][0]["id"]);
-            economy::citizens::swap(r, w.state(), ACTOR, origin, PlotId::new(3056))
-                .unwrap()
-                .apply(w);
+            assert!(economy::citizens::can_swap(
+                r,
+                w.state(),
+                ACTOR,
+                origin,
+                PlotId::new(3056)
+            ));
+            economy::borders::annex(w, origin, PlotId::new(3056));
             assert_eq!(
                 trade::city_trade_route_yields(r, w.state(), origin).gold,
                 2700

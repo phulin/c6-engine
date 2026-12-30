@@ -77,9 +77,8 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
         DistrictKind::Aqueduct,
         "DISTRICT_AQUEDUCT",
     );
-    economy::citizens::swap(r, w.state(), ACTOR, home, plot)
-        .unwrap()
-        .apply(&mut w);
+    assert!(economy::citizens::can_swap(r, w.state(), ACTOR, home, plot));
+    economy::borders::annex(&mut w, home, plot);
     let kind = DistrictKind::IndustrialZone;
     let item = ProductionItem::District { kind, plot };
     let cap =

@@ -135,9 +135,8 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     let p = PlotId::new(2363);
     w.transfer_territory(fifth, PlotId::new(2447));
     assert!(!w.state().cities().get(fifth).unwrap().ever_generated_power);
-    economy::citizens::swap(r, w.state(), owner, fifth, p)
-        .unwrap()
-        .apply(&mut w);
+    assert!(economy::citizens::can_swap(r, w.state(), owner, fifth, p));
+    economy::borders::annex(&mut w, fifth, p);
     assert!(w.state().cities().get(fifth).unwrap().ever_generated_power);
     assert!(!power::fully_powered(
         r,
@@ -168,9 +167,8 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
         )
     };
     assert_eq!(read(w.state()), (0, false, false));
-    economy::citizens::swap(r, w.state(), owner, city, plot)
-        .unwrap()
-        .apply(&mut w);
+    assert!(economy::citizens::can_swap(r, w.state(), owner, city, plot));
+    economy::borders::annex(&mut w, city, plot);
     assert!(w.state().board().is_improvement_pillaged(plot));
     assert_eq!(read(w.state()), (2, false, true));
     w.set_improvement_pillaged(plot, false);
