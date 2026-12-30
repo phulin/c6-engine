@@ -117,13 +117,6 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
 }
 
 pub(crate) fn resume(w: &mut WorldMut<'_>) {
-    resume_with_wind(w, placement::wind);
-}
-
-pub(crate) fn resume_with_wind(
-    w: &mut WorldMut<'_>,
-    mut wind: impl FnMut(&mut WorldMut<'_>, PlotId, bool) -> Option<c6_core::Direction>,
-) {
     let turn = w.state().turn();
     let phase = w.state().climate().phase;
     let d = &w.state().climate().disasters;
@@ -155,7 +148,7 @@ pub(crate) fn resume_with_wind(
         let last = turn + 1 >= record.end_turn;
         let mut points = 8;
         let mut steps = Vec::with_capacity(points);
-        while let Some(dir) = wind(w, record.current, false) {
+        while let Some(dir) = placement::wind(w, record.current, false) {
             let b = w.state().board();
             let next = b.geometry().neighbor(record.current, dir).unwrap();
             let cost = if event.terrain(b.terrain(next)) { 1 } else { 2 };
@@ -175,7 +168,7 @@ pub(crate) fn resume_with_wind(
                 if last { 50 } else { 100 },
             );
         }
-        record.direction = wind(w, record.current, true);
+        record.direction = placement::wind(w, record.current, true);
         // MoveActiveStorms sends a fresh tally at the endpoint, before
         // adding the turn's effects to history and retiring the storm.
         let old = w.state().climate().disasters.history[index];

@@ -96,13 +96,17 @@ impl Dispatch<'_> {
                     suffix += 1;
                     candidate = format!("{name} {suffix}");
                 }
-                return self.edit(|w| w.set_city_name(city, candidate));
+                if let Some(w) = &mut self.world() {
+                    w.set_city_name(city, candidate);
+                }
+                return Ok(());
             }
             CityOrder::ResolveCapture { city, disposition } => {
                 lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     lifecycle::ownership::resolve(w, city, disposition);
-                });
+                }
+                return Ok(());
             }
             CityOrder::Purchase {
                 city,
@@ -118,14 +122,15 @@ impl Dispatch<'_> {
                     }
                     _ => {}
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::purchases::purchase_with_payment(
                         w,
                         city,
                         item,
                         Some((currency, cost)),
                     );
-                });
+                }
+                return Ok(());
             }
             CityOrder::MoveProduction { city, from, .. }
             | CityOrder::CancelProduction { city, index: from } => {
@@ -149,7 +154,7 @@ impl Dispatch<'_> {
                 {
                     economy::can_produce(r, s, city, c.queue[from].item)?;
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
                     if changes_front {
                         economy::stockpile::remove_front(w, city);
@@ -162,7 +167,8 @@ impl Dispatch<'_> {
                     if changes_front {
                         economy::queue::activate_front(w, city);
                     }
-                });
+                }
+                return Ok(());
             }
             CityOrder::Construct {
                 city,
@@ -192,27 +198,35 @@ impl Dispatch<'_> {
                 {
                     return Err("city has no purchasable plots".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::purchase_plot(w, city, plot, cost);
-                });
+                }
+                return Ok(());
             }
             CityOrder::SwapTileOwner { city, plot } => {
                 if !economy::citizens::can_swap(r, s, actor, city, plot) {
                     return Err("cannot swap tile owner".into());
                 }
-                return self.edit(|w| economy::borders::annex(w, city, plot));
+                if let Some(w) = &mut self.world() {
+                    economy::borders::annex(w, city, plot);
+                }
+                return Ok(());
             }
             CityOrder::ManageCitizen { city, plot } => {
                 let locked = economy::citizens::next_lock(r, s, actor, city, plot)
                     .ok_or("cannot assign citizen to plot")?;
-                return self.edit(|w| economy::citizens::lock(w, city, plot, locked));
+                if let Some(w) = &mut self.world() {
+                    economy::citizens::lock(w, city, plot, locked);
+                }
+                return Ok(());
             }
             CityOrder::SetCitizenFocus { city, focus } => {
                 owned(city)?;
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_city_citizen_focus(city, focus);
                     economy::reassign_citizens(w, city);
-                });
+                }
+                return Ok(());
             }
         };
 
@@ -235,7 +249,7 @@ impl Dispatch<'_> {
         {
             return Err("already queued".into());
         }
-        self.edit(|w| {
+        if let Some(w) = &mut self.world() {
             let order = ProductionOrder {
                 item,
                 progress: 0,
@@ -244,6 +258,7 @@ impl Dispatch<'_> {
             };
 
             economy::queue::place_request(w, city, order, append, request);
-        })
+        }
+        Ok(())
     }
 }

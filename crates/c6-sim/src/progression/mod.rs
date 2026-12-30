@@ -468,9 +468,7 @@ fn set_science(
     crate::movement::technology_updated(world, actor);
     crate::economy::refresh_research_prices(world, actor);
     crate::economy::district_cost::refresh_all(world, actor);
-    teammate_boosts(world, actor, |world, other| {
-        boost_tech(world, other, tech);
-    });
+    teammate_boosts(world, actor, c6_rules::boosts::Reward::Eureka(tech));
     for resource in rules
         .resources
         .iter()
@@ -573,9 +571,7 @@ fn set_culture(
     }
     crate::economy::refresh_research_prices(world, actor);
     crate::economy::district_cost::refresh_all(world, actor);
-    teammate_boosts(world, actor, |world, other| {
-        boost_civic(world, other, civic);
-    });
+    teammate_boosts(world, actor, c6_rules::boosts::Reward::Inspiration(civic));
     gossip::research(world, actor, def.era, Gossip::Civic(civic));
     ages::record(world, actor, ages::Moment::Civic(def.era));
     share_civic(world, actor, civic, cost);
@@ -700,7 +696,7 @@ fn catch_up(
 fn teammate_boosts(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
-    mut boost: impl FnMut(&mut WorldMut<'_>, PlayerId),
+    reward:c6_rules::boosts::Reward,
 ) {
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::new(i as u32);
@@ -711,7 +707,7 @@ fn teammate_boosts(
                 .get(id)
                 .is_some_and(|p| p.alive && p.kind == crate::state::PlayerKind::Major)
         {
-            boost(w, id)
+            boosts::fire(w, id,reward)
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Shared execution, turn barriers and runtime settlement.
+//! Shared validation and command execution.
 use super::Command;
 use crate::combat;
 use crate::engine::{CommandError, Simulator};
@@ -51,7 +51,7 @@ impl Simulator {
         .order()
     }
 
-    /// Validate the order before applying it and settling command effects.
+    /// Validate the order before applying it.
     /// An error leaves the simulation unchanged.
     pub fn execute(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
         self.execute_with_draws(actor, command, None)
@@ -68,10 +68,23 @@ impl Simulator {
             command: &command,
             access: Access::Run(self, cursor),
         }
-        .order()
+        .order()?;
+        // Turn changes, voting and the two activation continuations have
+        // their own victory and roster checks.
+        match &command {
+            Command::EndTurn | Command::ForceEndTurn | Command::Vote(_) | Command::OneMoreTurn => {
+                ()
+            }
+            Command::Progression(
+                super::ProgressionOrder::ChooseTech { .. }
+                | super::ProgressionOrder::QueueTech { .. },
+            ) => (),
+            _ => self.finish_command(matches!(command,Command::Movement(m) if m.is_unit_order())),
+        }
+        Ok(())
     }
 
-    pub(super) fn settle_order(&mut self, unit_order: bool) {
+    pub(super) fn finish_command(&mut self, unit_order: bool) {
         if unit_order
             && self.reconciled
             && !self.runtime.changes.supply_changed
@@ -132,15 +145,7 @@ impl<'a> Dispatch<'a> {
         }
         Some(sim)
     }
-    pub(super) fn apply(self, f: impl FnOnce(&mut Simulator)) -> Result<(), CommandError> {
-        let command = self.command;
-        if let Some(sim) = self.commit() {
-            f(sim);
-            sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
-        }
-        Ok(())
-    }
-    pub(super) fn edit(self, f: impl FnOnce(&mut crate::WorldMut<'_>)) -> Result<(), CommandError> {
-        self.apply(|sim| f(&mut sim.world_mut()))
+    pub(super) fn world(self) -> Option<crate::WorldMut<'a>> {
+        self.commit().map(Simulator::world_mut)
     }
 }

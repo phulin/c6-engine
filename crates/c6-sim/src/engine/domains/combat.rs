@@ -64,18 +64,22 @@ impl Dispatch<'_> {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 let air = matches!(command, AirAttack { .. });
                 let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
-                self.edit(|w| match plan {
-                    Some(plan) => {
-                        combat::apply_unit_attack(w, plan);
-                    }
-                    None => w.hold_shot(attacker, plot, air),
-                })
+                if let Some(w) = &mut self.world() {
+                    match plan {
+                        Some(plan) => {
+                            combat::apply_unit_attack(w, plan);
+                        }
+                        None => w.hold_shot(attacker, plot, air),
+                    };
+                }
+                Ok(())
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     combat::apply_unit_attack(w, plan);
-                })
+                }
+                Ok(())
             }
             Attack {
                 attacker,
@@ -83,29 +87,40 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     combat::apply_unit_attack(w, plan);
-                })
+                }
+                Ok(())
             }
             Strike(site, target) => {
                 let plan = strikes::prepare(sim.world(), actor, site, target)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     strikes::apply(w, plan);
-                })
+                }
+                Ok(())
             }
             Occupy(unit, action) => {
                 action.validate(sim.world(), actor, unit)?;
-                self.edit(|w| action.apply(w, actor, unit))
+                if let Some(w) = &mut self.world() {
+                    action.apply(w, actor, unit);
+                }
+                Ok(())
             }
             CoastalRaid { unit, plot } => {
                 let plan = economy::coastal_raid::prepare(sim.world(), actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
-                self.edit(|w| plan.apply(w))
+                if let Some(w) = &mut self.world() {
+                    plan.apply(w);
+                }
+                Ok(())
             }
             ClanDeal { camp, deal } => {
                 let plan =
                     deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
-                self.edit(|w| plan.apply(w))
+                if let Some(w) = &mut self.world() {
+                    plan.apply(w);
+                }
+                Ok(())
             }
             RaidClan { unit } | DisperseClan { unit } => {
                 let options = interaction::clan_options(r, s, actor, unit)
@@ -115,17 +130,24 @@ impl Dispatch<'_> {
                 } else {
                     None
                 };
-                self.edit(|w| interaction::apply(w, actor, unit, raid))
+                if let Some(w) = &mut self.world() {
+                    interaction::apply(w, actor, unit, raid);
+                }
+                Ok(())
             }
             PillageRoute { unit } => {
                 let plan = economy::routes::pillage(r, s, actor, unit)?;
-                self.edit(|w| plan.apply(w))
+                if let Some(w) = &mut self.world() {
+                    plan.apply(w);
+                }
+                Ok(())
             }
             Pillage { unit } => {
                 let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::actions::apply_pillage(w, actor, plan);
-                })
+                }
+                Ok(())
             }
         }
     }

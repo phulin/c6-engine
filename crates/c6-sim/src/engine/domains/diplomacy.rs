@@ -70,34 +70,45 @@ impl Dispatch<'_> {
             } => {
                 let meeting = diplomacy::meetings::prepare(s, actor, sender, stage, positive)
                     .ok_or("first meeting response unavailable")?;
-                self.edit(|w| diplomacy::meetings::answer(w, meeting, positive))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::meetings::answer(w, meeting, positive);
+                }
+                Ok(())
             }
             DiplomacyOrder::OfferMission { target, mission } => {
                 diplomacy::missions::available(s, actor, target)
                     .filter(|kind| *kind == mission)
                     .ok_or("diplomatic mission unavailable")?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_representation(actor, target, Representation::Proposed(mission));
-                })
+                }
+                Ok(())
             }
             DiplomacyOrder::AnswerMission { sender, accept } => {
                 let mission = diplomacy::missions::pending(s, actor, sender)
                     .ok_or("no proposed diplomatic mission")?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     diplomacy::missions::answer(w, sender, actor, mission, accept);
-                })
+                }
+                Ok(())
             }
             DiplomacyOrder::ProposeEmergency(key) => {
                 if !diplomacy::congress::emergency::proposals(s, actor).any(|e| e == key) {
                     return Err("emergency request unavailable".into());
                 }
-                self.edit(|w| diplomacy::congress::emergency::submit(w, actor, key))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::congress::emergency::submit(w, actor, key);
+                }
+                Ok(())
             }
             DiplomacyOrder::Denounce { target } => {
                 if !diplomacy::statements::can_denounce(s, actor, target) {
                     return Err("cannot denounce".into());
                 }
-                self.edit(|w| diplomacy::statements::denounce(w, actor, target))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::statements::denounce(w, actor, target);
+                }
+                Ok(())
             }
             DiplomacyOrder::DeclareWar { target }
             | DiplomacyOrder::DeclareWarWithCause { target, .. } => {
@@ -107,15 +118,19 @@ impl Dispatch<'_> {
                     None
                 };
                 let cause = diplomacy::casus::select(r, s, actor, target, requested)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     diplomacy::war::declare_with_cause(w, actor, target, cause);
-                })
+                }
+                Ok(())
             }
             DiplomacyOrder::RequestPromise { target, kind } => {
                 if !diplomacy::statements::can_request(s, actor, target, kind) {
                     return Err("cannot request promise".into());
                 }
-                self.edit(|w| diplomacy::statements::request(kind, w, actor, target))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::statements::request(kind, w, actor, target);
+                }
+                Ok(())
             }
             DiplomacyOrder::AnswerPromise {
                 requester,
@@ -125,7 +140,10 @@ impl Dispatch<'_> {
                 if !diplomacy::statements::can_answer(s, actor, requester, kind) {
                     return Err("no promise request".into());
                 }
-                self.edit(|w| diplomacy::statements::answer(kind, w, actor, requester, accept))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::statements::answer(kind, w, actor, requester, accept);
+                }
+                Ok(())
             }
             DiplomacyOrder::MakePeace { target } => {
                 diplomacy::can_make_peace(s, actor, target)?;
@@ -136,30 +154,37 @@ impl Dispatch<'_> {
                         actor,
                         diplomacy::deals::Order::Offer { to: target, terms },
                     )?;
-                    self.edit(|w| diplomacy::deals::apply(w, plan))
+                    if let Some(w) = &mut self.world() {
+                        diplomacy::deals::apply(w, plan);
+                    }
+                    Ok(())
                 } else {
-                    self.edit(|w| {
+                    if let Some(w) = &mut self.world() {
                         diplomacy::war::peace(w, actor, target);
-                    })
+                    }
+                    Ok(())
                 }
             }
             DiplomacyOrder::Levy { city_state } => {
                 let cost = diplomacy::levy::prepare(r, s, actor, city_state)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     diplomacy::levy::apply(w, actor, city_state, cost);
-                })
+                }
+                Ok(())
             }
             DiplomacyOrder::ReturnLevy { city_state } => {
                 s.players().get(city_state).ok_or("unknown levy subject")?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     diplomacy::levy::return_units(w, actor, city_state);
-                })
+                }
+                Ok(())
             }
             DiplomacyOrder::SendEnvoy { city_state } => {
                 diplomacy::can_send_envoy(s, actor, city_state)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     diplomacy::send_envoy(w, actor, city_state);
-                })
+                }
+                Ok(())
             }
         }
     }
@@ -178,22 +203,32 @@ impl Dispatch<'_> {
         let turn = s.turn();
         let (choice, count) = match order {
             IndicateDesire(wants) => {
-                return self.edit(|w| w.set_congress_wants_meeting(id, wants));
+                if let Some(w) = &mut self.world() {
+                    w.set_congress_wants_meeting(id, wants);
+                }
+                return Ok(());
             }
             Consider => {
-                return self.edit(|w| w.mark_congress_considered(id, turn));
+                if let Some(w) = &mut self.world() {
+                    w.mark_congress_considered(id, turn);
+                }
+                return Ok(());
             }
             SubmitTurn => {
                 let in_session = !s.congress().agenda.is_empty();
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.submit_congress_turn(id, turn, in_session);
-                });
+                }
+                return Ok(());
             }
             SelectDiscussion(key) => {
                 if !congress::emergency::can_call(s) {
                     return Err("special session unavailable".into());
                 }
-                return self.edit(|w| congress::emergency::submit(w, id, key));
+                if let Some(w) = &mut self.world() {
+                    congress::emergency::submit(w, id, key);
+                }
+                return Ok(());
             }
             SelectResolution(choice) | VoteResolution { choice, .. } => {
                 let issue = choice.target.issue();
@@ -202,7 +237,10 @@ impl Dispatch<'_> {
                 }
                 let VoteResolution { votes, .. } = order else {
                     let votes = s.congress().ballot(id, issue).map_or(0, |v| v.votes);
-                    return self.edit(|w| w.set_congress_ballot(id, Vote { choice, votes }));
+                    if let Some(w) = &mut self.world() {
+                        w.set_congress_ballot(id, Vote { choice, votes });
+                    }
+                    return Ok(());
                 };
                 (choice, votes)
             }
@@ -233,9 +271,10 @@ impl Dispatch<'_> {
             vote.votes = 0;
         }
 
-        self.edit(|w| {
+        if let Some(w) = &mut self.world() {
             w.change_diplomatic_favor(id, -cost);
             w.set_congress_ballot(id, vote);
-        })
+        }
+        Ok(())
     }
 }

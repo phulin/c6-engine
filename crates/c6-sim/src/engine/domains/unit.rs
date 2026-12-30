@@ -74,24 +74,27 @@ impl Dispatch<'_> {
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
-            dispatch.edit(|w| {
+            if let Some(w) = &mut dispatch.world() {
                 plan.apply(w);
-            })
+            }
+            Ok(())
         };
         let improve = |dispatch: Self, builder, plot, improvement| {
-            dispatch.edit(|w| {
+            if let Some(w) = &mut dispatch.world() {
                 economy::apply_build_improvement(w, builder, plot, improvement);
-            })
+            }
+            Ok(())
         };
         match *command {
             UnitOrder::Delete { unit } => {
                 if !movement::orders::can_delete(r, s, actor, unit) {
                     return Err("unit cannot be disbanded".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     // A voluntary deletion grants neither salvage nor kill credit.
                     crate::lifecycle::delete_unit(w, unit);
-                })
+                }
+                Ok(())
             }
             UnitOrder::BuildingProduction { unit } => {
                 let plan = economy::district_charge::prepare_building(r, s, actor, unit)
@@ -118,7 +121,7 @@ impl Dispatch<'_> {
                 reinforcement,
             } => {
                 let merge = combat::formations::prepare(r, s, actor, primary, reinforcement)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     let promotions = combat::formations::begin_merge(w, merge);
                     for index in promotions.iter_ones() {
                         let promotion = PromotionKind::new(index as u16);
@@ -134,37 +137,47 @@ impl Dispatch<'_> {
                     }
 
                     combat::formations::finish_merge(w, merge);
-                })
+                }
+                Ok(())
             }
             UnitOrder::ActivateGreatPerson { unit } => {
                 let plan = progression::great_people::actions::prepare(sim.world(), actor, unit)
                     .ok_or("cannot activate Great Person")?;
-                self.edit(|w| plan.apply(w, actor))
+                if let Some(w) = &mut self.world() {
+                    plan.apply(w, actor);
+                }
+                Ok(())
             }
             UnitOrder::BuildRoute { engineer } => {
                 let route =
                     economy::routes::prepare(r, s, actor, engineer).ok_or("cannot build route")?;
-                self.edit(|w| route.apply(w, actor))
+                if let Some(w) = &mut self.world() {
+                    route.apply(w, actor);
+                }
+                Ok(())
             }
             UnitOrder::RepairRoute { unit } => {
                 let plot =
                     economy::routes::repair(r, s, actor, unit).ok_or("cannot repair route")?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_route_pillaged(plot, false);
                     crate::movement::finish_unit_moves(w, unit);
-                })
+                }
+                Ok(())
             }
             UnitOrder::BuilderAction { builder, action } => {
                 let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::actions::apply_builder_action(w, actor, plan);
-                })
+                }
+                Ok(())
             }
             UnitOrder::FoundCity { settler, ref name } => {
                 let plot = lifecycle::can_found_city(r, s, actor, settler)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
-                })
+                }
+                Ok(())
             }
             UnitOrder::ImproveAdjacent {
                 builder,
@@ -201,7 +214,7 @@ impl Dispatch<'_> {
                 if u.owner != actor || !progression::can_promote(r, u, promotion) {
                     return Err("promotion unavailable".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     let r = w.rules();
                     let charges = |state: &crate::state::GameState, channel| {
                         modifiers::unit_bonus(r, state, state.units().get(unit).unwrap(), channel)
@@ -255,22 +268,25 @@ impl Dispatch<'_> {
                         w.set_unit_charges(unit, w.unit(unit).charges.saturating_add(extra as u8));
                     }
                     movement::finish_preserving_activity(w, unit);
-                })
+                }
+                Ok(())
             }
             UnitOrder::UpgradeUnit { unit } => {
                 let up = economy::actions::prepare_upgrade(r, s, actor, unit)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::actions::apply_upgrade(w, actor, up);
-                })
+                }
+                Ok(())
             }
             UnitOrder::EstablishTradeRoute {
                 trader,
                 destination,
             } => {
                 let route = economy::trade::prepare_route(r, s, actor, trader, destination)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     economy::trade::apply_establish_route(w, route);
-                })
+                }
+                Ok(())
             }
         }
     }

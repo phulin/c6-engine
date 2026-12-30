@@ -16,7 +16,7 @@ impl Dispatch<'_> {
                     sim.world_mut().set_phase(Phase::Decisions);
 
                     if sim.state.congress().agenda.is_empty() {
-                        sim.settle_order(false);
+                        sim.finish_command(false);
                     } else {
                         sim.continue_session();
                     }
@@ -103,29 +103,47 @@ impl Dispatch<'_> {
             Command::Combat(order) => self.combat(order),
             Command::GreatPerson(order) => {
                 let cost = order.cost(r, s, actor)?;
-                self.edit(|w| order.apply(w, actor, cost))
+                if let Some(w) = &mut self.world() {
+                    order.apply(w, actor, cost);
+                }
+                Ok(())
             }
             Command::Launch(strike) => {
                 combat::weapons::validate(sim.world(), actor, *strike)?;
-                self.apply(|sim| sim.launch_or_hold(actor, *strike))
+                if let Some(sim) = self.commit() {
+                    sim.launch_or_hold(actor, *strike);
+                }
+                Ok(())
             }
             Command::Air(order) => {
                 let placement = combat::air::prepare(r, s, actor, *order, false)?;
-                self.edit(|w| combat::air::apply(w, placement))
+                if let Some(w) = &mut self.world() {
+                    combat::air::apply(w, placement);
+                }
+                Ok(())
             }
             Command::Espionage(order) => {
                 crate::espionage::validate(r, s, actor, *order)?;
-                self.edit(|w| crate::espionage::apply(w, actor, *order))
+                if let Some(w) = &mut self.world() {
+                    crate::espionage::apply(w, actor, *order);
+                }
+                Ok(())
             }
             Command::GreatWork(works::Order::Create { creator, slot }) => {
                 let work = works::creation(r, s, actor, *creator)
                     .filter(|work| work.slot == *slot)
                     .ok_or("no compatible creation here")?;
-                self.edit(|w| works::create(w, work))
+                if let Some(w) = &mut self.world() {
+                    works::create(w, work);
+                }
+                Ok(())
             }
             Command::GreatWork(works::Order::Move { from, to }) => {
                 let transfer = works::prepare_move(r, s, actor, *from, *to)?;
-                self.edit(|w| transfer.apply(w))
+                if let Some(w) = &mut self.world() {
+                    transfer.apply(w);
+                }
+                Ok(())
             }
             Command::Congress(order) => self.congress(*order),
             Command::Vote(vote) => {
@@ -141,20 +159,24 @@ impl Dispatch<'_> {
             }
             Command::Deal(order) => {
                 let plan = diplomacy::deals::prepare(r, s, actor, order.clone())?;
-                self.edit(|w| diplomacy::deals::apply(w, plan))
+                if let Some(w) = &mut self.world() {
+                    diplomacy::deals::apply(w, plan);
+                }
+                Ok(())
             }
             Command::OneMoreTurn => Err("no victory to continue".into()),
             Command::ConsiderGovernors | Command::ConsiderEnvoys => {
                 if player.human_difficulty.is_none() {
                     return Err("review requires a human seat".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     if matches!(command, Command::ConsiderGovernors) {
                         w.consider_governors(actor);
                     } else {
                         w.set_envoys_considered(actor, true);
                     }
-                })
+                }
+                Ok(())
             }
             Command::EndTurn | Command::ForceEndTurn => {
                 if matches!(command, Command::EndTurn)

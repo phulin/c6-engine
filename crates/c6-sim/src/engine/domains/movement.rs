@@ -141,25 +141,30 @@ impl Dispatch<'_> {
                 if !movement::orders::can_finish_moves(r, s, actor, unit) {
                     return Err("unit cannot finish tactical movement".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     // The tactical controller sets ProcessedTurn separately.
                     // FinishMoves still refreshes the whole formation's moved flag.
                     movement::finish_preserving_activity(w, unit);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::DisperseStacks => {
                 if !movement::orders::needs_dispersion(sim.world(), actor) {
                     return Err("no AI stacking conflict".into());
                 }
-                return self.apply(|sim| sim.disperse_stacks(actor));
+                if let Some(sim) = self.commit() {
+                    sim.disperse_stacks(actor);
+                }
+                return Ok(());
             }
             MovementOrder::Escort { guard, charge } => {
                 if !movement::can_escort(r, s, actor, guard, charge) {
                     return Err(movement::MoveError::InvalidEscort.into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::change_escort(w, guard, Some(charge));
-                });
+                }
+                return Ok(());
             }
             MovementOrder::BreakEscort { unit } => {
                 if !s
@@ -169,7 +174,7 @@ impl Dispatch<'_> {
                 {
                     return Err(movement::MoveError::InvalidEscort.into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::change_escort(w, unit, None);
 
                     // ExitFormation::Start places the new solo formation at
@@ -183,11 +188,12 @@ impl Dispatch<'_> {
                     }
                     w.move_formation(unit, plot);
                     movement::placement::finish_placement(w, unit);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::SwapUnits { first, second } => {
                 let steps = movement::prepare_swap_order(sim.world(), actor, first, second)?;
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
                         // including ships that detach during the exchange.
@@ -197,14 +203,16 @@ impl Dispatch<'_> {
                         let Some(step) = step else { continue };
                         movement::apply_step(w, step);
                     }
-                });
+                }
+                return Ok(());
             }
             MovementOrder::TransferToCity { unit, to } => {
                 movement::transfer::validate(sim.world(), actor, unit, to)?;
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::change_escort(w, unit, None);
                     movement::transfer::place(w, unit, to);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::MoveToUnit { unit, target }
             | MovementOrder::WaitFor { unit, target } => {
@@ -219,9 +227,10 @@ impl Dispatch<'_> {
                 } else {
                     StandingOrder::HeldMoveToUnit { target: target }
                 };
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_unit_standing_order(unit, order);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::AttackMove { unit, destination }
             | MovementOrder::MoveTo { unit, destination }
@@ -281,7 +290,7 @@ impl Dispatch<'_> {
                         .unwrap()
                         .visible
                         .contains(destination.index());
-                return self.apply(|sim| {
+                if let Some(sim) = self.commit() {
                     let mut world = sim.world_mut();
                     {
                         world.set_unit_avoid_capture(
@@ -305,29 +314,32 @@ impl Dispatch<'_> {
                     };
                     world.set_waypoints(unit, steps);
                     sim.advance_unit_move_to(actor, unit, false, projection);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::Cancel { unit } => {
                 if !movement::orders::can_cancel(s, actor, unit) {
                     return Err("no cancellable operation".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::orders::clear(w, unit, false);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::Wake { unit } => {
                 if !movement::orders::can_wake(s, actor, unit) {
                     return Err("unit is not waiting".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::orders::clear(w, unit, true);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::AutomateExplore { unit } => {
                 if !movement::exploration::can_automate_explore(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.apply(|sim| {
+                if let Some(sim) = self.commit() {
                     let order = if sim.state().units().get(unit).unwrap().movement.is_zero() {
                         StandingOrder::HeldExplore
                     } else {
@@ -335,58 +347,65 @@ impl Dispatch<'_> {
                     };
                     sim.world_mut().set_unit_standing_order(unit, order);
                     sim.advance_exploration(actor, unit);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::Alert { unit } => {
                 if !movement::orders::can_alert(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_unit_alert(unit);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::FortifyUnit { unit } => {
                 if !movement::orders::can_fortify(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::orders::fortify(w, unit, false);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::SkipUnit { unit } => {
                 if !movement::orders::can_skip(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     {
                         w.set_unit_standing_order(unit, StandingOrder::Skip);
                         // Waiting preserves whether this unit already acted.
                     };
-                });
+                }
+                return Ok(());
             }
             MovementOrder::Sleep { unit } => {
                 if !movement::orders::can_sleep(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_unit_standing_order(unit, StandingOrder::Sleep);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::RestRepair { unit } => {
                 if !movement::orders::can_rest_repair(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.rest_repair_unit(unit);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::FortifyUntilHealed { unit } => {
                 if !movement::orders::can_heal(sim.world(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                return self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     movement::orders::fortify(w, unit, true);
-                });
+                }
+                return Ok(());
             }
             MovementOrder::MoveUnit { unit, to } => {
                 movement::prepare_step(sim.world(), actor, unit, to)?
@@ -417,7 +436,7 @@ impl Dispatch<'_> {
             command,
             MovementOrder::Airlift { .. } | MovementOrder::Paradrop { .. }
         );
-        self.apply(|sim| {
+        if let Some(sim) = self.commit() {
             let mut world = sim.world_mut();
             if matches!(
                 command,
@@ -436,7 +455,8 @@ impl Dispatch<'_> {
             if ordinary {
                 sim.advance_teleports(step.unit);
             }
-        })
+        }
+        Ok(())
     }
 }
 

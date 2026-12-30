@@ -63,22 +63,29 @@ impl Dispatch<'_> {
                 {
                     return Err("invalid captive escort".into());
                 }
-                self.edit(|w| w.release_barbarian_capture(civilian))
+                if let Some(w) = &mut self.world() {
+                    w.release_barbarian_capture(civilian);
+                }
+                Ok(())
             }
             RaidOrder::ReleaseRaider { tribe, unit } => {
                 if !crate::world::can_release_raider(r, s, actor, tribe, unit) {
                     return Err("unit cannot leave this expedition".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     let turn = w.state().turn();
                     w.remove_tribe_expedition_member(tribe, unit, turn)
-                })
+                }
+                Ok(())
             }
             RaidOrder::ReserveFreeCityUnit { city, unit } => {
                 if !crate::lifecycle::free_cities::can_mobilize(r, s, actor, city, &[unit]) {
                     return Err("invalid Free City recruit".into());
                 }
-                self.edit(|w| w.set_city_independent_retaliation_waiting(city, Some(unit)))
+                if let Some(w) = &mut self.world() {
+                    w.set_city_independent_retaliation_waiting(city, Some(unit));
+                }
+                Ok(())
             }
             RaidOrder::MobilizeFreeCity { city, ref units } => {
                 if !(units.len() >= 2
@@ -86,16 +93,20 @@ impl Dispatch<'_> {
                 {
                     return Err("invalid Free City retaliation".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_city_independent_retaliation_waiting(city, None);
                     w.set_city_independent_retaliation_members(city, Some(units.clone()));
-                })
+                }
+                Ok(())
             }
             RaidOrder::AbandonScoutReport { scout } => {
                 let id = movement::SpatialQueries::new(r, s, rt, actor)
                     .blocked_scout_report(scout)
                     .ok_or("scout report is not blocked")?;
-                self.edit(|w| w.set_tribe_report(id, None))
+                if let Some(w) = &mut self.world() {
+                    w.set_tribe_report(id, None);
+                }
+                Ok(())
             }
             RaidOrder::DeliverScoutReport { scout } => {
                 let id = crate::world::barbarians::raids::delivery(s, actor, scout)
@@ -109,16 +120,20 @@ impl Dispatch<'_> {
                                 || queries.observed_influence()[u.plot.index()] == 0)
                     })
                     .ok_or("scout cannot report here")?;
-                self.edit(|w| crate::world::barbarians::raids::deliver(w, id))
+                if let Some(w) = &mut self.world() {
+                    crate::world::barbarians::raids::deliver(w, id);
+                }
+                Ok(())
             }
             RaidOrder::AdvanceExpedition { tribe } => {
                 let mut queries = movement::SpatialQueries::new(r, s, rt, actor);
                 let progress = queries
                     .expedition_advance(tribe)
                     .ok_or("force has not reached its objective")?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     w.set_tribe_expedition_progress(tribe, progress);
-                })
+                }
+                Ok(())
             }
             RaidOrder::ReturnRaid { tribe } => {
                 if s.tribes()
@@ -126,7 +141,10 @@ impl Dispatch<'_> {
                     .is_some_and(|t| t.raid_return_due(s.turn(), s.game_speed()))
                     && crate::world::barbarians::raids::rallied(r, s, actor, tribe)
                 {
-                    self.edit(|w| crate::world::barbarians::raids::return_raid(w, tribe))
+                    if let Some(w) = &mut self.world() {
+                        crate::world::barbarians::raids::return_raid(w, tribe);
+                    }
+                    Ok(())
                 } else {
                     Err("raid force has not returned".into())
                 }
@@ -138,7 +156,10 @@ impl Dispatch<'_> {
                 let (needed, members) =
                     crate::world::barbarians::raids::muster(r, s, actor, tribe, recruits)
                         .ok_or("invalid raid recruitment")?;
-                self.edit(|w| crate::world::barbarians::raids::recruit(w, tribe, needed, members))
+                if let Some(w) = &mut self.world() {
+                    crate::world::barbarians::raids::recruit(w, tribe, needed, members);
+                }
+                Ok(())
             }
         }
     }

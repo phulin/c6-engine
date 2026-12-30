@@ -13,7 +13,7 @@ pub(crate) use construction::*;
 pub(crate) use military::*;
 pub(crate) use random::{eurekas, inspirations};
 
-fn fire(w: &mut WorldMut<'_>, actor: PlayerId, reward: Reward) {
+pub(super) fn fire(w: &mut WorldMut<'_>, actor: PlayerId, reward: Reward) {
     match reward {
         Reward::Eureka(t) => boost_tech(w, actor, t),
         Reward::Inspiration(c) => boost_civic(w, actor, c),

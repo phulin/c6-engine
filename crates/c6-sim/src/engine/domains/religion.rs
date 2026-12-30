@@ -74,7 +74,10 @@ impl Dispatch<'_> {
         match *command {
             ReligionOrder::ActivateProphet { prophet } => {
                 let city = religion::founding_site(r, s, actor, prophet)?;
-                self.edit(|w| religion::activate_prophet(w, actor, prophet, city))
+                if let Some(w) = &mut self.world() {
+                    religion::activate_prophet(w, actor, prophet, city);
+                }
+                Ok(())
             }
             ReligionOrder::DefineReligion {
                 kind,
@@ -84,23 +87,28 @@ impl Dispatch<'_> {
                     return Err("no pending religion".into());
                 }
                 let identity = identity(kind, custom_name.as_deref())?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::define_religion(w, actor, identity, None);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::AddBelief { belief } => {
                 let id = religion::can_add_belief(r, s, actor, belief)?;
-                self.edit(|w| religion::add_belief(w, id, belief))
+                if let Some(w) = &mut self.world() {
+                    religion::add_belief(w, id, belief);
+                }
+                Ok(())
             }
             ReligionOrder::Evangelize { apostle } => {
                 religion::can_earn_belief(r, s, actor, apostle)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::earn_belief(w, actor, apostle);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::LaunchInquisition { apostle } => {
                 let cost = religion::inquisition_cost(r, s, actor, apostle)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     {
                         w.set_launched_inquisition(actor, true);
                         if let Some(rel) = w.players().get(actor).unwrap().religion {
@@ -115,20 +123,23 @@ impl Dispatch<'_> {
                         ),
                     );
                     religion::spend_charges(w, apostle, cost);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::EvangelizeBelief { apostle, belief } => {
                 let id = religion::can_evangelize(r, s, actor, apostle, belief)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::earn_belief(w, actor, apostle);
                     religion::add_belief(w, id, belief);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::FoundPantheon { belief } => {
                 religion::can_found_pantheon(r, s, actor, belief)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::found_pantheon(w, actor, belief);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::FoundReligion {
                 prophet,
@@ -157,7 +168,7 @@ impl Dispatch<'_> {
                 } else {
                     s.default_religion().ok_or("no available named religion")?
                 };
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::found(
                         w,
                         actor,
@@ -166,32 +177,39 @@ impl Dispatch<'_> {
                         identity,
                         [founder_belief, follower_belief],
                     );
-                })
+                }
+                Ok(())
             }
             ReligionOrder::ConvertBarbarians { unit } => {
                 let targets = religion::conversion::targets(sim.world(), actor, unit);
                 if targets.is_empty() {
                     return Err("barbarian conversion unavailable".into());
                 }
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::conversion::apply(w, actor, unit, targets);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::ReligiousHeal { unit } => {
                 let targets = religion::guru::targets(sim.world(), actor, unit)?;
-                self.edit(|w| religion::guru::heal(w, unit, targets))
+                if let Some(w) = &mut self.world() {
+                    religion::guru::heal(w, unit, targets);
+                }
+                Ok(())
             }
             ReligionOrder::SpreadReligion { unit } => {
                 let (city, religion) = religion::can_spread_religion(r, s, actor, unit)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::apply_spread(w, unit, city, religion);
-                })
+                }
+                Ok(())
             }
             ReligionOrder::RemoveHeresy { inquisitor } => {
                 let (city, religion) = religion::spread_target(r, s, actor, inquisitor, true)?;
-                self.edit(|w| {
+                if let Some(w) = &mut self.world() {
                     religion::apply_spread(w, inquisitor, city, religion);
-                })
+                }
+                Ok(())
             }
         }
     }
