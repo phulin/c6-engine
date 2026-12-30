@@ -38,11 +38,8 @@ impl Simulator {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn culture(
-        self,
-        actor: PlayerId,
-        command: &CultureOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn culture(self, command: &CultureOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         match *command {

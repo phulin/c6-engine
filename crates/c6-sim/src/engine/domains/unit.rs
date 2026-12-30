@@ -2,7 +2,7 @@ use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, GameEvent};
 use crate::state::Unit;
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
-use c6_core::{CityId, ImprovementKind, PlayerId, PlotId, PromotionKind, UnitId};
+use c6_core::{CityId, ImprovementKind, PlotId, PromotionKind, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,11 +75,8 @@ pub enum UnitOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn unit(
-        self,
-        actor: PlayerId,
-        command: &UnitOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn unit(self, command: &UnitOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {

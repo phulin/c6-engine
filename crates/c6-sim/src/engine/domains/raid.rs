@@ -1,7 +1,7 @@
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
 use crate::movement;
-use c6_core::{CityId, PlayerId, UnitId};
+use c6_core::{CityId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,11 +43,8 @@ pub enum RaidOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn raid(
-        self,
-        actor: PlayerId,
-        command: &RaidOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn raid(self, command: &RaidOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
         match *command {

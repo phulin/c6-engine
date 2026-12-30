@@ -587,15 +587,14 @@ impl Simulator {
             {
                 return Transition::Complete;
             }
-            let attack = super::CombatOrder::Attack {
-                attacker: unit,
-                plot: destination,
-                mode: self.attack_mode(&cursor),
-            };
-            if super::dispatch::Dispatch::Run(self, events, None)
-                .combat(actor, &attack)
-                .is_ok()
-            {
+            if let Ok(plan) = crate::combat::prepare_unit_attack(
+                self.world(),
+                actor,
+                unit,
+                self.attack_mode(&cursor),
+                destination,
+            ) {
+                plan.resolve(&mut self.world_mut(), actor, events);
                 return Transition::Complete;
             }
         }

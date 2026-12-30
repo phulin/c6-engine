@@ -458,17 +458,19 @@ impl Simulator {
     // The opening AI edit belongs to a civic unlock. A legal paid edit
     // earlier in the turn would spend gold and change city yields too soon.
     #[cfg(feature = "native-replay")]
-    fn apply_opening_policies(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) -> bool {
+    fn apply_opening_policies(&mut self, actor: PlayerId) -> bool {
         let mut applied = false;
         while let Some((seat, policies)) = self.opening_policies.front()
             && *seat == actor
             && let Some(player) = self.state.players().get(actor)
             && player.policy_unlocked_this_turn
-            && let Ok(order) = policies.resolve(&self.rules, &self.state, player)
-            && super::dispatch::Dispatch::Run(self, events, None)
-                .progression(actor, &order)
-                .is_ok()
+            && let Ok(change) = policies.prepare(self, actor)
         {
+            if let super::OpeningPolicy::Government(gov) = *policies {
+                progression::government::adopt(&mut self.world_mut(), actor, gov);
+            } else if let Some(change) = change {
+                change.apply(&mut self.world_mut(), actor);
+            }
             self.opening_policies.pop_front();
             applied = true;
         }
@@ -537,7 +539,7 @@ impl Simulator {
             // before Religion samples the capital's God King yield.
             let faith = opening.gross.faith;
             #[cfg(feature = "native-replay")]
-            let faith = if self.apply_opening_policies(actor, events) {
+            let faith = if self.apply_opening_policies(actor) {
                 economy::treasury::budget(
                     &self.rules,
                     self.stock_ids,
@@ -601,7 +603,7 @@ impl Simulator {
                 // its policy change before the next city takes its turn.
                 let refresh = step.completed.is_some();
                 #[cfg(feature = "native-replay")]
-                let refresh = self.apply_opening_policies(actor, events) || refresh;
+                let refresh = self.apply_opening_policies(actor) || refresh;
                 if refresh {
                     // Arrivals and policy changes can affect loyalty.
                     step.output = economy::opening_yields(

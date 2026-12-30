@@ -82,11 +82,8 @@ pub enum CityOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn city(
-        self,
-        actor: PlayerId,
-        command: &CityOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn city(self, command: &CityOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let player = s

@@ -399,27 +399,26 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         let air = matches!(order, StandingOrder::HeldAirAttack { .. });
-        if let Ok(updated) =
-            crate::engine::dispatch::Dispatch::Run(self, events, None).shot(actor, id, plot, air)
-        {
-            // Only Update restores INTERCEPT. A canceled or invalid
-            // order never reaches it. MoveChildren may have placed
-            // the fighter on its carrier while the order was held.
-            if updated
-                && matches!(
+        match crate::combat::plot_order(self.world(), actor, id, plot, air) {
+            Err(_) => self.finish_front_operation(id),
+            Ok(None) => self.world_mut().hold_shot(id, plot, air),
+            Ok(Some(plan)) => {
+                plan.resolve(&mut self.world_mut(), actor, events);
+                // Only Update restores INTERCEPT. A canceled or invalid
+                // order never reaches it. MoveChildren may have placed
+                // the fighter on its carrier while the order was held.
+                if matches!(
                     order,
                     StandingOrder::HeldAirAttack {
                         resume_patrol: true,
                         ..
                     }
-                )
-                && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
-            {
-                let plot = u.plot;
-                self.world_mut().patrol(id, Some(plot));
+                ) && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
+                {
+                    let plot = u.plot;
+                    self.world_mut().patrol(id, Some(plot));
+                }
             }
-        } else {
-            self.finish_front_operation(id);
         }
     }
 

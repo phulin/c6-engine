@@ -67,23 +67,23 @@ pub enum CombatOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn combat(
-        self,
-        actor: PlayerId,
-        command: &CombatOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn combat(self, command: &CombatOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         use CombatOrder::*;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let (site, target) = match *command {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
-                return self
-                    .shot(actor, attacker, plot, matches!(command, AirAttack { .. }))
-                    .map(|_| ());
+                let air = matches!(command, AirAttack { .. });
+                let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
+                return self.edit(|w, events| match plan {
+                    Some(plan) => plan.resolve(w, actor, events),
+                    None => w.hold_shot(attacker, plot, air),
+                });
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                return self.attack(actor, plan);
+                return self.edit(|w, events| plan.resolve(w, actor, events));
             }
             Attack {
                 attacker,
@@ -91,7 +91,7 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                return self.attack(actor, plan);
+                return self.edit(|w, events| plan.resolve(w, actor, events));
             }
             CityStrike { city, target } => (Site::City(city), target),
             DistrictStrike { district, target } => (Site::District(district), target),
@@ -149,67 +149,62 @@ impl Dispatch<'_> {
             });
         })
     }
-
-    /// Returns whether the shot fired immediately. Only a fired shot restores patrol.
-    pub(in crate::engine) fn shot(
-        self,
-        actor: PlayerId,
-        unit: UnitId,
-        plot: PlotId,
-        air: bool,
-    ) -> Result<bool, CommandError> {
-        let sim = self.sim();
-        if let Some(plan) = combat::plot_order(sim.world(), actor, unit, plot, air)? {
-            self.attack(actor, plan)?;
-            return Ok(true);
+}
+impl crate::WorldMut<'_> {
+    pub(in crate::engine) fn hold_shot(&mut self, unit: UnitId, plot: PlotId, air: bool) {
+        let resume_patrol = air
+            && self
+                .state()
+                .flight(unit)
+                .is_some_and(|f| f.patrol.is_some());
+        if resume_patrol {
+            self.suspend_patrol(unit);
         }
-        let resume_patrol = air && sim.state.flight(unit).is_some_and(|f| f.patrol.is_some());
-        self.edit(|w, _| {
-            if resume_patrol {
-                w.suspend_patrol(unit);
-            }
-            w.edit_unit(unit, |u| {
-                u.standing_order = if air {
-                    StandingOrder::HeldAirAttack {
-                        plot,
-                        resume_patrol,
-                    }
-                } else {
-                    StandingOrder::HeldRangeAttack { plot }
+        self.edit_unit(unit, |u| {
+            u.standing_order = if air {
+                StandingOrder::HeldAirAttack {
+                    plot,
+                    resume_patrol,
                 }
-            });
-        })?;
-        Ok(false)
+            } else {
+                StandingOrder::HeldRangeAttack { plot }
+            }
+        });
     }
+}
 
-    fn attack(self, actor: PlayerId, atk_plan: combat::AttackPlan) -> Result<(), CommandError> {
-        self.edit(|w, events| {
-            let outcome = combat::apply_unit_attack(w, atk_plan);
-            events.push(GameEvent::CombatResolved {
-                attacker: atk_plan.attacker,
-                target_plot: atk_plan.target_plot,
-                defender_damage: outcome.defender_damage,
-                wall_damage: outcome.wall_damage,
-                attacker_damage: outcome.attacker_damage,
-                defender_killed: outcome.defender_killed,
-                attacker_killed: outcome.attacker_killed,
-                city_captured: outcome.city_captured,
+impl combat::AttackPlan {
+    pub(in crate::engine) fn resolve(
+        self,
+        w: &mut crate::WorldMut<'_>,
+        actor: PlayerId,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let outcome = combat::apply_unit_attack(w, self);
+        events.push(GameEvent::CombatResolved {
+            attacker: self.attacker,
+            target_plot: self.target_plot,
+            defender_damage: outcome.defender_damage,
+            wall_damage: outcome.wall_damage,
+            attacker_damage: outcome.attacker_damage,
+            defender_killed: outcome.defender_killed,
+            attacker_killed: outcome.attacker_killed,
+            city_captured: outcome.city_captured,
+        });
+        if outcome.claimed_village {
+            events.push(GameEvent::VillageClaimed {
+                player: actor,
+                plot: self.target_plot,
             });
-            if outcome.claimed_village {
-                events.push(GameEvent::VillageClaimed {
-                    player: actor,
-                    plot: atk_plan.target_plot,
-                });
-            }
-            if let combat::CombatTarget::City(city) = atk_plan.target
-                && w.state().cities().get(city).is_none()
-            {
-                events.push(GameEvent::CaptureResolved {
-                    city,
-                    disposition: crate::CaptureDisposition::Raze,
-                    owner: None,
-                });
-            }
-        })
+        }
+        if let combat::CombatTarget::City(city) = self.target
+            && w.state().cities().get(city).is_none()
+        {
+            events.push(GameEvent::CaptureResolved {
+                city,
+                disposition: crate::CaptureDisposition::Raze,
+                owner: None,
+            });
+        }
     }
 }

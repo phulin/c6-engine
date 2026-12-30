@@ -2,7 +2,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
 use crate::progression::religion;
-use c6_core::{BeliefId, PlayerId, UnitId};
+use c6_core::{BeliefId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,11 +60,8 @@ pub enum ReligionOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn religion(
-        self,
-        actor: PlayerId,
-        command: &ReligionOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn religion(self, command: &ReligionOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
 

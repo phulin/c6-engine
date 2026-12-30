@@ -122,10 +122,14 @@ impl Simulator {
         command: &Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<(), CommandError> {
-        if let Some((staged, _)) = self.direct_barbarian_order(actor, command, cursor) {
-            return Dispatch::Check(&staged).order(actor, command, None);
+        let staged = self.direct_barbarian_order(actor, command, cursor);
+        let sim = staged.as_ref().map_or(self, |(sim, _)| sim);
+        Dispatch {
+            actor,
+            command,
+            access: Access::Check(sim),
         }
-        Dispatch::Check(self).order(actor, command, None)
+        .order()
     }
 
     /// Validate the order before applying it and settling command effects.
@@ -150,7 +154,12 @@ impl Simulator {
             *self = staged;
             report.events = events;
         } else {
-            Dispatch::Run(self, &mut report.events, None).order(actor, &command, cursor)?;
+            Dispatch {
+                actor,
+                command: &command,
+                access: Access::Run(self, &mut report.events, cursor),
+            }
+            .order()?;
         }
         #[cfg(feature = "native-replay")]
         if self.external_ai {
@@ -205,60 +214,51 @@ impl Simulator {
     }
 }
 
-// Internal operations run inside the current action. Only an issued command
-// starts a fresh report and advances the RNG after validation succeeds.
-pub(super) enum Dispatch<'a> {
+pub(super) struct Dispatch<'a> {
+    pub(super) actor: PlayerId,
+    pub(super) command: &'a Command,
+    access: Access<'a>,
+}
+
+enum Access<'a> {
     Check(&'a Simulator),
     Run(
         &'a mut Simulator,
         &'a mut Vec<GameEvent>,
-        Option<Issued<'a>>,
+        Option<c6_core::StockRng>,
     ),
-}
-
-pub(super) struct Issued<'a> {
-    pub(super) actor: PlayerId,
-    pub(super) command: &'a Command,
-    pub(super) cursor: Option<c6_core::StockRng>,
-    pub(super) pending_research: bool,
 }
 
 impl<'a> Dispatch<'a> {
     pub(super) fn sim(&self) -> &Simulator {
-        match self {
-            Self::Check(sim) => sim,
-            Self::Run(sim, ..) => sim,
+        match &self.access {
+            Access::Check(sim) => sim,
+            Access::Run(sim, ..) => sim,
         }
     }
-    pub(super) fn commit(
-        self,
-    ) -> Option<(
-        &'a mut Simulator,
-        &'a mut Vec<GameEvent>,
-        Option<Issued<'a>>,
-    )> {
-        let Self::Run(sim, events, issued) = self else {
+
+    // Only a validated order starts a report and advances the RNG.
+    pub(super) fn commit(self) -> Option<(&'a mut Simulator, &'a mut Vec<GameEvent>, bool)> {
+        let Access::Run(sim, events, cursor) = self.access else {
             return None;
         };
-        if let Some(order) = &issued {
-            sim.begin_order(order, events);
-        }
-        Some((sim, events, issued))
+        let pending = sim.awaiting_barbarian_research(self.actor);
+        sim.begin_order(self.actor, self.command, cursor, pending, events);
+        Some((sim, events, pending))
     }
+
     pub(super) fn apply(
         self,
         f: impl FnOnce(&mut Simulator, &mut Vec<GameEvent>),
     ) -> Result<(), CommandError> {
-        let Some((sim, events, issued)) = self.commit() else {
-            return Ok(());
-        };
-        f(sim, events);
-        if let Some(order) = issued {
-            if order.pending_research {
-                sim.resume_barbarians(order.actor, events);
+        let (actor, command) = (self.actor, self.command);
+        if let Some((sim, events, pending)) = self.commit() {
+            f(sim, events);
+            if pending {
+                sim.resume_barbarians(actor, events);
             } else {
                 sim.settle_order(
-                    matches!(order.command, Command::Movement(m) if m.is_unit_order()),
+                    matches!(command, Command::Movement(m) if m.is_unit_order()),
                     events,
                 );
             }
@@ -273,13 +273,14 @@ impl<'a> Dispatch<'a> {
     }
 }
 impl Simulator {
-    fn begin_order(&mut self, order: &Issued<'_>, events: &mut Vec<GameEvent>) {
-        let Issued {
-            actor,
-            command,
-            cursor,
-            pending_research: pending,
-        } = *order;
+    fn begin_order(
+        &mut self,
+        actor: PlayerId,
+        command: &Command,
+        cursor: Option<c6_core::StockRng>,
+        pending: bool,
+        events: &mut Vec<GameEvent>,
+    ) {
         self.runtime.output.clear();
         #[cfg(feature = "native-replay")]
         self.runtime.scratch.spawn_draws.clear();

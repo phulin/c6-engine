@@ -75,9 +75,9 @@ impl Simulator {
 impl Dispatch<'_> {
     pub(in crate::engine) fn progression(
         self,
-        actor: PlayerId,
         command: &ProgressionOrder,
     ) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let player = s

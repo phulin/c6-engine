@@ -69,11 +69,8 @@ pub enum DiplomacyOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn diplomacy(
-        self,
-        actor: PlayerId,
-        command: &DiplomacyOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn diplomacy(self, command: &DiplomacyOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
         match *command {

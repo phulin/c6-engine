@@ -35,27 +35,41 @@ pub enum TeamMatchError {
 #[cfg(feature = "native-replay")]
 #[derive(Clone)]
 enum OpeningPolicy {
-    Order(ProgressionOrder),
+    Government(c6_core::GovernmentKind),
+    Cards(Vec<c6_core::PolicyKind>),
+    Placements(Vec<crate::state::PolicyPlacement>),
     // A new government changes the interpretation of physical slot indices.
     Slots(Vec<(usize, c6_core::PolicyKind)>),
 }
 
 #[cfg(feature = "native-replay")]
 impl OpeningPolicy {
-    fn resolve(
+    fn prepare(
         &self,
-        rules: &CompiledRules,
-        state: &GameState,
-        player: &crate::state::Player,
-    ) -> Result<ProgressionOrder, CommandError> {
-        match self {
-            Self::Order(cmd) => Ok(cmd.clone()),
-            Self::Slots(slots) => {
-                let add = progression::government::policy_placements(rules, state, player, slots)
-                    .map_err(|_| CommandError::Rule("invalid policy slot".into()))?;
-                Ok(ProgressionOrder::EditPolicySlots { clear: vec![], add })
+        sim: &Simulator,
+        actor: PlayerId,
+    ) -> Result<Option<progression::government::PolicyChange>, CommandError> {
+        use progression::government::{self, Loadout};
+        let (r, s) = (sim.rules(), &sim.state);
+        let player = s
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+        let resolved;
+        let loadout = match self {
+            Self::Government(gov) => {
+                progression::can_adopt_government(r, s, actor, *gov)?;
+                return Ok(None);
             }
-        }
+            Self::Cards(cards) => Loadout::Auto(cards),
+            Self::Placements(add) => Loadout::Edit(&[], add),
+            Self::Slots(slots) => {
+                resolved = government::policy_placements(r, s, player, slots)
+                    .map_err(|_| CommandError::Rule("invalid policy slot".into()))?;
+                Loadout::Edit(&[], &resolved)
+            }
+        };
+        Ok(government::prepare(r, s, player, loadout)?)
     }
 }
 
@@ -288,10 +302,8 @@ impl Simulator {
         policies: Vec<c6_core::PolicyKind>,
     ) {
         assert!(self.opening_policies.is_empty());
-        self.opening_policies.push_back((
-            actor,
-            OpeningPolicy::Order(ProgressionOrder::SetPolicies { policies }),
-        ));
+        self.opening_policies
+            .push_back((actor, OpeningPolicy::Cards(policies)));
     }
 
     #[cfg(feature = "native-replay")]
@@ -301,10 +313,8 @@ impl Simulator {
         add: Vec<crate::state::PolicyPlacement>,
     ) {
         assert!(self.opening_policies.is_empty());
-        self.opening_policies.push_back((
-            actor,
-            OpeningPolicy::Order(ProgressionOrder::EditPolicySlots { clear: vec![], add }),
-        ));
+        self.opening_policies
+            .push_back((actor, OpeningPolicy::Placements(add)));
     }
 
     /// The AI can change government and then fill the newly available slots
@@ -317,10 +327,8 @@ impl Simulator {
         slots: Vec<(usize, c6_core::PolicyKind)>,
     ) {
         assert!(self.opening_policies.is_empty());
-        self.opening_policies.push_back((
-            actor,
-            OpeningPolicy::Order(ProgressionOrder::SetGovernment { government }),
-        ));
+        self.opening_policies
+            .push_back((actor, OpeningPolicy::Government(government)));
         if !slots.is_empty() {
             self.opening_policies
                 .push_back((actor, OpeningPolicy::Slots(slots)));
@@ -328,15 +336,9 @@ impl Simulator {
     }
 
     #[cfg(feature = "native-replay")]
-    pub fn check_opening_policies(&mut self) -> Result<(), CommandError> {
+    pub fn check_opening_policies(&self) -> Result<(), CommandError> {
         if let Some((actor, cmd)) = self.opening_policies.front() {
-            let player = self
-                .state
-                .players()
-                .get(*actor)
-                .ok_or(CommandError::PlayerEliminated)?;
-            let order = cmd.resolve(&self.rules, &self.state, player)?;
-            dispatch::Dispatch::Check(self).progression(*actor, &order)?;
+            cmd.prepare(self, *actor)?;
             return Err(CommandError::Rule(
                 "policy request did not run during activation".into(),
             ));

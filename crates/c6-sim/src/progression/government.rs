@@ -6,6 +6,8 @@ use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 mod positions;
+#[cfg(feature = "native-replay")]
+pub(crate) use positions::PolicyChange;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
 

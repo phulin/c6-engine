@@ -83,21 +83,9 @@ impl Simulator {
         diplomacy::sessions::reply(&self.state, actor, command)
     }
 }
-impl<'a> Dispatch<'a> {
-    pub(super) fn order(
-        mut self,
-        actor: PlayerId,
-        command: &'a Command,
-        cursor: Option<c6_core::StockRng>,
-    ) -> Result<(), CommandError> {
-        if let Self::Run(sim, _, issued) = &mut self {
-            *issued = Some(super::dispatch::Issued {
-                actor,
-                command,
-                cursor,
-                pending_research: sim.awaiting_barbarian_research(actor),
-            });
-        }
+impl Dispatch<'_> {
+    pub(super) fn order(self) -> Result<(), CommandError> {
+        let (actor, command) = (self.actor, self.command);
         let sim = self.sim();
 
         if sim.state.phase() == Phase::Finished {
@@ -164,15 +152,15 @@ impl<'a> Dispatch<'a> {
 
         let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
         match command {
-            Command::Movement(order) => self.movement(actor, order),
-            Command::Unit(order) => self.unit(actor, order),
-            Command::City(order) => self.city(actor, order),
-            Command::Progression(order) => self.progression(actor, order),
-            Command::Religion(order) => self.religion(actor, order),
-            Command::Culture(order) => self.culture(actor, order),
-            Command::Diplomacy(order) => self.diplomacy(actor, order),
-            Command::Raid(order) => self.raid(actor, order),
-            Command::Combat(order) => self.combat(actor, order),
+            Command::Movement(order) => self.movement(order),
+            Command::Unit(order) => self.unit(order),
+            Command::City(order) => self.city(order),
+            Command::Progression(order) => self.progression(order),
+            Command::Religion(order) => self.religion(order),
+            Command::Culture(order) => self.culture(order),
+            Command::Diplomacy(order) => self.diplomacy(order),
+            Command::Raid(order) => self.raid(order),
+            Command::Combat(order) => self.combat(order),
             Command::GreatPerson(order) => {
                 progression::great_people::validate(r, s, actor, *order)?;
                 self.edit(|w, _| progression::great_people::apply(w, actor, *order))
@@ -237,11 +225,11 @@ impl<'a> Dispatch<'a> {
                 {
                     return Err(CommandError::PendingObligation(ob));
                 }
-                if let Some((sim, events, order)) = self.commit() {
+                if let Some((sim, events, pending)) = self.commit() {
                     if matches!(command, Command::ForceEndTurn) {
                         super::dispatch::clear_unassigned_overflow(&mut sim.world_mut(), actor);
                     }
-                    if order.is_some_and(|o| o.pending_research) {
+                    if pending {
                         sim.resume_barbarians(actor, events);
                     }
                     sim.finish_activation(actor, events);

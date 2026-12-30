@@ -132,11 +132,8 @@ impl MovementOrder {
 }
 
 impl Dispatch<'_> {
-    pub(in crate::engine) fn movement(
-        self,
-        actor: PlayerId,
-        command: &MovementOrder,
-    ) -> Result<(), CommandError> {
+    pub(in crate::engine) fn movement(self, command: &MovementOrder) -> Result<(), CommandError> {
+        let actor = self.actor;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
         let step = match *command {
