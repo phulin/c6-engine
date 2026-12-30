@@ -28,6 +28,7 @@ pub(crate) struct Derived {
     units: Arc<UnitIndex>,
     tiles: OnceLock<Arc<Vec<crate::economy::TileDerived>>>,
 
+    pub(crate) sites: Vec<OnceLock<Arc<crate::economy::sites::Sites>>>,
     pub(crate) parts: Vec<OnceLock<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
@@ -35,6 +36,7 @@ pub(super) enum Change {
     Tile(PlotId),
     UnitStats(PlotId),
     Climate,
+    Congress,
     Player(PlayerId),
     City(CityId),
     Unit {
@@ -51,6 +53,7 @@ impl GameState {
         self.derived.0.get_or_init(|| {
             Arc::new(Derived {
                 tick: 0,
+                sites: vec![OnceLock::new(); self.cities().slot_count()],
                 parts: vec![OnceLock::new(); self.cities().slot_count()],
                 tiles: OnceLock::new(),
                 effects: crate::modifiers::Effects::new(
@@ -74,52 +77,78 @@ impl GameState {
 
     pub(super) fn changed(&mut self, change: Change) {
         if let Some(d) = self.derived.0.get_mut()
-            && d.tiles.get().is_some()
             && matches!(
                 change,
                 Change::Player(_) | Change::City(_) | Change::Tile(_)
             )
         {
             let d = Arc::make_mut(d);
-            let tiles = Arc::make_mut(d.tiles.get_mut().unwrap());
-            let geom = self.board.geometry();
-            let mut clear = |p: PlotId| tiles[p.index()] = Default::default();
             match change {
                 Change::Tile(p) => {
-                    let radius = self.content.compiled().modifiers.plot_radius;
-                    for n in geom.neighborhood(p, radius) {
-                        clear(n);
-                    }
-                }
-                Change::City(id) => {
-                    if let Some(c) = self.cities.get(id) {
-                        for &p in &c.territory {
-                            clear(p);
+                    for cell in &mut d.sites {
+                        if cell.get().is_some_and(|sites| {
+                            self.board.geometry().distance(sites.center, p) <= 5
+                        }) {
+                            cell.take();
                         }
                     }
                 }
                 Change::Player(id) => {
-                    if let Some(player) = self.players.get(id) {
-                        for &city in &player.cities {
-                            if let Some(c) = self.cities.get(city) {
-                                for &p in &c.territory {
-                                    clear(p);
-                                    // Adjacent foreign tiles can receive forestry and appeal.
-                                    for n in geom
-                                        .neighbors_raw(p)
-                                        .into_iter()
-                                        .filter_map(PlotId::into_option)
-                                    {
-                                        if self.board.owner(n) != Some(id) {
-                                            clear(n);
+                    for cell in &mut d.sites {
+                        if cell.get().is_some_and(|sites| sites.owner == id) {
+                            cell.take();
+                        }
+                    }
+                }
+                Change::City(id) if id.is_some() => {
+                    if d.sites.len() <= id.index() {
+                        d.sites.resize_with(id.index() + 1, OnceLock::new);
+                    }
+                    d.sites[id.index()].take();
+                }
+                _ => {}
+            }
+            if let Some(tiles) = d.tiles.get_mut() {
+                let tiles = Arc::make_mut(tiles);
+                let geom = self.board.geometry();
+                let mut clear = |p: PlotId| tiles[p.index()] = Default::default();
+                match change {
+                    Change::Tile(p) => {
+                        let radius = self.content.compiled().modifiers.plot_radius;
+                        for n in geom.neighborhood(p, radius) {
+                            clear(n);
+                        }
+                    }
+                    Change::City(id) => {
+                        if let Some(c) = self.cities.get(id) {
+                            for &p in &c.territory {
+                                clear(p);
+                            }
+                        }
+                    }
+                    Change::Player(id) => {
+                        if let Some(player) = self.players.get(id) {
+                            for &city in &player.cities {
+                                if let Some(c) = self.cities.get(city) {
+                                    for &p in &c.territory {
+                                        clear(p);
+                                        // Adjacent foreign tiles can receive forestry and appeal.
+                                        for n in geom
+                                            .neighbors_raw(p)
+                                            .into_iter()
+                                            .filter_map(PlotId::into_option)
+                                        {
+                                            if self.board.owner(n) != Some(id) {
+                                                clear(n);
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         self.derived.changed(change);
@@ -292,10 +321,16 @@ impl Cache {
                 d.effects.city_changed(id);
                 touch(&mut d.city_tick, id.index());
             }
-            Climate => {
+            Climate | Congress => {
+                for site in &mut d.sites {
+                    site.take();
+                }
                 d.tiles.take();
             }
             Relations(a, b) => {
+                for site in &mut d.sites {
+                    site.take();
+                }
                 d.tiles.take();
                 for id in [a, b] {
                     if id.is_some() {

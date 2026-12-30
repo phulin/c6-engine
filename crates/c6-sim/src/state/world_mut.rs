@@ -222,6 +222,7 @@ impl<'a> WorldMut<'a> {
             return;
         }
         self.state.world_era = era;
+        self.state.changed(Change::Climate);
         for i in 0..self.board().plot_count() {
             let p = PlotId::from_index(i);
             if self.board().natural_wonder(p).is_some() {
@@ -902,6 +903,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn congress_mut(&mut self) -> &mut crate::state::congress::Congress {
         self.runtime.changes.supply_changed = true;
+        self.state.changed(Change::Congress);
         &mut self.state.congress
     }
 

@@ -262,69 +262,83 @@ fn district_site<const FORECAST: bool>(
     if !rules.content.district_enabled(def.kind) {
         return Err("unknown district");
     }
-    let b = state.board();
-    let neighbors = || {
-        b.geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-    };
-    if b.owner(plot) != Some(player.id) || b.city_owner(plot) != Some(city.id) {
-        return Err("district must belong to its building city");
-    }
-    if b.natural_wonder(plot).is_some() {
-        return Err("natural wonder");
-    }
-    if b.is_flooded(plot) || b.feature(plot) == Feature::Ice {
-        return Err("flooded or frozen site");
-    }
     if state.fallout(plot) > 0 {
         return Err("contaminated site");
     }
-    if def.hills.is_some_and(|h| h != b.is_hills(plot)) {
-        return Err("wrong elevation for district");
+    super::sites::allowed(
+        rules,
+        state,
+        city,
+        plot,
+        super::sites::Site::District(def.kind, FORECAST),
+        |plot| {
+            let b = state.board();
+            let neighbors = || {
+                b.geometry()
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+            };
+            if b.owner(plot) != Some(player.id) || b.city_owner(plot) != Some(city.id) {
+                return Err("district must belong to its building city");
+            }
+            if b.natural_wonder(plot).is_some() {
+                return Err("natural wonder");
+            }
+            if b.is_flooded(plot) || b.feature(plot) == Feature::Ice {
+                return Err("flooded or frozen site");
+            }
+            if def.hills.is_some_and(|h| h != b.is_hills(plot)) {
+                return Err("wrong elevation for district");
+            }
+            if def.coastal_only {
+                if b.terrain(plot) != Terrain::Coast
+                    || !neighbors().any(|n| !b.terrain(n).is_water())
+                {
+                    return Err("district requires shallow water adjacent to land");
+                }
+            } else if !b.is_passable_land(plot) {
+                return Err("district requires passable land");
+            }
+            if b.improvement(plot)
+                .is_some_and(|i| !rules.improvement(i).removable)
+            {
+                return Err("permanent improvement");
+            }
+            clearable::<FORECAST>(rules, state, player, feature_mask(rules, player, def), plot)?;
+            let no_adjacent_city =
+                matches!(def.role, DistrictRole::Encampment | DistrictRole::Preserve)
+                    || def.specialty
+                        && rules
+                            .leader(player.leader)
+                            .is_some_and(|l| l.specialty_away_from_centers);
+            if no_adjacent_city && neighbors().any(|n| state.city_at_plot(n).is_some()) {
+                return Err("district cannot be adjacent to city center");
+            }
+            match def.role {
+                DistrictRole::Aqueduct
+                    if !b.geometry().is_adjacent(city.plot, plot)
+                        || !neighbors().any(|n| {
+                            n != city.plot
+                                && (matches!(b.feature(n), Feature::Lake | Feature::Oasis)
+                                    || b.terrain(n) == Terrain::Mountain
+                                    || b.crosses_river(plot, n))
+                        }) =>
+                {
+                    Err("aqueduct needs water away from the city center")
+                }
+                DistrictRole::Canal if !canal(state, def.kind, plot, None) => {
+                    Err("invalid canal connection")
+                }
+                _ => Ok(()),
+            }
+        },
+    )?;
+    // The same river can already be claimed outside the city's three rings.
+    if def.role == DistrictRole::Dam && !dam(state, def.kind, plot, player.id) {
+        return Err("invalid or occupied dam site");
     }
-    if def.coastal_only {
-        if b.terrain(plot) != Terrain::Coast || !neighbors().any(|n| !b.terrain(n).is_water()) {
-            return Err("district requires shallow water adjacent to land");
-        }
-    } else if !b.is_passable_land(plot) {
-        return Err("district requires passable land");
-    }
-    if b.improvement(plot)
-        .is_some_and(|i| !rules.improvement(i).removable)
-    {
-        return Err("permanent improvement");
-    }
-    clearable::<FORECAST>(rules, state, player, feature_mask(rules, player, def), plot)?;
-    let no_adjacent_city = matches!(def.role, DistrictRole::Encampment | DistrictRole::Preserve)
-        || def.specialty
-            && rules
-                .leader(player.leader)
-                .is_some_and(|l| l.specialty_away_from_centers);
-    if no_adjacent_city && neighbors().any(|n| state.city_at_plot(n).is_some()) {
-        return Err("district cannot be adjacent to city center");
-    }
-    match def.role {
-        DistrictRole::Aqueduct
-            if !b.geometry().is_adjacent(city.plot, plot)
-                || !neighbors().any(|n| {
-                    n != city.plot
-                        && (matches!(b.feature(n), Feature::Lake | Feature::Oasis)
-                            || b.terrain(n) == Terrain::Mountain
-                            || b.crosses_river(plot, n))
-                }) =>
-        {
-            Err("aqueduct needs water away from the city center")
-        }
-        DistrictRole::Canal if !canal(state, def.kind, plot, None) => {
-            Err("invalid canal connection")
-        }
-        DistrictRole::Dam if !dam(state, def.kind, plot, player.id) => {
-            Err("invalid or occupied dam site")
-        }
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
 /// Requires a revealed maritime resource on a neighboring tile. A

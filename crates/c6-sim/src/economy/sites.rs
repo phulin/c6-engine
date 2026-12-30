@@ -3,8 +3,77 @@
 use super::{CITY_WORK_RADIUS, construction::OrderCheck};
 use crate::modifiers::Evaluation;
 use crate::state::{City, GameState, Player, ProductionItem};
-use c6_core::{DistrictKind, PlotId, WonderKind};
+use c6_core::{BitMask64, DistrictKind, PlotId, WonderKind};
 use c6_rules::{Channel, CompiledRules, TargetKind};
+use std::sync::{Arc, OnceLock};
+
+/// Position zero is the center. District selection still uses territory order.
+pub(crate) struct Sites {
+    pub owner: c6_core::PlayerId,
+    pub center: PlotId,
+    plots: Vec<PlotId>,
+    wonders: Vec<OnceLock<BitMask64>>,
+    districts: Vec<OnceLock<BitMask64>>,
+    improvements: Vec<OnceLock<BitMask64>>,
+}
+pub(super) enum Site {
+    Wonder(WonderKind),
+    District(DistrictKind, bool),
+    Improvement(c6_core::ImprovementKind, usize),
+}
+pub(super) fn allowed(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    plot: PlotId,
+    site: Site,
+    check: impl Fn(PlotId) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let Some(cell) = s.derived().sites.get(c.id.index()) else {
+        return check(plot);
+    };
+    if !std::ptr::eq(r, s.content.compiled())
+        || !s
+            .cities()
+            .get(c.id)
+            .is_some_and(|city| std::ptr::eq(c, city))
+    {
+        return check(plot);
+    }
+    let masks = cell.get_or_init(|| {
+        Arc::new(Sites {
+            owner: c.owner,
+            center: c.plot,
+            plots: s.board().geometry().city_plots(c.plot).collect(),
+            wonders: vec![OnceLock::new(); r.wonders.len()],
+            districts: vec![OnceLock::new(); r.districts.len() * 2],
+            improvements: vec![OnceLock::new(); r.improvements.len() * 4],
+        })
+    });
+    let Some(index) = masks.plots.iter().position(|&p| p == plot) else {
+        return check(plot);
+    };
+    let slot = match site {
+        Site::Wonder(k) => &masks.wonders[k.index()],
+        Site::District(k, forecast) => &masks.districts[2 * k.index() + usize::from(forecast)],
+        Site::Improvement(k, clear) => &masks.improvements[4 * k.index() + clear],
+    };
+    let mask = slot.get_or_init(|| {
+        let mut bits = BitMask64::EMPTY;
+        for (i, &p) in masks.plots.iter().enumerate() {
+            if s.board().city_owner(p) == Some(c.id) && check(p).is_ok() {
+                bits.insert(i);
+            }
+        }
+        bits
+    });
+    // The public command API returns the specific reason for a rejected site.
+    if mask.contains(index) {
+        Ok(())
+    } else {
+        check(plot)
+    }
+}
 
 type SiteResult = Result<PlotId, &'static str>;
 

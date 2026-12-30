@@ -109,6 +109,7 @@ impl WorldMut<'_> {
             if !alive {
                 player.research_reports.clear();
             }
+            self.state.changed(super::Change::Relations(id, id));
             self.runtime.changes.roster_changed = true;
         }
     }
