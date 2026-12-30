@@ -1,4 +1,4 @@
-//! Private reports retain the identities known at delivery.
+//! Per-player knowledge, including diplomatic access and citizen name draws.
 use c6_core::{
     BeliefId, BuildingKind, CityId, CivicKind, DistrictKind, GovernmentKind, ImprovementKind,
     NaturalWonderKind, PlayerId, PolicyKind, ProjectKind, PromotionKind, ReligionId, TechKind,
@@ -222,126 +222,109 @@ impl Gossip {
         )
     }
 }
+/// Facts are redacted when learned. Meeting a rival later must not identify
+/// an earlier anonymous builder, agent or party to a deal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Occurrence {
-    /// XP2 retains this signal even after removing its public gossip definition.
-    EraChanged {
-        turn: u32,
-        subject: PlayerId,
-        /// A player initialized during play has no previous era.
-        old: Option<c6_rules::Era>,
-        new: c6_rules::Era,
-    },
-    Incident(Incident),
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpyTarget {
-    pub city: CityId,
-    pub ownership_generation: u32,
-    pub detected: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Incident {
-    /// For espionage, other always identifies the agent's owner internally.
-    /// Only detection permits naming that owner in an observer's report.
-    pub spy: Option<SpyTarget>,
-    /// Private PlotData for a resort or the southern tip of a national park.
-    /// Observer reports retain the event kind without revealing terrain.
-    pub plot: Option<c6_core::PlotId>,
-    /// Private occurrence index, never sent to an observer.
-    pub concert: Option<usize>,
+pub struct KnownWonder {
+    pub kind: WonderKind,
     pub turn: u32,
-    pub kind: Gossip,
-    pub subject: PlayerId,
-    pub other: Option<PlayerId>,
+    pub builder: Option<PlayerId>,
+    pub plot: Option<c6_core::PlotId>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Report {
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownDisaster {
+    pub observed: u32,
+    pub event: super::disasters::Occurrence,
+    pub prevention: Option<c6_core::PlotId>,
+    pub location: Option<super::disasters::EventLocation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownGossip {
     pub turn: u32,
     pub kind: Gossip,
     pub subject: Option<PlayerId>,
     pub other: Option<PlayerId>,
     pub contact: Contact,
+    pub band: Option<Box<str>>,
+    // XP2 gives less frequently heard subjects priority on ties.
+    pub(crate) count: u32,
 }
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Observer {
-    contacts: Vec<Vec<Contact>>,
-    /// Delivered report position and occurrence position.
-    concerts: Vec<(usize, usize)>,
-    reports: Vec<Report>,
+pub struct Knowledge {
+    contacts: Vec<Option<Contact>>,
     usage: Vec<u32>,
+    pub wonders: Vec<KnownWonder>,
+    /// Last observation at each site. Live movement and unrevealed damage
+    /// never overwrite what this player actually saw.
+    pub disasters: Vec<KnownDisaster>,
+    pub volcanic_activity: Vec<(c6_core::PlotId, bool)>,
+    pub flood_protection: Vec<(c6_core::PlotId, PlayerId, Severity)>,
+    pub gossip: Vec<KnownGossip>,
 }
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Intelligence {
-    observers: Vec<Observer>,
-    /// Chronological, unredacted game history. Never expose through PlayerView.
-    occurrences: Vec<Occurrence>,
-    pub pending: Vec<Incident>,
-    /// All shows, including those filtered out before delivery.
-    pub concerts: Vec<ConcertRecord>,
+    observers: Vec<Knowledge>,
+    // Only the highest-priority qualifying fact survives each activation.
+    pub(crate) candidates: Vec<Incident>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConcertRecord {
+pub(crate) struct Incident {
     pub turn: u32,
-    pub host: PlayerId,
-    pub performer: PlayerId,
-    pub city: CityId,
-    pub name: String,
-    pub stars: u8,
+    pub kind: Gossip,
+    pub subject: PlayerId,
+    pub other: Option<PlayerId>,
+    pub band: Option<Box<str>>,
 }
+
 impl Intelligence {
-    fn observer_mut(&mut self, id: PlayerId) -> &mut Observer {
+    pub fn knowledge(&self, id: PlayerId) -> Option<&Knowledge> {
+        self.observers.get(id.index())
+    }
+
+    pub(crate) fn observer_mut(&mut self, id: PlayerId) -> &mut Knowledge {
         if id.index() >= self.observers.len() {
             self.observers
-                .resize_with(id.index() + 1, Observer::default);
+                .resize_with(id.index() + 1, Knowledge::default);
         }
         &mut self.observers[id.index()]
     }
+
     pub fn contact(&self, id: PlayerId, other: PlayerId) -> Option<Contact> {
-        self.contact_history(id, other).last().copied()
+        *self.knowledge(id)?.contacts.get(other.index())?
     }
-    pub fn contact_history(&self, id: PlayerId, other: PlayerId) -> &[Contact] {
-        self.observers
-            .get(id.index())
-            .and_then(|o| o.contacts.get(other.index()))
-            .map_or(&[], Vec::as_slice)
-    }
-    pub fn occurrences(&self) -> &[Occurrence] {
-        &self.occurrences
-    }
-    pub fn append_occurrence(&mut self, item: Occurrence) {
-        self.occurrences.push(item);
-    }
+
     pub fn has_contacts(&self) -> bool {
         self.observers.iter().any(|o| !o.contacts.is_empty())
     }
+
     pub fn record(&mut self, id: PlayerId, other: PlayerId, contact: Contact) {
         let row = &mut self.observer_mut(id).contacts;
         if other.index() >= row.len() {
-            row.resize_with(other.index() + 1, Vec::new);
+            row.resize(other.index() + 1, None);
         }
-        row[other.index()].push(contact);
+        row[other.index()] = Some(contact);
     }
-    pub fn reports(&self, id: PlayerId) -> &[Report] {
-        self.observers
-            .get(id.index())
-            .map_or(&[], |o| o.reports.as_slice())
-    }
-    pub fn deliver(&mut self, id: PlayerId, report: Report) {
-        self.observer_mut(id).reports.push(report)
-    }
-    pub fn deliver_filtered(&mut self, id: PlayerId, report: Report, concert: Option<usize>) {
-        let o = self.observer_mut(id);
-        if let Some(index) = concert {
-            o.concerts.push((o.reports.len(), index));
+
+    pub(crate) fn learn(&mut self, id: PlayerId, mut fact: KnownGossip) {
+        let facts = &mut self.observer_mut(id).gossip;
+        if let Some(old) = facts.iter_mut().find(|old| {
+            old.subject == fact.subject
+                && old.other == fact.other
+                && old.kind == fact.kind
+                && old.band == fact.band
+        }) {
+            fact.count += old.count;
+            *old = fact;
+        } else {
+            facts.push(fact);
         }
-        o.reports.push(report);
     }
-    pub fn band_name(&self, id: PlayerId, report: usize) -> Option<&str> {
-        let indices = &self.observers.get(id.index())?.concerts;
-        let pos = indices.binary_search_by_key(&report, |&(r, _)| r).ok()?;
-        Some(&self.concerts.get(indices[pos].1)?.name)
-    }
+
     pub fn usage(&self, id: PlayerId) -> &[u32] {
         self.observers
             .get(id.index())

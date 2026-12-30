@@ -483,7 +483,6 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
 
 #[test]
 fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
-    use crate::Notice;
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -499,7 +498,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         w.player_mut(ROME).unwrap().tourism.last_domestic = domestic;
         w.player_mut(CHINA).unwrap().tourism.last_visitors = 1;
         let mut events = vec![];
-        settle_with_notices(&mut w, CHINA);
+        settle_tourism(&mut w, CHINA);
         events.extend(w.runtime_mut().take_notices());
         assert_eq!(
             turns_until_culture_victory(w.state(), CHINA),
@@ -524,7 +523,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     });
     w.player_mut(ROME).unwrap().set_lifetime_culture(30_000);
     let mut events = vec![];
-    settle_with_notices(&mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     events.extend(w.runtime_mut().take_notices());
     assert_eq!(
         events,
@@ -536,7 +535,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_victory_options(options);
     w.set_victory(evaluate_culture_victory(w.state()).unwrap());
     events.clear();
-    settle_with_notices(&mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     events.extend(w.runtime_mut().take_notices());
     assert!(events.is_empty());
 }

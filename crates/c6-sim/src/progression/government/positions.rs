@@ -175,7 +175,6 @@ pub fn validate_policies(
 impl PolicyChange {
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         let r = w.rules();
-        use GovernmentEvent::*;
         let turn = w.state().turn();
         let prior = crate::economy::power::pending_supply(r, w.state(), actor);
         let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
@@ -188,7 +187,6 @@ impl PolicyChange {
                 .position(|&kind| kind == k)
                 .unwrap();
             p.remove_policy(index);
-            w.report_government(actor, PolicyCleared(k));
         };
         for k in self.clear {
             retract(w, k);
@@ -206,9 +204,7 @@ impl PolicyChange {
             if gossip::current(r, w.state(), actor, None, r.policy(kind).prereq_civic) {
                 gossip::notify(w, Gossip::Policy(kind), actor, None);
             }
-            w.report_government(actor, PolicyEnacted(kind));
         }
-        w.report_government(actor, PoliciesChanged);
         let p = w.player_mut(actor).unwrap();
         if self.price > 0 {
             p.gold -= self.price;

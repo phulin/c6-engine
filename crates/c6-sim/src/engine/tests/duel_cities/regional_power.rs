@@ -158,7 +158,6 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
 
 #[test]
 fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() {
-    use crate::Notice;
     let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);

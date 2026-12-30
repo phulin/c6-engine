@@ -2,14 +2,11 @@ mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
 use crate::WorldMut;
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{
     City, GameState, StandingOrder,
     archaeology::{Artifact, Assignment, Excavation, Record},
     works::{Slot, Work},
-};
-use crate::{
-    Notice,
-    diplomacy::intelligence::gossip::{self, Gossip},
 };
 use c6_core::{BuildingKind, EntityId, PlayerId, PlotId, ResourceKind, UnitId, UnitKind};
 use c6_rules::{
@@ -162,7 +159,6 @@ pub(crate) fn extract(
     w.set_resource(plot, ResourceKind::NONE);
     // ExtractArtifact::Start sends the owner a blocking notification
     // before assigning a Great Work or dispatching OnArtifactExtracted.
-    w.notify(actor, Notice::ArtifactChoiceRequired);
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
     let created = w.state().archaeology().definition_counts();

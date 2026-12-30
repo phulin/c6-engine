@@ -327,10 +327,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(w, owner, k);
             }
-            (Event::Route(_, city), Grant::TradingPost(_)) => {
-                crate::economy::trade::route_post(w, owner, city, true);
-            }
-            (Event::Acquired(city), Grant::TradingPost(_)) => {
+            (Event::Route(_, city) | Event::Acquired(city), Grant::TradingPost(_)) => {
                 crate::economy::trade::establish_post(w, owner, city);
             }
             (Event::Acquired(city), Grant::CapitalRoad) => {

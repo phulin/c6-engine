@@ -82,10 +82,12 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
 
 #[cfg(test)]
 pub(crate) fn resume(w: &mut WorldMut<'_>) {
-    resume_with_notices(w, &mut Default::default());
+    let mut damage = Default::default();
+    resume_fires(w, &mut damage);
+    damage.record(w);
 }
 
-pub(super) fn resume_with_notices(w: &mut WorldMut<'_>, notices: &mut super::reports::Notices) {
+pub(super) fn resume_fires(w: &mut WorldMut<'_>, damage: &mut super::reports::FireDamage) {
     let s = w.state();
     let d = &s.climate().disasters;
     if d.active_fires.is_empty() {
@@ -116,13 +118,13 @@ pub(super) fn resume_with_notices(w: &mut WorldMut<'_>, notices: &mut super::rep
             let from = w.state().climate().disasters.history.len();
             effects(w, &mut record);
             w.observe(crate::Observation::Disaster(record));
-            if w.runtime().recipient.is_some() {
-                notices.new_occurrences(w.state(), from);
-                notices.add(w.state(), record);
+            {
+                damage.new_occurrences(w.state(), from);
+                damage.add(w.state(), record);
             }
-        } else if age == 8 && w.runtime().recipient.is_some() {
+        } else if age == 8 {
             // Regrowth is reported two turns after its yield is applied.
-            notices.add(
+            damage.add(
                 w.state(),
                 Occurrence::new(
                     original.turn,

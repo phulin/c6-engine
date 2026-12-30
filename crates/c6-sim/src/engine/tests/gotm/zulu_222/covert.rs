@@ -164,7 +164,7 @@ fn gotm_222_undetected_operations() {
                 (site.city, site.ownership_generation, site.detected),
                 (city, history.ownership_generation, false)
             );
-            crate::diplomacy::intelligence::gossip::flush(&mut w);
+            crate::diplomacy::intelligence::gossip::select(&mut w);
             let report = w.state().intelligence().reports(observer).last().unwrap();
             assert_eq!(
                 (report.kind, report.subject, report.other),

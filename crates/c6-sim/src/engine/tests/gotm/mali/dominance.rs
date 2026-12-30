@@ -109,7 +109,7 @@ fn gotm_226_resort_rates_and_dominance() {
         turns: 0,
     });
     let mut events = vec![];
-    settle_with_notices(&mut w, actor);
+    settle_tourism(&mut w, actor);
     events.extend(w.runtime_mut().take_notices());
     assert_eq!(events, expected);
     let s = w.state();
@@ -125,7 +125,7 @@ fn gotm_226_resort_rates_and_dominance() {
     }
     assert_eq!(evaluate_culture_victory(s).unwrap().winner, actor);
     events.clear();
-    settle_with_notices(&mut w, actor);
+    settle_tourism(&mut w, actor);
     events.extend(w.runtime_mut().take_notices());
     assert_eq!(events, expected[14..]);
 }

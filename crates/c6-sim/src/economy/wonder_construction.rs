@@ -206,11 +206,31 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
     crate::progression::choices::wonder_acquired(w, city, kind);
     crate::diplomacy::agendas::structure(w, city);
 
+    let s = w.state();
+    let owner = s.cities().get(city).unwrap().owner;
+    let turn = s.turn();
+    for i in 0..s.players().slot_count() {
+        let id = c6_core::PlayerId::new(i as u32);
+        let s = w.state();
+        let Some(p) = s.players().get(id) else {
+            continue;
+        };
+        if id == owner || !p.alive || p.human_difficulty.is_none() {
+            continue;
+        }
+        let met = s.diplomacy().has_met(id, owner);
+        let fact = crate::state::intelligence::KnownWonder {
+            kind,
+            turn,
+            builder: met.then_some(owner),
+            plot: (met && p.visible.contains(plot.index())).then_some(plot),
+        };
+        w.intelligence_mut().observer_mut(id).wonders.push(fact);
+    }
+
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.
     let same = |item| matches!(item, ProductionItem::Wonder { kind: k, .. } if k == kind);
-    let owner = w.state().cities().get(city).unwrap().owner;
-    w.report_wonder_completion(owner, kind, plot);
     // RemoveWonderFromCities walks living players and their local city
     // lists. Immediate salvage can complete the next order, so read each
     // site and investment only when the traversal reaches that city.
@@ -271,7 +291,6 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
                 });
             }
             // The account keeps half points. Only the notification uses AsInt().
-            w.report_wonder_loss(id, kind, salvage / 100);
         }
     }
 }

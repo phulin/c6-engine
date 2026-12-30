@@ -16,7 +16,7 @@ pub(crate) mod turn;
 pub(crate) use turn::income::opening_income;
 mod validation;
 
-pub use commands::{Command, CommandError, Notice, Obligation, Observation};
+pub use commands::{Command, CommandError, Obligation, Observation};
 
 use crate::progression;
 use crate::runtime::SimRuntime;

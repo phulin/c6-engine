@@ -2,7 +2,7 @@
 //! Flat, compact, zero `BTreeMap`s or `#[serde(skip)]` fields.
 
 mod growth;
-pub use growth::{CitizenFocus, GrowthNotices, YieldMask};
+pub use growth::{CitizenFocus, YieldMask};
 
 use crate::state::board::RememberedPlot;
 use c6_core::{
@@ -360,9 +360,7 @@ pub struct Player {
     pub governor_assignments: [CityId; GovernorKind::COUNT],
     /// Base & earned Trade Route capacity.
     pub trade_capacity: u8,
-    /// Effective capacity at the last activation check, including silent changes.
-    pub last_trade_capacity: u32,
-    /// Own construction notices, including posts completed out of sight.
+    /// Remembered trading posts, including posts completed out of sight.
     /// Validate against the last survey, never a hidden city's live state.
     pub trading_post_reports: Vec<(CityId, PlotId)>,
     /// Build queue unit completions in dispatch order for this activation.
@@ -575,7 +573,6 @@ impl Player {
             launched_inquisition: false,
             governor_assignments: [CityId::NONE; GovernorKind::COUNT],
             trade_capacity: 0,
-            last_trade_capacity: 0,
             trading_post_reports: Vec::new(),
             training_reports: Vec::new(),
             wonders_lost_plots: Vec::new(),
@@ -704,9 +701,6 @@ pub struct CityIdentity {
     pub last_change_q8: i32,
     /// Direction and remaining turns at the last city conversion check.
     pub trend: LoyaltyTrend,
-    /// Owner's warning from this city's most recent activation. The
-    /// command activating the city may belong to another player.
-    pub loyalty_warning: bool,
     pub liberator: Option<PlayerId>,
     /// Major civilizations' cumulative influence during independence.
     pub accumulated: Vec<(PlayerId, i64)>,
@@ -749,7 +743,6 @@ pub struct City {
     /// Q8 ticks left by completed pairs of city growth effects.
     pub growth_rounding_q8: i32,
     pub industry_rounding: policies::IndustryRounding,
-    pub growth_notices: GrowthNotices,
     /// Culture stored toward next border tile in hundredths.
     pub culture_stored: i32,
     /// Remainder in 1/64 of a hundredth, preserving Q8 border growth.
@@ -766,8 +759,6 @@ pub struct City {
     pub identity: CityIdentity,
     #[serde(default)]
     pub ever_generated_power: bool,
-    /// Last shortage warning, initially zero to suppress warnings before turn ten.
-    pub last_power_notice: u32,
     /// Consumers whose operating status has changed since RecalculatePower.
     pub pending_power_changes: BitMask128,
     /// Existing power requirements do not observe OnGovernorPromoted.

@@ -52,7 +52,7 @@ pub(crate) fn opening_income(
     }
     let completed = progression::credit_culture_q8(world, actor, opening.total.culture);
 
-    progression::culture::settle_with_notices(world, actor);
+    progression::culture::settle_tourism(world, actor);
     let expired = progression::expire_policies(world, actor);
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
@@ -142,6 +142,4 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
         }
     }
     economy::power::dispatch(w, actor, Some(extracted));
-    economy::stockpile::check_notifications(w, actor);
-    economy::trade::check_capacity_notification(w, actor);
 }

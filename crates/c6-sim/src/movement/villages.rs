@@ -164,12 +164,7 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
             crate::state::archaeology::Source::Village,
             None,
         );
-        use crate::state::reports::{VillageReward, VillageTrigger};
-        let trigger = match unit {
-            Some(u) => Some(VillageTrigger::Unit(u.id)),
-            None => w.state().board().city_owner(plot).map(VillageTrigger::City),
-        };
-        let nearest_city = apply(w, owner, unit.as_ref(), resource, reward);
+        apply(w, owner, unit.as_ref(), resource, reward);
         // OnUnitTriggerGoodyHut resolves the reward (including city
         // creation callbacks for free units) before the Scout earns XP.
         if let Some(u) = unit
@@ -177,18 +172,6 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
         {
             experience::recon(w, u.id, table.recon_experience);
             w.check_promotion_notification(u.id);
-        }
-        if let Some(trigger) = trigger {
-            w.notify(
-                owner,
-                crate::Notice::VillageReward(VillageReward {
-                    plot,
-                    trigger,
-                    category: *category,
-                    reward,
-                    nearest_city,
-                }),
-            );
         }
     }
     w.take_goody(plot)

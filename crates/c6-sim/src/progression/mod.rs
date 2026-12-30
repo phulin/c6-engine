@@ -58,9 +58,7 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
             p.era
         });
     if era != p.era {
-        let old = p.era;
         world.player_mut(actor).unwrap().era = era;
-        gossip::era_changed(world, actor, Some(old), era);
         crate::economy::routes::upgrade(world, actor, era);
     }
 }
@@ -140,10 +138,9 @@ pub(crate) fn improvement_signal(w: &mut WorldMut<'_>, plot: c6_core::PlotId, ci
         .is_some_and(|kind| rules.improvement(kind).seaside_resort)
         && let Some(owner) = b.owner(plot)
     {
-        gossip::plot_created(w, Gossip::Resort, owner, plot);
+        gossip::notify(w, Gossip::Resort, owner, None);
     }
     crate::economy::luxuries::monopolies::record(w);
-    crate::economy::luxuries::monopolies::opportunities::constructed(w, plot);
     if !city_transfer {
         ages::settlement::improvement(w, plot);
     }
@@ -495,7 +492,6 @@ fn set_science(
     {
         crate::visibility::reveal_resource(world, actor, resource);
     }
-    crate::economy::luxuries::monopolies::opportunities::researched(world, actor, tech);
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record(world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);

@@ -113,7 +113,7 @@ fn gotm_218_vietnam_research_during_secret_access() {
             progression::grant_civic(&mut w, host, humanism);
             assert_eq!(w.state().intelligence().pending.len(), 2);
         }
-        gossip::flush(&mut w);
+        gossip::select(&mut w);
         let report = w.state().intelligence().reports(observer).last().unwrap();
         assert_eq!(
             (report.turn, report.kind, report.contact),

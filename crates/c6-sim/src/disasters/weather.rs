@@ -2,7 +2,6 @@
 //! draw and use the climate phase in effect on entering the round.
 mod placement;
 use super::{damage, events::roll};
-use crate::Notice;
 use crate::WorldMut;
 use crate::state::{
     GameState,
@@ -108,14 +107,7 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
             lose_fertility(w, p, phase, &mut record);
         }
         impact.report(w, &mut record);
-        super::reports::notify(
-            w,
-            &plots,
-            Notice::WeatherNotice {
-                history,
-                event: record,
-            },
-        );
+        super::reports::remember(w, &plots, record, None);
     } else {
         record.direction = placement::wind(w, center, true);
         let name = placement::name(w, center);
@@ -130,16 +122,12 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         });
         let mut affected = Vec::new();
         effects(w, event, &mut record, &mut affected, phase, 100);
-        if w.runtime().recipient.is_some() {
-            super::reports::notify(
-                w,
-                &footprint(w.state().board(), center, event.hexes),
-                Notice::WeatherNotice {
-                    history,
-                    event: record,
-                },
-            );
-        }
+        super::reports::remember(
+            w,
+            &placement::footprint(w.state().board(), center, event.hexes),
+            record,
+            None,
+        );
     }
     w.climate_mut().disasters.history.push(record);
     w.observe(crate::Observation::Disaster(record));
@@ -203,27 +191,23 @@ pub(crate) fn resume_with_wind(
             );
         }
         record.direction = wind(w, record.current, true);
-        if w.runtime().recipient.is_some() {
-            // MoveActiveStorms sends a fresh tally at the endpoint, before
-            // adding the turn's effects to history and retiring the storm.
-            let old = w.state().climate().disasters.history[index];
-            let mut today = record;
-            today.tiles_damaged -= old.tiles_damaged;
-            today.population_lost -= old.population_lost;
-            today.units_lost -= old.units_lost;
-            today.fertility_added -= old.fertility_added;
-            if last {
-                today.direction = None;
-            }
-            super::reports::notify(
-                w,
-                &footprint(w.state().board(), record.current, event.hexes),
-                Notice::WeatherNotice {
-                    history: index,
-                    event: today,
-                },
-            );
+        // MoveActiveStorms sends a fresh tally at the endpoint, before
+        // adding the turn's effects to history and retiring the storm.
+        let old = w.state().climate().disasters.history[index];
+        let mut today = record;
+        today.tiles_damaged -= old.tiles_damaged;
+        today.population_lost -= old.population_lost;
+        today.units_lost -= old.units_lost;
+        today.fertility_added -= old.fertility_added;
+        if last {
+            today.direction = None;
         }
+        super::reports::remember(
+            w,
+            &placement::footprint(w.state().board(), record.current, event.hexes),
+            today,
+            None,
+        );
         {
             let c = w.climate_mut();
             c.disasters.history[index] = record;

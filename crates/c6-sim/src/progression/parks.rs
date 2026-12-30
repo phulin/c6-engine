@@ -251,7 +251,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, par
         .get(actor)
         .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
     {
-        gossip::plot_created(world, Gossip::Park, actor, park.plots[3]);
+        gossip::notify(world, Gossip::Park, actor, None);
     }
     // An older snapshot may have existing parks but no recorded moment.
     let world_first = world.state().parks().is_empty()

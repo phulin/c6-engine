@@ -218,38 +218,11 @@ pub fn next_lock(
 }
 
 pub(crate) fn lock(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
-    let Some(c) = w.state().cities().get(id) else {
-        return;
-    };
-    let before = count(&c.worked_plots, plot);
-    let free = ordinary(c, plot);
-    // ForceWorkerToPlot publishes the changed lock before redistributing
-    // ordinary jobs. This can briefly exceed the final worker capacity.
-    report_workers(w, id, plot, before, free + n);
     w.edit_city(id, |c| {
         c.locked_plots.retain(|&p| p != plot);
         c.locked_plots.extend(std::iter::repeat_n(plot, n as usize));
     });
-    reassign_after_change(w, id, plot, free);
-}
-
-pub(super) fn ordinary(c: &City, plot: PlotId) -> u8 {
-    count(&c.worked_plots, plot).saturating_sub(count(&c.locked_plots, plot))
-}
-
-fn report_workers(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, before: u8, after: u8) {
-    use crate::state::reports::CityPlotChange;
-    if before == after {
-        return;
-    }
-    w.report_city_plot(id, plot, CityPlotChange::Workers(after));
-    let s = w.state();
-    if (before == 0 || after == 0)
-        && s.board().improvement(plot).is_some()
-        && s.board().improvement_owner(plot) == s.cities().get(id).map(|c| c.owner)
-    {
-        w.report_city_plot(id, plot, CityPlotChange::ImprovementWorked(after > 0));
-    }
+    reassign_citizens(w, id);
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -328,11 +301,7 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
 }
 
 pub fn reassign_citizens(w: &mut WorldMut<'_>, id: CityId) {
-    assign(w, id, None, None);
-}
-
-pub(super) fn reassign_after_change(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, previous: u8) {
-    assign(w, id, None, Some((plot, previous)));
+    assign(w, id, None);
 }
 
 pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16) {
@@ -346,17 +315,12 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
     let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
     crate::diplomacy::agendas::districts::changed(w, c.owner);
     if available != Some(0) {
-        assign(w, id, available, None);
+        assign(w, id, available);
     }
 }
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
-fn assign(
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    additional: Option<usize>,
-    changed: Option<(PlotId, u8)>,
-) {
+fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     let r = w.rules();
     let keep = additional.is_some();
     let s = w.state();
@@ -420,34 +384,11 @@ fn assign(
         let needed = (-(opening.surplus_q8(c.population) >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);
     }
-    // TryAssignAllWorkers reports each new job in allocation order.
-    // ReallocateCitizens snapshots only ordinary workers, then compares
-    // against total workers (including locks) in city index order.
-    let mut reports = Vec::new();
-    if keep {
-        for (i, &p) in worked.iter().enumerate().skip(c.worked_plots.len()) {
-            let before = count(&worked[..i], p);
-            reports.push((p, before, before + 1));
-        }
-    } else if changed.is_some() || c.worked_plots != worked || !c.locked_plots.is_empty() {
-        for p in s.board().geometry().city_plots(c.plot).skip(1) {
-            let before = changed
-                .filter(|&(q, _)| p == q)
-                .map_or_else(|| ordinary(c, p), |(_, n)| n);
-            let after = count(&worked, p);
-            if before != after {
-                reports.push((p, before, after));
-            }
-        }
-    }
     if c.worked_plots != worked || c.locked_plots != locked {
         w.edit_city(id, |c| {
             c.worked_plots = worked;
             c.locked_plots = locked;
         });
-    }
-    for (p, before, after) in reports {
-        report_workers(w, id, p, before, after);
     }
 }
 

@@ -19,22 +19,6 @@ pub(crate) use travel::{
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
 
-/// StartRoute and ExpireRoute notify the sender after the post's effects.
-/// Automatic posts from acquiring a city have no route notification.
-pub(crate) fn route_post(w: &mut WorldMut<'_>, player: PlayerId, city: CityId, immediate: bool) {
-    let Some(plot) = establish_post(w, player, city) else {
-        return;
-    };
-    w.notify(
-        player,
-        crate::Notice::TradingPostCreated(crate::state::reports::TradingPostReport {
-            city,
-            plot,
-            immediate,
-        }),
-    );
-}
-
 pub(crate) fn establish_post(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -65,26 +49,6 @@ pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
         .iter()
         .filter(|(_, r)| r.owner == actor)
         .count()
-}
-
-/// XP2 checks after city transfers and resource maintenance. Even a
-/// reduction or an increase entirely used by active routes is remembered.
-/// Idle Traders and current training orders only reserve training slots.
-pub(crate) fn check_capacity_notification(world: &mut WorldMut<'_>, player: PlayerId) {
-    let rules = world.rules();
-    let state = world.state();
-    let previous = state.players().get(player).unwrap().last_trade_capacity as usize;
-    let current = trade_capacity(rules, state, player);
-    if current == previous {
-        return;
-    }
-    if world.runtime().recipient == Some(player)
-        && current > previous
-        && current > active_route_count(state, player)
-    {
-        world.notify(player, crate::Notice::TradeRouteAvailable);
-    }
-    world.player_mut(player).unwrap().last_trade_capacity = current as u32;
 }
 
 /// Effective trade route capacity: player base (`Foreign Trade` grants +1) + Markets + Lighthouses.

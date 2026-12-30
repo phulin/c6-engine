@@ -1,7 +1,6 @@
 //! Government changes, restored policy slots and the anarchy interval.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::state::reports::GovernmentEvent;
 use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
@@ -119,9 +118,7 @@ pub(crate) fn expire_policies(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         }
         retract_policy_modifiers(w, actor, def.kind);
         w.player_mut(actor).unwrap().remove_policy(i);
-        for _ in 0..reports {
-            w.report_government(actor, GovernmentEvent::PolicyObsoleted(def.kind));
-        }
+        for _ in 0..reports {}
         dropped = true;
     }
     if dropped {
@@ -276,7 +273,6 @@ fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, Polic
 
 fn clear_card(w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
     retract_policy_modifiers(w, actor, card);
-    w.report_government(actor, GovernmentEvent::PolicyCleared(card));
 }
 
 pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) {
@@ -312,11 +308,6 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
             }),
         );
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
-        w.report_government(actor, GovernmentEvent::AnarchyStarted);
-        w.report_government(
-            actor,
-            GovernmentEvent::GovernmentChanged(GovernmentKind::NONE),
-        );
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);
     } else {
@@ -336,7 +327,6 @@ pub(crate) fn restore(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         return false;
     };
     let (gov, previous) = (pending.government, pending.previous.clone());
-    w.report_government(actor, GovernmentEvent::AnarchyEnded);
     let prior = crate::economy::power::pending_supply(r, w.state(), actor);
     enact(w, actor, gov, previous, &prior);
     true
@@ -368,7 +358,6 @@ fn enact(
     let tier = w.rules().government(gov).tier;
     super::ages::record(w, actor, super::ages::Moment::GovernmentTier(tier));
     super::boosts::government(w, actor, tier);
-    w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
 }
 
 pub(crate) struct Layout {
@@ -461,7 +450,6 @@ impl Layout {
             if !lost_slot {
                 p.policy_unlocked_this_turn = true;
             } else if gov.is_some() {
-                w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
             }
         }
         crate::movement::borders::policies(w, actor);

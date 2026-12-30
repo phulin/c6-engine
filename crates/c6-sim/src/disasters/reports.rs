@@ -1,14 +1,15 @@
 //! XP2 separates the regular event's live affected cities from the
 //! casualties and nearby place names in historical records.
 use super::{events, weather};
-use crate::Notice;
+use crate::WorldMut;
+use crate::state::GameState;
 use crate::state::{
-    GameState, PlayerKind,
-    disasters::{EventLocation, Occurrence},
+    PlayerKind,
+    disasters::Occurrence,
+    intelligence::{Knowledge, KnownDisaster},
 };
-use c6_core::{CityId, PlotId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{disasters::Source, weather::STORMS};
-use serde::{Deserialize, Serialize};
 
 /// RandomEvents::GetCurrentAffectedCities uses today's ownership and
 /// footprint, independent of mitigation and successful damage rolls.
@@ -83,23 +84,57 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
     cities
 }
 
-pub(super) fn notify(w: &mut crate::WorldMut<'_>, plots: &[PlotId], notice: Notice) {
-    let (s, rt) = w.split();
-    if let Some(id) = rt.recipient
-        && let Some(p) = s.players().get(id)
-        && p.alive
-        && p.kind == PlayerKind::Major
-        && plots.iter().any(|q| p.discovered.contains(q.index()))
-    {
-        rt.notify(id, notice);
+/// Discovery, including terrain now under fog, is tested only at the
+/// moment of observation. Later exploration cannot expose a past event.
+pub(super) fn discovered(
+    w: &mut WorldMut<'_>,
+    plots: &[PlotId],
+    mut update: impl FnMut(&mut Knowledge),
+) {
+    for i in 0..w.state().players().slot_count() {
+        let id = PlayerId::from_index(i);
+        if let Some(p) = w.state().players().get(id)
+            && p.alive
+            && p.kind == PlayerKind::Major
+            && plots.iter().any(|q| p.discovered.contains(q.index()))
+        {
+            update(w.intelligence_mut().observer_mut(id));
+        }
     }
 }
 
+pub(super) fn remember(
+    w: &mut WorldMut<'_>,
+    plots: &[PlotId],
+    event: Occurrence,
+    prevention: Option<PlotId>,
+) {
+    let observed = w.state().turn();
+    let location = matches!(
+        event.source,
+        Source::ForestFire | Source::RainforestFire | Source::MeteorShower
+    )
+    .then(|| w.state().disaster_location(event.plot));
+    discovered(w, plots, |k| {
+        let fact = KnownDisaster {
+            observed,
+            event,
+            prevention,
+            location: location.clone(),
+        };
+        if let Some(old) = k
+            .disasters
+            .iter_mut()
+            .find(|d| d.event.plot == event.plot && d.event.source == event.source)
+        {
+            *old = fact;
+        } else {
+            k.disasters.push(fact);
+        }
+    });
+}
 pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
-    let (s, rt) = w.split();
-    if rt.recipient.is_none() {
-        return;
-    }
+    let s = w.state();
     // Stop on the first rim revealed to anyone, even if the issuer only knows another rim.
     let anchor = std::iter::once(event.plot)
         .chain(events::other_rims(s.board(), event.plot))
@@ -109,38 +144,21 @@ pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
             })
         });
     if let Some(anchor) = anchor {
-        notify(
+        remember(
             w,
             &[anchor],
-            Notice::EruptionNotice {
-                anchor,
-                event: Occurrence {
-                    plot: anchor,
-                    current: anchor,
-                    ..event
-                },
+            Occurrence {
+                plot: anchor,
+                current: anchor,
+                ..event
             },
+            None,
         );
     }
 }
-
-/// A compiled one-off notification. The anchor needs to have been
-/// revealed, even when a different tile contributed all the casualties.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DisasterNotice {
-    pub source: Source,
-    pub plot: PlotId,
-    pub location: EventLocation,
-    pub age: u32,
-    pub tiles_damaged: u32,
-    pub population_lost: u32,
-    pub units_lost: u32,
-    pub fertility_added: i32,
-}
-
 #[derive(Default)]
-pub(super) struct Notices(Vec<Occurrence>);
-impl Notices {
+pub(super) struct FireDamage(Vec<Occurrence>);
+impl FireDamage {
     pub(super) fn new_occurrences(&mut self, s: &GameState, start: usize) {
         for &e in &s.climate().disasters.history[start..] {
             if e.plot.is_some() {
@@ -171,126 +189,9 @@ impl Notices {
         }
     }
 
-    pub(super) fn send(self, w: &mut crate::WorldMut<'_>) {
-        let (s, rt) = w.split();
-
-        let Some(recipient) = rt.recipient else {
-            return;
-        };
-        let Some(p) = s.players().get(recipient) else {
-            return;
-        };
-        if !p.alive || p.kind != PlayerKind::Major {
-            return;
-        }
-        for e in self.0 {
-            if p.discovered.contains(e.plot.index()) {
-                rt.notify(
-                    recipient,
-                    Notice::DisasterNotice(DisasterNotice {
-                        source: e.source,
-                        plot: e.plot,
-                        location: s.disaster_location(e.plot),
-                        age: s.turn() - e.turn,
-                        tiles_damaged: e.tiles_damaged,
-                        population_lost: e.population_lost,
-                        units_lost: e.units_lost,
-                        fertility_added: e.fertility_added,
-                    }),
-                );
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::state::{Board, Player};
-    use c6_rules::{Terrain, disasters::Severity, stock_rules};
-
-    #[test]
-    fn compiled_fire_reports_use_last_anchor_revealed_to_each_major() {
-        let r = stock_rules();
-        let mut state = GameState::new(
-            1,
-            2,
-            200,
-            Board::new(12, 8, false, Terrain::Grassland),
-            r.wonders.len(),
-        );
-        let mut context = crate::SimRuntime::setup();
-        let mut w = state.world_mut(&mut context);
-        w.set_turn(10);
-        let first = PlotId::new(25);
-        let second = PlotId::new(31);
-        let overlap = PlotId::new(28);
-        for (kind, plot) in [
-            (PlayerKind::Major, first),
-            (PlayerKind::Major, second),
-            (PlayerKind::Major, overlap),
-            (PlayerKind::CityState, first),
-        ] {
-            let id = w.add_player(Player::new(
-                c6_core::PlayerId::NONE,
-                String::new(),
-                kind,
-                96,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ));
-            w.update_player_sight(id, |v, _, _| {
-                v.discovered.insert(plot.index());
-            });
-        }
-        for id in 0..3 {
-            w.runtime_mut()
-                .collect_notices_for(c6_core::PlayerId::new(id));
-            let mut pending = Notices::default();
-            for (plot, turn, source) in [
-                (first, 10, Source::ForestFire),
-                (second, 10, Source::ForestFire),
-                (overlap, 10, Source::ForestFire),
-                (second, 10, Source::RainforestFire),
-                (first, 9, Source::ForestFire),
-                (first, 8, Source::ForestFire),
-                (first, 4, Source::ForestFire),
-                (first, 2, Source::ForestFire),
-                (first, 10, Source::MeteorShower),
-            ] {
-                let mut e = Occurrence::new(turn, source, Severity::Major, plot);
-                e.population_lost = u32::from(plot == overlap);
-                pending.add(w.state(), e);
-            }
-            pending.send(&mut w);
-            let reports = w.runtime_mut().take_notices();
-            let summary: Vec<_> = reports
-                .iter()
-                .map(|msg| {
-                    let Notice::DisasterNotice(n) = msg else {
-                        panic!()
-                    };
-                    assert_eq!(n.location, EventLocation::Continent(0));
-                    (n.age, n.source, n.population_lost)
-                })
-                .collect();
-            use Source::*;
-            assert_eq!(
-                summary,
-                match id {
-                    0 => vec![
-                        (0, ForestFire, 0),
-                        (2, ForestFire, 0),
-                        (8, ForestFire, 0),
-                        (0, MeteorShower, 0)
-                    ],
-                    1 => vec![(0, ForestFire, 1), (0, RainforestFire, 0)],
-                    _ => vec![],
-                }
-            );
+    pub(super) fn record(self, w: &mut WorldMut<'_>) {
+        for event in self.0 {
+            remember(w, &[event.plot], event, None);
         }
     }
 }

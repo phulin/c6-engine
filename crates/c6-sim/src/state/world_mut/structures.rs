@@ -47,19 +47,6 @@ impl WorldMut<'_> {
         });
     }
 
-    pub fn report_builder(
-        &mut self,
-        unit: c6_core::UnitId,
-        change: crate::state::reports::BuilderChange,
-    ) {
-        if let Some(u) = self.state.units.get(unit) {
-            self.runtime.notify(
-                u.owner,
-                crate::Notice::Builder(crate::state::reports::BuilderReport { unit, change }),
-            );
-        }
-    }
-
     /// Adjust the stored build allowance. Great People keep their
     /// independent action counter in Unit::charges and bypass this path.
     pub fn change_build_charges(&mut self, unit: c6_core::UnitId, amount: i32) -> u8 {
@@ -69,118 +56,7 @@ impl WorldMut<'_> {
         }
         let remaining = i32::from(previous).saturating_add(amount).clamp(0, 255) as u8;
         self.edit_unit(unit, |u| u.charges = remaining);
-        self.report_builder(
-            unit,
-            crate::state::reports::BuilderChange::Charges {
-                previous,
-                remaining,
-            },
-        );
         remaining
-    }
-
-    /// Single-player completion summaries precede removal of competing orders.
-    pub fn report_wonder_completion(&mut self, owner: PlayerId, kind: WonderKind, plot: PlotId) {
-        use crate::state::reports::{WonderNotice, WonderReport};
-        if let Some(player) = self.runtime.recipient
-            && player != owner
-            && let Some(p) = self.state.players.get(player)
-            && p.alive
-            && p.human_difficulty.is_some()
-        {
-            let met = self.state.diplomacy.has_met(player, owner);
-            self.runtime.notify(
-                player,
-                crate::Notice::WonderNotice(WonderReport {
-                    kind,
-                    notice: WonderNotice::Completed {
-                        builder: met.then_some(owner),
-                        plot: (met && p.visible.contains(plot.index())).then_some(plot),
-                    },
-                }),
-            );
-        }
-    }
-
-    pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
-        use crate::state::reports::{WonderNotice, WonderReport};
-        if let Some(c) = self.state.cities.get(city) {
-            self.runtime.notify(
-                c.owner,
-                crate::Notice::WonderNotice(WonderReport {
-                    kind,
-                    notice: WonderNotice::Failed { city, salvage },
-                }),
-            );
-        }
-    }
-
-    /// Keep the warning in sequence with population and border changes.
-    pub fn report_growth_warning(
-        &mut self,
-        city: CityId,
-        warning: crate::state::reports::GrowthWarning,
-    ) {
-        if let Some(c) = self.state.cities.get(city) {
-            self.runtime.notify(
-                c.owner,
-                crate::Notice::CityGrowth(crate::state::reports::GrowthReport { city, warning }),
-            );
-        }
-    }
-
-    pub fn report_loyalty_warning(&mut self, city: CityId) {
-        if let Some(c) = self.state.cities.get(city) {
-            let player = c.owner;
-            self.runtime
-                .notify(player, crate::Notice::CityLosingLoyalty { city });
-        }
-    }
-
-    pub fn report_city_religion(
-        &mut self,
-        city: CityId,
-        change: crate::state::reports::CityReligionChange,
-    ) {
-        if let Some(c) = self.state.cities.get(city) {
-            self.runtime.notify(
-                c.owner,
-                crate::Notice::CityReligion(crate::state::reports::CityReligionReport {
-                    city,
-                    change,
-                }),
-            );
-        }
-    }
-
-    pub fn report_city_population(&mut self, city: CityId) {
-        if let Some(c) = self.state.cities.get(city) {
-            self.runtime.notify(
-                c.owner,
-                crate::Notice::CityPopulation(crate::state::reports::CityPopulationReport {
-                    city,
-                    population: c.population,
-                }),
-            );
-        }
-    }
-
-    pub fn report_city_plot(
-        &mut self,
-        city: CityId,
-        plot: PlotId,
-        change: crate::state::reports::CityPlotChange,
-    ) {
-        if let Some(c) = self.state.cities.get(city) {
-            self.runtime.notify(
-                c.owner,
-                crate::Notice::CityPlot(crate::state::reports::CityPlotReport {
-                    city,
-                    plot,
-                    change,
-                }),
-            );
-        }
     }
 
     /// Rules::Cities::MarkAdjacentCitiesNavigable applies to existing

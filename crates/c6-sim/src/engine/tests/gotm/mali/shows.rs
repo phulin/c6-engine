@@ -165,7 +165,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             (turn, host, mali, city, name, stars)
         );
         assert_eq!(intel.pending.len(), 1);
-        gossip::flush(&mut w);
+        gossip::select(&mut w);
         let intel = w.state().intelligence();
         let reports = intel.reports(mali);
         assert_eq!(reports.last().unwrap().kind, Gossip::Concert(city, stars));

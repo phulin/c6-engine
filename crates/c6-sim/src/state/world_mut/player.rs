@@ -8,21 +8,6 @@ mod promotion;
 mod research;
 
 impl WorldMut<'_> {
-    pub fn report_government(
-        &mut self,
-        player: PlayerId,
-        event: crate::state::reports::GovernmentEvent,
-    ) {
-        #[cfg(feature = "native-replay")]
-        if matches!(
-            event,
-            crate::state::reports::GovernmentEvent::GovernmentChanged(_)
-        ) {
-            self.runtime.policy_choices.insert(player.index());
-        }
-        self.notify(player, crate::Notice::Government { event });
-    }
-
     pub fn set_research(&mut self, tree: crate::state::research::Research) {
         self.state.research = Some(tree);
     }

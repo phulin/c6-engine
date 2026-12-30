@@ -88,7 +88,7 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
                 && let Some(owner) = s.players().get(c.owner)
                 && let Some(local) = owner.local_city_id(city)
             {
-                mitigated.push((local, c.owner, city, c.plot, zone));
+                mitigated.push((local, c.owner, city));
             }
             continue;
         }
@@ -106,21 +106,11 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
     // traversal order cannot decide which city earns the first moment.
     mitigated.sort_unstable_by_key(|&(local, player, ..)| (local, player));
     mitigated.dedup_by_key(|entry| entry.2);
-    for (_, player, city, center, lowland) in mitigated {
-        let before = w.state().players().get(player).unwrap().ages.era_score;
+    for (_, player, _) in mitigated {
         crate::progression::ages::record(
             w,
             player,
             crate::progression::ages::Moment::First(crate::state::MomentKey::CoastalFloodPrevented),
-        );
-        w.notify(
-            player,
-            crate::Notice::CoastalFloodMitigated {
-                city,
-                center,
-                lowland,
-                era_score: w.state().players().get(player).unwrap().ages.era_score - before,
-            },
         );
     }
     if changed_terrain {

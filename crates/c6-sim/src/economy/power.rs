@@ -664,32 +664,8 @@ pub(crate) fn dispatch(
             );
         }
     }
-    // SupplementCityPowerWithResources checks every recipient in slot
-    // order after the last conversion. A project can cover the entire
-    // shortfall without adding to the numerical supply.
-    let turn = world.state().turn();
     for load in loads {
-        let mut shortage = false;
-        world.edit_city(load.city, |c| {
-            load.apply(c);
-            if !load.project
-                && load.supplied < load.demand
-                && turn.saturating_sub(c.last_power_notice) >= 10
-            {
-                c.last_power_notice = turn;
-                shortage = true;
-            }
-        });
-        if shortage {
-            world.notify(
-                actor,
-                crate::Notice::CityUnpowered {
-                    city: load.city,
-                    required: load.demand,
-                    supplied: load.supplied,
-                },
-            );
-        }
+        world.edit_city(load.city, |c| load.apply(c));
     }
     deliveries
 }

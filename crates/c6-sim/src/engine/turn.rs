@@ -385,7 +385,7 @@ impl Simulator {
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId) {
         let mut w = self.world_mut();
-        diplomacy::intelligence::gossip::flush(&mut w);
+        diplomacy::intelligence::gossip::select(&mut w);
 
         let Some(player_kind) = w.state().players().get(actor).map(|p| p.kind) else {
             return;

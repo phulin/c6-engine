@@ -217,7 +217,6 @@ fn transfer_with_identity(
         c.worked_plots.clear();
     });
     crate::progression::boosts::population(world, city);
-    world.report_city_population(city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(world, old, center);
     // Placement annexes the ring before it validates the center. Outer
@@ -280,7 +279,6 @@ fn transfer_with_identity(
         c.food_fraction = 0;
         c.growth_rounding_q8 = 0;
         c.industry_rounding = Default::default();
-        c.growth_notices = Default::default();
         c.culture_stored = 0;
         c.culture_fraction = 0;
         c.culture_border_count = 0;
@@ -292,7 +290,6 @@ fn transfer_with_identity(
         c.project_rounding = Default::default();
         c.terrestrial_lasers = 0;
         c.ever_generated_power = false;
-        c.last_power_notice = 0;
         c.project_yields_q8 = [0; 4];
         c.used_project_charge = false;
         c.strikes_remaining = 0;
@@ -334,7 +331,6 @@ fn transfer_with_identity(
     economy::citizens::population_changed(world, city, initial);
     crate::progression::ages::settlement::growth(world, city, initial);
     crate::progression::boosts::population(world, city);
-    world.report_city_population(city);
     guarantees.resolve(world);
     crate::diplomacy::loyalty::refresh_trend(world, city);
     // CulturalIdentity runs with restored districts but no improvements.

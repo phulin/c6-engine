@@ -1,7 +1,7 @@
 //! Structural damage from river floods and espionage.
 mod accidents;
 mod reports;
-pub use reports::{DisasterNotice, current_affected_cities};
+pub use reports::current_affected_cities;
 mod damage;
 mod events;
 #[cfg(test)]

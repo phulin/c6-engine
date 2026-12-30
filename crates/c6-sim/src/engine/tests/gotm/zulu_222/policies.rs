@@ -704,7 +704,6 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
 
 #[test]
 fn occupied_slots_replace_in_order_and_release_the_previous_card() {
-    use crate::state::reports::GovernmentEvent::*;
     let r = stock_rules();
     let mut s = GameState::new(
         1,

@@ -440,20 +440,11 @@ pub fn apply_build_improvement(
     {
         routes::tunnel(world, actor, plot);
     }
-    // XP2 sends the operation report after annexation, before
-    // fortifying units or reallocating the target city's workers.
     if let Some(u) = world.state().units().get(builder_id)
         && let Some(city) = world.state().board().city_owner(u.plot)
     {
         culture_bomb::improvement(world, u.owner, city, plot, u.plot);
     }
-    world.report_builder(
-        builder_id,
-        crate::state::reports::BuilderChange::Improved {
-            plot,
-            improvement: kind,
-        },
-    );
     let turns = rules.improvement(kind).grant_fortification;
     if turns != 0 {
         let targets: Vec<_> = world
@@ -476,13 +467,6 @@ pub fn apply_build_improvement(
     if def.great_person {
         // The independent build charge retires the Great Person even
         // when it has multiple activation charges.
-        world.report_builder(
-            builder_id,
-            crate::state::reports::BuilderChange::Charges {
-                previous: unit.build_charges(rules),
-                remaining: 0,
-            },
-        );
         retire_builder(world, builder_id);
         return;
     }

@@ -308,7 +308,6 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 
 #[test]
 fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
-    use crate::state::reports::CityReligionChange::*;
     let r = stock_rules();
     let mut s = GameState::new(
         1,

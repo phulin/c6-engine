@@ -7,7 +7,7 @@ mod climate;
 pub mod combat;
 pub mod diplomacy;
 mod disasters;
-pub use disasters::{DisasterNotice, current_affected_cities};
+pub use disasters::current_affected_cities;
 pub mod economy;
 pub mod engine;
 pub mod espionage;
@@ -26,7 +26,7 @@ pub use diplomacy::congress::Order as CongressOrder;
 pub use economy::actions::BuilderAction;
 pub use engine::{
     CityOrder, CombatOrder, Command, CommandError, CultureOrder, Decision, DecisionDraws,
-    DiplomacyOrder, MovementOrder, Notice, Obligation, Observation, ProgressionOrder, RaidOrder,
+    DiplomacyOrder, MovementOrder, Obligation, Observation, ProgressionOrder, RaidOrder,
     ReligionOrder, ResearchMode, ResearchSelection, Simulator, TeamMatchError, UnitOrder,
 };
 pub use lifecycle::ownership::CaptureDisposition;

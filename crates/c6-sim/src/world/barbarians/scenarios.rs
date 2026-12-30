@@ -630,7 +630,6 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
 
 #[test]
 fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() {
-    use crate::Notice;
     use crate::state::RememberedPlot;
     let r = stock_rules();
     let mut s = setup();

@@ -146,7 +146,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 (Gossip::Alliance, Some(egypt), Some(Source::Trader))
             );
         }
-        gossip::flush(&mut w);
+        gossip::select(&mut w);
         if turn == 183 {
             // Conditional uninterrupted branch using the surviving path.
             w.set_world_era(c6_rules::Era::Industrial);

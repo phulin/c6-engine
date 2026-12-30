@@ -73,7 +73,7 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
     assert_eq!(intel.pending.len(), 2);
     let saved = serde_json::to_vec(intel).unwrap();
     *w.intelligence_mut() = serde_json::from_slice(&saved).unwrap();
-    intelligence::gossip::flush(&mut w);
+    intelligence::gossip::select(&mut w);
     let intel = w.state().intelligence();
     assert_eq!(intel.occurrences().len(), 3);
     assert!(intel.pending.is_empty());
@@ -405,7 +405,7 @@ fn gotm_227_camp_and_resort_same_site() {
         player(w.state()),
         (gold + 3000, score + num(&camp["score"]))
     );
-    intelligence::gossip::flush(&mut w);
+    intelligence::gossip::select(&mut w);
     assert_eq!(
         w.state().intelligence().reports(B)[0].kind,
         Gossip::CampCleared(UnitKind::Slinger)

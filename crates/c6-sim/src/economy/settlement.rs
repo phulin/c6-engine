@@ -178,39 +178,6 @@ fn production_and_growth(
     } else {
         growth
     };
-    // DoCityGrowth keeps the applied rate for food warnings, even if the
-    // city just lost a citizen. Housing and amenities use the new population.
-    let c = world.state().cities().get(city_id)?;
-    let housing = if changed {
-        housing_growth_percent(city_housing(rules, world.state(), city_id), c.population)
-    } else {
-        housing
-    };
-    use crate::state::reports::GrowthWarning;
-    let previous = c.growth_notices;
-    let suggest_food = !c.citizen_focus.masks().0.food;
-    let mut notices = previous;
-    let now = world.state().turn();
-    let mut warn = |last: &mut Option<u32>, warning| {
-        if last.is_none_or(|t| now.saturating_sub(t) >= 10) {
-            *last = Some(now);
-            world.report_growth_warning(city_id, warning);
-        }
-    };
-    if food_change_q8 < 0 {
-        warn(&mut notices.starvation, GrowthWarning::Starvation);
-    } else if food_change_q8 == 0 && suggest_food {
-        warn(&mut notices.food_focus, GrowthWarning::FoodFocus);
-    }
-    if housing < 100 {
-        warn(&mut notices.housing, GrowthWarning::Housing);
-    }
-    if output.amenities < 0 {
-        warn(&mut notices.amenities, GrowthWarning::Amenities);
-    }
-    if notices != previous {
-        world.edit_city(city_id, |c| c.growth_notices = notices);
-    }
     Some(CityStep {
         #[cfg(test)]
         food_change_q8,
@@ -735,7 +702,6 @@ pub(crate) fn purchase_plot(world: &mut WorldMut<'_>, city: CityId, plot: PlotId
     let owner = world.state().cities().get(city).unwrap().owner;
     world.player_mut(owner).unwrap().change_gold(-cost);
     super::borders::annex(world, city, plot);
-    world.report_city_plot(city, plot, crate::state::reports::CityPlotChange::Purchased);
     crate::progression::boosts::improvement(world, plot, false);
 }
 

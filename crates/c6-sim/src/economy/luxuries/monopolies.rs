@@ -6,8 +6,6 @@ use crate::progression::ages;
 use crate::state::MomentKey;
 use c6_core::{BitMask64, EntityId, PlayerId};
 
-pub(crate) mod opportunities;
-
 #[derive(Default)]
 pub(crate) struct Bonus {
     pub gold: i32,

@@ -1,5 +1,5 @@
+use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, Notice};
 use crate::state::Unit;
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, PlotId, PromotionKind, UnitId};
@@ -180,29 +180,6 @@ impl Dispatch<'_> {
             UnitOrder::BuilderAction { builder, action } => {
                 let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
                 self.edit(|w| {
-                    use crate::state::reports::{BuilderChange, BuilderReport};
-                    // XP2 reports the operation before clearing the site. A
-                    // harvest may complete production in this same command.
-                    let plot = plan.plot;
-                    let operation = match plan.action {
-                        crate::BuilderAction::RemoveFeature => {
-                            Some(BuilderChange::RemoveFeature { plot })
-                        }
-                        crate::BuilderAction::HarvestResource => {
-                            Some(BuilderChange::HarvestResource { plot })
-                        }
-                        _ => None,
-                    };
-                    if let Some(change) = operation {
-                        w.notify(
-                            actor,
-                            Notice::Builder(BuilderReport {
-                                unit: plan.builder,
-                                change,
-                            }),
-                        );
-                    }
-
                     let city = plan.city;
                     if let Some(item) = economy::actions::apply_builder_action(w, actor, plan) {
                         w.observe(crate::Observation::ProductionCompleted { city, item });

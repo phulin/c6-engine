@@ -89,9 +89,6 @@ impl<'a> WorldMut<'a> {
         self.rules
     }
 
-    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
-        self.runtime.notify(player, notice);
-    }
     pub(crate) fn observe(&mut self, outcome: crate::Observation) {
         self.runtime.observe(outcome);
     }
@@ -536,7 +533,6 @@ impl<'a> WorldMut<'a> {
                 city.identity.fraction_q8 = 0;
                 city.identity.last_change_q8 = 0;
                 city.identity.trend = Default::default();
-                city.identity.loyalty_warning = false;
                 city.identity.rebelled_from = None;
                 city.identity.gifted_from = None;
                 city.occupied = false;

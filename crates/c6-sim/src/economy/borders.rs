@@ -124,13 +124,12 @@ fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
 /// drops the old plot from the worker indexes, so keep its previous count.
 pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
     let r = w.rules();
-    use crate::state::reports::CityPlotChange;
     let s = w.state();
     let former = s
         .board()
         .city_owner(p)
         .and_then(|id| s.cities().get(id))
-        .map(|c| (c.id, super::citizens::ordinary(c, p)));
+        .map(|c| c.id);
     let donor = former.filter(|_| {
         s.board()
             .improvement(p)
@@ -140,11 +139,10 @@ pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
     crate::climate::coast::claim(w, city, p);
     crate::world::activate_annexed_plot(w, p);
     super::reassign_citizens(w, city);
-    w.report_city_plot(city, p, CityPlotChange::Acquired);
     // Culture::AnnexPlot signals after the recipient's worker pass and
     // before the donor's. OnPlotAnnexed destroys the previous modifier
     // owner before attaching the recipient's effects.
-    if let Some((other, _)) = donor {
+    if let Some(other) = donor {
         super::power::free_source_changed(w, other);
     }
     if w.state()
@@ -155,9 +153,8 @@ pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
         w.reattach_improvement_power(p);
         super::power::free_source_changed(w, city);
     }
-    if let Some((other, previous)) = former {
-        super::citizens::reassign_after_change(w, other, p, previous);
-        w.report_city_plot(other, p, CityPlotChange::Released);
+    if let Some(other) = former {
+        super::citizens::reassign_citizens(w, other);
     }
 }
 

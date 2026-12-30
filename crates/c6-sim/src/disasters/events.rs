@@ -68,17 +68,13 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .nth(index)
         .unwrap()
         .0;
-    let plot = s.climate().disasters.volcanoes[chosen].plot;
     let turn = s.turn();
+    let plot = s.climate().disasters.volcanoes[chosen].plot;
+    super::reports::discovered(w, &[plot], |k| {
+        k.volcanic_activity.retain(|(p, _)| *p != plot);
+        k.volcanic_activity.push((plot, activate));
+    });
     w.climate_mut().disasters.volcanoes[chosen].active_since = activate.then_some(turn);
-    super::reports::notify(
-        w,
-        &[plot],
-        crate::Notice::VolcanoActivityNotice {
-            plot,
-            active: activate,
-        },
-    );
 }
 
 #[derive(Clone, Copy)]
@@ -196,14 +192,12 @@ fn hazard_chances(
 
 pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool) {
     super::weather::resume(w);
-    let mut notices = super::reports::Notices::default();
-    super::one_off::resume_with_notices(w, &mut notices);
+    let mut damage = Default::default();
+    super::one_off::resume_fires(w, &mut damage);
     let from = w.state().climate().disasters.history.len();
     draw(w, forced);
-    if w.runtime().recipient.is_some() {
-        notices.new_occurrences(w.state(), from);
-        notices.send(w);
-    }
+    damage.new_occurrences(w.state(), from);
+    damage.record(w);
 }
 
 fn draw(w: &mut WorldMut<'_>, forced: bool) {
@@ -375,7 +369,8 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             // Avoidance suppresses every damage draw on these banks, but
             // never removes a plot from the subsequent fertility pass.
             let mut exposed = Vec::with_capacity(targets.len());
-            let mut notified = false;
+
+            let mut avoided = None;
             for &bank in &targets {
                 let s = w.state();
                 if let Some(owner) = s.board().owner(bank).and_then(|id| s.players().get(id))
@@ -383,23 +378,16 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
                     && owner.kind == crate::state::PlayerKind::Major
                     && r.leader(owner.leader).is_some_and(|l| l.avoids_floods)
                 {
-                    if !notified {
-                        let id = owner.id;
-                        // Only discovery of the first avoided bank counts.
-                        super::reports::notify(
-                            w,
-                            &[bank],
-                            crate::Notice::FloodAvoided {
-                                plot: bank,
-                                owner: id,
-                                severity: event.severity,
-                            },
-                        );
-                        notified = true;
-                    }
+                    avoided.get_or_insert((bank, owner.id));
                 } else {
                     exposed.push(bank);
                 }
+            }
+            if let Some((plot, owner)) = avoided {
+                super::reports::discovered(w, &[plot], |k| {
+                    k.flood_protection.retain(|(p, _, _)| *p != plot);
+                    k.flood_protection.push((plot, owner, event.severity));
+                });
             }
             damage::resolve(w, event, &exposed, &mut record, &mut impact);
         } else {
@@ -421,15 +409,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             + eruption_yields(w, event, &targets[split..])) as i32
     };
     if river.is_some() {
-        // Any discovered floodplain on this river qualifies.
-        super::reports::notify(
-            w,
-            &targets,
-            crate::Notice::FloodNotice {
-                event: record,
-                prevention,
-            },
-        );
+        super::reports::remember(w, &targets, record, prevention);
     } else {
         super::reports::eruption(w, record);
     }

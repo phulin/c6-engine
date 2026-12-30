@@ -565,58 +565,6 @@ pub fn turns_until_culture_victory(s: &GameState, actor: PlayerId) -> Option<u32
     turns
 }
 
-/// CheckForDominance runs after distribution. Only a transition sends
-/// the pair of dominance notices. Victory warnings follow all such pairs.
-pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
-    use crate::Notice;
-    let Some(player) = world
-        .state()
-        .players()
-        .get(actor)
-        .filter(|p| p.alive && p.kind == PlayerKind::Major)
-    else {
-        return;
-    };
-    let before = player.tourism.dominant_over;
-    settle_tourism(world, actor);
-    let (s, rt) = world.split();
-    let Some(recipient) = rt.recipient else {
-        return;
-    };
-    let progress = &s.players().get(actor).unwrap().tourism;
-    for i in progress
-        .dominant_over
-        .iter_ones()
-        .filter(|&i| !before.contains(i))
-    {
-        let rival = PlayerId::new(i as u32);
-        if recipient == actor || recipient == rival {
-            rt.notify(
-                recipient,
-                Notice::CulturalDominanceNotice {
-                    dominant: actor,
-                    rival,
-                },
-            );
-        }
-    }
-    if progress.from.is_empty() || !s.victory_options().culture || s.winning_team().is_some() {
-        return;
-    }
-    if let Some(turns @ 0..=10) = turns_until_culture_victory(s, actor) {
-        // Teammates do not constrain the estimate, but receive the warning.
-        if recipient == actor || rivals(s, actor).any(|p| p.id == recipient) {
-            rt.notify(
-                recipient,
-                Notice::CultureVictorySoon {
-                    contender: actor,
-                    turns,
-                },
-            );
-        }
-    }
-}
-
 pub fn settle_tourism(world: &mut WorldMut<'_>, actor: PlayerId) {
     let r = world.rules();
     let s = world.state();

@@ -545,17 +545,13 @@ pub(crate) fn settle(
     } else {
         LoyaltyTrend::at_rate(next, delta)
     };
-    let warn = (trend.losing() && !city.identity.trend.losing())
-        || (city.loyalty_q8() > 25 * ONE && next <= 25 * ONE);
     if trend != city.identity.trend
-        || warn != city.identity.loyalty_warning
         || next != city.loyalty_q8()
         || free
         || (delta != 0 && delta != city.identity.last_change_q8)
     {
         world.edit_city(id, |c| {
             c.identity.trend = trend;
-            c.identity.loyalty_warning = warn;
             c.change_loyalty_q8(delta);
             if c.loyalty_q8() < floor * ONE {
                 c.set_loyalty_q8(floor * ONE);
@@ -569,9 +565,6 @@ pub(crate) fn settle(
                 }
             }
         });
-    }
-    if warn {
-        world.report_loyalty_warning(id);
     }
     // ChangeLoyalty(0) leaves an existing transfer intact. A major city
     // reduced to zero by Foment Unrest still revolts on a flat turn. Free

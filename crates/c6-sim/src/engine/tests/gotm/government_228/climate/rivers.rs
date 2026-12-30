@@ -1,5 +1,4 @@
 use super::*;
-use crate::Notice;
 use c6_core::ImprovementKind;
 use c6_core::StockRng;
 use c6_rules::disasters::{EVENTS, Event};

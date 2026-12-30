@@ -346,7 +346,6 @@ struct Load {
     temporary: u16,
     required: u16,
     missing: u16,
-    last_power_notice: u32,
 }
 fn load(r: &c6_rules::CompiledRules, s: &crate::state::GameState, id: c6_core::CityId) -> Load {
     let c = s.cities().get(id).unwrap();
@@ -371,6 +370,5 @@ fn load(r: &c6_rules::CompiledRules, s: &crate::state::GameState, id: c6_core::C
         } else {
             required.saturating_sub(temporary).saturating_sub(free)
         },
-        last_power_notice: c.last_power_notice,
     }
 }

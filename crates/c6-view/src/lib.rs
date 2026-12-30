@@ -84,6 +84,10 @@ impl<'a> PlayerView<'a> {
         self.sim.rules()
     }
 
+    pub fn knowledge(&self) -> Option<&'a c6_sim::state::intelligence::Knowledge> {
+        self.sim.state().intelligence().knowledge(self.actor)
+    }
+
     #[inline]
     pub fn actor(&self) -> PlayerId {
         self.actor

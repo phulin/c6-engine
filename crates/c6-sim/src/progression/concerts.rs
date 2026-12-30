@@ -451,17 +451,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     {
         p.gold += i64::from(tourism * pct / 100) * 100;
     }
-    gossip::concert(
-        w,
-        crate::state::intelligence::ConcertRecord {
-            turn: w.state().turn(),
-            host: target,
-            performer: owner,
-            city,
-            name: w.state().unit_name(unit).expect("named band").to_owned(),
-            stars: result.stars,
-        },
-    );
+    gossip::concert(w, target, owner, city, unit, result.stars);
     crate::progression::ages::record(
         w,
         owner,

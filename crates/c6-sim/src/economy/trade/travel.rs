@@ -318,7 +318,7 @@ pub(crate) fn complete_route(world: &mut WorldMut<'_>, id: TradeRouteId) {
         // ExpireRoute creates both posts before cleanup signals
         // successful completion to the era manager.
         for city in [route.origin, route.destination] {
-            super::route_post(world, route.owner, city, false);
+            super::establish_post(world, route.owner, city);
         }
         crate::progression::ages::quests::award(
             world,

@@ -4,11 +4,11 @@ use crate::WorldMut;
 pub(crate) use crate::state::intelligence::Gossip;
 use crate::state::{
     GameState, PlayerKind,
-    intelligence::{ConcertRecord, Incident, Occurrence, Report},
+    intelligence::{Incident, KnownGossip},
 };
 use c6_core::{EntityId, PlayerId};
 
-fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
+fn learned(s: &GameState, id: PlayerId, item: &Incident) -> Option<KnownGossip> {
     if id == item.subject
         || (item.kind.bilateral() && item.other == Some(id))
         || !s
@@ -34,13 +34,13 @@ fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
         return None;
     }
     let known = |p| s.diplomacy().has_met(id, p);
-    Some(Report {
+    Some(KnownGossip {
+        count: 1,
+        band: item.band.clone(),
         turn: item.turn,
         kind: item.kind,
         subject: known(item.subject).then_some(item.subject),
-        other: item
-            .other
-            .filter(|&p| item.spy.is_none_or(|target| target.detected) && known(p)),
+        other: item.other.filter(|&p| known(p)),
         contact: first.or(second)?,
     })
 }
@@ -51,156 +51,89 @@ pub(crate) fn notify(
     subject: PlayerId,
     other: Option<PlayerId>,
 ) {
-    publish_incident(w, kind, subject, other, None);
+    consider(
+        w,
+        Incident {
+            turn: w.state().turn(),
+            kind,
+            subject,
+            other,
+            band: None,
+        },
+    );
 }
 
-pub(crate) fn plot_created(
+pub(crate) fn concert(
     w: &mut WorldMut<'_>,
-    kind: Gossip,
-    subject: PlayerId,
-    plot: c6_core::PlotId,
+    host: PlayerId,
+    performer: PlayerId,
+    city: c6_core::CityId,
+    unit: c6_core::UnitId,
+    stars: u8,
 ) {
-    debug_assert!(matches!(kind, Gossip::Resort | Gossip::Park));
-    publish_incident(w, kind, subject, None, Some(plot));
-}
-
-fn publish_incident(
-    w: &mut WorldMut<'_>,
-    kind: Gossip,
-    subject: PlayerId,
-    other: Option<PlayerId>,
-    plot: Option<c6_core::PlotId>,
-) {
-    let item = Incident {
-        spy: None,
-        plot,
-        concert: None,
-        turn: w.state().turn(),
-        kind,
-        subject,
-        other,
-    };
-    publish(w, item);
-}
-
-/// The host alone supplies visibility. Retain the city identity at the
-/// operation, even if a later transfer changes the owner before delivery.
-pub(crate) fn spy(
-    w: &mut WorldMut<'_>,
-    kind: Gossip,
-    actor: PlayerId,
-    at: crate::state::espionage::Station,
-    detected: bool,
-) {
-    let Some(city) = w.state().cities().get(at.city) else {
-        return;
-    };
-    let item = Incident {
-        spy: Some(crate::state::intelligence::SpyTarget {
-            city: at.city,
-            ownership_generation: city.ownership_generation,
-            detected,
-        }),
-        plot: None,
-        concert: None,
-        turn: w.state().turn(),
-        kind,
-        subject: at.owner,
-        other: Some(actor),
-    };
-    publish(w, item);
-}
-
-/// The venue owner is the sole visibility subject. Save the performance
-/// before filtering, while the band still exists even on its final show.
-pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
-    let intel = w.state().intelligence();
-    if !intel.has_contacts() {
-        return;
-    }
-    let item = Incident {
-        spy: None,
-        plot: None,
-        turn: show.turn,
-        kind: Gossip::Concert(show.city, show.stars),
-        subject: show.host,
-        other: Some(show.performer),
-        concert: Some(intel.concerts.len()),
-    };
-    w.intelligence_mut().concerts.push(show);
-    publish(w, item);
-}
-
-// Manager::AddGossipItem starts the global archive with the first
-// TurnVisibility, even when no observer qualifies for this subject.
-// EraChanged has a registered handler but no Gossips row in XP2.
-pub(crate) fn era_changed(
-    w: &mut WorldMut<'_>,
-    subject: PlayerId,
-    old: Option<c6_rules::Era>,
-    new: c6_rules::Era,
-) {
-    if w.state().intelligence().has_contacts() {
-        let turn = w.state().turn();
-        w.intelligence_mut()
-            .append_occurrence(Occurrence::EraChanged {
-                turn,
-                subject,
-                old,
-                new,
-            });
-    }
-}
-
-fn publish(w: &mut WorldMut<'_>, item: Incident) {
     if !w.state().intelligence().has_contacts() {
         return;
     }
-    w.intelligence_mut()
-        .append_occurrence(Occurrence::Incident(item));
+    let band = w.state().unit_name(unit).map(Into::into);
+    consider(
+        w,
+        Incident {
+            turn: w.state().turn(),
+            kind: Gossip::Concert(city, stars),
+            subject: host,
+            other: Some(performer),
+            band,
+        },
+    );
+}
+
+fn consider(w: &mut WorldMut<'_>, item: Incident) {
+    if !w.state().intelligence().has_contacts() {
+        return;
+    }
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
-        let Some(news) = report(w.state(), id, item) else {
+        let Some(news) = learned(w.state(), id, &item) else {
             continue;
         };
         if item.kind.filtered() {
-            w.intelligence_mut().pending.push(item);
+            w.intelligence_mut().candidates.push(item);
             return;
         }
-        w.intelligence_mut().deliver(id, news);
+        w.intelligence_mut().learn(id, news);
     }
 }
 
-pub(crate) fn flush(w: &mut WorldMut<'_>) {
-    if w.state().intelligence().pending.is_empty() {
+pub(crate) fn select(w: &mut WorldMut<'_>) {
+    if w.state().intelligence().candidates.is_empty() {
         return;
     }
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         let s = w.state();
         let intel = s.intelligence();
+        let prior = intel.knowledge(id).map_or(&[][..], |k| k.gossip.as_slice());
         let best = intel
-            .pending
+            .candidates
             .iter()
-            .filter_map(|&item| report(s, id, item).map(|news| (item, news)))
-            .min_by_key(|(item, _)| {
-                let prior = intel
-                    .reports(id)
+            .filter_map(|item| learned(s, id, item).map(|news| (item.subject, news)))
+            .min_by_key(|(subject, news)| {
+                let count = prior
                     .iter()
-                    .filter(|r| {
-                        std::mem::discriminant(&r.kind) == std::mem::discriminant(&item.kind)
-                            && (r.subject == Some(item.subject)
-                                || (r.kind.bilateral() && r.other == Some(item.subject)))
+                    .filter(|fact| {
+                        std::mem::discriminant(&fact.kind) == std::mem::discriminant(&news.kind)
+                            && (fact.subject == Some(*subject)
+                                || (fact.kind.bilateral() && fact.other == Some(*subject)))
                     })
-                    .count();
-                (std::cmp::Reverse(item.kind.level()), prior)
+                    .map(|fact| fact.count)
+                    .sum::<u32>();
+                (std::cmp::Reverse(news.kind.level()), count)
             });
-        if let Some((item, news)) = best {
-            w.intelligence_mut()
-                .deliver_filtered(id, news, item.concert);
+        if let Some((_, news)) = best {
+            w.intelligence_mut().learn(id, news);
         }
     }
-    w.intelligence_mut().pending.clear();
+    w.intelligence_mut().candidates.clear();
 }
 
 /// Construction and policy checks compare zero-based era IDs. A definition

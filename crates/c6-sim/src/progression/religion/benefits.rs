@@ -171,7 +171,6 @@ fn population_signals(
     let initiated = faith.changed(w, city);
     crate::progression::ages::settlement::growth(w, city, old);
     crate::progression::boosts::population(w, city);
-    w.report_city_population(city);
     initiated
 }
 
@@ -280,7 +279,6 @@ impl Majority {
 /// Finish RecomputeFollowers after the city-change subscribers. Even
 /// NO_RELIGION has an initiation bit and sends both cache updates.
 pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Option<ReligionId>) {
-    use crate::state::reports::CityReligionChange;
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -289,9 +287,7 @@ pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Opt
     if !c.initiated(row) {
         w.edit_city(city, |c| c.set_initiated(row));
     }
-    w.report_city_religion(city, CityReligionChange::Religion(majority));
     super::forecast::invalidate_nearby(w, plot);
-    w.report_city_religion(city, CityReligionChange::Followers);
 }
 
 pub fn building_cost(

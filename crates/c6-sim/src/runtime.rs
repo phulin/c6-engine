@@ -65,8 +65,6 @@ pub struct SimRuntime {
     #[cfg(test)]
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
-    pub(crate) recipient: Option<PlayerId>,
-    notices: Vec<crate::Notice>,
     pub(crate) trace: Option<Vec<crate::Observation>>,
     #[cfg(feature = "native-replay")]
     pub(crate) tech_choices: c6_core::BitMask64,
@@ -112,12 +110,6 @@ impl SimRuntime {
         found.then_some(&self.scratch.paths.results)
     }
 
-    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
-        if self.recipient == Some(player) {
-            self.notices.push(notice);
-        }
-    }
-
     pub(crate) fn observe(&mut self, outcome: crate::Observation) {
         if let Some(trace) = &mut self.trace {
             trace.push(outcome);
@@ -137,20 +129,6 @@ impl SimRuntime {
                 .as_mut()
                 .expect("start trace before inspecting a simulation step"),
         )
-    }
-    #[cfg(test)]
-    pub(crate) fn notices(&self) -> &[crate::Notice] {
-        &self.notices
-    }
-
-    /// Start a command or a direct simulation step with one notice recipient.
-    pub fn collect_notices_for(&mut self, player: PlayerId) {
-        self.notices.clear();
-        self.recipient = Some(player);
-    }
-
-    pub fn take_notices(&mut self) -> Vec<crate::Notice> {
-        std::mem::take(&mut self.notices)
     }
 
     /// Build a scenario without running gameplay effects. The first world
@@ -334,8 +312,6 @@ impl SimRuntime {
             // Detached scenario builders can be reused between snapshots.
             *self = Self {
                 changes: std::mem::take(&mut self.changes),
-                recipient: self.recipient,
-                notices: std::mem::take(&mut self.notices),
                 trace: self.trace.take(),
                 ..Self::rebuild(state)
             };

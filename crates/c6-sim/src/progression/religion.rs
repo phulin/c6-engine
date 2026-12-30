@@ -141,28 +141,6 @@ pub(crate) fn found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: 
         super::boost_civic(world, actor, b.pantheon);
     }
     super::ages::record(world, actor, super::ages::Moment::Pantheon);
-    refresh_cities(
-        world,
-        Some(actor),
-        crate::state::reports::CityReligionChange::Pantheon,
-    );
-}
-
-fn refresh_cities(
-    world: &mut WorldMut<'_>,
-    owner: Option<PlayerId>,
-    change: crate::state::reports::CityReligionChange,
-) {
-    let cities = world
-        .state()
-        .players()
-        .iter()
-        .filter(|(id, p)| owner.map_or(p.alive, |actor| *id == actor))
-        .flat_map(|(_, p)| p.cities_in_slot_order())
-        .collect::<Vec<_>>();
-    for city in cities {
-        world.report_city_religion(city, change);
-    }
 }
 
 /// The run-once modifier requires a capital. An unsettled player receives
@@ -347,11 +325,6 @@ pub(crate) fn add_belief(world: &mut WorldMut<'_>, id: ReligionId, belief: Belie
             super::ages::Moment::CompleteBeliefs { world_first },
         );
     }
-    refresh_cities(
-        world,
-        None,
-        crate::state::reports::CityReligionChange::Religion(Some(id)),
-    );
 }
 
 pub fn can_found_religion(

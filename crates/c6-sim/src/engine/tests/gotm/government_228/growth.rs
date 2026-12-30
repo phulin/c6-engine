@@ -222,12 +222,6 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         w.edit_city(id, |c| {
             c.food_stored = (stored * 25 / 64) as i32;
             c.food_fraction = (stored * 25 % 64) as u8;
-            c.growth_notices = crate::state::entities::GrowthNotices {
-                starvation: date(0),
-                food_focus: date(1),
-                housing: date(2),
-                amenities: date(3),
-            };
         });
         let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
         let forecast = economy::city_food_change_q8(r, w.state(), id).unwrap();
@@ -932,7 +926,6 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
 
 #[test]
 fn potala_loss_retracts_retained_builder_policy_once() {
-    use crate::state::reports::GovernmentEvent::*;
     let r = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();

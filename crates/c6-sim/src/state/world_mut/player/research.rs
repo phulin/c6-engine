@@ -13,26 +13,10 @@ impl WorldMut<'_> {
     pub fn trigger_boost(&mut self, actor: PlayerId, reward: c6_rules::boosts::Reward) -> bool {
         use c6_rules::boosts::Reward::*;
         let p = self.player_mut(actor).unwrap();
-        let changed = match reward {
+        match reward {
             Eureka(t) => p.tech_boosts.insert(t.index()),
             Inspiration(c) => p.civic_boosts.insert(c.index()),
-        };
-        if changed {
-            // TriggerBoost reports AsInt before a quest, dedication or
-            // chained completion can change the account.
-            let progress = match reward {
-                Eureka(t) => p.tech_progress[t.index()],
-                Inspiration(c) => p.civic_progress[c.index()],
-            };
-            self.notify(
-                actor,
-                crate::Notice::ResearchBoosted {
-                    reward,
-                    progress_before: progress.div_euclid(100),
-                },
-            );
         }
-        changed
     }
 }
 impl Player {

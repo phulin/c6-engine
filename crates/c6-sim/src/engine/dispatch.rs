@@ -57,18 +57,6 @@ impl Simulator {
         self.execute_with_draws(actor, command, None)
     }
 
-    /// Collect only notices visible to the issuing player during this order.
-    pub fn execute_with_notices(
-        &mut self,
-        actor: PlayerId,
-        command: Command,
-    ) -> Result<Vec<crate::Notice>, CommandError> {
-        self.runtime.collect_notices_for(actor);
-        let result = self.execute(actor, command);
-        self.runtime.recipient = None;
-        result.map(|_| self.runtime.take_notices())
-    }
-
     pub(super) fn execute_with_draws(
         &mut self,
         actor: PlayerId,

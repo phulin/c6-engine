@@ -27,7 +27,6 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     w.edit_city(id, |c| {
         c.population = 9;
         c.engineers.housing = 8;
-        c.growth_notices = prior;
     });
     w.set_turn(147);
     let mut opening = economy::OpeningYields {

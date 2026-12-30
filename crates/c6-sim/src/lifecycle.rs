@@ -154,7 +154,6 @@ pub(crate) fn create_city(
         food_fraction: 0,
         growth_rounding_q8: 0,
         industry_rounding: Default::default(),
-        growth_notices: Default::default(),
         culture_stored: 0,
         culture_fraction: 0,
         culture_border_count: 0,
@@ -163,7 +162,6 @@ pub(crate) fn create_city(
         loyalty: 100,
         identity: Default::default(),
         ever_generated_power: false,
-        last_power_notice: 0,
         pending_power_changes: Default::default(),
         pending_renewables: Vec::new(),
         power_demand: 0,
@@ -273,7 +271,6 @@ pub(crate) fn create_city(
     crate::progression::religion::benefits::report_followers(world, city_id, None);
     crate::progression::archaeology::district_completed(world, actor, plot);
     crate::progression::boosts::population(world, city_id);
-    world.report_city_population(city_id);
     victory::city_acquired(world);
     if new_continent
         && world

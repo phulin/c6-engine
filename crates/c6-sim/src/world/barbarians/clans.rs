@@ -133,7 +133,6 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     let owner = w.add_player(p);
     // SetStartingEra dispatches even for an Ancient start. This signal
     // precedes founding and the first activation's research-based update.
-    crate::diplomacy::intelligence::gossip::era_changed(w, owner, None, starting_era);
     w.player_mut(owner)
         .unwrap()
         .set_computer_difficulty(Some(difficulty));
