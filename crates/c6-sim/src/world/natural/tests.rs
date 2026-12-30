@@ -263,18 +263,11 @@ fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
 fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
     use crate::world::{CityStatePool, CityStateSelection, MapOptions, StartPosition, generate};
     use c6_rules::Leader;
-    let rules = stock_rules();
-    let mut rules = (**rules).clone();
-    // Base + XP2 arena uses the twelve base and seven expansion wonders
-    // and the first 44 distributions (through turtles).
-    for w in &mut rules.rules.natural_wonders {
-        if !matches!(w.site.order, 0..=11 | 24..=30) {
-            w.site.valid.0 = 0;
-        }
-    }
-    rules.rules.distribution.truncate(44);
     let state = generate(
-        MatchConfig::default(),
+        MatchConfig {
+            content: c6_rules::Content::default(),
+            ..Default::default()
+        },
         crate::StockSetup {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             minors: CityStateSelection {

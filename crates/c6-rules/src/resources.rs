@@ -262,6 +262,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     }
     r.distribution = ORDER
         .iter()
+        .filter(|(key, ..)| r.content.maya_gran_colombia || !matches!(*key, "honey" | "maize"))
         .map(|&(key, frequency, sea_frequency, sites)| Distribution {
             kind: r.resources.iter().find(|v| v.key == key).unwrap().kind,
             frequency,

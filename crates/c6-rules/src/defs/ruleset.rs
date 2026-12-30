@@ -6,6 +6,10 @@ pub struct Content {
     /// The Monopolies and Corporations game mode is opt-in even with every pack installed.
     #[serde(default)]
     pub monopolies: bool,
+    pub vikings: bool,
+    pub australia: bool,
+    pub khmer_indonesia: bool,
+    pub rise_and_fall: bool,
     pub ethiopia: bool,
     pub maya_gran_colombia: bool,
     /// Enables the additional Great People in the Babylon pack.
@@ -17,6 +21,19 @@ pub struct Content {
 }
 
 impl Content {
+    pub fn natural_wonder_enabled(self, kind: c6_core::NaturalWonderKind) -> bool {
+        use c6_core::NaturalWonderKind::*;
+        match kind {
+            Eyjafjallajokull | Lysefjord | GiantsCauseway => self.vikings,
+            Uluru => self.australia,
+            HaLongBay => self.khmer_indonesia,
+            Matterhorn | DelicateArch | EyeOfTheSahara | LakeRetba | MountRoraima
+            | UbsunurHollow | ZhangyeDanxia => self.rise_and_fall,
+            BermudaTriangle | FountainOfYouth | Paititi => self.maya_gran_colombia,
+            _ => kind.is_some(),
+        }
+    }
+
     pub fn district_enabled(self, kind: DistrictKind) -> bool {
         match kind {
             DistrictKind::DiplomaticQuarter => self.ethiopia,
@@ -59,6 +76,10 @@ impl Content {
     }
 
     pub const INSTALLED: Self = Self {
+        vikings: true,
+        australia: true,
+        khmer_indonesia: true,
+        rise_and_fall: true,
         ethiopia: true,
         monopolies: false,
         maya_gran_colombia: true,

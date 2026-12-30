@@ -288,25 +288,39 @@ pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
 }
 
 impl Content {
-    /// Compile each selection once, shared by generated and restored matches.
-    pub fn compiled(self) -> &'static Arc<CompiledRules> {
-        static RULES: [OnceLock<Arc<CompiledRules>>; 32] = [const { OnceLock::new() }; 32];
+    const fn flags(self) -> [bool; 9] {
         let Self {
+            vikings,
+            australia,
+            khmer_indonesia,
+            rise_and_fall,
             monopolies,
             ethiopia,
             maya_gran_colombia,
             babylon,
             vietnam_kublai_khan,
         } = self;
-        let index = [
+        [
+            vikings,
+            australia,
+            khmer_indonesia,
+            rise_and_fall,
             monopolies,
             ethiopia,
             maya_gran_colombia,
             babylon,
             vietnam_kublai_khan,
         ]
-        .into_iter()
-        .fold(0usize, |mask, flag| (mask << 1) | flag as usize);
+    }
+
+    /// Compile only selections actually used by generated or restored matches.
+    pub fn compiled(self) -> &'static Arc<CompiledRules> {
+        const COUNT: usize = 1 << Content::INSTALLED.flags().len();
+        static RULES: [OnceLock<Arc<CompiledRules>>; COUNT] = [const { OnceLock::new() }; COUNT];
+        let index = self
+            .flags()
+            .into_iter()
+            .fold(0usize, |mask, flag| (mask << 1) | flag as usize);
         RULES[index].get_or_init(|| build_stock_rules_with_content(self))
     }
 }
@@ -329,6 +343,7 @@ mod tests {
                 maya_gran_colombia: mask & 4 != 0,
                 babylon: mask & 8 != 0,
                 vietnam_kublai_khan: mask & 16 != 0,
+                ..Default::default()
             };
             let rules = build_stock_rules_with_content(content);
             macro_rules! check {

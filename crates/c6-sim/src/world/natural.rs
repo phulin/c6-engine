@@ -37,6 +37,12 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
     };
     let mut choices = Vec::new();
     for (i, def) in r.natural_wonders.iter().enumerate() {
+        if !r
+            .content
+            .natural_wonder_enabled(NaturalWonderKind::new(i as u16))
+        {
+            continue;
+        }
         let plots: Vec<_> = (0..n)
             .map(PlotId::from_index)
             .filter(|&p| sites.footprint(p, &def.site).is_some())
