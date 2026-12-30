@@ -329,14 +329,8 @@ pub fn iter_obligations<'a>(
             .filter_map(move |class| {
                 let offer = state.great_people().offer(class)?;
                 (offer.claimant == Some(actor)
-                    && progression::great_people::prepare(
-                        rules,
-                        state,
-                        actor,
-                        progression::great_people::Order::Recruit(offer.person),
-                    )
-                    .is_ok())
-                .then_some(Obligation::ClaimGreatPerson(offer.person))
+                    && progression::great_people::quote(rules, state, actor, class)?.can_recruit)
+                    .then_some(Obligation::ClaimGreatPerson(offer.person))
             })
     });
     let choices = major

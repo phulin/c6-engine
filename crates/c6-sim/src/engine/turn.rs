@@ -456,7 +456,7 @@ impl Simulator {
         self.continue_activation(actor);
     }
 
-    fn continue_activation(&mut self, actor: PlayerId) {
+    pub(super) fn continue_activation(&mut self, actor: PlayerId) {
         let player_kind = self.state.players().get(actor).unwrap().kind;
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.

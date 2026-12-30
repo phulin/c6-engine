@@ -78,8 +78,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let patronize = great_people::Order::Patronize(id, great_people::Currency::Gold);
     let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
     let initial = score(w.state());
-    let prepared = great_people::prepare(r, w.state(), actor, patronize).unwrap();
-    great_people::apply(&mut w, actor, prepared);
+    let cost = patronize.cost(r, w.state(), actor).unwrap();
+    patronize.apply(&mut w, actor, cost);
     assert_eq!(score(w.state()) - initial, 4);
     let past = w.state().great_people().past.last().unwrap();
     assert_eq!((past.turn, past.person, past.cost), (234, id, 660));
@@ -456,8 +456,8 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         passed: Default::default(),
     });
     let recruit = great_people::Order::Recruit(id);
-    let prepared = great_people::prepare(r, w.state(), actor, recruit).unwrap();
-    great_people::apply(&mut w, actor, prepared);
+    let cost = recruit.cost(r, w.state(), actor).unwrap();
+    recruit.apply(&mut w, actor, cost);
     let composer = w
         .state()
         .great_people()

@@ -141,8 +141,8 @@ impl Dispatch<'_> {
             Command::Raid(order) => self.raid(order),
             Command::Combat(order) => self.combat(order),
             Command::GreatPerson(order) => {
-                let prepared = progression::great_people::prepare(r, s, actor, *order)?;
-                self.edit(|w| progression::great_people::apply(w, actor, prepared))
+                let cost = order.cost(r, s, actor)?;
+                self.edit(|w| order.apply(w, actor, cost))
             }
             Command::Launch(strike) => {
                 combat::weapons::validate(sim.world(), actor, *strike)?;

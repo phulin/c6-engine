@@ -461,15 +461,15 @@ pub fn choices<'a>(
 ) -> impl Iterator<Item = Choice> + 'a {
     Class::TIMELINE
         .into_iter()
-        .filter_map(move |class| quote(rules, s, actor, class).map(|(choice, _, _)| choice))
+        .filter_map(move |class| quote(rules, s, actor, class))
 }
 
-fn quote(
+pub(crate) fn quote(
     rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     class: Class,
-) -> Option<(Choice, Offer, i32)> {
+) -> Option<Choice> {
     let offer = s.great_people().offer(class)?;
     let allowed = eligible(rules, s, actor, class, offer);
     let points = s
@@ -481,63 +481,51 @@ fn quote(
     let patronage = |currency| {
         (allowed && !claimed_by_you).then(|| price(rules, s, actor, currency, offer.cost - points))
     };
-    Some((
-        Choice {
-            person: offer.person,
-            points_cost: offer.cost,
-            claimed_by_you,
-            can_recruit: allowed && points >= offer.cost,
-            pass_cost: (allowed && claimed_by_you && offer.cost > 0 && points >= offer.cost / 5)
-                .then_some(offer.cost / 5),
-            gold_cost: patronage(Currency::Gold),
-            faith_cost: patronage(Currency::Faith),
-        },
-        offer,
-        points,
-    ))
-}
-
-pub struct PricedOrder {
-    order: Order,
-    offer: Offer,
-    /// Whole points for recruitment or passing, whole currency for patronage.
-    cost: i32,
-    points: i32,
-}
-
-pub fn prepare(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Result<PricedOrder, &'static str> {
-    let person = match order {
-        Order::Recruit(id) | Order::Pass(id) | Order::Patronize(id, _) => id,
-    };
-    let unavailable = "individual no longer available";
-    let class = person.definition().ok_or(unavailable)?.class;
-    let (choice, offer, points) = quote(rules, s, actor, class)
-        .filter(|(_, offer, _)| offer.person == person)
-        .ok_or(unavailable)?;
-    let denied = "Great Person unavailable or insufficient balance";
-    let player = s.players().get(actor).unwrap();
-    let cost = match order {
-        Order::Recruit(_) => choice.can_recruit.then_some(offer.cost),
-        Order::Pass(_) => choice.pass_cost,
-        Order::Patronize(_, Currency::Gold) => choice
-            .gold_cost
-            .filter(|&n| i64::from(n) * 100 <= player.gold),
-        Order::Patronize(_, Currency::Faith) => choice
-            .faith_cost
-            .filter(|&n| i64::from(n) * 100 <= player.faith),
-    }
-    .ok_or(denied)?;
-    Ok(PricedOrder {
-        order,
-        offer,
-        cost,
-        points,
+    Some(Choice {
+        person: offer.person,
+        points_cost: offer.cost,
+        claimed_by_you,
+        can_recruit: allowed && points >= offer.cost,
+        pass_cost: (allowed && claimed_by_you && offer.cost > 0 && points >= offer.cost / 5)
+            .then_some(offer.cost / 5),
+        gold_cost: patronage(Currency::Gold),
+        faith_cost: patronage(Currency::Faith),
     })
+}
+
+impl Order {
+    fn person(self) -> IndividualId {
+        match self {
+            Self::Recruit(id) | Self::Pass(id) | Self::Patronize(id, _) => id,
+        }
+    }
+
+    /// Whole points for recruitment and passing, whole currency for patronage.
+    pub fn cost(
+        self,
+        rules: &CompiledRules,
+        s: &GameState,
+        actor: PlayerId,
+    ) -> Result<i32, &'static str> {
+        let person = self.person();
+        let unavailable = "individual no longer available";
+        let class = person.definition().ok_or(unavailable)?.class;
+        let choice = quote(rules, s, actor, class)
+            .filter(|c| c.person == person)
+            .ok_or(unavailable)?;
+        let player = s.players().get(actor).unwrap();
+        match self {
+            Self::Recruit(_) => choice.can_recruit.then_some(choice.points_cost),
+            Self::Pass(_) => choice.pass_cost,
+            Self::Patronize(_, Currency::Gold) => choice
+                .gold_cost
+                .filter(|&n| i64::from(n) * 100 <= player.gold),
+            Self::Patronize(_, Currency::Faith) => choice
+                .faith_cost
+                .filter(|&n| i64::from(n) * 100 <= player.faith),
+        }
+        .ok_or("Great Person unavailable or insufficient balance")
+    }
 }
 
 fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> Option<PlayerId> {
@@ -632,9 +620,9 @@ pub(crate) fn begin_round(w: &mut WorldMut<'_>) {
     for class in Class::TIMELINE {
         if let Some(offer) = w.state().great_people().offer(class)
             && let Some(actor) = offer.claimant
-            && let Ok(decision) = prepare(rules, w.state(), actor, Order::Recruit(offer.person))
+            && quote(rules, w.state(), actor, class).is_some_and(|c| c.can_recruit)
         {
-            apply(w, actor, decision);
+            recruit(w, actor, offer, Recruitment::Points, offer.cost);
         }
     }
 }
@@ -654,49 +642,41 @@ pub(crate) fn free_person(w: &mut WorldMut<'_>, actor: PlayerId, class: Class) -
     grant(w, actor, offer, Recruitment::Free)
 }
 
-pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, priced: PricedOrder) {
-    let PricedOrder {
-        order,
-        offer,
-        points,
-        cost,
-    } = priced;
-    match order {
-        Order::Pass(_) => pass(
-            w,
-            actor,
-            offer.person.definition().unwrap().class,
-            offer,
-            cost,
-        ),
-        Order::Recruit(_) => {
-            recruit(w, actor, offer, Recruitment::Points, cost);
-        }
-        Order::Patronize(_, currency) => {
-            let missing = (offer.cost - points).max(0);
-            let percent = if offer.cost > 0 {
-                (missing * 256 / offer.cost * 100 / 256) as u8
-            } else {
-                0
-            };
-            let method = match currency {
-                Currency::Gold => Recruitment::Gold { percent },
-                Currency::Faith => Recruitment::Faith { percent },
-            };
-            let p = w.state().players().get(actor).unwrap();
-            let spent = points - p.free_person_points_at_speed(w.state().game_speed());
-            if recruit(w, actor, offer, method, spent) {
-                let payment = i64::from(cost) * 100;
-                let p = w.player_mut(actor).unwrap();
-                match currency {
-                    Currency::Gold => p.change_gold(-payment),
-                    Currency::Faith => p.change_faith(-payment),
+impl Order {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, cost: i32) {
+        let class = self.person().definition().unwrap().class;
+        let offer = w.state().great_people().offer(class).unwrap();
+        match self {
+            Order::Pass(_) => pass(w, actor, class, offer, cost),
+            Order::Recruit(_) => {
+                recruit(w, actor, offer, Recruitment::Points, cost);
+            }
+            Order::Patronize(_, currency) => {
+                let p = w.state().players().get(actor).unwrap();
+                let points = p.person_points_at_speed(class, w.state().game_speed()) / 100;
+                let missing = (offer.cost - points).max(0);
+                let percent = if offer.cost > 0 {
+                    (missing * 256 / offer.cost * 100 / 256) as u8
+                } else {
+                    0
+                };
+                let method = match currency {
+                    Currency::Gold => Recruitment::Gold { percent },
+                    Currency::Faith => Recruitment::Faith { percent },
+                };
+                let spent = points - p.free_person_points_at_speed(w.state().game_speed());
+                if recruit(w, actor, offer, method, spent) {
+                    let payment = i64::from(cost) * 100;
+                    let p = w.player_mut(actor).unwrap();
+                    match currency {
+                        Currency::Gold => p.change_gold(-payment),
+                        Currency::Faith => p.change_faith(-payment),
+                    }
                 }
             }
         }
     }
 }
-
 fn recruit(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
