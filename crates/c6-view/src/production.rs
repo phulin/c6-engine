@@ -49,7 +49,9 @@ impl<'a> ProductionForecast<'a> {
     /// GetTurnsLeft for an unplaced prerequisite, without attributing a
     /// specific plot's river or natural wonder to it.
     pub fn unplaced_district_turns(self, kind: c6_core::DistrictKind) -> Option<i32> {
-        self.view.rules().districts.get(kind.index())?;
+        if !self.view.rules().content.district_enabled(kind) {
+            return None;
+        }
         self.estimate(
             ProductionItem::District {
                 kind,
@@ -493,10 +495,9 @@ impl<'a> PlayerView<'a> {
 
     /// Whole production on a building, including suspended work and repair credit.
     pub fn building_progress(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<i32> {
-        self.rules()
-            .buildings
-            .get(kind.index())
-            .filter(|_| self.rules().content.building_enabled(kind))?;
+        if !self.rules().content.building_enabled(kind) {
+            return None;
+        }
         let city = self.own_city(city)?;
         Some(
             (economy::building_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
@@ -507,10 +508,9 @@ impl<'a> PlayerView<'a> {
     /// XP2's city queue reports whole district production, including repair
     /// credit and suspended investment. Unassigned overflow is separate.
     pub fn district_progress(&self, city: CityId, kind: c6_core::DistrictKind) -> Option<i32> {
-        self.rules()
-            .districts
-            .get(kind.index())
-            .filter(|_| self.rules().content.district_enabled(kind))?;
+        if !self.rules().content.district_enabled(kind) {
+            return None;
+        }
         let city = self.own_city(city)?;
         Some(
             (economy::district_progress_q8(self.rules(), self.world.state(), city, kind) >> 8)
@@ -631,7 +631,7 @@ impl<'a> PlayerView<'a> {
         use ProductionItem::*;
         let valid = match item {
             District { kind, plot } => {
-                kind.index() < self.rules().districts.len() && c.territory.contains(&plot)
+                self.rules().content.district_enabled(kind) && c.territory.contains(&plot)
             }
             Wonder { kind, plot } => {
                 kind.index() < self.rules().wonders.len() && c.territory.contains(&plot)
@@ -751,10 +751,9 @@ impl<'a> PlayerView<'a> {
         kind: c6_core::DistrictKind,
         plot: PlotId,
     ) -> Option<Yields> {
-        self.rules()
-            .districts
-            .get(kind.index())
-            .filter(|_| self.rules().content.district_enabled(kind))?;
+        if !self.rules().content.district_enabled(kind) {
+            return None;
+        }
         if plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.world.board().owner(plot) != Some(self.actor)
@@ -829,12 +828,10 @@ impl<'a> PlayerView<'a> {
         use c6_sim::modifiers::{self, EvalContext};
         self.own_city(city)?;
         let predicate = if let Some((kind, index)) = effect {
-            let m = self
-                .rules()
-                .buildings
-                .get(kind.index())?
-                .modifiers
-                .get(index)?;
+            if !self.rules().content.building_enabled(kind) {
+                return None;
+            }
+            let m = self.rules().building(kind).modifiers.get(index)?;
             if m.target != c6_rules::TargetKind::Plot || m.channel != c6_rules::Channel::YieldFlat {
                 return None;
             }
@@ -865,6 +862,9 @@ impl<'a> PlayerView<'a> {
     /// Project the building's own yield, prior to specialist reassignment.
     pub fn building_output(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<Yields> {
         self.own_city(city)?;
+        if !self.rules().content.building_enabled(kind) {
+            return None;
+        }
         economy::building_output(self.rules(), self.world.state(), city, kind)
     }
 

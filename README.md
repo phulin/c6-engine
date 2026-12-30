@@ -163,7 +163,13 @@ Each simulator owns its `SimRuntime`, including occupancy and sight indexes, nav
 
 Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Command reports carry player notifications and are separate from cache maintenance.
 
-Create a setup context with `SimRuntime::setup()`. Use `state.world_mut(&mut context)` for stock scenarios or `state.world_with_rules(rules, &mut context)` for custom rules and forecasts. The setup runtime updates occupancy and skips arrivals and sight changes. A live runtime always applies gameplay effects. Prefer `sim.world_mut()` during play.
+Create a setup context with `SimRuntime::setup()`. Use `state.world_mut(&mut context)` for stock scenarios or `state.world_with_rules(rules, &mut context)` for a particular content selection or forecast. The setup runtime updates occupancy and skips arrivals and sight changes. A live runtime always applies gameplay effects. Prefer `sim.world_mut()` during play.
+
+### Rule identities and content packs
+
+Use typed IDs such as `UnitKind::Settler` and `DistrictKind::Campus` directly. `stock_rules()` returns the compiled rules for `Content::INSTALLED`. Use `build_stock_rules_with_content(content)` to select other packs and modes.
+
+Definition tables include every pack. Iterate `available_districts()`, `available_buildings()`, `available_improvements()` and `available_projects()` for gameplay choices. Use the definition's kind to index stores, since filtered positions can differ from IDs. Append new kinds and definitions in the same order. Older saves from configurations with different numbering require regeneration.
 
 ## Stock coverage
 

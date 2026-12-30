@@ -215,7 +215,10 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let d = self.rules().improvements.get(k.index())?;
+        if !self.rules().content.improvement_enabled(k) {
+            return None;
+        }
+        let d = self.rules().improvement(k);
         if k == c6_core::ImprovementKind::Mine
             || !(d.appeal_tourism
                 || d.unconditional_culture_tourism
@@ -238,7 +241,10 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let d = self.rules().improvements.get(k.index())?;
+        if !self.rules().content.improvement_enabled(k) {
+            return None;
+        }
+        let d = self.rules().improvement(k);
         Some(d.yields + economy::improvement_adjacency(self.rules(), self.world.state(), p, d))
     }
 
