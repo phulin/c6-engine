@@ -11,30 +11,32 @@ impl WorldMut<'_> {
         &mut self,
         rows: &[(PlotId, bool, i32)],
     ) -> Result<(), &'static str> {
-        let mut remaining = self.state.climate.disasters.volcanoes.clone();
-        let mut ordered = Vec::with_capacity(remaining.len());
-        for &(plot, named, turn) in rows {
-            let index = remaining
-                .iter()
-                .position(|v| v.plot == plot)
-                .ok_or("unknown or duplicate volcano")?;
-            if self.state.board.natural_wonder(plot).is_some() || (!named && turn > 0) {
-                return Err("invalid ordinary volcano");
+        self.operation(|this| {
+            let mut remaining = this.state.climate.disasters.volcanoes.clone();
+            let mut ordered = Vec::with_capacity(remaining.len());
+            for &(plot, named, turn) in rows {
+                let index = remaining
+                    .iter()
+                    .position(|v| v.plot == plot)
+                    .ok_or("unknown or duplicate volcano")?;
+                if this.state.board.natural_wonder(plot).is_some() || (!named && turn > 0) {
+                    return Err("invalid ordinary volcano");
+                }
+                let mut site = remaining.remove(index);
+                site.named = named;
+                site.active_since = (turn > 0).then_some(turn as u32);
+                ordered.push(site);
             }
-            let mut site = remaining.remove(index);
-            site.named = named;
-            site.active_since = (turn > 0).then_some(turn as u32);
-            ordered.push(site);
-        }
-        if remaining
-            .iter()
-            .any(|v| self.state.board.natural_wonder(v.plot).is_none())
-        {
-            return Err("missing ordinary volcano");
-        }
-        ordered.extend(remaining);
-        self.edit_climate(|climate| climate.disasters.volcanoes = ordered);
-        Ok(())
+            if remaining
+                .iter()
+                .any(|v| this.state.board.natural_wonder(v.plot).is_none())
+            {
+                return Err("missing ordinary volcano");
+            }
+            ordered.extend(remaining);
+            this.edit_climate(|climate| climate.disasters.volcanoes = ordered);
+            Ok(())
+        })
     }
 
     /// Finish importing an XP2 climate archive after installing the game
@@ -42,129 +44,141 @@ impl WorldMut<'_> {
     /// Ordinary engine snapshots
     /// preserve both the live registry and usage statistics verbatim.
     pub fn resume_xp2_climate(&mut self) {
-        use c6_rules::disasters::Source::*;
-        let next = self.state.turn.saturating_add(1);
-        {
-            self.edit_climate(|c| {
-                // ClimateData::InitializeLists uses the upcoming turn, not
-                // the saved turn. Failed location searches have no OneOff.
-                let d = &mut c.disasters;
-                // XP2 keeps separate per-site histories. Rebuild their severity
-                // counts from the global archive before the next weighted draw.
-                // A protected flood still consumes the first-occurrence bonus.
-                for river in &mut d.rivers {
-                    river.floods = [0; 3];
-                }
-                for volcano in &mut d.volcanoes {
-                    volcano.eruptions = [0; 3];
-                }
-                d.active_fires.clear();
-                for (i, event) in d.history.iter().enumerate() {
-                    match event.source {
-                        River => {
-                            if let Some(id) = event.river
-                                && let Ok(i) = d.rivers.binary_search_by_key(&id, |r| r.id)
-                            {
-                                d.rivers[i].floods[event.severity.index()] += 1;
-                            }
-                        }
-                        Volcano | Eyjafjallajokull | Kilimanjaro | Vesuvius => {
-                            if let Some(v) = d.volcanoes.iter_mut().find(|v| v.plot == event.plot) {
-                                v.eruptions[event.severity.index()] += 1;
-                            }
-                        }
-                        ForestFire | RainforestFire
-                            if event.plot.is_some() && event.end_turn > next =>
-                        {
-                            d.active_fires.push(i)
-                        }
-                        _ => {}
+        self.operation(|this| {
+            use c6_rules::disasters::Source::*;
+            let next = this.state.turn.saturating_add(1);
+            {
+                this.edit_climate(|c| {
+                    // ClimateData::InitializeLists uses the upcoming turn, not
+                    // the saved turn. Failed location searches have no OneOff.
+                    let d = &mut c.disasters;
+                    // XP2 keeps separate per-site histories. Rebuild their severity
+                    // counts from the global archive before the next weighted draw.
+                    // A protected flood still consumes the first-occurrence bonus.
+                    for river in &mut d.rivers {
+                        river.floods = [0; 3];
                     }
-                }
-                c.power_emissions = 0;
-                c.project_emissions = 0;
-                c.route_emissions = 0;
-                c.unit_emissions = 0;
-            });
-        };
+                    for volcano in &mut d.volcanoes {
+                        volcano.eruptions = [0; 3];
+                    }
+                    d.active_fires.clear();
+                    for (i, event) in d.history.iter().enumerate() {
+                        match event.source {
+                            River => {
+                                if let Some(id) = event.river
+                                    && let Ok(i) = d.rivers.binary_search_by_key(&id, |r| r.id)
+                                {
+                                    d.rivers[i].floods[event.severity.index()] += 1;
+                                }
+                            }
+                            Volcano | Eyjafjallajokull | Kilimanjaro | Vesuvius => {
+                                if let Some(v) =
+                                    d.volcanoes.iter_mut().find(|v| v.plot == event.plot)
+                                {
+                                    v.eruptions[event.severity.index()] += 1;
+                                }
+                            }
+                            ForestFire | RainforestFire
+                                if event.plot.is_some() && event.end_turn > next =>
+                            {
+                                d.active_fires.push(i)
+                            }
+                            _ => {}
+                        }
+                    }
+                    c.power_emissions = 0;
+                    c.project_emissions = 0;
+                    c.route_emissions = 0;
+                    c.unit_emissions = 0;
+                });
+            };
+        })
     }
 
     /// The game clock advances before random events. Hold radiation at its
     /// current strength until the fallout manager runs later in this round.
     pub fn begin_world_turn(&mut self) {
-        for (_, until) in &mut self.state.fallout {
-            *until += 1;
-        }
-        self.set_turn(self.state.turn + 1);
+        self.operation(|this| {
+            for (_, until) in &mut this.state.fallout {
+                *until += 1;
+            }
+            this.set_turn(this.state.turn + 1);
+        })
     }
 
     /// Decay all plots together, including fallout added by this turn's
     /// reactor accidents. Return each affected workforce only once.
     pub fn decay_fallout(&mut self) -> Vec<c6_core::CityId> {
-        let mut reopened = Vec::new();
-        let turn = self.state.turn;
-        let mut expired = Vec::new();
-        self.state.fallout.retain_mut(|(plot, until)| {
-            *until -= 1;
-            if *until > turn {
-                return true;
+        self.operation(|this| {
+            let mut reopened = Vec::new();
+            let turn = this.state.turn;
+            let mut expired = Vec::new();
+            this.state.fallout.retain_mut(|(plot, until)| {
+                *until -= 1;
+                if *until > turn {
+                    return true;
+                }
+                expired.push(*plot);
+                if let Some(city) = this.state.board.city_owner(*plot)
+                    && !reopened.contains(&city)
+                {
+                    reopened.push(city);
+                }
+                false
+            });
+            for p in expired {
+                this.plot_changed(p, true);
             }
-            expired.push(*plot);
-            if let Some(city) = self.state.board.city_owner(*plot)
-                && !reopened.contains(&city)
-            {
-                reopened.push(city);
-            }
-            false
-        });
-        for p in expired {
-            self.plot_changed(p, true);
-        }
-        reopened
+            reopened
+        })
     }
 
     /// Associate a floodplain with a named river. Unassigned floodplains
     /// cannot flood and are ineligible for Dams.
     pub fn set_floodplain(&mut self, plot: PlotId, river: u32, edges: u8) {
-        self.add_river_bank(plot, river);
-        let board = &mut self.state.board;
-        let record = crate::state::board::Floodplain {
-            plot,
-            river,
-            edges: edges & board.river_mask[plot.index()],
-        };
-        let start = board
-            .floodplains
-            .partition_point(|f| f.plot.index() < plot.index());
-        let end = start + board.floodplain_rivers(plot).len();
-        board.floodplains.splice(start..end, [record]);
-        self.plot_changed(plot, true);
+        self.operation(|this| {
+            this.add_river_bank(plot, river);
+            let board = &mut this.state.board;
+            let record = crate::state::board::Floodplain {
+                plot,
+                river,
+                edges: edges & board.river_mask[plot.index()],
+            };
+            let start = board
+                .floodplains
+                .partition_point(|f| f.plot.index() < plot.index());
+            let end = start + board.floodplain_rivers(plot).len();
+            board.floodplains.splice(start..end, [record]);
+            this.plot_changed(plot, true);
+        })
     }
 
     /// Record one river segment without changing the primary assignment at a confluence.
     pub fn add_floodplain_edge(&mut self, plot: PlotId, river: u32, edge: u8) {
-        self.add_river_bank(plot, river);
-        let board = &mut self.state.board;
-        let edges = edge & board.river_mask[plot.index()];
-        if edges == 0 {
-            return;
-        }
-        let end = board
-            .floodplains
-            .partition_point(|f| f.plot.index() <= plot.index());
-        if let Some(record) = board.floodplains[..end]
-            .iter_mut()
-            .rev()
-            .take_while(|f| f.plot == plot)
-            .find(|f| f.river == river)
-        {
-            record.edges |= edges;
-        } else {
-            board
+        self.operation(|this| {
+            this.add_river_bank(plot, river);
+            let board = &mut this.state.board;
+            let edges = edge & board.river_mask[plot.index()];
+            if edges == 0 {
+                return;
+            }
+            let end = board
                 .floodplains
-                .insert(end, crate::state::board::Floodplain { plot, river, edges });
-        }
-        self.plot_changed(plot, true);
+                .partition_point(|f| f.plot.index() <= plot.index());
+            if let Some(record) = board.floodplains[..end]
+                .iter_mut()
+                .rev()
+                .take_while(|f| f.plot == plot)
+                .find(|f| f.river == river)
+            {
+                record.edges |= edges;
+            } else {
+                board
+                    .floodplains
+                    .insert(end, crate::state::board::Floodplain { plot, river, edges });
+            }
+            this.plot_changed(plot, true);
+        })
     }
 
     pub fn add_river_bank(&mut self, plot: PlotId, river: u32) {
@@ -252,7 +266,9 @@ impl WorldMut<'_> {
     }
 
     pub fn add_fertility(&mut self, plot: PlotId, delta: c6_core::Yields) {
-        self.state.climate.disasters.add_fertility(plot, delta);
-        self.plot_changed(plot, true);
+        self.operation(|this| {
+            this.state.climate.disasters.add_fertility(plot, delta);
+            this.plot_changed(plot, true);
+        })
     }
 }

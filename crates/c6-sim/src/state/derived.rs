@@ -5,7 +5,7 @@ use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
-pub(super) struct Cache(OnceLock<Arc<Derived>>);
+pub(super) struct Cache(OnceLock<Arc<Derived>>, Vec<Change>);
 
 // Storage and initialization history are never part of simulation identity.
 impl PartialEq for Cache {
@@ -54,7 +54,9 @@ pub(crate) struct Derived {
     pub(crate) parts: Vec<OnceLock<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
+#[derive(Clone, Copy)]
 pub(super) enum Change {
+    Kind(UnitId),
     Tile(PlotId),
     UnitStats(PlotId),
     Climate,
@@ -96,28 +98,75 @@ impl Derived {
 impl GameState {
     pub(crate) fn derived(&self) -> &Derived {
         self.derived.0.get_or_init(|| {
-            Arc::new(Derived {
-                branch: Branch::new(),
-                tick: 0,
-                diplomacy: 0,
-                economy: 0,
-                blocks: vec![0; self.board().plot_count().div_ceil(64)],
-                sites: vec![OnceLock::new(); self.cities().slot_count()],
-                parts: vec![OnceLock::new(); self.cities().slot_count()],
-                tiles: OnceLock::new(),
-                effects: crate::modifiers::Effects::new(
-                    self.players().slot_count(),
-                    self.cities().slot_count(),
-                ),
-                tile_tick: vec![0; self.board().plot_count()],
-                player_tick: vec![0; self.players().slot_count()],
-                city_tick: vec![0; self.cities().slot_count()],
-                units: Arc::new(UnitIndex::new(self)),
-                floods: Default::default(),
-                neighbors: vec![OnceLock::new(); self.cities().slot_count()],
-                supply: vec![Default::default(); self.players().slot_count()],
-            })
+            // During bootstrap the later phases read earlier ones through
+            // ordinary GameState accessors. Publish the completed store once.
+            let mut work = self.clone();
+            work.derived = Cache::default();
+            work.derived
+                .0
+                .set(Arc::new(Derived {
+                    branch: Branch::new(),
+                    tick: 0,
+                    diplomacy: 0,
+                    economy: 0,
+                    blocks: vec![0; self.board().plot_count().div_ceil(64)],
+                    sites: vec![OnceLock::new(); self.cities().slot_count()],
+                    parts: vec![OnceLock::new(); self.cities().slot_count()],
+                    tiles: OnceLock::new(),
+                    effects: Default::default(),
+                    tile_tick: vec![0; self.board().plot_count()],
+                    player_tick: vec![0; self.players().slot_count()],
+                    city_tick: vec![0; self.cities().slot_count()],
+                    units: Arc::new(UnitIndex::new(self)),
+                    floods: Default::default(),
+                    neighbors: vec![OnceLock::new(); self.cities().slot_count()],
+                    supply: vec![Default::default(); self.players().slot_count()],
+                }))
+                .ok();
+            work.rebuild(true, &[]);
+            work.derived.0.take().unwrap()
         })
+    }
+    fn derived_mut(&mut self) -> &mut Derived {
+        Arc::make_mut(self.derived.0.get_mut().unwrap())
+    }
+
+    pub(super) fn settle(&mut self) {
+        if self.derived.1.is_empty() {
+            return;
+        }
+        let mut changes = std::mem::take(&mut self.derived.1);
+        if self.derived.warm() {
+            self.rebuild(false, &changes);
+        }
+        changes.clear();
+        self.derived.1 = changes;
+    }
+
+    fn rebuild(&mut self, initial: bool, changes: &[Change]) {
+        use Change::*;
+        let mut all = initial;
+        let mut players = Vec::new();
+        let mut cities = Vec::new();
+        let mut kinds = Vec::new();
+        for &change in changes {
+            match change {
+                Relations(..) | Congress | Cities => all = true,
+                Player(p) => players.push(p),
+                City(c) => cities.push(c),
+                Kind(u) => kinds.push(u),
+                _ => {}
+            }
+        }
+        if all || !players.is_empty() || !cities.is_empty() || !kinds.is_empty() {
+            let effects = self.derived().effects.updated(
+                self,
+                |p| all || players.contains(&p),
+                |c| all || cities.contains(&c),
+                &kinds,
+            );
+            self.derived_mut().effects = effects;
+        }
     }
 
     pub(crate) fn tile(&self, p: PlotId) -> &crate::economy::TileDerived {
@@ -328,6 +377,15 @@ impl Cache {
         self.0.get().is_some()
     }
     pub(super) fn changed(&mut self, change: Change) {
+        if !matches!(
+            change,
+            Change::Unit { .. } | Change::UnitStats(_) | Change::CityStatus(_)
+        ) {
+            self.1.push(change);
+        }
+        if matches!(change, Change::Kind(_)) {
+            return;
+        }
         let Some(d) = self.0.get_mut() else { return };
         let d = Arc::make_mut(d);
         d.tick += 1;
@@ -361,11 +419,6 @@ impl Cache {
                     cell.take();
                 }
             }
-        }
-        // Envoy leaders can change on a third player's write. Level-three
-        // economic allies also share these effects, including Congress bans.
-        if matches!(change, Relations(..) | Congress | Cities) {
-            d.effects = crate::modifiers::Effects::new(d.player_tick.len(), d.city_tick.len());
         }
         if matches!(change, Relations(..) | Posts | Cities | Climate) {
             d.floods = Default::default();
@@ -401,12 +454,11 @@ impl Cache {
             }
             UnitStats(p) => mark(p),
             Player(id) => {
-                d.effects.player_changed(id);
                 touch(&mut d.player_tick, id.index());
                 d.supply.resize_with(d.player_tick.len(), Default::default);
             }
             Workers(id) | CityStatus(id) => touch(&mut d.city_tick, id.index()),
-            Posts => {}
+            Kind(_) | Posts => {}
             Cities => {
                 d.neighbors.resize_with(d.city_tick.len(), OnceLock::new);
                 for cell in &mut d.neighbors {
@@ -415,7 +467,6 @@ impl Cache {
             }
             Trade(id) => touch(&mut d.player_tick, id.index()),
             City(id) => {
-                d.effects.city_changed(id);
                 touch(&mut d.city_tick, id.index());
             }
             Climate | Congress => {

@@ -3,15 +3,17 @@ use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::state::WorldMut<'_> {
     pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::state::AgeProgress)) {
-        self.state.changed(super::Change::Player(id));
-        let Some(p) = self.state.players.get_mut(id) else {
-            return;
-        };
-        let old = p.facts.ages.age;
-        update(&mut p.facts.ages);
-        if old != p.facts.ages.age {
-            self.refresh_age_opinions(id);
-        }
+        self.operation(|this| {
+            this.state.changed(super::Change::Player(id));
+            let Some(p) = this.state.players.get_mut(id) else {
+                return;
+            };
+            let old = p.facts.ages.age;
+            update(&mut p.facts.ages);
+            if old != p.facts.ages.age {
+                this.refresh_age_opinions(id);
+            }
+        })
     }
 
     /// A positive first meeting answer writes history after PlayersMet.

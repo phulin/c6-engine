@@ -4,55 +4,61 @@ use c6_core::{PlotId, UnitId};
 
 impl WorldMut<'_> {
     pub fn base_aircraft(&mut self, unit: UnitId, base: Base) {
-        let owner = self.state.units.get(unit).unwrap().owner;
-        if let Some(i) = self.state.flights.iter().position(|f| f.unit == unit) {
-            // MoveChild appends to the receiving parent's list. Returning
-            // from a patrol to the same parent keeps the original order.
-            self.state.flights[i].patrol = None;
-            if self.state.flights[i].base != base {
-                let mut flight = self.state.flights.remove(i);
-                flight.base = base;
-                self.state.flights.push(flight);
+        self.operation(|this| {
+            let owner = this.state.units.get(unit).unwrap().owner;
+            if let Some(i) = this.state.flights.iter().position(|f| f.unit == unit) {
+                // MoveChild appends to the receiving parent's list. Returning
+                // from a patrol to the same parent keeps the original order.
+                this.state.flights[i].patrol = None;
+                if this.state.flights[i].base != base {
+                    let mut flight = this.state.flights.remove(i);
+                    flight.base = base;
+                    this.state.flights.push(flight);
+                }
+            } else {
+                this.state.flights.push(Flight {
+                    unit,
+                    base,
+                    patrol: None,
+                    last_intercept: None,
+                });
             }
-        } else {
-            self.state.flights.push(Flight {
-                unit,
-                base,
-                patrol: None,
-                last_intercept: None,
-            });
-        }
-        self.state.changed(super::Change::UnitStats(
-            self.state.units.get(unit).unwrap().plot,
-        ));
-        self.refresh_sight(owner);
+            this.state.changed(super::Change::UnitStats(
+                this.state.units.get(unit).unwrap().plot,
+            ));
+            this.refresh_sight(owner);
+        })
     }
 
     pub fn patrol(&mut self, unit: UnitId, plot: Option<PlotId>) {
-        if let Some(index) = self.state.flights.iter().position(|f| f.unit == unit) {
-            let base = self.state.flights[index].base;
-            let destination = plot.or_else(|| base.plot(self.state)).expect("live base");
-            self.move_one(unit, destination);
-            self.state.flights[index].patrol = plot;
-            let owner = self.state.units.get(unit).unwrap().owner;
-            self.state.changed(super::Change::UnitStats(
-                self.state.units.get(unit).unwrap().plot,
-            ));
-            self.refresh_sight(owner);
-        }
+        self.operation(|this| {
+            if let Some(index) = this.state.flights.iter().position(|f| f.unit == unit) {
+                let base = this.state.flights[index].base;
+                let destination = plot.or_else(|| base.plot(this.state)).expect("live base");
+                this.move_one(unit, destination);
+                this.state.flights[index].patrol = plot;
+                let owner = this.state.units.get(unit).unwrap().owner;
+                this.state.changed(super::Change::UnitStats(
+                    this.state.units.get(unit).unwrap().plot,
+                ));
+                this.refresh_sight(owner);
+            }
+        })
     }
 
     /// HOLD replaces INTERCEPT without returning the aircraft to its base.
     pub fn suspend_patrol(&mut self, unit: UnitId) {
-        if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit)
-            && f.patrol.take().is_some()
-        {
-            let owner = self.state.units.get(unit).unwrap().owner;
-            self.state.changed(super::Change::UnitStats(
-                self.state.units.get(unit).unwrap().plot,
-            ));
-            self.refresh_sight(owner);
-        }
+        self.operation(|this| {
+            if let Some(f) = this.state.flights.iter_mut().find(|f| f.unit == unit)
+                && f.patrol.take().is_some()
+            {
+                let owner = this.state.units.get(unit).unwrap().owner;
+                this.state.changed(super::Change::UnitStats(
+                    this.state.units.get(unit).unwrap().plot,
+                ));
+                this.refresh_sight(owner);
+            }
+        })
     }
 
     pub fn record_interception(&mut self, unit: UnitId) {
@@ -62,9 +68,11 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn destroy_base(&mut self, base: Base) {
-        while let Some(i) = self.state.flights.iter().position(|f| f.base == base) {
-            let flight = self.state.flights.remove(i);
-            self.delay_unit_death(flight.unit);
-        }
+        self.operation(|this| {
+            while let Some(i) = this.state.flights.iter().position(|f| f.base == base) {
+                let flight = this.state.flights.remove(i);
+                this.delay_unit_death(flight.unit);
+            }
+        })
     }
 }

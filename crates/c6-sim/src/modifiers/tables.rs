@@ -2,60 +2,85 @@
 //! particular fight, work, production order, promotion or trade partner.
 use super::*;
 use c6_rules::RuleFlag;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
-type Slot = OnceLock<Arc<Holder>>;
+type Slot = Option<Arc<[Table; 2]>>;
 #[derive(Clone, Default)]
 pub(crate) struct Effects {
     players: Vec<Slot>,
     cities: Vec<Slot>,
-}
-
-struct Holder {
-    owner: PlayerId,
-    values: [OnceLock<Table>; 2],
-    kinds: OnceLock<Vec<Slot>>,
+    kinds: Vec<Vec<Slot>>,
 }
 
 impl Effects {
-    pub fn new(players: usize, cities: usize) -> Self {
-        Self {
-            players: vec![Slot::new(); players],
-            cities: vec![Slot::new(); cities],
-        }
-    }
-    pub fn player_changed(&mut self, id: PlayerId) {
-        if id.is_none() {
-            return;
-        }
-        if self.players.len() <= id.index() {
-            self.players.resize_with(id.index() + 1, Slot::new);
-        }
-        self.players[id.index()].take();
-        for slot in &mut self.cities {
-            if slot.get().is_some_and(|c| c.owner == id) {
-                slot.take();
+    pub(crate) fn updated(
+        &self,
+        s: &GameState,
+        players: impl Fn(PlayerId) -> bool,
+        cities: impl Fn(CityId) -> bool,
+        units: &[c6_core::UnitId],
+    ) -> Self {
+        use TargetKind::*;
+        let r = s.content.compiled();
+        let mut out = self.clone();
+        out.players.resize(s.players().slot_count(), None);
+        out.kinds.resize_with(out.players.len(), Vec::new);
+        out.cities.resize(s.cities().slot_count(), None);
+        for (id, p) in s.players().iter() {
+            if !players(id) {
+                continue;
+            }
+            let ctx = Evaluation::for_player(r, s, id);
+            out.players[id.index()] = Some(Arc::new([
+                Table::build(ctx, Player, r),
+                Table::build(ctx, Plot, r),
+            ]));
+            out.kinds[id.index()] = vec![None; r.units.len()];
+            for &uid in &p.units {
+                out.add_kind(s, uid);
             }
         }
+        for &uid in units {
+            out.add_kind(s, uid);
+        }
+        for (id, slot) in out.cities.iter_mut().enumerate() {
+            let id = CityId::from_index(id);
+            let Some(c) = s.cities().get(id) else {
+                *slot = None;
+                continue;
+            };
+            if !players(c.owner) && !cities(id) {
+                continue;
+            }
+            let city = Evaluation::for_city(r, s, c.owner, id);
+            let mut plot = Evaluation::for_player(r, s, c.owner);
+            plot.plot = Some(c.plot);
+            *slot = Some(Arc::new([
+                Table::build(city, City, r),
+                Table::build(plot, Plot, r),
+            ]));
+        }
+        out
     }
-    pub fn city_changed(&mut self, id: CityId) {
-        if id.is_none() {
+    fn add_kind(&mut self, s: &GameState, id: c6_core::UnitId) {
+        let Some(u) = s.units().get(id) else { return };
+        let Some(slot) = self
+            .kinds
+            .get_mut(u.owner.index())
+            .and_then(|v| v.get_mut(u.kind.index()))
+        else {
+            return;
+        };
+        if slot.is_some() {
             return;
         }
-        if self.cities.len() <= id.index() {
-            self.cities.resize_with(id.index() + 1, Slot::new);
-        }
-        self.cities[id.index()].take();
+        let r = s.content.compiled();
+        let ctx = Evaluation::for_unit(r, s, u, u.plot);
+        *slot = Some(Arc::new([
+            Table::build(ctx, TargetKind::Unit, r),
+            Table::build(ctx, TargetKind::Combat, r),
+        ]));
     }
-}
-fn holder(slot: &Slot, owner: PlayerId) -> &Holder {
-    slot.get_or_init(|| {
-        Arc::new(Holder {
-            owner,
-            values: Default::default(),
-            kinds: OnceLock::new(),
-        })
-    })
 }
 
 pub(super) struct Table {
@@ -199,39 +224,33 @@ impl<'a> Evaluation<'a, '_> {
             return None;
         }
         let effects = &s.derived().effects;
-        let player = || holder(&effects.players[p.id.index()], p.id);
-        let (subject, index) = match target {
-            Player if self.city.is_none() && self.unit.is_none() => (player(), 0),
+        let player = effects.players.get(p.id.index())?.as_deref()?;
+        match target {
+            Player if self.city.is_none() && self.unit.is_none() => Some(&player[0]),
             City if self.unit.is_none() => {
                 let city = self.city?;
                 if p.id != city.owner || !std::ptr::eq(s.cities().get(city.id)?, city) {
                     return None;
                 }
-                (holder(&effects.cities[city.id.index()], p.id), 0)
+                Some(&effects.cities.get(city.id.index())?.as_ref()?[0])
             }
             Plot if self.city.is_none() && self.unit.is_none() => {
-                let city = self.plot.and_then(|plot| s.board().city_owner(plot));
-                let owner = match city {
+                let owner = match self.plot.and_then(|plot| s.board().city_owner(plot)) {
                     Some(id) if s.cities().get(id)?.owner == p.id => {
-                        holder(&effects.cities[id.index()], p.id)
+                        effects.cities.get(id.index())?.as_deref()?
                     }
                     Some(_) => return None,
-                    None => player(),
+                    None => player,
                 };
-                (owner, 1)
+                Some(&owner[1])
             }
             Unit | Combat if self.city.is_none() => {
-                let u = self.unit?;
-                let kinds = player()
-                    .kinds
-                    .get_or_init(|| vec![Slot::new(); r.units.len()]);
-                (
-                    holder(kinds.get(u.kind.index())?, p.id),
-                    usize::from(target == Combat),
-                )
+                let pair = effects.kinds[p.id.index()]
+                    .get(self.unit?.kind.index())?
+                    .as_ref()?;
+                Some(&pair[usize::from(target == Combat)])
             }
-            _ => return None,
-        };
-        Some(subject.values[index].get_or_init(|| Table::build(self, target, r)))
+            _ => None,
+        }
     }
 }

@@ -17,18 +17,20 @@ impl WorldMut<'_> {
         owner: PlayerId,
         bonus: c6_rules::great_people::actions::Legacy,
     ) {
-        self.edit_player_facts(owner, |facts| facts.gp_bonuses.insert(bonus as usize));
-        if bonus.changes_building_yield() {
-            // Apply to every existing city, including those with no host building yet.
-            for city in self.state.players.get(owner).unwrap().cities.clone() {
-                self.edit_city(city, |c| {
-                    c.building_legacies.insert(bonus as usize);
-                });
+        self.operation(|this| {
+            this.edit_player_facts(owner, |facts| facts.gp_bonuses.insert(bonus as usize));
+            if bonus.changes_building_yield() {
+                // Apply to every existing city, including those with no host building yet.
+                for city in this.state.players.get(owner).unwrap().cities.clone() {
+                    this.edit_city(city, |c| {
+                        c.building_legacies.insert(bonus as usize);
+                    });
+                }
             }
-        }
-        if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
-            self.refresh_sight(owner);
-        }
+            if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
+                this.refresh_sight(owner);
+            }
+        })
     }
 
     pub fn great_people_mut(&mut self) -> &mut crate::state::great_people::GreatPeople {
@@ -100,21 +102,25 @@ impl WorldMut<'_> {
         id: PlayerId,
         edit: impl FnOnce(&mut Player) -> R,
     ) -> Option<R> {
-        let result = edit(self.state.players.get_mut(id)?);
-        self.state.changed(super::Change::Player(id));
-        Some(result)
+        self.operation(|this| {
+            let result = edit(this.state.players.get_mut(id)?);
+            this.state.changed(super::Change::Player(id));
+            Some(result)
+        })
     }
     /// Losing or restoring a major can change imports and resource visibility for every minor.
     pub fn set_alive(&mut self, id: PlayerId, alive: bool) {
-        let player = self.state.players.get_mut(id).unwrap();
-        if player.alive != alive {
-            player.alive = alive;
-            if !alive {
-                player.research_reports.clear();
+        self.operation(|this| {
+            let player = this.state.players.get_mut(id).unwrap();
+            if player.alive != alive {
+                player.alive = alive;
+                if !alive {
+                    player.research_reports.clear();
+                }
+                this.state.changed(super::Change::Relations(id, id));
+                this.runtime.changes.roster_changed = true;
             }
-            self.state.changed(super::Change::Relations(id, id));
-            self.runtime.changes.roster_changed = true;
-        }
+        })
     }
     pub fn retain_district_bonus(
         &mut self,
@@ -122,21 +128,25 @@ impl WorldMut<'_> {
         city: CityId,
         minor: c6_rules::CityState,
     ) {
-        let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
-        if !bonuses.contains(&(city, minor)) {
-            bonuses.push((city, minor));
-            self.state.changed(super::Change::Player(id));
-            self.runtime.changes.supply_changed = true;
-        }
+        self.operation(|this| {
+            let bonuses = &mut this.state.players.get_mut(id).unwrap().transferred_bonuses;
+            if !bonuses.contains(&(city, minor)) {
+                bonuses.push((city, minor));
+                this.state.changed(super::Change::Player(id));
+                this.runtime.changes.supply_changed = true;
+            }
+        })
     }
     pub fn detach_district_bonus(&mut self, id: PlayerId, minor: c6_rules::CityState) {
-        let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
-        let before = bonuses.len();
-        bonuses.retain(|&(_, kind)| kind != minor);
-        if before != bonuses.len() {
-            self.state.changed(super::Change::Player(id));
-            self.runtime.changes.supply_changed = true;
-        }
+        self.operation(|this| {
+            let bonuses = &mut this.state.players.get_mut(id).unwrap().transferred_bonuses;
+            let before = bonuses.len();
+            bonuses.retain(|&(_, kind)| kind != minor);
+            if before != bonuses.len() {
+                this.state.changed(super::Change::Player(id));
+                this.runtime.changes.supply_changed = true;
+            }
+        })
     }
 }
 
@@ -192,79 +202,83 @@ impl WorldMut<'_> {
     /// Host cities can belong to distinct players. Publish both relationships
     /// on a move, just one for new envoy or import effects, and none for ordinary progress.
     fn change_posting(&mut self, player: PlayerId, change: impl FnOnce(&mut Player)) -> bool {
-        self.state.changed(super::Change::Player(player));
-        let Some(p) = self.state.players.get_mut(player) else {
-            return false;
-        };
-        let posting = |p: &Player| {
-            p.ambassador().map(|(city, multiplier)| {
-                use c6_rules::GovernorPromotion::{Affluence, ForeignInvestor};
-                let imports = p.facts.governors.earned[c6_rules::GovernorKind::Amani as usize]
-                    & (Affluence.bit() | ForeignInvestor.bit());
-                (city, multiplier, imports)
-            })
-        };
-        let citadel = |p: &Player| {
-            let city = p.facts.governor_assignments[c6_rules::GovernorKind::Moksha as usize];
-            p.has_established_promotion(city, c6_rules::GovernorPromotion::CitadelOfGod)
-                .then_some(city)
-        };
-        let logistics = |p: &Player| {
-            let city = p.facts.governor_assignments[c6_rules::GovernorKind::Magnus as usize];
-            p.has_established_promotion(city, c6_rules::GovernorPromotion::SurplusLogistics)
-                .then_some(city)
-        };
-        let merchant = c6_rules::GovernorPromotion::RenewableEnergy.governor() as usize;
-        let old_post = p.facts.governor_assignments[merchant];
-        let growth = logistics(p);
-        let protected = citadel(p);
-        let before = posting(p);
-        change(p);
-        let after = posting(p);
-        let lost_growth = growth.filter(|_| growth != logistics(p));
-        let lost_protection = protected.filter(|_| protected != citadel(p));
-        if old_post != p.facts.governor_assignments[merchant]
-            && self
-                .state
-                .cities
-                .get(old_post)
-                .is_some_and(|c| !c.pending_renewables.is_empty())
-        {
-            self.edit_city(old_post, |c| c.pending_renewables.clear());
-        }
-        // Detaching Citadel explicitly sets both ignore flags to false,
-        // including any value copied by an earlier conquest.
-        if let Some(city) = lost_protection
-            && self
-                .state
-                .cities
-                .get(city)
-                .is_some_and(|c| c.inherited_religion.protected)
-        {
-            self.edit_city(city, |c| c.inherited_religion.protected = false);
-        }
-        // AdjustCityGrowth adds +51 ticks on establishment and -52 on
-        // removal. Only the uncancelled tick survives the live promotion.
-        if let Some(city) = lost_growth {
-            self.edit_city(city, |c| c.growth_rounding_q8 -= 1);
-        }
-        if before == after {
-            return false;
-        }
-        let mut previous = None;
-        for (city, ..) in [before, after].into_iter().flatten() {
-            if let Some(c) = self.state.cities.get(city)
-                && c.owner != player
-                && previous != Some(c.owner)
+        self.operation(|this| {
+            this.state.changed(super::Change::Player(player));
+            let Some(p) = this.state.players.get_mut(player) else {
+                return false;
+            };
+            let posting = |p: &Player| {
+                p.ambassador().map(|(city, multiplier)| {
+                    use c6_rules::GovernorPromotion::{Affluence, ForeignInvestor};
+                    let imports = p.facts.governors.earned[c6_rules::GovernorKind::Amani as usize]
+                        & (Affluence.bit() | ForeignInvestor.bit());
+                    (city, multiplier, imports)
+                })
+            };
+            let citadel = |p: &Player| {
+                let city = p.facts.governor_assignments[c6_rules::GovernorKind::Moksha as usize];
+                p.has_established_promotion(city, c6_rules::GovernorPromotion::CitadelOfGod)
+                    .then_some(city)
+            };
+            let logistics = |p: &Player| {
+                let city = p.facts.governor_assignments[c6_rules::GovernorKind::Magnus as usize];
+                p.has_established_promotion(city, c6_rules::GovernorPromotion::SurplusLogistics)
+                    .then_some(city)
+            };
+            let merchant = c6_rules::GovernorPromotion::RenewableEnergy.governor() as usize;
+            let old_post = p.facts.governor_assignments[merchant];
+            let growth = logistics(p);
+            let protected = citadel(p);
+            let before = posting(p);
+            change(p);
+            let after = posting(p);
+            let lost_growth = growth.filter(|_| growth != logistics(p));
+            let lost_protection = protected.filter(|_| protected != citadel(p));
+            if old_post != p.facts.governor_assignments[merchant]
+                && this
+                    .state
+                    .cities
+                    .get(old_post)
+                    .is_some_and(|c| !c.pending_renewables.is_empty())
             {
-                self.state.waypoints.clear();
-                self.runtime
-                    .changes
-                    .diplomacy_changed(&mut self.state.derived, player, c.owner);
-                previous = Some(c.owner);
+                this.edit_city(old_post, |c| c.pending_renewables.clear());
             }
-        }
-        true
+            // Detaching Citadel explicitly sets both ignore flags to false,
+            // including any value copied by an earlier conquest.
+            if let Some(city) = lost_protection
+                && this
+                    .state
+                    .cities
+                    .get(city)
+                    .is_some_and(|c| c.inherited_religion.protected)
+            {
+                this.edit_city(city, |c| c.inherited_religion.protected = false);
+            }
+            // AdjustCityGrowth adds +51 ticks on establishment and -52 on
+            // removal. Only the uncancelled tick survives the live promotion.
+            if let Some(city) = lost_growth {
+                this.edit_city(city, |c| c.growth_rounding_q8 -= 1);
+            }
+            if before == after {
+                return false;
+            }
+            let mut previous = None;
+            for (city, ..) in [before, after].into_iter().flatten() {
+                if let Some(c) = this.state.cities.get(city)
+                    && c.owner != player
+                    && previous != Some(c.owner)
+                {
+                    this.state.waypoints.clear();
+                    this.runtime.changes.diplomacy_changed(
+                        &mut this.state.derived,
+                        player,
+                        c.owner,
+                    );
+                    previous = Some(c.owner);
+                }
+            }
+            true
+        })
     }
 
     pub fn appoint_governor(&mut self, player: PlayerId, governor: c6_rules::GovernorKind) {
