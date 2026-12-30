@@ -16,6 +16,7 @@ fn gotm_222_strategic_balances() {
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     w.set_turn(211);
     let mut cities = Vec::new();
@@ -152,7 +153,7 @@ fn gotm_222_strategic_balances() {
     power::military_upkeep(&mut w, a);
     crate::economy::power::refresh_demand(&mut w, a);
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
-    w.runtime_mut().output.clear();
+    w.runtime_mut().changes = Default::default();
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert!(events.is_empty());
@@ -278,6 +279,7 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         r.wonders.len(),
     );
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     let a = w.add_player(Player::new(
         PlayerId::NONE,
@@ -298,22 +300,18 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     p.power_fuel.push((ResourceKind::Coal, 4));
     p.extracted_resources
         .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
-    w.runtime_mut().output.clear();
+    w.runtime_mut().changes = Default::default();
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert_eq!(
         events,
-        [ResourceKind::Coal, ResourceKind::Oil].map(|resource| {
-            crate::Notice::NegativeResourceRate {
-                player: a,
-                resource,
-            }
-        })
+        [ResourceKind::Coal, ResourceKind::Oil]
+            .map(|resource| { crate::Notice::NegativeResourceRate { resource } })
     );
     let p = w.player_mut(a).unwrap();
     p.extracted_resources[0].1 = 12;
     p.extracted_resources[1].1 = 4;
-    w.runtime_mut().output.clear();
+    w.runtime_mut().changes = Default::default();
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert!(events.is_empty());

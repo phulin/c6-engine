@@ -17,7 +17,7 @@ impl Simulator {
         {
             use super::ProgressionOrder;
 
-            let choices = &self.runtime.output;
+            let choices = &self.runtime;
             return match order {
                 // A defensive kill can finish Bronze Working by eureka.
                 // XP2 chooses the next technology during combat (Standard 46, 115315).

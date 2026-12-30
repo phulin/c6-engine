@@ -176,7 +176,7 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
     let mut s = pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut events = vec![];
+
     w.set_turn(2);
     w.player_mut(CHINA).unwrap().diplomatic_favor = 60;
     for (kind, accepted) in [
@@ -185,9 +185,8 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
     ] {
         statements::incursion(&mut w, CHINA, ROME, kind);
         statements::request(kind, &mut w, CHINA, ROME);
-        events.extend(w.runtime_mut().take_notices());
+
         statements::answer(kind, &mut w, ROME, CHINA, accepted);
-        events.extend(w.runtime_mut().take_notices());
     }
     tick(&mut w, CHINA);
     assert_eq!(score(&w, Grievances).value, -5);

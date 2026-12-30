@@ -194,6 +194,7 @@ fn gotm_227_opening() {
     let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
     crate::traits::initialize(&mut w, A, leader);
@@ -240,6 +241,7 @@ fn gotm_227_opening() {
     for supply_jade in [false, true] {
         let mut replay = founded.clone();
         let mut context = crate::SimRuntime::setup();
+        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = replay.world_mut(&mut context);
         let mut others = vec![];
         let last = if supply_jade { 46 } else { 28 };

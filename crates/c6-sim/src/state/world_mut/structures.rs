@@ -53,13 +53,9 @@ impl WorldMut<'_> {
         change: crate::state::reports::BuilderChange,
     ) {
         if let Some(u) = self.state.units.get(unit) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 u.owner,
-                crate::Notice::Builder(crate::state::reports::BuilderReport {
-                    player: u.owner,
-                    unit,
-                    change,
-                }),
+                crate::Notice::Builder(crate::state::reports::BuilderReport { unit, change }),
             );
         }
     }
@@ -91,10 +87,9 @@ impl WorldMut<'_> {
                 continue;
             }
             let met = self.state.diplomacy.has_met(player, owner);
-            self.runtime.output.notify(
+            self.runtime.notify(
                 player,
                 crate::Notice::WonderNotice(WonderReport {
-                    player,
                     kind,
                     notice: WonderNotice::Completed {
                         builder: met.then_some(owner),
@@ -108,10 +103,9 @@ impl WorldMut<'_> {
     pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
         use crate::state::reports::{WonderNotice, WonderReport};
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 c.owner,
                 crate::Notice::WonderNotice(WonderReport {
-                    player: c.owner,
                     kind,
                     notice: WonderNotice::Failed { city, salvage },
                 }),
@@ -126,13 +120,9 @@ impl WorldMut<'_> {
         warning: crate::state::reports::GrowthWarning,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 c.owner,
-                crate::Notice::CityGrowth(crate::state::reports::GrowthReport {
-                    player: c.owner,
-                    city,
-                    warning,
-                }),
+                crate::Notice::CityGrowth(crate::state::reports::GrowthReport { city, warning }),
             );
         }
     }
@@ -141,8 +131,7 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get(city) {
             let player = c.owner;
             self.runtime
-                .output
-                .notify(player, crate::Notice::CityLosingLoyalty { player, city });
+                .notify(player, crate::Notice::CityLosingLoyalty { city });
         }
     }
 
@@ -152,10 +141,9 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityReligionChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 c.owner,
                 crate::Notice::CityReligion(crate::state::reports::CityReligionReport {
-                    player: c.owner,
                     city,
                     change,
                 }),
@@ -165,10 +153,9 @@ impl WorldMut<'_> {
 
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 c.owner,
                 crate::Notice::CityPopulation(crate::state::reports::CityPopulationReport {
-                    player: c.owner,
                     city,
                     population: c.population,
                 }),
@@ -183,10 +170,9 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityPlotChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.notify(
+            self.runtime.notify(
                 c.owner,
                 crate::Notice::CityPlot(crate::state::reports::CityPlotReport {
-                    player: c.owner,
                     city,
                     plot,
                     change,
@@ -434,7 +420,7 @@ impl WorldMut<'_> {
             city.suspended
                 .retain(|o| o.item != crate::state::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
-            self.runtime.output.supply_changed = true;
+            self.runtime.changes.supply_changed = true;
             self.pillage_incident(center);
         }
     }
@@ -466,7 +452,7 @@ impl WorldMut<'_> {
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             clear_repair(city, kind);
-            self.runtime.output.supply_changed = true;
+            self.runtime.changes.supply_changed = true;
         }
     }
 
@@ -504,7 +490,7 @@ impl WorldMut<'_> {
         }
         city.buildings.insert(kind.index());
         clear_repair(city, kind);
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
     }
 
     pub fn insert_district(&mut self, mut district: District) -> DistrictId {
@@ -730,7 +716,7 @@ impl WorldMut<'_> {
             self.plot_sight(p, before, after);
             self.plot_changed(p, true);
         }
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
     }
 
     /// Move the territorial indexes together. The caller resolves any
@@ -754,7 +740,7 @@ impl WorldMut<'_> {
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);
-                self.runtime.output.supply_changed = true;
+                self.runtime.changes.supply_changed = true;
             }
         }
         self.claim_plot_for_city(new_city, plot);
@@ -868,7 +854,7 @@ impl WorldMut<'_> {
                 self.pillage_incident(c.plot);
             }
         }
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
         self.plot_changed(plot, true);
     }
 
@@ -891,7 +877,7 @@ impl WorldMut<'_> {
         let owner = self.state.players.get_mut(city.owner).unwrap();
         owner.detach_wonder(plot);
         owner.refresh_specialties(id);
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
         self.plot_changed(plot, true);
         self.edit_works(id, |works| works.retain(|work| work.slot.venue != venue));
     }
@@ -910,7 +896,7 @@ impl WorldMut<'_> {
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
         self.plot_changed(plot, true);
     }
 }

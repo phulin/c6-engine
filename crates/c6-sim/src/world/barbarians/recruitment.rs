@@ -298,7 +298,7 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId) {
         let mut memory = p.remembered[plot.index()];
         memory.navigation |= crate::state::RememberedPlot::BARBARIAN_CAMP;
         world.remember_plot(player, plot, memory);
-        world.notify(player, Notice::NewBarbarianCamp { player, plot });
+        world.notify(player, Notice::NewBarbarianCamp { plot });
     }
 }
 

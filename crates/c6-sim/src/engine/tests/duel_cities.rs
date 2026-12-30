@@ -381,6 +381,7 @@ fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
         c.production_overflow = 200;
     });
     let mut sim = Simulator::from_snapshot(s);
+    sim.runtime_mut().trace = Some(vec![]);
     let mut events = vec![];
     sim.finish_activation(ROME);
     events.extend(sim.runtime_mut().take_trace());

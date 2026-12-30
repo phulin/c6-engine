@@ -18,6 +18,7 @@ pub(super) fn compare(state: &GameState, id: CityId) {
         for purchase in [false, true] {
             let mut branch = state.clone();
             let mut context = crate::SimRuntime::setup();
+            context.collect_notices_for(c6_core::PlayerId::new(0));
             let mut w = branch.world_mut(&mut context);
             w.edit_city(id, |c| {
                 c.locked_plots = c

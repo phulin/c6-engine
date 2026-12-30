@@ -237,9 +237,9 @@ fn gotm_228_jungle_fire() {
         c.unit_emissions = usage(3);
     };
     // Use the recorded spread, without choosing a seed for the missing roll.
-    let mut events = Vec::new();
+
     crate::disasters::spread_fire(&mut w, source, plot(4));
-    events.extend(w.runtime_mut().take_notices());
+
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
@@ -275,7 +275,7 @@ fn gotm_228_jungle_fire() {
     for turn in 204..=212 {
         w.set_turn(turn);
         crate::disasters::resume_fires(&mut w);
-        events.extend(w.runtime_mut().take_notices());
+
         for i in [4, 5] {
             let age = turn - num(&rows[i]["turn"]);
             let feature = match age {
@@ -327,6 +327,8 @@ fn gotm_228_drought_traversal_and_expiry() {
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let rows = d["climate"]["droughts"].as_array().unwrap();
     let mut events = Vec::new();
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
@@ -380,7 +382,7 @@ fn gotm_228_first_jungle_fire_spread() {
     w.edit_city(city, |c| c.population = 2);
     assert_eq!(w.state().board().city_owner(plot(3)), Some(city));
     w.set_feature(plot(0), Feature::BurningRainforest);
-    let mut events = Vec::new();
+
     for (turn, from) in [(178, 0), (180, 2)] {
         w.set_turn(turn);
         if turn == 180 {
@@ -388,7 +390,6 @@ fn gotm_228_first_jungle_fire_spread() {
             w.set_feature(plot(2), Feature::BurntRainforest);
         }
         crate::disasters::spread_fire(&mut w, Source::RainforestFire, plot(from));
-        events.extend(w.runtime_mut().take_notices());
     }
     let ds = &w.state().climate().disasters;
     assert_eq!(ds.history.len(), 3);

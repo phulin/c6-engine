@@ -750,13 +750,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
         s.victory().map(|v| (v.winner, v.kind, v.turn)),
         won.then_some((QIN, VictoryKind::Religion, turn))
     );
-    assert_eq!(
-        report
-            .iter()
-            .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-            .count(),
-        usize::from(won)
-    );
+
     if won {
         finish::check(sim, &report, QIN, VictoryKind::Religion, turn, None);
         assert_eq!(

@@ -70,6 +70,8 @@ fn gotm_226_resort_rates_and_dominance() {
     // empty previous dominance mask to exercise all transition reports.
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     w.set_turn(243);
     let totals = [
         0i64, 39088305, 22331440, 20482366, 22147696, 20381298, 20208560, 20249636,
@@ -97,19 +99,15 @@ fn gotm_226_resort_rates_and_dominance() {
         p.cumulative_tourism[seat] = totals[seat] / 256;
         p.tourism.from.resize(8, Default::default());
         p.tourism.from[seat].fraction_q8 = totals[seat] as u8;
-        for recipient in [actor, rival] {
-            expected.push(Notice::CulturalDominanceNotice {
-                recipient,
-                dominant: actor,
-                rival,
-            });
-        }
+        expected.push(Notice::CulturalDominanceNotice {
+            dominant: actor,
+            rival,
+        });
     }
-    expected.extend((0..8).map(|i| Notice::CultureVictorySoon {
-        recipient: PlayerId::new(i),
+    expected.push(Notice::CultureVictorySoon {
         contender: actor,
         turns: 0,
-    }));
+    });
     let mut events = vec![];
     settle_with_notices(&mut w, actor);
     events.extend(w.runtime_mut().take_notices());

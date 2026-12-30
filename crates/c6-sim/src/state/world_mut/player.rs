@@ -18,9 +18,9 @@ impl WorldMut<'_> {
             event,
             crate::state::reports::GovernmentEvent::GovernmentChanged(_)
         ) {
-            self.runtime.output.policy_choices.insert(player.index());
+            self.runtime.policy_choices.insert(player.index());
         }
-        self.notify(player, crate::Notice::Government { player, event });
+        self.notify(player, crate::Notice::Government { event });
     }
 
     pub fn set_research(&mut self, tree: crate::state::research::Research) {
@@ -116,7 +116,7 @@ impl WorldMut<'_> {
             if !alive {
                 player.research_reports.clear();
             }
-            self.runtime.output.roster_changed = true;
+            self.runtime.changes.roster_changed = true;
         }
     }
     pub fn retain_district_bonus(
@@ -128,7 +128,7 @@ impl WorldMut<'_> {
         let bonuses = &mut self.player_mut(id).unwrap().transferred_bonuses;
         if !bonuses.contains(&(city, minor)) {
             bonuses.push((city, minor));
-            self.runtime.output.supply_changed = true;
+            self.runtime.changes.supply_changed = true;
         }
     }
     pub fn detach_district_bonus(&mut self, id: PlayerId, minor: c6_rules::CityState) {
@@ -136,7 +136,7 @@ impl WorldMut<'_> {
         let before = bonuses.len();
         bonuses.retain(|&(_, kind)| kind != minor);
         if before != bonuses.len() {
-            self.runtime.output.supply_changed = true;
+            self.runtime.changes.supply_changed = true;
         }
     }
 }
@@ -260,7 +260,7 @@ impl WorldMut<'_> {
             {
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.output.diplomacy_changed(player, c.owner);
+                self.runtime.changes.diplomacy_changed(player, c.owner);
                 previous = Some(c.owner);
             }
         }

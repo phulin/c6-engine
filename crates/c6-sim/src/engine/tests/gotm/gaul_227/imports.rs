@@ -524,6 +524,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         r.wonders.len(),
     );
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
@@ -550,6 +551,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         (30, 14, vec![FoodFocus]),
     ] {
         let mut context = crate::SimRuntime::setup();
+        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = s.world_mut(&mut context);
         w.set_turn(t);
         let mut y =
@@ -582,8 +584,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
             events
                 .iter()
                 .filter_map(|e| match e {
-                    Notice::CityGrowth(row) if row.player == A && row.city == id =>
-                        Some(row.warning),
+                    Notice::CityGrowth(row) if row.city == id => Some(row.warning),
                     _ => None,
                 })
                 .collect::<Vec<_>>(),

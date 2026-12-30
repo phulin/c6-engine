@@ -76,6 +76,7 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<Notice>) {
     let settle = |mut state: GameState| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
+        w.runtime_mut().collect_notices_for(ROME);
         w.set_active_player(ROME);
         w.set_turn(turn);
         *w.gameplay_rng() = seed(draw, 0);
@@ -719,8 +720,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     assert_eq!(sim.state().active_player(), CHINA);
     assert!(!events.iter().any(|e| matches!(
         e,
-        Notice::SpyMissionResolved { player: CHINA, .. }
-            | Notice::SpyEscapeRequired { player: CHINA, .. }
+        Notice::SpyMissionResolved { .. } | Notice::SpyEscapeRequired { .. }
     )));
     assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 80);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();

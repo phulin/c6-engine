@@ -629,7 +629,7 @@ pub(crate) fn activate_economy(
 /// map here would itself signal a hidden deposit through forecast availability.
 fn check_projection(before: &GameState, w: &crate::WorldMut<'_>, actor: PlayerId) -> Option<()> {
     let rules = w.rules();
-    let guard = &w.runtime().output;
+    let guard = &w.runtime().changes;
     if guard.random_access {
         return None;
     }

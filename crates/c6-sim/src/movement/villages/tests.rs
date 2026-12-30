@@ -193,7 +193,6 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
         .unwrap();
 
     let reward = crate::state::reports::VillageReward {
-        player: ACTOR,
         plot: HUT,
         trigger: crate::state::reports::VillageTrigger::Unit(id),
         category: Category::Gold,
@@ -248,6 +247,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     let r = stock_rules();
     let (mut original, id) = setup(UnitKind::Warrior, &[61, 107]);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = original.world_mut(&mut context);
     w.move_unit(id, HUT);
     w.edit_unit(id, |u| u.hp = 75);
@@ -530,6 +530,7 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
     {
         let mut s = original.clone();
         let mut context = crate::SimRuntime::setup();
+        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = s.world_mut(&mut context);
         w.player_mut(ACTOR)
             .unwrap()

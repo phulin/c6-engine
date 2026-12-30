@@ -430,9 +430,8 @@ fn gotm_227_independent_treasury_and_defenders() {
         let budget = treasury::budget(r, w.state(), free, |_, _| {});
         assert_eq!(budget.total.gold, 0);
         assert_eq!(budget.gold.units, if first { 1200 } else { 600 });
-        let mut events = vec![];
+
         treasury::settle_precise(&mut w, free, budget.net_precise(), budget.unit_disc);
-        events.extend(w.runtime_mut().take_notices());
 
         stockpile::collect(&mut w, free);
         power::military_upkeep(&mut w, free);

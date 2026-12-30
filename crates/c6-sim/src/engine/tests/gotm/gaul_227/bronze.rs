@@ -87,6 +87,8 @@ fn gotm_227_radio_at_the_second_center() {
     let mut state = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let site = PlotId::new(3338);
     for snapshot in ["start", "end"] {
         assert_eq!(pair[snapshot]["plots"][3338]["r"], "RESOURCE_ALUMINUM");
@@ -150,12 +152,10 @@ fn gotm_227_radio_at_the_second_center() {
         events.windows(2).any(|e| e
             == [
                 crate::Notice::ResourceDiscovered {
-                    player: A,
                     plot: site,
                     resource: ResourceKind::Aluminum
                 },
                 crate::Notice::ResearchBoosted {
-                    player: A,
                     reward: c6_rules::boosts::Reward::Inspiration(media),
                     progress_before: 0
                 },
@@ -176,6 +176,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             r.wonders.len(),
         );
         let mut context = crate::SimRuntime::setup();
+        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -231,23 +232,8 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
                 TechKind::IronWorking
             })
         );
-        let completions: Vec<_> = w
-            .runtime()
-            .trace()
-            .iter()
-            .filter_map(|e| match e {
-                crate::Observation::TechCompleted { tech, .. } => Some(*tech),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            completions,
-            if explored {
-                vec![TechKind::IronWorking, TechKind::BronzeWorking]
-            } else {
-                vec![TechKind::BronzeWorking]
-            }
-        );
+        assert!(p.has_tech(TechKind::BronzeWorking));
+        assert_eq!(p.has_tech(TechKind::IronWorking), explored);
         let sequence: Vec<_> = context
             .notices()
             .iter()

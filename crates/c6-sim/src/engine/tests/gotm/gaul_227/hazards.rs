@@ -40,6 +40,8 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     climate::warming(&mut w);
     let initial = w.state().climate().initial_removable.unwrap();
     let tail = &d["climate_tail"];
@@ -178,6 +180,8 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let cone = PlotId::new(3168);
     let site = d["hazard_sites"]
         .as_array()
@@ -249,7 +253,6 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
             assert_eq!(
                 events,
                 [Notice::EruptionNotice {
-                    recipient: A,
                     anchor: cone,
                     event: e
                 }]
@@ -300,6 +303,8 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let [a, b, dead, minor] = [
         PlayerKind::Major,
         PlayerKind::Major,
@@ -353,11 +358,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         events.extend(w.runtime_mut().take_notices());
         assert_eq!(
             events,
-            [Notice::VolcanoActivityNotice {
-                recipient: a,
-                plot: cone,
-                active
-            }]
+            [Notice::VolcanoActivityNotice { plot: cone, active }]
         );
     }
     let row = EVENTS
@@ -365,6 +366,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         .find(|e| e.source == Source::Eyjafjallajokull)
         .unwrap();
     for (turn, recipient, anchor) in [(5, b, right), (6, a, left)] {
+        w.runtime_mut().collect_notices_for(recipient);
         w.set_turn(turn);
         if turn == 6 {
             see(&mut w, a, left);
@@ -381,7 +383,6 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         assert_eq!(
             events,
             [Notice::EruptionNotice {
-                recipient,
                 anchor,
                 event: summary
             }]

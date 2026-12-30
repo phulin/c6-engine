@@ -176,13 +176,9 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
         let q = concerts::prepare(r, w.state(), USA, unit).unwrap();
         let result = ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
         let visitors = culture::visiting_tourists(w.state(), USA);
-        let event = concerts::resolve(&mut w, q, result);
-        let crate::Observation::ConcertPerformed {
-            tourism, retired, ..
-        } = event
-        else {
-            panic!()
-        };
+        let tourism = q.award(result);
+        concerts::resolve(&mut w, q, result);
+        let retired = result.retires;
         assert_eq!(retired, show["plot"].is_null());
         assert_eq!(w.state().units().get(unit).is_none(), retired);
         gains.push((

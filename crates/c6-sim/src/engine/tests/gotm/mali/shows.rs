@@ -100,7 +100,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     };
     // Supply pre-show levels and album sales accumulated from previous
     // results. No bonus for competitions, promotions or policy cards.
-    for (turn, city, site, name, level, sales, stars, tourism) in [
+    for (turn, city, site, name, level, sales, stars, _tourism) in [
         (215, games, 1779, "Petit Books", 1, 0, 4, 2500),
         (222, borsippa, 1772, "Petit Books", 2, 450, 2, 6500),
         (231, borsippa, 1772, "Arctic Buffalo", 1, 250, 3, 3250),
@@ -131,15 +131,10 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             })
             .unwrap();
         let retired = stars == 2;
+        concerts::apply(&mut w, q);
         assert_eq!(
-            concerts::apply(&mut w, q),
-            crate::Observation::ConcertPerformed {
-                unit,
-                plot,
-                stars,
-                tourism,
-                retired
-            }
+            w.state().intelligence().concerts.last().unwrap().stars,
+            stars
         );
         assert_eq!(w.state().units().get(unit).is_none(), retired);
         let debut = w
@@ -369,15 +364,10 @@ fn gotm_226_concert_political_hippos_tour() {
                 copy.below(q.weights.iter().sum()) == draw
             })
             .unwrap();
+        concerts::apply(&mut w, q);
         assert_eq!(
-            concerts::apply(&mut w, q),
-            crate::Observation::ConcertPerformed {
-                unit,
-                plot,
-                stars,
-                tourism: award,
-                retired: false
-            }
+            w.state().intelligence().concerts.last().unwrap().stars,
+            stars
         );
         let u = w.state().units().get(unit).unwrap();
         assert_eq!((u.xp, u.can_promote()), (xp, turn < 233));
@@ -469,8 +459,10 @@ fn gotm_226_concert_moments_belong_to_performers() {
             .tourism
             .first_concert
             .clone();
-        assert!(
-            matches!(concerts::apply(&mut w, plan), crate::Observation::ConcertPerformed {stars: n, ..} if n == stars)
+        concerts::apply(&mut w, plan);
+        assert_eq!(
+            w.state().intelligence().concerts.last().unwrap().stars,
+            stars
         );
         assert_eq!(player(w.state(), owner), before + score);
         w.remove_unit(unit);
@@ -566,10 +558,8 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     assert_eq!(plan.base_tourism, 1000);
     let result = c6_rules::ConcertResult::STOCK[3];
     assert_eq!(result.stars, 3);
-    assert!(matches!(
-        concerts::resolve(&mut w, plan, result),
-        crate::Observation::ConcertPerformed { tourism: 11750, .. }
-    ));
+    assert_eq!(plan.award(result), 11750);
+    concerts::resolve(&mut w, plan, result);
     let live = international_tourism(r, w.state(), babylon);
     assert_eq!(live[0].cumulative_q8, influence[0]);
     assert_eq!(live[0].visitors, 58);

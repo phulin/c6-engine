@@ -582,25 +582,16 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
             },
         );
     }
-    let mut events = vec![];
+    w.runtime_mut().collect_notices_for(observer);
     super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40));
-    events.extend(w.runtime_mut().take_notices());
     let mut record = w.state().climate().disasters.history[0];
-    let recipients: Vec<_> = events
-        .iter()
-        .filter_map(|e| match e {
-            crate::Notice::WeatherNotice {
-                recipient,
-                history: 0,
-                event,
-            } => {
-                assert_eq!(*event, record);
-                Some(*recipient)
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(recipients, [observer]);
+    assert_eq!(
+        w.runtime_mut().take_notices(),
+        [crate::Notice::WeatherNotice {
+            history: 0,
+            event: record
+        }]
+    );
     let mut impact = Impact::default();
     impact.owner(actor).tiles = 9;
     impact.owner(minor).tiles = 9;

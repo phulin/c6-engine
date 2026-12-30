@@ -11,6 +11,8 @@ fn gotm_227_sea_level_and_late_founding() {
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -123,7 +125,6 @@ fn gotm_227_sea_level_and_late_founding() {
             assert_eq!(
                 events.pop(),
                 Some(Notice::CoastalFloodMitigated {
-                    player: A,
                     city,
                     center,
                     lowland: TwoMeters,
@@ -199,6 +200,8 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -240,7 +243,6 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         c.map_size = Some(MapSize::Standard);
     };
     climate::consume(&mut w, A, ResourceKind::Coal, 2000, climate::Usage::Power);
-    w.runtime_mut().take_notices();
     for (_phase, expected) in [
         (2, vec![(42, 1), (56, 1), (48, 0)]),
         (3, vec![(42, 0)]),

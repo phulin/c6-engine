@@ -128,9 +128,9 @@ impl Simulator {
         actor: PlayerId,
         decision: impl Into<Decision>,
     ) -> Result<Vec<crate::Observation>, CommandError> {
-        self.runtime.output.trace = Some(Vec::new());
+        self.runtime.trace = Some(Vec::new());
         let result = self.execute_decision(actor, decision.into());
-        let trace = self.runtime.output.trace.take().unwrap();
+        let trace = self.runtime.trace.take().unwrap();
         result.map(|_| trace)
     }
 }

@@ -35,6 +35,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
     let mut trial = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = trial.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let [capital, second, third] = cities;
     let mut cities = cities.to_vec();
     let records = &pair["cities"];
@@ -352,6 +354,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
                 assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
             }
+            w.runtime_mut().trace = Some(vec![]);
             let from = w.runtime().trace().len();
             let step =
                 economy::settle_opening(&mut w, second, opening, crate::Activation::Live).unwrap();
@@ -385,7 +388,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 let mut events = Vec::new();
                 events.extend(w.runtime_mut().take_notices());
                 assert!(events.contains(&crate::Notice::ResearchBoosted {
-                    player: A,
                     reward: c6_rules::boosts::Reward::Eureka(TechKind::Construction),
                     progress_before: 68
                 }));

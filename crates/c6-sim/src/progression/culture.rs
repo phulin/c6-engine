@@ -650,10 +650,9 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
     {
         let rival = PlayerId::new(i as u32);
         for recipient in [actor, rival] {
-            rt.output.notify(
+            rt.notify(
                 recipient,
                 Notice::CulturalDominanceNotice {
-                    recipient,
                     dominant: actor,
                     rival,
                 },
@@ -666,10 +665,9 @@ pub(crate) fn settle_with_notices(world: &mut WorldMut<'_>, actor: PlayerId) {
     if let Some(turns @ 0..=10) = turns_until_culture_victory(s, actor) {
         // Teammates do not constrain the estimate, but receive the warning.
         for recipient in std::iter::once(actor).chain(rivals(s, actor).map(|p| p.id)) {
-            rt.output.notify(
+            rt.notify(
                 recipient,
                 Notice::CultureVictorySoon {
-                    recipient,
                     contender: actor,
                     turns,
                 },

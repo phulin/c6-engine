@@ -916,6 +916,7 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut().trace = Some(vec![]);
     let center = PlotId::new(0);
     let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, center, None);
     let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());

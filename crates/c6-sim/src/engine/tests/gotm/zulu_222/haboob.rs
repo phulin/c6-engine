@@ -36,6 +36,8 @@ fn gotm_222_haboob_notices() {
     .enumerate()
     {
         let mut events = vec![];
+        w.runtime_mut()
+            .collect_notices_for(PlayerId::new([3, 2, 0][j]));
         w.set_turn(130 + j as u32);
         let center = PlotId::new(num(&dust["centers"][j]));
         if j == 0 {
@@ -68,11 +70,7 @@ fn gotm_222_haboob_notices() {
         let notices: Vec<_> = events
             .iter()
             .filter_map(|e| match e {
-                Notice::WeatherNotice {
-                    recipient,
-                    history: 0,
-                    event,
-                } => Some((*recipient, *event)),
+                Notice::WeatherNotice { history: 0, event } => Some(*event),
                 _ => None,
             })
             .collect();
@@ -82,7 +80,7 @@ fn gotm_222_haboob_notices() {
         if j == 2 {
             today.direction = None;
         }
-        assert_eq!(notices, [(PlayerId::new([3, 2, 0][j]), today)]);
+        assert_eq!(notices, [today]);
     }
     let storm = &w.state().climate().disasters.storms[0];
     assert!(!storm.active);

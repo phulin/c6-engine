@@ -1,8 +1,8 @@
 //! Concert offers, 3d6 outcome weights and one-time tourism.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip;
+use crate::modifiers;
 use crate::state::{GameState, PlayerKind, Unit};
-use crate::{Observation, modifiers};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
 
@@ -33,7 +33,7 @@ impl Concert {
         ConcertResult::STOCK.map(|row| self.award(row))
     }
 
-    fn award(&self, row: ConcertResult) -> i32 {
+    pub(crate) fn award(&self, row: ConcertResult) -> i32 {
         let amount = (100 + self.sales + row.tourism_percent) * self.base_tourism / 100;
         amount * (100 + self.peace_percent) / 100
     }
@@ -354,7 +354,7 @@ fn details(
     }
 }
 
-pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> Observation {
+pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) {
     let weights = plan.weights;
     let mut roll = w.gameplay_rng().below(weights.iter().sum());
     let mut index = 0;
@@ -367,7 +367,7 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> Observation {
 
 // Keep the recorded result independent of the random draw. Replay
 // controls can verify the consequences without reconstructing a seed.
-pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) -> Observation {
+pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) {
     let r = w.rules();
     let Concert {
         unit,
@@ -474,12 +474,5 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
         w.delay_unit_death(unit);
     } else {
         crate::movement::finish_preserving_activity(w, unit);
-    }
-    crate::Observation::ConcertPerformed {
-        unit,
-        plot,
-        stars: result.stars,
-        tourism,
-        retired,
     }
 }

@@ -318,6 +318,7 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         r.wonders.len(),
     );
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
@@ -354,6 +355,7 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
             .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
     });
     let mut conversion = crate::SimRuntime::setup();
+    conversion.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut conversion);
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 100));
     // Further pressure with unchanged leading followers is silent.
@@ -364,18 +366,7 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
             .iter()
             .any(|e| matches!(e, crate::Notice::ResearchBoosted { .. }))
     );
-    let progress = w.runtime().trace();
-    assert!(
-        matches!(
-            progress,
-            [
-                crate::Observation::EraScoreAwarded { points: 2, .. },
-                crate::Observation::EraScoreAwarded { points: 3, .. },
-                ..
-            ]
-        ),
-        "{progress:?}"
-    );
+
     let reports = |d: &crate::SimRuntime| {
         d.notices()
             .iter()

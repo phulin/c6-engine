@@ -64,7 +64,16 @@ pub struct SimRuntime {
     mode: RuntimeMode,
     #[cfg(test)]
     pub(crate) traced_steps: Option<Vec<PlotId>>,
-    pub(crate) output: crate::state::world_mut::Output,
+    pub(crate) changes: crate::state::world_mut::Changes,
+    pub(crate) recipient: Option<PlayerId>,
+    notices: Vec<crate::Notice>,
+    pub(crate) trace: Option<Vec<crate::Observation>>,
+    #[cfg(feature = "native-replay")]
+    pub(crate) tech_choices: c6_core::BitMask64,
+    #[cfg(feature = "native-replay")]
+    pub(crate) civic_choices: Vec<(PlayerId, c6_core::CivicKind)>,
+    #[cfg(feature = "native-replay")]
+    pub(crate) policy_choices: c6_core::BitMask64,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
     /// Built by the first movement query, then updated on each plot edit.
@@ -103,28 +112,45 @@ impl SimRuntime {
         found.then_some(&self.scratch.paths.results)
     }
 
+    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
+        if self.recipient == Some(player) {
+            self.notices.push(notice);
+        }
+    }
+
+    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(outcome);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn trace(&self) -> &[crate::Observation] {
-        self.output.trace.as_deref().unwrap_or_default()
+        self.trace
+            .as_deref()
+            .expect("start trace before inspecting a simulation step")
     }
     #[cfg(test)]
     pub(crate) fn take_trace(&mut self) -> Vec<crate::Observation> {
-        self.output.trace.take().unwrap_or_default()
+        std::mem::take(
+            self.trace
+                .as_mut()
+                .expect("start trace before inspecting a simulation step"),
+        )
     }
     #[cfg(test)]
     pub(crate) fn notices(&self) -> &[crate::Notice] {
-        &self.output.notices
+        &self.notices
     }
 
     /// Start a command or a direct simulation step with one notice recipient.
     pub fn collect_notices_for(&mut self, player: PlayerId) {
-        self.output.notices.clear();
-        self.output.recipient = Some(player);
+        self.notices.clear();
+        self.recipient = Some(player);
     }
 
     pub fn take_notices(&mut self) -> Vec<crate::Notice> {
-        self.output.recipient = None;
-        std::mem::take(&mut self.output.notices)
+        std::mem::take(&mut self.notices)
     }
 
     /// Copy only occupancy for a hypothetical turn. Forecasts have their
@@ -161,16 +187,7 @@ impl SimRuntime {
         let plot_count = state.board().plot_count();
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
-            mode: RuntimeMode::Snapshot,
-            #[cfg(test)]
-            traced_steps: None,
-            output: Default::default(),
-            camp_map: None,
-            map: OnceLock::new(),
-            nav: Default::default(),
             plot_count,
-            unit_sight: Vec::new(),
-            cold: BitMask64::EMPTY,
             sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
             plot_unit_tail: vec![UnitId::NONE; plot_count],
@@ -178,6 +195,7 @@ impl SimRuntime {
             unit_prev: vec![UnitId::NONE; unit_slots],
             unit_next: vec![UnitId::NONE; unit_slots],
             scratch: SearchScratch::new(plot_count),
+            ..Self::default()
         };
         for (id, unit) in state.units().iter() {
             if !unit.plot.is_some() {
@@ -364,9 +382,13 @@ impl SimRuntime {
     pub(crate) fn attach(&mut self, state: &GameState) {
         if self.mode == RuntimeMode::Setup || self.plot_count == 0 && !self.is_live() {
             // Detached scenario builders can be reused between snapshots.
-            let output = std::mem::take(&mut self.output);
-            *self = Self::rebuild(state);
-            self.output = output;
+            *self = Self {
+                changes: std::mem::take(&mut self.changes),
+                recipient: self.recipient,
+                notices: std::mem::take(&mut self.notices),
+                trace: self.trace.take(),
+                ..Self::rebuild(state)
+            };
             self.mode = RuntimeMode::Setup;
         }
     }

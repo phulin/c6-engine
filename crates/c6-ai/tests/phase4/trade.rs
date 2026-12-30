@@ -78,16 +78,13 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
             .iter()
             .filter_map(|event| match event {
                 c6_sim::Notice::TradingPostCreated(row) => {
-                    Some((row.player, row.city, row.plot, row.immediate))
+                    Some((row.city, row.plot, row.immediate))
                 }
                 _ => None,
             })
             .collect::<Vec<_>>();
         if step == 24 {
-            assert_eq!(
-                posts,
-                [(A, start, plot(2), false), (A, dest, plot(8), false)]
-            );
+            assert_eq!(posts, [(start, plot(2), false), (dest, plot(8), false)]);
         } else {
             assert!(posts.is_empty());
         }
@@ -362,12 +359,10 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
         )
         .unwrap();
     let mut posts = report.iter().filter_map(|event| match event {
-        c6_sim::Notice::TradingPostCreated(row) => {
-            Some((row.player, row.city, row.plot, row.immediate))
-        }
+        c6_sim::Notice::TradingPostCreated(row) => Some((row.city, row.plot, row.immediate)),
         _ => None,
     });
-    assert_eq!(posts.next(), Some((A, dest, plot(8), true)));
+    assert_eq!(posts.next(), Some((dest, plot(8), true)));
     assert_eq!(posts.next(), None);
     assert_eq!(income(&sim, start).gold, 400);
     assert_eq!(visibility(&sim), Some(2));
@@ -745,7 +740,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
         assert!(
             !report
                 .iter()
-                .any(|e| matches!(e, Notice::TradeRouteAvailable { .. }))
+                .any(|e| matches!(e, Notice::TradeRouteAvailable))
         );
     };
     advance(&mut sim, A);

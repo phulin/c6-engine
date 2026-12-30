@@ -60,7 +60,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     );
     w.edit_spies(babylon, |a| a.extend([Some(guard), Some(rookie)]));
     w.edit_spies(other, |a| a.push(Some(rookie)));
-    let mut events = Vec::new();
+
     for (turn, actor, spy, mission) in [
         (238, babylon, 1, SiphonFunds),
         (239, babylon, 0, SabotageProduction),
@@ -94,7 +94,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
                 congress::cast(&mut w, actor, vote);
             }
             congress::resolve(&mut w);
-            events.extend(w.runtime_mut().take_notices());
+
             assert_eq!(
                 w.state()
                     .congress()
@@ -105,7 +105,6 @@ fn gotm_226_pact_and_niani_operation_clocks() {
         let order = Order::Operate { spy, mission };
         spies::validate(r, w.state(), actor, order).unwrap();
         spies::apply(&mut w, actor, order);
-        events.extend(w.runtime_mut().take_notices());
     }
     // Import the final policy and peak. Neither the enactment nor the
     // highest intervening city yield is dated by the spy records.
@@ -132,7 +131,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
             .siphon = 9656
     });
     spies::settle(&mut w, babylon);
-    events.extend(w.runtime_mut().take_notices());
+
     for (actor, index, plot, deadline, peak) in [
         (babylon, 1, 2974, 246, 9656),
         (babylon, 0, 3056, 247, 0),
@@ -150,7 +149,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     // completed mission, route or random outcome is inferred here.
     for (actor, spy, expected) in [(babylon, 1, 6), (other, 0, 8)] {
         spies::apply(&mut w, actor, Order::Recall { spy });
-        events.extend(w.runtime_mut().take_notices());
+
         for mission in [SiphonFunds, ListeningPost, FomentUnrest] {
             assert_eq!(
                 spies::mission_briefing(r, w.state(), actor, spy, mission)
@@ -233,19 +232,18 @@ fn gotm_226_grievances_at_declaration_and_interception() {
     let mut state = opening(&pair, Leader::MansaMusa);
     let mut w = state.world_mut(&mut context);
     w.set_met(mali, norway);
-    let mut events = Vec::new();
+
     let kind = PromiseKind::Espionage;
     for turn in 153..=243 {
         w.set_turn(turn);
         statements::settle(&mut w, mali);
-        events.extend(w.runtime_mut().take_notices());
+
         if turn == 209 {
             w.player_mut(mali).unwrap().change_diplomatic_favor(30);
             assert!(statements::can_request_kind(w.state(), mali, norway, kind));
             statements::request(kind, &mut w, mali, norway);
-            events.extend(w.runtime_mut().take_notices());
+
             statements::answer(kind, &mut w, norway, mali, true);
-            events.extend(w.runtime_mut().take_notices());
         }
         if matches!(turn, 153 | 182 | 194 | 221) {
             statements::detected(&mut w, mali, norway);

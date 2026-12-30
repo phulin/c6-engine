@@ -19,6 +19,7 @@ fn gotm_222_undetected_operations() {
     let observer = PlayerId::new(1);
     let mut state = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let capital = found(&mut w, 0, 1578);
     let second = found(&mut w, 0, 1510);
@@ -206,6 +207,7 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert_eq!(losses, ["1346"]);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     // Supply foreign pressure independently of the saved rate. Continuing
     // a loss after reload must not issue a fresh onset warning.
     let mut w = s.world_mut(&mut context);
@@ -221,7 +223,7 @@ fn gotm_222_loyalty_and_theft_balances() {
             turns: num(&v["trend_turns"]),
         };
     });
-    context.output.clear();
+    context.changes = Default::default();
     assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(

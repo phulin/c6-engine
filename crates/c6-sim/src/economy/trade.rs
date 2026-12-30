@@ -28,7 +28,6 @@ pub(crate) fn route_post(w: &mut WorldMut<'_>, player: PlayerId, city: CityId, i
     w.notify(
         player,
         crate::Notice::TradingPostCreated(crate::state::reports::TradingPostReport {
-            player,
             city,
             plot,
             immediate,
@@ -80,7 +79,7 @@ pub(crate) fn check_capacity_notification(world: &mut WorldMut<'_>, player: Play
         return;
     }
     if current > previous && current > active_route_count(state, player) {
-        world.notify(player, crate::Notice::TradeRouteAvailable { player });
+        world.notify(player, crate::Notice::TradeRouteAvailable);
     }
     world.player_mut(player).unwrap().last_trade_capacity = current as u32;
 }

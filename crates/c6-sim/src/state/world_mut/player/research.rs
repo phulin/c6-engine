@@ -27,7 +27,6 @@ impl WorldMut<'_> {
             self.notify(
                 actor,
                 crate::Notice::ResearchBoosted {
-                    player: actor,
                     reward,
                     progress_before: progress.div_euclid(100),
                 },

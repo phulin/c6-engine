@@ -72,7 +72,6 @@ pub(crate) fn constructed(w: &mut WorldMut<'_>, plot: PlotId) {
             w.notify(
                 id,
                 crate::Notice::EnterpriseOpportunity {
-                    player: id,
                     resource: k,
                     opportunity: event,
                 },
@@ -112,7 +111,6 @@ pub(crate) fn researched(w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) 
         w.notify(
             actor,
             crate::Notice::EnterpriseOpportunity {
-                player: actor,
                 resource,
                 opportunity: event,
             },

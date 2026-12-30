@@ -17,6 +17,8 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let other = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -48,18 +50,15 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
         events,
         [
             Notice::FloodAvoided {
-                recipient: actor,
                 plot: a,
                 owner: actor,
                 severity: Severity::Major
             },
             Notice::FloodNotice {
-                recipient: actor,
                 event: e,
                 prevention: None
             },
             Notice::FloodNotice {
-                recipient: other,
                 event: e,
                 prevention: None
             }
@@ -106,6 +105,8 @@ fn gotm_228_lena_protection_and_wadi_population() {
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let lena = PlayerId::new(4);
     let wadi = PlayerId::new(1);
     for (index, start) in [1422, 3441].into_iter().enumerate() {
@@ -149,7 +150,6 @@ fn gotm_228_lena_protection_and_wadi_population() {
     assert_eq!(hit.population_lost, row["pop"]);
     assert_eq!(w.state().cities().get(city).unwrap().population, 9);
     assert!(events.contains(&Notice::FloodNotice {
-        recipient: wadi,
         event: hit,
         prevention: None
     }));
@@ -196,7 +196,6 @@ fn gotm_228_lena_protection_and_wadi_population() {
         assert_eq!(e.population_lost, row["pop"]);
         assert_eq!(w.state().rng().gameplay.call_count(), 30);
         assert!(events.contains(&Notice::FloodNotice {
-            recipient: lena,
             event: e,
             prevention: Some(bath)
         }));

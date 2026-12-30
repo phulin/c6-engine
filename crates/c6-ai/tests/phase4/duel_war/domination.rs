@@ -184,11 +184,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(events.iter().any(
                 |e| matches!(e,c6_sim::Observation::CombatResolved{city_captured:Some(id),..} if *id==target)
             ));
-            assert!(
-                events
-                    .iter()
-                    .all(|e| !matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-            );
+
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
             assert_eq!(s.pending_capture().unwrap().city, target);
             assert!(s.victory().is_none());
@@ -222,14 +218,6 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(replay.trace_decision(A, Command::EndTurn).is_err());
             replay = restore(&replay);
         } else {
-            assert_eq!(
-                events
-                    .iter()
-                    .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-                    .count(),
-                1
-            );
-
             let win = s.victory().unwrap();
             assert_eq!(
                 (win.kind, win.winner, win.turn),

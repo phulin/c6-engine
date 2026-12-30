@@ -87,7 +87,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     assert_eq!([points(&sim, A), points(&sim, B)], [3, 20]);
     assert_eq!(sim.state().active_player(), A);
     let mut sim = restore(sim.state());
-    let events = sim.trace_decision(A, Command::EndTurn).unwrap();
+    sim.execute(A, Command::EndTurn).unwrap();
     let won = Victory {
         winner: B,
         kind: VictoryKind::Diplomacy,
@@ -95,13 +95,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     };
     assert_eq!(sim.state().victory(), Some(won));
     assert_eq!(sim.state().phase(), Phase::Finished);
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-            .count(),
-        1
-    );
+
     let mut sim = restore(sim.state());
     let before = sim.snapshot();
     for id in [A, B, C] {
@@ -117,13 +111,8 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     );
     assert_eq!(&before, sim.state());
     sim.execute(A, Command::OneMoreTurn).unwrap();
-    let events = sim.trace_decision(B, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().victory(), Some(won));
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-    );
 }
 
 #[test]

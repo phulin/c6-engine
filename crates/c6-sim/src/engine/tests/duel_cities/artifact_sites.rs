@@ -280,6 +280,8 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     });
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
+    let before = w.state().players().get(ROME).unwrap().ages.era_score;
+    w.runtime_mut().collect_notices_for(ROME);
     capture(&mut w, city, ROME);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let c = s.cities().get(city).unwrap();
@@ -299,18 +301,6 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
             .civic_boosts
             .contains(r.archaeology.unwrap().heritage.index())
     );
-    let prizes = context
-        .trace()
-        .iter()
-        .filter_map(|d| match d {
-            crate::Observation::EraScoreAwarded {
-                player: ROME,
-                dedication: Some(d),
-                ..
-            } => Some(*d),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
     // Each inspiration also scores. Only the surviving Amphitheater
     // and Archaeological Museum grant construction awards.
     let inspirations = context
@@ -320,14 +310,16 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
             matches!(
                 d,
                 crate::Notice::ResearchBoosted {
-                    player: ROME,
                     reward: c6_rules::boosts::Reward::Inspiration(_),
                     ..
                 }
             )
         })
         .count();
-    assert_eq!(prizes, vec![PenBrushAndVoice; inspirations + 2]);
+    assert_eq!(
+        s.players().get(ROME).unwrap().ages.era_score - before,
+        (inspirations + 2) as u32
+    );
 }
 
 #[test]

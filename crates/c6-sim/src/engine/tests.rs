@@ -231,7 +231,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     let p = sim.state.players().get(actor).unwrap();
     assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
     assert_eq!(p.remembered[hidden.index()], memory);
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     sim.world_mut()
         .set_feature(hidden, c6_rules::Feature::Woods);
 
@@ -296,7 +296,7 @@ fn roads_during_shared_movement_update_both_memories() {
         .unwrap();
     sim.world_mut().add_envoys(major, minor, 3);
     visibility::refresh_all(&mut sim.world_mut());
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let mut w = sim.world_mut();
     w.move_unit(id, next);
     w.set_route(plot, RouteTier::Railroad);
@@ -306,7 +306,7 @@ fn roads_during_shared_movement_update_both_memories() {
             RouteTier::Railroad
         );
     }
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let mut w = sim.world_mut();
     w.move_unit(id, plot);
     w.set_feature(next, c6_rules::Feature::Woods);

@@ -104,7 +104,7 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
         assert!(observer.visible.contains(plot.index()));
     }
 
-    log.output.clear();
+    log.changes = Default::default();
     assert!(s.world_mut(&mut log).remove_camp(CAMP));
     assert_eq!(s.board().improvement_owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -672,20 +672,14 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
             p.remembered.fill(old);
         });
     }
-    log.output.clear();
+    log.collect_notices_for(major);
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
     let events = log.take_notices();
     log.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
-    assert_eq!(
-        events,
-        [Notice::NewBarbarianCamp {
-            player: major,
-            plot
-        }]
-    );
+    assert_eq!(events, [Notice::NewBarbarianCamp { plot }]);
     let recipient = s.players().get(major).unwrap();
     assert!(!recipient.visible.contains(plot.index()));
     let notified = RememberedPlot {

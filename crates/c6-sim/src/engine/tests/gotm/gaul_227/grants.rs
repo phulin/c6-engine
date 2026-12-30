@@ -431,6 +431,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
+    log.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut log);
     assert_eq!(pair["wonder_race"], serde_json::json!([98, 7, 3188, 3356]));
     let winner = PlayerId::new(7);
@@ -537,6 +538,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     for visible in [false, true] {
         let mut branch = w.state().clone();
         let mut context = crate::SimRuntime::setup();
+        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut trial = branch.world_mut(&mut context);
         trial.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot.index());
@@ -578,11 +580,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
                     salvage: 71
                 }
             ]
-            .map(|notice| WonderReport {
-                player: A,
-                kind,
-                notice
-            })
+            .map(|notice| WonderReport { kind, notice })
         );
     }
 }

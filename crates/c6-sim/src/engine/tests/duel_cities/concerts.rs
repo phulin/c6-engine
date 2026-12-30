@@ -218,14 +218,11 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         let mut s = sim.snapshot();
         seed(&mut s.world_mut(&mut context), 196, draw);
         let mut branch = ready(s);
-        let events = replay(&mut branch, play(unit));
-        assert!(events.contains(&crate::Observation::ConcertPerformed {
-            unit,
-            plot,
-            stars: 6 - i as u8,
-            tourism: awards[i],
-            retired: i >= 4
-        }));
+        replay(&mut branch, play(unit));
+        assert_eq!(
+            branch.state().intelligence().concerts.last().unwrap().stars,
+            6 - i as u8
+        );
         let s = branch.state();
         let p = s.players().get(ROME).unwrap();
         assert_eq!(p.gold - gold, i64::from(awards[i] / 4) * 100);

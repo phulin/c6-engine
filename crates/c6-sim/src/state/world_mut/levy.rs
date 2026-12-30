@@ -67,7 +67,7 @@ impl WorldMut<'_> {
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
                 self.runtime
-                    .output
+                    .changes
                     .diplomacy_changed(levy.commander, levy.city_state);
             }
         }
@@ -86,7 +86,7 @@ impl WorldMut<'_> {
             self.state.waypoints.clear();
             self.runtime.nav.reset();
             self.runtime
-                .output
+                .changes
                 .diplomacy_changed(levy.commander, levy.city_state);
         }
     }
@@ -95,7 +95,7 @@ impl WorldMut<'_> {
         self.state.waypoints.clear();
         self.runtime.nav.reset();
         self.runtime
-            .output
+            .changes
             .diplomacy_changed(levy.commander, levy.city_state);
         self.state.diplomacy.levies.push(levy);
     }
@@ -108,7 +108,7 @@ impl WorldMut<'_> {
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
                 self.runtime
-                    .output
+                    .changes
                     .diplomacy_changed(levy.commander, levy.city_state);
                 return;
             }
@@ -120,7 +120,7 @@ impl WorldMut<'_> {
         self.state.waypoints.clear();
         self.runtime.nav.reset();
         self.runtime
-            .output
+            .changes
             .diplomacy_changed(levy.commander, levy.city_state);
         levy
     }

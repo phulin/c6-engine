@@ -39,6 +39,7 @@ fn replay(s: &GameState) -> PowerForecast {
     assert_eq!(s, &restored);
     assert_eq!(expected, predict(&restored, None));
     let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
+    sim.runtime_mut().trace = Some(vec![]);
     let mut events = Vec::new();
     sim.finish_activation(ROME);
     events.extend(sim.runtime_mut().take_trace());

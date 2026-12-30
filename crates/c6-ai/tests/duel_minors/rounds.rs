@@ -157,28 +157,9 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     let person = sim.state().great_people().offer(Scientist).unwrap().person;
     let golden = view(&sim, ROME).era_thresholds().1;
     let favor = view(&sim, ROME).player().diplomatic_favor;
-    let events = rollover(&mut sim);
-    let awards = events
-        .iter()
-        .filter_map(|e| match e {
-            c6_sim::Observation::EraScoreAwarded {
-                player: ROME,
-                points,
-                ..
-            } => Some(*points),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(awards, [2, 2, 1]);
-
-    assert!(
-        events
-            .iter()
-            .filter(|e| matches!(e, c6_sim::Observation::EraScoreAwarded { player: ROME, .. }))
-            .count()
-            == 3
-    );
-
+    let score = view(&sim, ROME).player().ages.era_score;
+    rollover(&mut sim);
+    assert_eq!(view(&sim, ROME).player().ages.era_score, score + 5);
     let unit = sim
         .state()
         .great_people()

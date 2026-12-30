@@ -147,7 +147,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     assert!(
         !report
             .iter()
-            .any(|ev| matches!(ev, Notice::Bankruptcy { player: A, .. }))
+            .any(|ev| matches!(ev, Notice::Bankruptcy { .. }))
     );
     assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     assert_eq!(view(&sim, A).player().gold, 0);
@@ -178,7 +178,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     assert!(
         !report
             .iter()
-            .any(|ev| matches!(ev, Notice::Bankruptcy { player: A, .. }))
+            .any(|ev| matches!(ev, Notice::Bankruptcy { .. }))
     );
     assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     let mut war = switch(&sim, A);
@@ -297,7 +297,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert!(
         !report
             .iter()
-            .any(|e| matches!(e, Notice::NegativeResourceRate { player: A, .. }))
+            .any(|e| matches!(e, Notice::NegativeResourceRate { .. }))
     );
     let after = view(&sim, A);
     assert_eq!(

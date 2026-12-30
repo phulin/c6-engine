@@ -116,7 +116,6 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
         w.notify(
             player,
             crate::Notice::CoastalFloodMitigated {
-                player,
                 city,
                 center,
                 lowland,

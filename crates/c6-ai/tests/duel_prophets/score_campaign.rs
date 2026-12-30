@@ -81,16 +81,8 @@ fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &Observation
                 _ => {}
             }
         }
-        c6_sim::Observation::TechCompleted { player, .. } if player == ROME || player == QIN => {
-            scores[player.index()].technologies += 1
-        }
         c6_sim::Observation::CivicCompleted { player, .. } if player == ROME || player == QIN => {
             scores[player.index()].civics += 1
-        }
-        c6_sim::Observation::EraScoreAwarded { player, points, .. }
-            if player == ROME || player == QIN =>
-        {
-            scores[player.index()].era_score += points
         }
         _ => {}
     }
@@ -99,6 +91,8 @@ fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &Observation
 fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
     let v = PlayerView::from_simulator(sim, actor).unwrap();
     let city = v.own_city(v.player().capital).unwrap();
+    expected.technologies = v.player().techs.count() as u32;
+    expected.era_score = v.player().ages.era_score;
     expected.population = city.population.into();
     // Granting the last eligible claimant is automatic. Only the Prophets
     // are consumed in this game, and each remains worth five points.

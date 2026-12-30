@@ -259,7 +259,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     assert!(
         !events
             .iter()
-            .any(|e| matches!(e, Notice::SpyMissionResolved { player: CHINA, .. }))
+            .any(|e| matches!(e, Notice::SpyMissionResolved { .. }))
     );
     let s = sim.state();
     let p = s.players().get(CHINA).unwrap();

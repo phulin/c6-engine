@@ -244,7 +244,10 @@ fn gotm_227_factory_shortage_at_824() {
     assert_eq!(row["building_keys"][8], "BUILDING_COAL_POWER_PLANT");
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let city = crate::lifecycle::apply_found_city(
         &mut w,
         A,
@@ -297,7 +300,6 @@ fn gotm_227_factory_shortage_at_824() {
         [(
             203,
             crate::Notice::CityUnpowered {
-                owner: A,
                 city,
                 required: 5,
                 supplied: 4

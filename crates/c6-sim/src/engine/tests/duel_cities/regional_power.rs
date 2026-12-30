@@ -528,6 +528,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     assert_eq!(live.state(), resumed.state());
     resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
+        sim.runtime_mut().trace = Some(vec![]);
         let mut events = vec![];
         for _ in 0..sim.state().players().slot_count() {
             if sim.state().active_player() == ROME {
@@ -559,7 +560,9 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut().collect_notices_for(CHINA);
     district(&mut w, home, DistrictKind::IndustrialZone);
     district(&mut w, home, DistrictKind::Campus);
     for k in [
@@ -600,7 +603,6 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         );
     }
     let warning = Notice::CityUnpowered {
-        owner: CHINA,
         city: home,
         required: 5,
         supplied: 4,
@@ -621,6 +623,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
     let mut sim =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
+    sim.runtime_mut().collect_notices_for(CHINA);
     let mut events = vec![];
     sim.finish_activation(ROME);
     events.extend(sim.runtime_mut().take_notices());

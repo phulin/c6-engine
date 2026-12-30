@@ -146,7 +146,6 @@ pub(crate) fn reveal_resource(
         w.notify(
             actor,
             crate::Notice::ResourceDiscovered {
-                player: actor,
                 plot,
                 resource: resource.kind,
             },

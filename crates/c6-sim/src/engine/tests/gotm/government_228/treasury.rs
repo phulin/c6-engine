@@ -143,6 +143,7 @@ fn gotm_228_opening_gold() {
     let actor = PlayerId::new(0);
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let gold = |turn: usize| {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
@@ -335,7 +336,7 @@ fn gotm_228_opening_gold() {
         .notices()
         .iter()
         .filter_map(|e| match e {
-            crate::Notice::Government { player, event } if *player == actor => Some(*event),
+            crate::Notice::Government { event } => Some(*event),
             _ => None,
         })
         .collect();

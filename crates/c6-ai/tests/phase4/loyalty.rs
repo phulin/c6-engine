@@ -621,9 +621,7 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
         context
             .take_notices()
             .iter()
-            .filter(
-                |d| matches!(d,c6_sim::Notice::CityLosingLoyalty{player:A,city:id} if *id==city),
-            )
+            .filter(|d| matches!(d,c6_sim::Notice::CityLosingLoyalty {city:id} if *id==city))
             .count()
     };
     assert_eq!(tick(&mut s, &mut context), 1);

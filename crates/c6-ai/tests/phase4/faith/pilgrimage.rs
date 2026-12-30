@@ -354,7 +354,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     for _ in 0..charges {
         let mut restored = reload(&sim);
         let turn = sim.state().turn();
-        let report = sim.trace_decision(A, spread(apostle)).unwrap();
+        sim.execute(A, spread(apostle)).unwrap();
         issue(&mut restored, spread(apostle));
         assert_eq!(sim.state(), restored.state());
         if let Some(v) = sim.state().victory() {
@@ -364,14 +364,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
                 sim.state().cities().get(china).unwrap().majority_religion(),
                 Some(roman)
             );
-            assert!(report.iter().any(|e| matches!(
-                e,
-                c6_sim::Observation::VictoryAchieved {
-                    winner: A,
-                    kind: VictoryKind::Religion,
-                    ..
-                }
-            )));
+
             assert_eq!(reload(&sim).state().victory(), Some(v));
             return;
         }

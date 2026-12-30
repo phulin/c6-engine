@@ -32,6 +32,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut resumed = checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
+        sim.runtime_mut().trace = Some(vec![]);
         let mut events = Vec::new();
         let last = sim
             .state()

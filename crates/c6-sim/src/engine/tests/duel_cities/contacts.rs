@@ -37,7 +37,7 @@ fn field() -> (Simulator, PlotId) {
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     visibility::refresh_all(&mut sim.world_mut());
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     (sim, center)
 }
 
@@ -283,7 +283,7 @@ fn direct_donor_precedes_the_lower_numbered_ally() {
     spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, shift(at, 2), None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        game.runtime.output.clear();
+        game.runtime.changes = Default::default();
         spawn_unit(&mut game.world_mut(), CHINA, UnitKind::Warrior, at, None);
         for player in [ROME, CHINA] {
             assert!(game.state.quest(player, BOLOGNA).is_some());
@@ -398,7 +398,7 @@ fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     w.player_mut(minor)
         .unwrap()
         .set_current_civic(Some(CivicKind::ForeignTrade));
-    w.runtime_mut().output.clear();
+    w.runtime_mut().changes = Default::default();
     progression::grant_civic(&mut w, minor, CivicKind::PoliticalPhilosophy);
     let vote = |report| {
         Command::Progression(ProgressionOrder::QueueCivic {

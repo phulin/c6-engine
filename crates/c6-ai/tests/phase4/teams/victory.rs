@@ -124,17 +124,11 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
         });
         sim.execute(A, Command::EndTurn).unwrap();
         assert!(sim.state().victory().is_none());
-        let events = sim.trace_decision(B, Command::EndTurn).unwrap();
+        sim.execute(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().active_player(), C);
         let result = sim.state().victory().unwrap();
         assert_eq!((result.winner, result.kind), (A, VictoryKind::Diplomacy));
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-                .count(),
-            1
-        );
+
         let mut sim = restore(&sim);
         let view = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(view.victory_options(), opts);
@@ -145,14 +139,9 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
             sim.execute(B, Command::OneMoreTurn).unwrap();
             assert!(sim.trace_decision(B, Command::OneMoreTurn).is_err());
             let mut sim = restore(&sim);
-            let report = sim.trace_decision(C, Command::EndTurn).unwrap();
+            sim.execute(C, Command::EndTurn).unwrap();
             assert_eq!(sim.state().phase(), Phase::Decisions);
             assert_eq!(sim.state().victory(), Some(result));
-            assert!(
-                !report
-                    .iter()
-                    .any(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-            );
         } else {
             assert_eq!(
                 sim.trace_decision(C, Command::OneMoreTurn),
@@ -317,19 +306,12 @@ fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
             hand_visitors(w, host, if host == A { B } else { A }, 1);
         });
         for mut live in [restore(&sim), sim] {
-            let report = live.trace_decision(C, Command::EndTurn).unwrap();
+            live.execute(C, Command::EndTurn).unwrap();
             let result = live.state().victory().unwrap();
             assert_eq!(
                 (result.winner, result.kind),
                 expected,
                 "revived {revive}, teammate {teammate}"
-            );
-            assert_eq!(
-                report
-                    .iter()
-                    .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-                    .count(),
-                1
             );
         }
     }
@@ -381,7 +363,7 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             actor.space.space_stage = 4;
             actor.space.expedition_distance = 49;
         });
-        let events = sim.trace_decision(A, Command::EndTurn).unwrap();
+        sim.execute(A, Command::EndTurn).unwrap();
         let victory = sim.state().victory().unwrap();
         assert_eq!(
             victory.kind,
@@ -390,14 +372,6 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             } else {
                 VictoryKind::Science
             }
-        );
-
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-                .count(),
-            1
         );
     }
 }

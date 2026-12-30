@@ -142,18 +142,14 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     assert!(lifecycle::reconcile_defeats(&mut w).is_empty());
 
     let mut sim = checkpoint(&s);
-    let mut events = vec![];
+
     sim.finish_action();
-    events.extend(sim.runtime_mut().take_notices());
+
     assert_eq!(sim.state().victory(), Some(claim));
     let mut sim = checkpoint(sim.state());
-    let report = sim.trace_decision(ROME, Command::OneMoreTurn).unwrap();
+    sim.execute(ROME, Command::OneMoreTurn).unwrap();
     assert_eq!(sim.state().active_player(), MOHENJO);
-    assert!(
-        report
-            .iter()
-            .all(|e| !matches!(e, crate::Observation::VictoryAchieved { .. }))
-    );
+
     assert_eq!(sim.state().victory(), Some(claim));
 }
 

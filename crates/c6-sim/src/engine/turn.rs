@@ -12,7 +12,7 @@ use crate::{diplomacy, economy, lifecycle, progression, visibility};
 use c6_core::{BitMask64, EntityId, PlayerId};
 
 pub(super) fn align_minors(w: &mut crate::WorldMut<'_>) {
-    let touched = w.runtime().output.diplomacy;
+    let touched = w.runtime().changes.diplomacy;
     if touched.iter_ones().any(|i| {
         w.state()
             .players()
@@ -36,17 +36,12 @@ fn declare_victory(w: &mut crate::WorldMut<'_>, v: crate::state::Victory) {
         progression::ages::on_victory(w);
     }
     w.set_victory(v);
-    w.observe(crate::Observation::VictoryAchieved {
-        winner: v.winner,
-        kind: v.kind,
-        turn: v.turn,
-    });
 }
 
 impl Simulator {
     /// Initial sight and first player's activation.
     pub(super) fn initialize_match(&mut self) {
-        self.runtime.output.clear();
+        self.runtime.changes = Default::default();
         self.initial_arrivals();
 
         let mut world = self.world_mut();
@@ -55,13 +50,13 @@ impl Simulator {
         // Generation records contacts but does not open diplomacy sessions.
         world.close_first_meetings(|_| true);
 
-        self.runtime.output.clear();
+        self.runtime.changes = Default::default();
 
         let first = self.state.active_player();
 
         crate::climate::advance(&mut self.world_mut());
         self.begin_activation(first);
-        self.runtime.output.clear();
+        self.runtime.changes = Default::default();
     }
 
     /// Settle command-level consequences and collect player-facing reports.
@@ -70,8 +65,8 @@ impl Simulator {
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
         let defeated = lifecycle::reconcile_defeats(&mut w);
-        let eliminated = w.runtime().output.eliminated;
-        let treaties = !w.runtime().output.diplomacy.is_empty();
+        let eliminated = w.runtime().changes.eliminated;
+        let treaties = !w.runtime().changes.diplomacy.is_empty();
         if eliminated {
             diplomacy::war::align_minors(&mut w);
         } else {
@@ -91,17 +86,17 @@ impl Simulator {
         // Construction, repair, ownership and suzerainty changes can all
         // satisfy the same requirement, including on the first loaded action.
         if !self.reconciled
-            || w.runtime().output.supply_changed
-            || w.runtime().output.roster_changed
+            || w.runtime().changes.supply_changed
+            || w.runtime().changes.roster_changed
         {
             diplomacy::influence::nalanda(&mut w);
         }
         // Nalanda can grant a technology and reveal a resource.
-        if w.runtime().output.supply_changed || w.runtime().output.roster_changed {
+        if w.runtime().changes.supply_changed || w.runtime().changes.roster_changed {
             economy::reconcile_resource_changes(&mut w);
         }
 
-        if treaties || !w.runtime().output.diplomacy.is_empty() {
+        if treaties || !w.runtime().changes.diplomacy.is_empty() {
             diplomacy::borders::treaties(&mut w);
         }
         self.reconciled = w.state().pending_capture().is_none();
@@ -130,7 +125,7 @@ impl Simulator {
                 .and_then(|()| self.runtime.verify_navigation(self.rules, &self.state))
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
-        self.runtime.output.reset_changes();
+        self.runtime.changes = Default::default();
     }
 
     // Cities::CheckUnhandledCityDecisions runs after diplomacy and before
@@ -545,9 +540,8 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
             Moment::First(crate::state::MomentKey::RiverFloodPrevented),
         );
     }
-    let mut events = vec![];
+
     sim.settle_round_boundary();
-    events.extend(sim.runtime_mut().take_notices());
 
     assert_eq!(
         sim.state

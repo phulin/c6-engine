@@ -14,6 +14,7 @@ const BOLOGNA: PlayerId = PlayerId::new(3);
 fn activate(state: &GameState) -> (Simulator, Vec<Observation>) {
     let run = |snapshot| {
         let mut sim = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
+        sim.runtime_mut().trace = Some(vec![]);
         let mut events = vec![];
         sim.finish_activation(ROME);
         events.extend(sim.runtime_mut().take_trace());

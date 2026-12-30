@@ -3,23 +3,7 @@ use super::*;
 use crate::state::MomentKey::*;
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
 use c6_core::DistrictKind;
-use c6_rules::{Age, Dedication, Dedication::*};
-
-fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
-    context
-        .trace()
-        .iter()
-        .filter_map(|entry| match *entry {
-            crate::Observation::EraScoreAwarded {
-                player,
-                points,
-                dedication,
-                ..
-            } if player == actor => Some((points, dedication)),
-            _ => None,
-        })
-        .collect()
-}
+use c6_rules::{Age, Dedication::*};
 
 #[test]
 fn conquest_uses_retained_size_and_preserves_religious_pressure() {
@@ -88,6 +72,8 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
     for state in [&mut s, &mut copy] {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
+        let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
+        let before = score(w.state(), CHINA);
         transfer(&mut w, city, CHINA, 100);
         assert!(
             w.state()
@@ -101,16 +87,14 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         );
         assert!(w.state().history().contains(&(CHINA, CitySize(20))));
         assert!(!w.state().history().contains(&(CHINA, CitySize(15))));
-        assert_eq!(
-            points(&context, CHINA),
-            [(1, Some(HeartbeatOfSteam)), (2, None)]
-        );
+        assert_eq!(score(w.state(), CHINA) - before, 3);
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
+        let before_rome = score(w.state(), ROME);
         transfer(&mut w, city, ROME, 100);
         transfer(&mut w, city, CHINA, 100);
-        assert_eq!(points(&context, ROME), [(2, None), (1, None)]);
-        assert_eq!(points(&context, CHINA), [(1, Some(HeartbeatOfSteam))]);
+        assert_eq!(score(w.state(), ROME) - before_rome, 3);
+        assert_eq!(score(w.state(), CHINA) - before, 4);
     }
     assert_eq!(s, copy);
 }
@@ -143,7 +127,7 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
                 .unwrap()
                 .has_building(c6_core::BuildingKind::Palace)
         );
-        assert_eq!(points(&context, ROME), [(1, Some(d))]);
+
         let mut w = s.world_mut(&mut context);
         ages::advance(&mut w, Era::Medieval);
         let p = w.state().players().get(ROME).unwrap();

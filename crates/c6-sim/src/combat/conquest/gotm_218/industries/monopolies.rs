@@ -245,7 +245,10 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
     let r = enabled();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_with_rules(&r, &mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let mode = r.industry.as_ref().unwrap();
     let k = resource(&r, "cocoa");
@@ -258,11 +261,10 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
             .into_iter()
             .filter_map(|d| match d {
                 crate::Notice::EnterpriseOpportunity {
-                    player,
                     resource,
                     opportunity,
                 } => {
-                    assert_eq!((player, resource), (a, k));
+                    assert_eq!(resource, k);
                     Some(opportunity)
                 }
                 _ => None,

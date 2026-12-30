@@ -282,11 +282,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         // Fixed-point division erases the extra tick for a loss above one.
         assert_eq!(f.turns_until_starvation, Some(1));
         let events = replay(&mut test, A, Command::EndTurn);
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, Notice::CityGrowth(row) if row.player == B))
-        );
+        assert!(!events.iter().any(|e| matches!(e, Notice::CityGrowth(_))));
         let c = test.state().cities().get(city).unwrap();
         let owner = PlayerView::from_simulator(&test, B).unwrap();
         assert_eq!(
@@ -602,7 +598,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     assert!(
         !events
             .iter()
-            .any(|event| matches!(event, Notice::CityPopulation(row) if row.player==B))
+            .any(|event| matches!(event, Notice::CityPopulation(_)))
     );
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     let c = v.own_city(city).unwrap();

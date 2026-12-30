@@ -346,6 +346,7 @@ fn training_population_retries_idle_workers_before_food() {
     let r = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let item = ProductionItem::Unit(UnitKind::Warrior);
     order(&mut w, city, item);
@@ -847,6 +848,7 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let p = w.player_mut(actor).unwrap();
     p.leader = Some(Leader::JohnCurtin);
@@ -891,7 +893,10 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     let r = stock_rules();
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let dark = r
         .policies
         .iter()
@@ -935,7 +940,10 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     let r = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let site = PlotId::new(41);
     let wonder = r
         .wonders

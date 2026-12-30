@@ -14,10 +14,7 @@ fn government_events(events: &[c6_sim::Notice]) -> Vec<GovernmentEvent> {
     events
         .iter()
         .filter_map(|e| match e {
-            c6_sim::Notice::Government { player, event } => {
-                assert_eq!(*player, A);
-                Some(*event)
-            }
+            c6_sim::Notice::Government { event } => Some(*event),
             _ => None,
         })
         .collect()

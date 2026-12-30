@@ -666,18 +666,9 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             before + 3
         );
         assert_eq!(events, restored.trace_decision(A, play.clone()).unwrap());
-        let (stars, tourism, retired) = events
-            .iter()
-            .find_map(|e| match e {
-                c6_sim::Observation::ConcertPerformed {
-                    stars,
-                    tourism,
-                    retired,
-                    ..
-                } => Some((*stars, *tourism, *retired)),
-                _ => None,
-            })
-            .unwrap();
+        let stars = sim.state().intelligence().concerts.last().unwrap().stars;
+        let retired = c6_rules::ConcertResult::STOCK[6 - stars as usize].retires;
+        let tourism = sim.state().players().get(A).unwrap().cumulative_tourism[B.index()] as i32;
         let base = [0, 375, 1000, 375, 1250, 500, 1500][stars as usize];
         assert_eq!(tourism, if war { base } else { base * 3 / 2 });
         assert_eq!(

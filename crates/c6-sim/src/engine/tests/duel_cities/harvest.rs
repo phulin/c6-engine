@@ -344,7 +344,6 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     use crate::state::reports::{BuilderChange, BuilderReport};
     let event = |change| {
         Notice::Builder(BuilderReport {
-            player: ROME,
             unit: builder,
             change,
         })

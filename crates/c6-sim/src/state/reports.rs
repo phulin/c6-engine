@@ -28,7 +28,6 @@ pub enum GovernmentEvent {
 /// when the worker is removed before the command returns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuilderReport {
-    pub player: PlayerId,
     pub unit: UnitId,
     pub change: BuilderChange,
 }
@@ -64,7 +63,6 @@ pub enum CityPlotChange {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityPlotReport {
-    pub player: PlayerId,
     pub city: CityId,
     pub plot: PlotId,
     pub change: CityPlotChange,
@@ -85,7 +83,6 @@ pub enum WonderNotice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderReport {
-    pub player: PlayerId,
     pub kind: c6_core::WonderKind,
     pub notice: WonderNotice,
 }
@@ -93,7 +90,6 @@ pub struct WonderReport {
 /// Private notification for a new post on dispatch or successful return.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TradingPostReport {
-    pub player: PlayerId,
     pub city: CityId,
     pub plot: PlotId,
     pub immediate: bool,
@@ -110,7 +106,6 @@ pub enum GrowthWarning {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GrowthReport {
-    pub player: PlayerId,
     pub city: CityId,
     pub warning: GrowthWarning,
 }
@@ -126,7 +121,6 @@ pub enum CityReligionChange {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityReligionReport {
-    pub player: PlayerId,
     pub city: CityId,
     pub change: CityReligionChange,
 }
@@ -135,7 +129,6 @@ pub struct CityReligionReport {
 /// trigger several reports before the city's growth step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityPopulationReport {
-    pub player: PlayerId,
     pub city: CityId,
     pub population: u16,
 }
@@ -152,7 +145,6 @@ pub enum VillageTrigger {
 /// a Eureka with no remaining technologies). Only for the receiving seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VillageReward {
-    pub player: PlayerId,
     pub plot: PlotId,
     pub trigger: VillageTrigger,
     pub category: c6_rules::villages::Category,

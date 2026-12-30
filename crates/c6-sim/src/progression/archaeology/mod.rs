@@ -162,7 +162,7 @@ pub(crate) fn extract(
     w.set_resource(plot, ResourceKind::NONE);
     // ExtractArtifact::Start sends the owner a blocking notification
     // before assigning a Great Work or dispatching OnArtifactExtracted.
-    w.notify(actor, Notice::ArtifactChoiceRequired { player: actor });
+    w.notify(actor, Notice::ArtifactChoiceRequired);
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
     let created = w.state().archaeology().definition_counts();

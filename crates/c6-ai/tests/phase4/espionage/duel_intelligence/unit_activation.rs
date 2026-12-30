@@ -33,7 +33,10 @@ fn replay(mut state: GameState, actor: PlayerId) -> Simulator {
     assert_eq!(live.state(), resumed.state());
     assert_eq!(live.state().active_player(), actor);
     live.runtime().verify_matches_rebuild(live.state()).unwrap();
-    assert!(!events.iter().any(|e|matches!(e,Notice::SpyMissionResolved{player,..}|Notice::SpyEscapeRequired{player,..} if *player==actor)));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Notice::SpyMissionResolved { .. } | Notice::SpyEscapeRequired { .. }
+    )));
     live
 }
 

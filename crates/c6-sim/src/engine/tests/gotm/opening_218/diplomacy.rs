@@ -65,19 +65,19 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         },
     );
     assert!(w.state().diplomacy().has_open_borders(b, a));
-    let mut events = vec![];
+
     war::declare_with_cause(&mut w, a, b, WarCause::Surprise);
-    events.extend(w.runtime_mut().take_trace());
+
     assert!(!w.state().diplomacy().has_open_borders(b, a));
     w.set_active_player(b);
     assert!(deals::after_tax(&mut w));
-    events.extend(w.runtime_mut().take_trace());
+
     assert!(w.state().diplomacy().deals().is_empty());
     assert!(!w.state().diplomacy().has_met(c, bol));
     w.set_turn(97);
     w.set_active_player(a);
     war::declare_with_cause(&mut w, a, c, WarCause::Surprise);
-    events.extend(w.runtime_mut().take_trace());
+
     assert_eq!(w.state().diplomacy().war_starts(bol), 2);
     assert!(
         w.state()
@@ -205,6 +205,7 @@ fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last(
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut().trace = Some(vec![]);
     add_minors(&mut w, 14);
     let [a, b, old, challenger, minor, nine, z, m, bol] =
         [0, 2, 5, 6, 8, 9, 11, 12, 14].map(PlayerId::new);

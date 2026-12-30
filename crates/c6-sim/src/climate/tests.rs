@@ -31,10 +31,11 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let mut events = Vec::new();
     // 763 coal -> 2502, less 20% from light clearing -> 2001.
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
-    w.runtime_mut().take_notices();
     for n in 1..=7u8 {
         w.set_turn(u32::from(n) + 1);
         advance(&mut w);
@@ -144,8 +145,6 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         consume(&mut w, A, ResourceKind::Oil, 1, Usage::Unit);
         consume(&mut w, A, ResourceKind::Coal, 0, Usage::Power);
         consume(&mut w, A, ResourceKind::Coal, -1, Usage::Power);
-        let mut events = Vec::new();
-        events.extend(w.runtime_mut().take_notices());
 
         let c = w.state().climate();
         let account = c.account(A).unwrap();
@@ -210,11 +209,12 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let start = w.state().start_turn();
     assert_eq!(w.state().turn(), start);
     assert!(start > 2);
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
-    w.runtime_mut().take_notices();
     let rng = *w.gameplay_rng();
     let mut events = Vec::new();
     advance(&mut w);

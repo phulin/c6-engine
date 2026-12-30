@@ -55,18 +55,9 @@ pub struct SightEdit<'a> {
     pub remembered: &'a mut [RememberedPlot],
 }
 
-/// Transient command results and changes awaiting reconciliation.
+/// Dirty flags used by the simulation to reconcile an action.
 #[derive(Default, Debug, Clone)]
-pub(crate) struct Output {
-    pub(crate) recipient: Option<PlayerId>,
-    pub(crate) notices: Vec<crate::Notice>,
-    pub(crate) trace: Option<Vec<crate::Observation>>,
-    #[cfg(feature = "native-replay")]
-    pub(crate) tech_choices: c6_core::BitMask64,
-    #[cfg(feature = "native-replay")]
-    pub(crate) civic_choices: Vec<(PlayerId, c6_core::CivicKind)>,
-    #[cfg(feature = "native-replay")]
-    pub(crate) policy_choices: c6_core::BitMask64,
+pub(crate) struct Changes {
     pub eliminated: bool,
 
     pub supply_changed: bool,
@@ -75,30 +66,6 @@ pub(crate) struct Output {
     pub random_access: bool,
 
     pub diplomacy: c6_core::BitMask64,
-}
-
-impl Output {
-    pub fn clear(&mut self) {
-        self.notices.clear();
-        if let Some(v) = &mut self.trace {
-            v.clear();
-        }
-        #[cfg(feature = "native-replay")]
-        {
-            self.tech_choices = c6_core::BitMask64::EMPTY;
-            self.policy_choices = c6_core::BitMask64::EMPTY;
-            self.civic_choices.clear();
-        }
-        self.reset_changes();
-    }
-
-    pub(crate) fn reset_changes(&mut self) {
-        self.eliminated = false;
-        self.supply_changed = false;
-        self.roster_changed = false;
-        self.random_access = false;
-        self.diplomacy = c6_core::BitMask64::EMPTY;
-    }
 }
 
 pub struct WorldMut<'a> {
@@ -127,10 +94,10 @@ impl<'a> WorldMut<'a> {
     }
 
     pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
-        self.runtime.output.notify(player, notice);
+        self.runtime.notify(player, notice);
     }
     pub(crate) fn observe(&mut self, outcome: crate::Observation) {
-        self.runtime.output.observe(outcome);
+        self.runtime.observe(outcome);
     }
     pub fn as_world(&self) -> crate::World<'_> {
         crate::World::from_parts(self.rules, self.state, self.runtime)
@@ -167,7 +134,7 @@ impl<'a> WorldMut<'a> {
         if routes {
             self.invalidate_waypoints();
         }
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
         let (s, rt) = (&*self.state, &mut *self.runtime);
         rt.nav.reset();
         if !rt.is_live() {
@@ -201,19 +168,19 @@ impl<'a> WorldMut<'a> {
     }
     #[inline]
     pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
-        self.runtime.output.random_access = true;
+        self.runtime.changes.random_access = true;
         &mut self.state.rng.gameplay
     }
 
     #[inline]
     pub fn map_rng(&mut self) -> &mut c6_core::StockRng {
-        self.runtime.output.random_access = true;
+        self.runtime.changes.random_access = true;
         &mut self.state.rng.map
     }
 
     #[inline]
     pub fn policy_rng(&mut self) -> &mut Rng {
-        self.runtime.output.random_access = true;
+        self.runtime.changes.random_access = true;
         &mut self.state.rng.policy
     }
 
@@ -282,7 +249,7 @@ impl<'a> WorldMut<'a> {
         for (_, p) in self.state.players.iter_mut() {
             p.cumulative_tourism.resize(n, 0);
         }
-        self.runtime.output.roster_changed = true;
+        self.runtime.changes.roster_changed = true;
         id
     }
 
@@ -317,14 +284,6 @@ impl<'a> WorldMut<'a> {
             if let Some(source) = quest {
                 p.ages.quest_scores.add(source, points);
             }
-            self.runtime
-                .output
-                .observe(crate::Observation::EraScoreAwarded {
-                    player,
-                    points,
-                    total,
-                    dedication: quest.map(crate::state::EraQuest::dedication),
-                });
         }
     }
 
@@ -532,7 +491,7 @@ impl<'a> WorldMut<'a> {
                 p.unassign_governor(city_id);
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
-                self.runtime.output.diplomacy_changed(id, owner);
+                self.runtime.changes.diplomacy_changed(id, owner);
             }
             if assigned || old_len != p.governors.sites.len() {
                 self.runtime.nav.reset();
@@ -888,7 +847,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn congress_mut(&mut self) -> &mut crate::state::congress::Congress {
-        self.runtime.output.supply_changed = true;
+        self.runtime.changes.supply_changed = true;
         &mut self.state.congress
     }
 
@@ -898,7 +857,7 @@ impl<'a> WorldMut<'a> {
         self.alliance_sight(a, b, old);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(a, b);
+        self.runtime.changes.diplomacy_changed(a, b);
     }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         let old = self.state.diplomacy.get(a, b);
@@ -914,7 +873,7 @@ impl<'a> WorldMut<'a> {
         {
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.output.diplomacy_changed(a, b);
+            self.runtime.changes.diplomacy_changed(a, b);
         }
     }
 
@@ -938,7 +897,7 @@ impl<'a> WorldMut<'a> {
         }
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(a, b);
+        self.runtime.changes.diplomacy_changed(a, b);
     }
 
     /// Publish one additional item on an already enacted payment schedule.
@@ -970,7 +929,7 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.refresh_agreements(a, b);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(a, b);
+        self.runtime.changes.diplomacy_changed(a, b);
     }
 
     pub fn remove_deal(&mut self, index: usize) {
@@ -990,7 +949,7 @@ impl<'a> WorldMut<'a> {
         }
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(a, b);
+        self.runtime.changes.diplomacy_changed(a, b);
     }
 
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
@@ -1014,7 +973,7 @@ impl<'a> WorldMut<'a> {
             }
             self.state.waypoints.clear();
             self.runtime.nav.reset();
-            self.runtime.output.diplomacy_changed(a, b);
+            self.runtime.changes.diplomacy_changed(a, b);
         }
     }
 
@@ -1022,7 +981,7 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.set_open_borders(host, visitor, open);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(host, visitor);
+        self.runtime.changes.diplomacy_changed(host, visitor);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
@@ -1047,7 +1006,7 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(sender, city_state);
+        self.runtime.changes.diplomacy_changed(sender, city_state);
     }
 
     pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
@@ -1059,7 +1018,7 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.remove_envoys(sender, city_state, n);
         self.state.waypoints.clear();
         self.runtime.nav.reset();
-        self.runtime.output.diplomacy_changed(sender, city_state);
+        self.runtime.changes.diplomacy_changed(sender, city_state);
     }
 
     /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.
@@ -1094,21 +1053,7 @@ impl<'a> WorldMut<'a> {
     }
 }
 
-impl Output {
-    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
-        if self.recipient == Some(player) || (cfg!(test) && self.recipient.is_none()) {
-            self.notices.push(notice);
-        }
-    }
-    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
-        #[cfg(test)]
-        if self.recipient.is_none() {
-            self.trace.get_or_insert_default();
-        }
-        if let Some(trace) = &mut self.trace {
-            trace.push(outcome);
-        }
-    }
+impl Changes {
     fn diplomacy_changed(&mut self, a: PlayerId, b: PlayerId) {
         self.supply_changed = true;
 

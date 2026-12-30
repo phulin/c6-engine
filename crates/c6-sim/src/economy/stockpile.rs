@@ -390,13 +390,7 @@ pub(crate) fn check_notifications(w: &mut crate::WorldMut<'_>, actor: PlayerId) 
         if rules.resource(resource).class == ResourceClass::Strategic
             && player.resource_rate(resource).net() < 0
         {
-            rt.output.notify(
-                player.id,
-                crate::Notice::NegativeResourceRate {
-                    player: player.id,
-                    resource,
-                },
-            );
+            rt.notify(player.id, crate::Notice::NegativeResourceRate { resource });
         }
     }
 }

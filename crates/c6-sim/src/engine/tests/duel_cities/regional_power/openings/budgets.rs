@@ -6,6 +6,7 @@ use c6_core::{
 use economy::treasury::gold_budget;
 
 fn check(sim: &mut Simulator) -> PowerForecast {
+    sim.runtime_mut().collect_notices_for(ROME);
     let r = stock_rules();
     assert_eq!(sim.state().active_player(), ROME);
     let s = sim.snapshot();
@@ -14,6 +15,7 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     let mut restored =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
+    restored.runtime_mut().collect_notices_for(ROME);
     sim.runtime_mut().take_notices();
     sim.finish_activation(ROME);
     let actual_events = sim.runtime_mut().take_notices();
@@ -216,9 +218,8 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     assert_eq!(preview.opening.tax.outgoing, 300);
     assert_eq!(preview.gold_budget.outgoing, 100);
     assert!(preview.opening_income_q8.research().culture < initial.culture);
-    let mut events = vec![];
+
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_notices());
 
     assert_eq!(sim.state().diplomacy().deals().len(), 1);
     assert_eq!(sim.state().cities().get(city).unwrap().luxury_amenities, 0);

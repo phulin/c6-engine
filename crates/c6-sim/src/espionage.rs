@@ -693,7 +693,6 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
         world.notify(
             actor,
             Notice::SpyMissionResolved {
-                player: actor,
                 spy: index as u16,
                 city: s.city,
                 mission: Mission::Travel,
@@ -823,7 +822,6 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         world.notify(
             actor,
             Notice::SpyEscapeRequired {
-                player: actor,
                 spy: index as u16,
                 city: s.city,
                 mission,
@@ -868,7 +866,6 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     world.notify(
         actor,
         Notice::SpyMissionResolved {
-            player: actor,
             spy: index as u16,
             city: s.city,
             mission,

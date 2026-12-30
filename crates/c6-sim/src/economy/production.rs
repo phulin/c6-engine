@@ -533,7 +533,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         ..
     } = gain
     {
-        rt.output.observe(crate::Observation::ProductionCredited {
+        rt.observe(crate::Observation::ProductionCredited {
             city: id,
             item,
             added: credit,

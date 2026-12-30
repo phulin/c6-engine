@@ -663,7 +663,6 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
             }
         ]
         .map(|notice| WonderReport {
-            player: ROME,
             kind: WonderKind::Pyramids,
             notice
         })

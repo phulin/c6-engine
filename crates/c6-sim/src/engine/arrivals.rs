@@ -239,7 +239,7 @@ mod tests {
 
         assert!(sim.state.units().get(id).unwrap().can_promote());
         assert_eq!(sim.state.rng().gameplay.call_count(), calls);
-        sim.runtime.output.clear();
+        sim.runtime.changes = Default::default();
         sim.world_mut().move_unit(id, EXIT);
 
         assert!(sim.state.units().get(id).unwrap().can_promote());

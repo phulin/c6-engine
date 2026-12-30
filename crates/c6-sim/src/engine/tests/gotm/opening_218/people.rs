@@ -28,6 +28,8 @@ fn gotm_218_opening_person_actions() {
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let p = PlotId::new;
     w.set_active_player(a);
@@ -112,7 +114,6 @@ fn gotm_218_opening_person_actions() {
             assert_eq!(
                 reports.next(),
                 Some(&Notice::ResourceDiscovered {
-                    player: a,
                     plot: p(2877),
                     resource: ResourceKind::Oil
                 })

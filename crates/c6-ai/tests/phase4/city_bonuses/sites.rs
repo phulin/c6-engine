@@ -181,12 +181,14 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
         )
     });
     let before = sim.snapshot();
-    let report = sim.trace_decision(A, build(first, Nalanda)).unwrap();
-    let techs: Vec<_> = report
+    sim.execute(A, build(first, Nalanda)).unwrap();
+    let techs: Vec<_> = r
+        .techs
         .iter()
-        .filter_map(|e| match e {
-            c6_sim::Observation::TechCompleted { player, tech } if *player == A => Some(*tech),
-            _ => None,
+        .map(|d| d.kind)
+        .filter(|&t| {
+            sim.state().players().get(A).unwrap().has_tech(t)
+                && !before.players().get(A).unwrap().has_tech(t)
         })
         .collect();
     assert_eq!(techs.len(), 1);
@@ -236,12 +238,8 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
     w.add_envoys(B, C, 4);
     w.set_improvement_pillaged(plot(4), false);
     let mut sim = Simulator::from_snapshot(s);
-    let events = step(&mut sim, next, 2);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e,c6_sim::Observation::TechCompleted{player,..} if *player==A))
-    );
+    step(&mut sim, next, 2);
+
     assert_eq!(
         sim.state().players().get(A).unwrap().nalanda_reward,
         NalandaReward::Granted

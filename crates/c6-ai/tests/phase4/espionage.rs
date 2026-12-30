@@ -902,7 +902,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e,Notice::SpyMissionResolved{outcome,..} if *outcome==result))
+                .any(|e| matches!(e,Notice::SpyMissionResolved {outcome,..} if *outcome==result))
         );
         assert_eq!(
             after.state().diplomacy().promise(B, A, Espionage).incursion,

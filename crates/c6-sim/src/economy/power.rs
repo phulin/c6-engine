@@ -701,7 +701,6 @@ pub(crate) fn dispatch(
             world.notify(
                 actor,
                 crate::Notice::CityUnpowered {
-                    owner: actor,
                     city: load.city,
                     required: load.demand,
                     supplied: load.supplied,

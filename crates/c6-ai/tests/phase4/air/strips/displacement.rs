@@ -304,7 +304,7 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             .collect();
         if village && owner == A {
             assert_eq!(rewards.len(), 1);
-            assert_eq!(rewards[0].player, owner);
+
             assert_eq!(
                 rewards[0].trigger,
                 c6_sim::state::reports::VillageTrigger::Unit(guard)

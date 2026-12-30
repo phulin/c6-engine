@@ -29,6 +29,8 @@ fn gotm_218_opening_through_foreign_trade() {
     let mut state = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_with_rules(r, &mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let capital = &pair["cities"][0];

@@ -31,7 +31,7 @@ impl WorldMut<'_> {
         if teams.all(|team| Some(team) == survivor) {
             self.state.victory_order.sole_survivor = survivor;
         }
-        self.runtime.output.eliminated = true;
+        self.runtime.changes.eliminated = true;
     }
 
     pub fn revive(&mut self, id: PlayerId) {

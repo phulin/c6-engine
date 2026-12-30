@@ -124,21 +124,20 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         if previous == A {
             sim.execute(QIN, Command::ForceEndTurn).unwrap();
         }
-        let events = sim.trace_decision(previous, Command::ForceEndTurn).unwrap();
-        let reports: Vec<_> = events.into_iter().filter(|e| matches!(e,
-            c6_sim::Observation::TechCompleted {player,..} | c6_sim::Observation::CivicCompleted {player,..} if *player==actor)).collect();
-        assert_eq!(
-            reports,
-            [
-                c6_sim::Observation::TechCompleted {
-                    player: actor,
-                    tech: TechKind::Archery
-                },
-                c6_sim::Observation::CivicCompleted {
-                    player: actor,
-                    civic: CivicKind::Craftsmanship
-                }
-            ]
+        sim.execute(previous, Command::ForceEndTurn).unwrap();
+        assert!(
+            sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .has_tech(TechKind::Archery)
+        );
+        assert!(
+            sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .has_civic(CivicKind::Craftsmanship)
         );
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(p.current_tech, Some(TechKind::Mining));

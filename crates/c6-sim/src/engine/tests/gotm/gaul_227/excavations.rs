@@ -45,6 +45,8 @@ fn gotm_227_excavation_reports_and_museum() {
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let city = crate::lifecycle::apply_found_city(
         &mut w,
         A,
@@ -109,15 +111,6 @@ fn gotm_227_excavation_reports_and_museum() {
         assert_eq!(artifact.kind as u32, num(&row[3]));
         assert_eq!(artifact.origin, actor);
 
-        assert!(matches!(
-            w.runtime().trace().last(),
-            Some(crate::Observation::EraScoreAwarded {
-                player: A,
-                points: 1,
-                dedication: None,
-                ..
-            })
-        ));
         assert_eq!(
             events
                 .iter()
@@ -173,6 +166,8 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         w.add_player(Player::new(
             PlayerId::NONE,

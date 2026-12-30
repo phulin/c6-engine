@@ -751,7 +751,7 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let order = Command::Movement(MovementOrder::MoveTo { unit, destination });
     assert!(leg(&mut sim, order).is_empty());
     for terrain_change in [false, true] {
@@ -790,7 +790,7 @@ fn a_road_only_reprices_orders_that_use_its_plot() {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let order = Command::Movement(MovementOrder::MoveTo {
         unit,
         destination: next,
@@ -970,7 +970,7 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let mut w = sim.world_mut();
     w.set_waypoints(
         builder,
@@ -1019,7 +1019,7 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        sim.runtime.output.clear();
+        sim.runtime.changes = Default::default();
         let mut w = sim.world_mut();
         w.set_waypoints(
             builder,
@@ -1088,7 +1088,7 @@ fn rejoin_civilian_route(rough: bool) {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     sim.world_mut().set_waypoints(
         civilian,
         [destination, next]
@@ -1124,7 +1124,7 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let tomorrow = sim.state.turn() + 1;
     sim.world_mut().set_waypoints(
         id,
@@ -1193,7 +1193,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        sim.runtime.output.clear();
+        sim.runtime.changes = Default::default();
         if cached {
             let turn = sim.state.turn() + 1;
             let path = if civilian && blocker.is_none() {
@@ -1247,7 +1247,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        sim.runtime.output.clear();
+        sim.runtime.changes = Default::default();
         sim.world_mut().set_waypoints(
             waiting,
             [destination, next]
@@ -1374,7 +1374,7 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             };
             u.has_moved = true;
         });
-        sim.runtime.output.clear();
+        sim.runtime.changes = Default::default();
         let turn = sim.state.turn();
         sim.world_mut().set_waypoints(
             id,
@@ -1418,7 +1418,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
         s.state.units().get(unit).unwrap().plot
     };
     assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     sim.world_mut().set_waypoints(
         unit,
         [destination, stop]
@@ -1525,7 +1525,7 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    sim.runtime.output.clear();
+    sim.runtime.changes = Default::default();
     let tomorrow = sim.state.turn() + 1;
     sim.world_mut().set_waypoints(
         builder,

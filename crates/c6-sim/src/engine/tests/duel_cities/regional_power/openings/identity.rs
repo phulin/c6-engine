@@ -266,6 +266,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
         .is_none()
     );
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.runtime_mut().trace = Some(vec![]);
     let mut events = vec![];
     sim.finish_activation(ROME);
     events.extend(sim.runtime_mut().take_trace());

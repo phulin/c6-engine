@@ -68,7 +68,7 @@ mod tests {
         w.initialize_first_impressions(4);
         assert_eq!(w.state().rng().gameplay.call_count(), 768);
         assert_eq!(w.state().rng().gameplay.seed(), 4258001662);
-        assert!(w.runtime().output.random_access);
+        assert!(w.runtime().changes.random_access);
         use PlayerKind::*;
         let ids = [Major, Major, CityState, CityState, Barbarian, FreeCities].map(|kind| {
             w.add_player(Player::new(

@@ -9,20 +9,10 @@ const POINT: i64 = 256 * TICK;
 
 fn acquired(city: CityId, id: u32) -> Notice {
     Notice::CityPlot(c6_sim::state::reports::CityPlotReport {
-        player: A,
         city,
         plot: PlotId::new(id),
         change: c6_sim::state::reports::CityPlotChange::Acquired,
     })
-}
-
-fn moment(points: u32, total: u32) -> c6_sim::Observation {
-    c6_sim::Observation::EraScoreAwarded {
-        player: A,
-        points,
-        total,
-        dedication: None,
-    }
 }
 
 fn wonder(name: &str) -> WonderKind {
@@ -123,7 +113,6 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     for tech in pool {
         if tech == TechKind::Construction {
             expected.push(Notice::ResearchBoosted {
-                player: A,
                 reward: c6_rules::boosts::Reward::Inspiration(civic),
                 progress_before: 131,
             });
@@ -167,12 +156,10 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
             acquired(city, 49),
             acquired(city, 123),
             Notice::ResearchBoosted {
-                player: A,
                 reward: c6_rules::boosts::Reward::Eureka(boosts.industrial_wonder),
                 progress_before: 0
             },
             Notice::ResearchBoosted {
-                player: A,
                 reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
                 progress_before: 0
             },
@@ -310,7 +297,6 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
                 player: A,
                 civic: CivicKind::CodeOfLaws
             },
-            moment(4, 5),
             c6_sim::Observation::ProductionCompleted { city, item },
         ]
     );
@@ -354,13 +340,11 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for d in pending {
         expected.push(Notice::ResearchBoosted {
-            player: A,
             reward: c6_rules::boosts::Reward::Eureka(d.kind),
             progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
         });
         if d.kind == TechKind::Construction {
             expected.push(Notice::ResearchBoosted {
-                player: A,
                 reward: c6_rules::boosts::Reward::Inspiration(CivicKind::GamesAndRecreation),
                 progress_before: 0,
             });
@@ -368,12 +352,10 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     }
     let boosts = r.boosts.as_ref().unwrap();
     expected.push(Notice::ResearchBoosted {
-        player: A,
         reward: c6_rules::boosts::Reward::Inspiration(boosts.wonder),
         progress_before: 0,
     });
     expected.push(Notice::ResearchBoosted {
-        player: A,
         reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
         progress_before: 0,
     });
@@ -399,15 +381,14 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
         p.set_tech_progress_precise(TechKind::Mining.index(), 25 * POINT - TICK);
         p.set_science_overflow_precise(19 * TICK);
     });
-    let report = sim
-        .trace_decision(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(
-        report,
-        vec![c6_sim::Observation::TechCompleted {
-            player: A,
-            tech: TechKind::Mining
-        }]
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .has_tech(TechKind::Mining)
     );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.science_overflow_precise(), 500 * POINT - TICK);

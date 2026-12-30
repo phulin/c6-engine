@@ -145,7 +145,7 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
     w.edit_age(QIN, |a| a.era_score = golden);
     w.set_turn(81);
     assert!(ages::begin_round(&mut w).is_empty());
-    w.runtime_mut().take_trace();
+    w.runtime_mut().trace = Some(vec![]);
     let mut events = vec![];
     congress::advance(&mut w);
     events.extend(w.runtime_mut().take_trace());
@@ -211,11 +211,14 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
     grant_civic(&mut w, QIN, civic);
     assert_eq!(w.state().players().get(QIN).unwrap().era, Era::Ancient);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    let events = sim.trace_decision(ROME, crate::Command::EndTurn).unwrap();
-    assert!(events.contains(&crate::Observation::TechCompleted {
-        player: QIN,
-        tech: TechKind::IronWorking
-    }));
+    sim.execute(ROME, crate::Command::EndTurn).unwrap();
+    assert!(
+        sim.state()
+            .players()
+            .get(QIN)
+            .unwrap()
+            .has_tech(TechKind::IronWorking)
+    );
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.governor_titles, titles + 1);
     assert_eq!(p.era, Era::Medieval);
@@ -306,7 +309,7 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
     p.set_governor_titles(limit - 1);
     p.set_civics(r.civic(CivicKind::EarlyEmpire).prereqs);
     p.set_current_civic(Some(CivicKind::EarlyEmpire));
-    w.runtime_mut().take_trace();
+    w.runtime_mut().trace = Some(vec![]);
     for civic in [CivicKind::EarlyEmpire, CivicKind::StateWorkforce] {
         w.player_mut(ROME).unwrap().consider_governors();
         grant_civic(&mut w, ROME, civic);

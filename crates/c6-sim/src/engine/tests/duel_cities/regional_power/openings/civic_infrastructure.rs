@@ -7,6 +7,7 @@ use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
 fn activate(s: &GameState) -> (Simulator, Vec<crate::Notice>) {
     let run = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.runtime_mut().collect_notices_for(ROME);
         let mut events = vec![];
         sim.finish_activation(ROME);
         events.extend(sim.runtime_mut().take_notices());

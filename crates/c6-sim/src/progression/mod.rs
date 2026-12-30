@@ -509,15 +509,7 @@ fn set_science(
     boosts::researched(world, actor, tech);
     world.player_mut(actor).unwrap().finish_tech(tech);
     #[cfg(feature = "native-replay")]
-    world
-        .runtime_mut()
-        .output
-        .tech_choices
-        .insert(actor.index());
-    world.observe(crate::Observation::TechCompleted {
-        player: actor,
-        tech,
-    });
+    world.runtime_mut().tech_choices.insert(actor.index());
     Some(tech)
 }
 
@@ -637,11 +629,7 @@ fn set_culture(
     // A completion waives the price but leaves the last actual swap intact.
     p.policy_unlocked_this_turn = true;
     #[cfg(feature = "native-replay")]
-    world
-        .runtime_mut()
-        .output
-        .civic_choices
-        .push((actor, civic));
+    world.runtime_mut().civic_choices.push((actor, civic));
     world.observe(crate::Observation::CivicCompleted {
         player: actor,
         civic,

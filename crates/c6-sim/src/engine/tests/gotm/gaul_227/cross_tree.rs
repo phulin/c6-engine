@@ -62,20 +62,6 @@ fn gotm_227_cross_tree_research_before_the_launches() {
         expected.push((turn, kind));
         pos
     };
-    let reports = |w: &mut WorldMut<'_>| {
-        let mut events = vec![];
-        events.extend(w.runtime_mut().take_trace());
-        events
-            .into_iter()
-            .filter(|e| {
-                matches!(
-                    e,
-                    crate::Observation::CivicCompleted { .. }
-                        | crate::Observation::TechCompleted { .. }
-                )
-            })
-            .collect::<Vec<_>>()
-    };
     // A one-tick shortfall makes the Eureka decisive. Only the order
     // of ownership and the closing flags are recorded.
     w.set_turn(139);
@@ -91,52 +77,22 @@ fn gotm_227_cross_tree_research_before_the_launches() {
         record(139, Gossip::Technology(theory))
     );
     progression::grant_civic(&mut w, A, enlightenment);
-    assert_eq!(
-        reports(&mut w),
-        [
-            crate::Observation::TechCompleted {
-                player: A,
-                tech: theory
-            },
-            crate::Observation::CivicCompleted {
-                player: A,
-                civic: enlightenment
-            },
-        ]
-    );
+
     // The second chain spans three distinct dates. No additional
     // research is credited between these supplied discoveries.
     w.set_turn(204);
     w.player_mut(A).unwrap().era = Era::Information;
     record(204, Gossip::Civic(global));
     progression::grant_civic(&mut w, A, global);
-    assert_eq!(
-        reports(&mut w),
-        [crate::Observation::CivicCompleted {
-            player: A,
-            civic: global
-        },]
-    );
+
     w.set_turn(207);
     record(207, Gossip::Technology(robotics));
     progression::grant_technology(&mut w, A, robotics);
-    assert_eq!(
-        reports(&mut w),
-        [crate::Observation::TechCompleted {
-            player: A,
-            tech: robotics
-        },]
-    );
+
     w.set_turn(208);
     record(208, Gossip::Civic(synthetic));
     progression::grant_civic(&mut w, A, synthetic);
-    assert_eq!(
-        reports(&mut w),
-        [crate::Observation::CivicCompleted {
-            player: A,
-            civic: synthetic
-        }]
-    );
+
     let p = w.state().players().get(A).unwrap();
     assert_eq!((p.current_tech, p.current_civic), (None, None));
     assert_eq!(p.government_review, GovernmentReview::CivicUnlock);
@@ -160,16 +116,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
         );
         progression::grant_technology(&mut w, A, t);
         progression::grant_civic(&mut w, A, c);
-        assert_eq!(
-            reports(&mut w),
-            [
-                crate::Observation::TechCompleted { player: A, tech: t },
-                crate::Observation::CivicCompleted {
-                    player: A,
-                    civic: c
-                }
-            ]
-        );
+
         assert_eq!(
             pair["turns"][turn as usize]["stats"]["DiploVP"],
             w.state()
@@ -282,18 +229,4 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     );
     assert!(!p.research_reports[0].known.contains(synthetic.index()));
     order.reverse();
-    assert_eq!(
-        w.runtime_mut()
-            .take_trace()
-            .into_iter()
-            .filter_map(|e| match e {
-                crate::Observation::TechCompleted { player, tech } =>
-                    Some(crate::state::reports::ResearchCompletion::Technology { player, tech }),
-                crate::Observation::CivicCompleted { player, civic } =>
-                    Some(crate::state::reports::ResearchCompletion::Civic { player, civic }),
-                _ => None,
-            })
-            .collect::<Vec<_>>(),
-        order
-    );
 }

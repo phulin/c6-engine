@@ -48,7 +48,10 @@ fn gotm_228_government_moments_and_closing_score() {
     let r = stock_rules();
     let mut state = final_map(&d);
     let mut context = crate::SimRuntime::setup();
+    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     // Exercise the four tier transitions in isolation on the closing map.
     // The intervening policy choices and government reviews are unknown.
     w.remember_moment(PlayerId::new(3), MomentKey::GovernmentTier(1));
@@ -173,7 +176,6 @@ fn gotm_228_government_moments_and_closing_score() {
         crate::progression::culture::domestic_tourists(w.state(), US),
         516
     );
-    w.runtime_mut().take_notices();
     government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
     government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
     let events = w
@@ -183,8 +185,8 @@ fn gotm_228_government_moments_and_closing_score() {
         .collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[
-        crate::Notice::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
-        crate::Notice::Government{event:GovernmentEvent::GovernmentChanged(g),..}
+        crate::Notice::ResearchBoosted {reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
+        crate::Notice::Government {event:GovernmentEvent::GovernmentChanged(g),..}
     ] if *k==future && *g==GovernmentKind::DigitalDemocracy),
         "{events:?}"
     );

@@ -325,16 +325,12 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     }
     assert_eq!(live.state(), replay.state());
     assert_eq!(live.state().active_player(), A);
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| **e
-                == c6_sim::Observation::TechCompleted {
-                    player: A,
-                    tech: TechKind::Mining
-                })
-            .count(),
-        1
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .has_tech(TechKind::Mining)
     );
     assert_eq!(
         events

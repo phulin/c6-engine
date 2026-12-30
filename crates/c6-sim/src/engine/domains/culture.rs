@@ -60,10 +60,7 @@ impl Dispatch<'_> {
             CultureOrder::PerformConcert { unit } => {
                 let plan = progression::concerts::prepare(r, s, actor, unit)
                     .ok_or("concert unavailable")?;
-                self.edit(|w| {
-                    let concert = progression::concerts::apply(w, plan);
-                    w.observe(concert);
-                })
+                self.edit(|w| progression::concerts::apply(w, plan))
             }
             CultureOrder::ExtractArtifact { unit } => {
                 let site = crate::progression::archaeology::extractable(r, s, actor, unit)

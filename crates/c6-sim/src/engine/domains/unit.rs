@@ -197,7 +197,6 @@ impl Dispatch<'_> {
                         w.notify(
                             actor,
                             Notice::Builder(BuilderReport {
-                                player: actor,
                                 unit: plan.builder,
                                 change,
                             }),

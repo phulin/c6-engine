@@ -93,14 +93,7 @@ fn revealed_majors(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlayerId
 pub(super) fn activity(w: &mut crate::WorldMut<'_>, plot: PlotId, active: bool) {
     let (s, rt) = w.split();
     for recipient in revealed_majors(s, plot) {
-        rt.output.notify(
-            recipient,
-            Notice::VolcanoActivityNotice {
-                recipient,
-                plot,
-                active,
-            },
-        );
+        rt.notify(recipient, Notice::VolcanoActivityNotice { plot, active });
     }
 }
 
@@ -113,10 +106,9 @@ pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
             continue;
         }
         for recipient in recipients {
-            rt.output.notify(
+            rt.notify(
                 recipient,
                 Notice::EruptionNotice {
-                    recipient,
                     anchor,
                     event: Occurrence {
                         plot: anchor,
@@ -145,14 +137,7 @@ pub(super) fn flood(
             && player.kind == PlayerKind::Major
             && banks.iter().any(|p| player.discovered.contains(p.index()))
         {
-            rt.output.notify(
-                recipient,
-                Notice::FloodNotice {
-                    recipient,
-                    event,
-                    prevention,
-                },
-            );
+            rt.notify(recipient, Notice::FloodNotice { event, prevention });
         }
     }
 }
@@ -171,10 +156,9 @@ pub(super) fn avoidance(
             && player.kind == PlayerKind::Major
             && player.discovered.contains(plot.index())
         {
-            rt.output.notify(
+            rt.notify(
                 recipient,
                 Notice::FloodAvoided {
-                    recipient,
                     plot,
                     owner,
                     severity,
@@ -188,7 +172,6 @@ pub(super) fn avoidance(
 /// revealed, even when a different tile contributed all the casualties.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisasterNotice {
-    pub recipient: PlayerId,
     pub source: Source,
     pub plot: PlotId,
     pub location: EventLocation,
@@ -235,25 +218,30 @@ impl Notices {
     pub(super) fn send(self, w: &mut crate::WorldMut<'_>) {
         let (s, rt) = w.split();
 
+        let Some(recipient) = rt.recipient else {
+            return;
+        };
+        let Some(p) = s.players().get(recipient) else {
+            return;
+        };
+        if !p.alive || p.kind != PlayerKind::Major {
+            return;
+        }
         for e in self.0 {
-            let location = s.disaster_location(e.plot);
-            for (recipient, p) in s.players().iter() {
-                if p.alive && p.kind == PlayerKind::Major && p.discovered.contains(e.plot.index()) {
-                    rt.output.notify(
-                        recipient,
-                        Notice::DisasterNotice(DisasterNotice {
-                            recipient,
-                            source: e.source,
-                            plot: e.plot,
-                            location: location.clone(),
-                            age: s.turn() - e.turn,
-                            tiles_damaged: e.tiles_damaged,
-                            population_lost: e.population_lost,
-                            units_lost: e.units_lost,
-                            fertility_added: e.fertility_added,
-                        }),
-                    );
-                }
+            if p.discovered.contains(e.plot.index()) {
+                rt.notify(
+                    recipient,
+                    Notice::DisasterNotice(DisasterNotice {
+                        source: e.source,
+                        plot: e.plot,
+                        location: s.disaster_location(e.plot),
+                        age: s.turn() - e.turn,
+                        tiles_damaged: e.tiles_damaged,
+                        population_lost: e.population_lost,
+                        units_lost: e.units_lost,
+                        fertility_added: e.fertility_added,
+                    }),
+                );
             }
         }
     }
@@ -302,45 +290,51 @@ mod tests {
                 v.discovered.insert(plot.index());
             });
         }
-        let mut pending = Notices::default();
-        for (plot, turn, source) in [
-            (first, 10, Source::ForestFire),
-            (second, 10, Source::ForestFire),
-            (overlap, 10, Source::ForestFire),
-            (second, 10, Source::RainforestFire),
-            (first, 9, Source::ForestFire),
-            (first, 8, Source::ForestFire),
-            (first, 4, Source::ForestFire),
-            (first, 2, Source::ForestFire),
-            (first, 10, Source::MeteorShower),
-        ] {
-            let mut e = Occurrence::new(turn, source, Severity::Major, plot);
-            e.population_lost = u32::from(plot == overlap);
-            pending.add(w.state(), e);
+        for id in 0..3 {
+            w.runtime_mut()
+                .collect_notices_for(c6_core::PlayerId::new(id));
+            let mut pending = Notices::default();
+            for (plot, turn, source) in [
+                (first, 10, Source::ForestFire),
+                (second, 10, Source::ForestFire),
+                (overlap, 10, Source::ForestFire),
+                (second, 10, Source::RainforestFire),
+                (first, 9, Source::ForestFire),
+                (first, 8, Source::ForestFire),
+                (first, 4, Source::ForestFire),
+                (first, 2, Source::ForestFire),
+                (first, 10, Source::MeteorShower),
+            ] {
+                let mut e = Occurrence::new(turn, source, Severity::Major, plot);
+                e.population_lost = u32::from(plot == overlap);
+                pending.add(w.state(), e);
+            }
+            pending.send(&mut w);
+            let reports = w.runtime_mut().take_notices();
+            let summary: Vec<_> = reports
+                .iter()
+                .map(|msg| {
+                    let Notice::DisasterNotice(n) = msg else {
+                        panic!()
+                    };
+                    assert_eq!(n.location, EventLocation::Continent(0));
+                    (n.age, n.source, n.population_lost)
+                })
+                .collect();
+            use Source::*;
+            assert_eq!(
+                summary,
+                match id {
+                    0 => vec![
+                        (0, ForestFire, 0),
+                        (2, ForestFire, 0),
+                        (8, ForestFire, 0),
+                        (0, MeteorShower, 0)
+                    ],
+                    1 => vec![(0, ForestFire, 1), (0, RainforestFire, 0)],
+                    _ => vec![],
+                }
+            );
         }
-        pending.send(&mut w);
-        let reports = w.runtime_mut().take_notices();
-        let summary: Vec<_> = reports
-            .iter()
-            .map(|msg| {
-                let Notice::DisasterNotice(n) = msg else {
-                    panic!()
-                };
-                assert_eq!(n.location, EventLocation::Continent(0));
-                (n.recipient.index(), n.age, n.source, n.population_lost)
-            })
-            .collect();
-        use Source::*;
-        assert_eq!(
-            summary,
-            [
-                (0, 0, ForestFire, 0),
-                (1, 0, ForestFire, 1),
-                (1, 0, RainforestFire, 0),
-                (0, 2, ForestFire, 0),
-                (0, 8, ForestFire, 0),
-                (0, 0, MeteorShower, 0)
-            ]
-        );
     }
 }

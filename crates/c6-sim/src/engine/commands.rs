@@ -6,7 +6,7 @@ use super::{
 use crate::combat::CombatError;
 use crate::movement::MoveError;
 use crate::state::ProductionItem;
-use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
+use c6_core::{CityId, CivicKind, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
 impl Command {
@@ -173,12 +173,10 @@ impl From<CombatError> for CommandError {
 pub enum Notice {
     DisasterNotice(crate::DisasterNotice),
     FloodNotice {
-        recipient: PlayerId,
         event: crate::state::disasters::Occurrence,
         prevention: Option<PlotId>,
     },
     FloodAvoided {
-        recipient: PlayerId,
         plot: PlotId,
         owner: PlayerId,
         severity: c6_rules::disasters::Severity,
@@ -186,60 +184,50 @@ pub enum Notice {
     /// Revealed storm or drought. History identifies the name and onset.
     /// Losses and fertility cover this turn only. Dissipation has no forecast.
     WeatherNotice {
-        recipient: PlayerId,
         history: usize,
         event: crate::state::disasters::Occurrence,
     },
     /// One report per protected city at the first flooding of an elevation.
     /// Only the owner's first such report earns a historic moment.
     CoastalFloodMitigated {
-        player: PlayerId,
         city: CityId,
         center: PlotId,
         lowland: crate::state::climate::Lowland,
         era_score: u32,
     },
     CityUnpowered {
-        owner: PlayerId,
         city: CityId,
         required: u16,
         supplied: u16,
     },
     EnterpriseOpportunity {
-        player: PlayerId,
         resource: c6_core::ResourceKind,
         opportunity: crate::state::reports::EnterpriseOpportunity,
     },
     /// XP2's advisor compares activation extraction to unit and power demand.
     NegativeResourceRate {
-        player: PlayerId,
         resource: c6_core::ResourceKind,
     },
     ResourceDiscovered {
-        player: PlayerId,
         plot: PlotId,
         resource: c6_core::ResourceKind,
     },
     /// Owner's Eureka or Inspiration, before its progress is applied.
     ResearchBoosted {
-        player: PlayerId,
         reward: c6_rules::boosts::Reward,
         progress_before: i32,
     },
     Bankruptcy {
-        player: PlayerId,
         deficit: i64,
         amenity_loss: u16,
     },
     SpyEscapeRequired {
-        player: PlayerId,
         spy: u16,
         city: CityId,
         mission: crate::state::espionage::Mission,
         success: bool,
     },
     SpyMissionResolved {
-        player: PlayerId,
         spy: u16,
         city: CityId,
         mission: crate::state::espionage::Mission,
@@ -247,7 +235,6 @@ pub enum Notice {
     },
     /// Private notice for a living major who already revealed this plot.
     NewBarbarianCamp {
-        player: PlayerId,
         plot: PlotId,
     },
     /// Only published to the command issuer for their own village.
@@ -258,45 +245,35 @@ pub enum Notice {
     CityGrowth(crate::state::reports::GrowthReport),
     /// Private warning on entering loss or crossing the quarter mark.
     CityLosingLoyalty {
-        player: PlayerId,
         city: CityId,
     },
     /// Private activation notice when more routes can be dispatched.
-    TradeRouteAvailable {
-        player: PlayerId,
-    },
+    TradeRouteAvailable,
     TradingPostCreated(crate::state::reports::TradingPostReport),
     WonderNotice(crate::state::reports::WonderReport),
     Builder(crate::state::reports::BuilderReport),
     Government {
-        player: PlayerId,
         event: crate::state::reports::GovernmentEvent,
     },
     /// Owner notification. The next attribution uses the current unit slots,
     /// independent of which extraction prompted the notification.
-    ArtifactChoiceRequired {
-        player: PlayerId,
-    },
+    ArtifactChoiceRequired,
     VolcanoActivityNotice {
-        recipient: PlayerId,
         plot: PlotId,
         active: bool,
     },
     EruptionNotice {
-        recipient: PlayerId,
         /// The first revealed rim can differ from the historical origin.
         anchor: PlotId,
         event: crate::state::disasters::Occurrence,
     },
     /// Sent to both players on gaining dominance over a rival.
     CulturalDominanceNotice {
-        recipient: PlayerId,
         dominant: PlayerId,
         rival: PlayerId,
     },
     /// Repeated during each qualifying culture step, including at zero.
     CultureVictorySoon {
-        recipient: PlayerId,
         contender: PlayerId,
         turns: u32,
     },
@@ -306,13 +283,6 @@ pub enum Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Observation {
     Disaster(crate::state::disasters::Occurrence),
-    ConcertPerformed {
-        unit: UnitId,
-        plot: PlotId,
-        stars: u8,
-        tourism: i32,
-        retired: bool,
-    },
     CityRebelled {
         city: CityId,
         previous_owner: PlayerId,
@@ -333,10 +303,6 @@ pub enum Observation {
         city: CityId,
         item: ProductionItem,
     },
-    TechCompleted {
-        player: PlayerId,
-        tech: TechKind,
-    },
     CivicCompleted {
         player: PlayerId,
         civic: CivicKind,
@@ -349,21 +315,9 @@ pub enum Observation {
         a: PlayerId,
         b: PlayerId,
     },
-    VictoryAchieved {
-        winner: PlayerId,
-        kind: crate::state::VictoryKind,
-        turn: u32,
-    },
     UnitUpgraded {
         previous: UnitId,
         replacement: UnitId,
-    },
-    /// None denotes a historic moment. Total is cumulative after this award.
-    EraScoreAwarded {
-        player: PlayerId,
-        points: u32,
-        total: u32,
-        dedication: Option<c6_rules::Dedication>,
     },
     /// Activation credit including carried production and item multipliers.
     /// Both amounts are in 1/6400 production. Progress includes this

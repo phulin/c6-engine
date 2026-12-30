@@ -103,7 +103,6 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
 fn phase(sim: &mut Simulator, phase: u8) {
     let mut w = sim.world_mut();
     w.set_turn(300 + u32::from(phase));
-    w.runtime_mut().take_notices();
     climate::advance(&mut w);
 
     let c = w.state().climate();
@@ -551,6 +550,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
         .unwrap();
     let mut sim = checkpoint(w.state());
     let mut w = sim.world_mut();
+    w.runtime_mut().trace = Some(vec![]);
     let mut events = Vec::new();
     climate::advance(&mut w);
     events.extend(w.runtime_mut().take_trace());

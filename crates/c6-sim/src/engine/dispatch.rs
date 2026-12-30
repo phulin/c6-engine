@@ -72,6 +72,7 @@ impl Simulator {
             access: Access::Run(self, cursor),
         }
         .order()?;
+        self.runtime.recipient = None;
         Ok(self.runtime.take_notices())
     }
 
@@ -79,11 +80,11 @@ impl Simulator {
         if unit_order
             && self.reconciled
             && !self.verify_runtime
-            && !self.runtime.output.supply_changed
-            && !self.runtime.output.roster_changed
-            && !self.runtime.output.eliminated
+            && !self.runtime.changes.supply_changed
+            && !self.runtime.changes.roster_changed
+            && !self.runtime.changes.eliminated
         {
-            self.runtime.output.reset_changes();
+            self.runtime.changes = Default::default();
         } else {
             self.finish_action();
         }
@@ -122,10 +123,15 @@ impl<'a> Dispatch<'a> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
         };
-        sim.runtime.output.clear();
-        sim.runtime.output.recipient = Some(self.actor);
+        sim.runtime.changes = Default::default();
+        sim.runtime.collect_notices_for(self.actor);
         #[cfg(feature = "native-replay")]
-        sim.runtime.scratch.spawn_draws.clear();
+        {
+            sim.runtime.tech_choices = Default::default();
+            sim.runtime.policy_choices = Default::default();
+            sim.runtime.civic_choices.clear();
+            sim.runtime.scratch.spawn_draws.clear();
+        }
         if let Some(cursor) = cursor {
             *sim.world_mut().gameplay_rng() = cursor;
         }

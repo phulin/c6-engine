@@ -161,6 +161,8 @@ fn corporation_takeover_and_transfer() {
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let mode = r.industry.as_ref().unwrap();
@@ -204,7 +206,7 @@ fn corporation_takeover_and_transfer() {
     assert!(can(w.state()).is_err());
     let construction = |w: &mut WorldMut<'_>| {
         crate::progression::constructed_improvement(w, PlotId::new(2058));
-        w.runtime_mut().take_notices().into_iter().filter(|d|matches!(d,crate::Notice::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
+        w.runtime_mut().take_notices().into_iter().filter(|d|matches!(d,crate::Notice::EnterpriseOpportunity {  resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
     w.damage_improvement(PlotId::new(2481));

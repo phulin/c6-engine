@@ -74,20 +74,10 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             if let Some(copy) = &mut replay {
                 assert_eq!(copy.trace_decision(actor, decision).unwrap(), report);
             }
-            for event in report {
-                match event {
-                    c6_sim::Observation::EraScoreAwarded {
-                        player,
-                        points,
-                        total,
-                        ..
-                    } => {
-                        assert!(points > 0);
-                        totals[player.index()] += points;
-                        assert_eq!(totals[player.index()], total);
-                    }
-                    _ => {}
-                }
+            for id in [A, B] {
+                let score = sim.state().players().get(id).unwrap().ages.era_score;
+                assert!(score >= totals[id.index()]);
+                totals[id.index()] = score;
             }
             if announced.is_none()
                 && let Some(transition_turn) = PlayerView::from_simulator(&sim, A)
@@ -153,12 +143,6 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             }
         }
         assert!(driver.sim.state() == sim.state());
-        for id in [A, B] {
-            assert_eq!(
-                sim.state().players().get(id).unwrap().ages.era_score,
-                totals[id.index()]
-            );
-        }
         if choices.len() == 2 {
             break;
         }
@@ -241,16 +225,9 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     let government = Command::Progression(ProgressionOrder::SetGovernment {
         government: GovernmentKind::Autocracy,
     });
-    let events = sim.trace_decision(A, government).unwrap();
-    assert!(
-        events.contains(&c6_sim::Observation::EraScoreAwarded {
-            player: A,
-            points: 3,
-            total: 15,
-            dedication: None
-        }),
-        "{events:?}"
-    );
+    sim.execute(A, government).unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 15);
+
     sim.execute(A, policy.clone()).unwrap();
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);

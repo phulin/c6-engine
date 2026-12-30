@@ -145,6 +145,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     let mut s = setup(5);
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
+    w.runtime_mut().trace = Some(vec![]);
     unity(&mut w);
     w.set_met(B, M);
     w.set_met(A, B);

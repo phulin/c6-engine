@@ -69,7 +69,6 @@ pub(crate) fn settle_precise(world: &mut WorldMut<'_>, actor: PlayerId, net: i64
     world.notify(
         actor,
         Notice::Bankruptcy {
-            player: actor,
             deficit,
             amenity_loss: penalty,
         },

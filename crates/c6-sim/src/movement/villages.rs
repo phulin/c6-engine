@@ -182,7 +182,6 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
             w.notify(
                 owner,
                 crate::Notice::VillageReward(VillageReward {
-                    player: owner,
                     plot,
                     trigger,
                     category: *category,

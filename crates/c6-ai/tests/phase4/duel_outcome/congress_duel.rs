@@ -267,12 +267,8 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         assert_eq!(sim.state().players().get(B).unwrap().score_turn, Some(500));
         let mut sim = restore(sim.state());
         sim.execute(A, Command::OneMoreTurn).unwrap();
-        let events = sim.trace_decision(A, Command::EndTurn).unwrap();
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
-        );
+        sim.execute(A, Command::EndTurn).unwrap();
+
         assert_eq!(sim.state().victory(), Some(result));
         assert_eq!(sim.state().active_player(), B);
     }

@@ -213,7 +213,6 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, rou
     world.notify(
         actor,
         Notice::SpyMissionResolved {
-            player: actor,
             spy: index,
             city: station.city,
             mission,

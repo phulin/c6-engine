@@ -214,7 +214,7 @@ mod tests {
                     u.movement = u.movement_start;
                 });
             }
-            context.output.clear();
+            context.changes = Default::default();
             super::super::reprisals(&mut s.world_with_rules(r, &mut context));
             assert_ne!(s.units().get(unit).unwrap().plot, CAMP);
             let t = &s.tribes()[id.index()];

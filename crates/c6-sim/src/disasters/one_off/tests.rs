@@ -24,6 +24,8 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.runtime_mut()
+        .collect_notices_for(c6_core::PlayerId::new(0));
     let initial = *w.gameplay_rng();
     let mut events = Vec::new();
     start(&mut w, Source::ForestFire);
@@ -42,7 +44,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
     let center = PlotId::new(27);
     let next = PlotId::new(28);
     let woods = PlotId::new(26);
-    let mut events = Vec::new();
+
     {
         let mut w = s.world_mut(&mut context);
         w.set_turn(10);
@@ -52,7 +54,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
         w.set_feature(woods, Feature::Woods);
         let mut draw = *w.gameplay_rng();
         initiate(&mut w, Source::RainforestFire, center, false);
-        events.extend(w.runtime_mut().take_notices());
+
         for _ in 0..6 {
             draw.below(100);
         }
@@ -76,7 +78,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
             .unwrap();
         *w.gameplay_rng() = rng;
         resume(&mut w);
-        events.extend(w.runtime_mut().take_notices());
+
         for _ in 0..11 {
             rng.below(100);
         }
@@ -92,7 +94,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
         let mut w = restored.world_mut(&mut context);
         w.set_turn(turn);
         resume(&mut w);
-        events.extend(w.runtime_mut().take_notices());
+
         let d = &w.state().climate().disasters;
         assert_eq!(
             d.active_fires.len(),

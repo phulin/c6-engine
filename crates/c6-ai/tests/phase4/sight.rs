@@ -450,16 +450,15 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
         .iter()
         .filter_map(|event| match *event {
             Notice::ResearchBoosted {
-                player,
                 reward,
                 progress_before,
-            } => Some((player, reward, progress_before)),
+            } => Some((reward, progress_before)),
             _ => None,
         })
         .collect();
     assert_eq!(
         boosts,
-        [(A, c6_rules::boosts::Reward::Eureka(TechKind::Writing), 0)]
+        [(c6_rules::boosts::Reward::Eureka(TechKind::Writing), 0)]
     );
     assert!(
         sim.state()
