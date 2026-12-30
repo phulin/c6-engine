@@ -72,7 +72,7 @@ fn options(s: &Simulator, kind: Kind) -> Vec<WarCause> {
 }
 fn boundary(s: &Simulator, t: u32) -> Simulator {
     let mut sim = reload(s, E, t - 1);
-    sim.trace_decision(E, Command::EndTurn).unwrap();
+    sim.execute(E, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), t);
     sim
 }
@@ -134,7 +134,7 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
     });
     assert_eq!(options(&s, Joint), vec![GoldenAge]);
     assert!(!view(&s, A).can_declare_war_with_cause(C, GoldenAge));
-    s.trace_decision(A, offer(joint(GoldenAge))).unwrap();
+    s.execute(A, offer(joint(GoldenAge))).unwrap();
     assert!(!s.state().is_at_war(A, C));
     let mut s = reload(&s, B, 10);
     assert!(!s.state().diplomacy().has_met(E, C));
@@ -203,7 +203,7 @@ fn requested_third_party_declaration_inherits_the_partners_cause_or_uses_formal(
         assert!(options(&s, ThirdParty).is_empty());
         assert!(options(&s, Joint).is_empty());
         let selected = *choices.last().unwrap();
-        s.trace_decision(
+        s.execute(
             A,
             offer(Terms {
                 request: join(selected),
@@ -237,9 +237,9 @@ fn an_intervening_declaration_invalidates_consent_without_transferring_money() {
     });
     let mut t = joint(Formal);
     t.give.gold = 30;
-    s.trace_decision(A, offer(t)).unwrap();
+    s.execute(A, offer(t)).unwrap();
     let mut s = reload(&s, B, 10);
-    s.trace_decision(
+    s.execute(
         B,
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: C }),
     )
@@ -259,9 +259,9 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     });
     let mut t = joint(Formal);
     t.give.gold_per_turn = 1;
-    s.trace_decision(A, offer(t)).unwrap();
+    s.execute(A, offer(t)).unwrap();
     let mut s = reload(&s, B, 10);
-    s.trace_decision(B, accept()).unwrap();
+    s.execute(B, accept()).unwrap();
     assert!(
         view(&s, A)
             .war_agreement_choices(A, B, D, Joint)
@@ -270,7 +270,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     );
     let mut early = reload(&s, A, 20);
     early
-        .trace_decision(
+        .execute(
             A,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
         )
@@ -328,19 +328,19 @@ fn only_a_joint_partner_is_exempt_from_last_city_grievances() {
                 ..Default::default()
             }
         };
-        s.trace_decision(A, offer(t)).unwrap();
+        s.execute(A, offer(t)).unwrap();
         let mut s = reload(&s, B, 10);
-        s.trace_decision(B, accept()).unwrap();
+        s.execute(B, accept()).unwrap();
         let mut s = reload(&s, A, 10);
         // Enter enemy territory after the declaration's border expulsion.
-        s.trace_decision(
+        s.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) }),
         )
         .unwrap();
         let mut s = boundary(&s, 11);
         attack(&mut s, unit, 10);
-        s.trace_decision(
+        s.execute(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city,
@@ -387,7 +387,7 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
         assert_eq!(s.trace_decision(A, offer(t)).is_ok(), met);
         if met {
             let mut s = reload(&s, B, 10);
-            s.trace_decision(B, accept()).unwrap();
+            s.execute(B, accept()).unwrap();
             assert_eq!(
                 s.state().diplomacy().get(A, C).initiated_war,
                 Some(GoldenAge)

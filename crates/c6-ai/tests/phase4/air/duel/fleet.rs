@@ -65,7 +65,7 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
     );
     assert!(view(&sim).iter_patrol_targets(fighter).any(|p| p == sector));
     assert!(view(&sim).iter_patrol_targets(incoming).next().is_none());
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Air(Order::Patrol {
             unit: fighter,
@@ -85,7 +85,7 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
             .unwrap() as u16,
     );
     for game in [&mut sim, &mut copy] {
-        game.trace_decision(
+        game.execute(
             A,
             Command::Unit(UnitOrder::PromoteUnit {
                 unit: ship,
@@ -95,7 +95,7 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
         .unwrap();
         assert_eq!(view(game).carrier_capacity(ship), Some((2, 3)));
         assert!(view(game).iter_rebase_targets(incoming).any(|b| b == deck));
-        game.trace_decision(
+        game.execute(
             A,
             Command::Air(Order::Rebase {
                 unit: incoming,
@@ -151,7 +151,7 @@ fn hidden_escort_and_interceptor_resolve_without_disclosing_ids_in_attack_filter
     rolls.below(12);
     let mut copy = checkpoint(&sim);
     for game in [&mut sim, &mut copy] {
-        game.trace_decision(A, strike(bomber, target, AttackMode::Bombard))
+        game.execute(A, strike(bomber, target, AttackMode::Bombard))
             .unwrap();
         assert_eq!(game.state().rng().gameplay, rolls);
         let units = game.state().units();
@@ -228,12 +228,12 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
         );
         let mut removed = checkpoint(&sim);
         removed
-            .trace_decision(A, Command::Unit(UnitOrder::Delete { unit: id }))
+            .execute(A, Command::Unit(UnitOrder::Delete { unit: id }))
             .unwrap();
         assert!(!view(&removed).is_visible(target));
         if unit == UnitKind::Fighter {
             assert!(v.forecast_air_strike(id, target).is_some());
-            sim.trace_decision(A, strike(id, target, AttackMode::Ranged))
+            sim.execute(A, strike(id, target, AttackMode::Ranged))
                 .unwrap();
             assert_eq!(view(&sim).own_unit(id).unwrap().attacks_remaining, 0);
         }
@@ -416,7 +416,7 @@ fn land_recon_uses_the_land_ranged_penalty_against_a_ship() {
     assert_eq!(f.forecast.defender_strength, 45);
     let mut rng = sim.state().rng().gameplay;
     let damage = combat::compute_damage(43, 45, rng.below(12) as i32, 100);
-    sim.trace_decision(A, strike(ranger, target, AttackMode::Ranged))
+    sim.execute(A, strike(ranger, target, AttackMode::Ranged))
         .unwrap();
     assert_eq!(
         sim.state().units().get(ship).unwrap().hp,

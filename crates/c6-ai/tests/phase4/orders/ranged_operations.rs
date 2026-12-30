@@ -61,9 +61,9 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
 fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
     for replace in [false, true] {
         let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
-        sim.trace_decision(A, fire(unit)).unwrap();
-        sim.trace_decision(A, Command::EndTurn).unwrap();
-        sim.trace_decision(
+        sim.execute(A, fire(unit)).unwrap();
+        sim.execute(A, Command::EndTurn).unwrap();
+        sim.execute(
             B,
             Command::Movement(MoveUnit {
                 unit: target,
@@ -81,7 +81,7 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
             )
         });
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-        sim.trace_decision(B, Command::EndTurn).unwrap();
+        sim.execute(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
         assert!(!view(&sim).can_cancel(unit));
         assert_eq!(view(&sim).ready_to_move(unit), !replace);

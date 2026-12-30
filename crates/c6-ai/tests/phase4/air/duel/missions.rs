@@ -10,7 +10,7 @@ pub(super) fn issue(game: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let report = game
         .trace_decision(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
-    resumed.trace_decision(actor, cmd).unwrap();
+    resumed.execute(actor, cmd).unwrap();
     assert_eq!(game.state(), resumed.state());
     report
 }

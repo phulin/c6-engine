@@ -31,7 +31,7 @@ fn last_seat(s: &GameState) -> PlayerId {
 
 fn settle(sim: &mut Simulator, actor: PlayerId) {
     let settler = settler(sim.state(), actor);
-    sim.trace_decision(
+    sim.execute(
         actor,
         Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -43,14 +43,14 @@ fn settle(sim: &mut Simulator, actor: PlayerId) {
         return;
     }
     let city = sim.state().players().get(actor).unwrap().capital;
-    sim.trace_decision(
+    sim.execute(
         actor,
         Command::Progression(ProgressionOrder::ChooseTech {
             tech: TechKind::Mining,
         }),
     )
     .unwrap();
-    sim.trace_decision(
+    sim.execute(
         actor,
         Command::City(CityOrder::SetProduction {
             city,
@@ -67,7 +67,7 @@ fn patronize(sim: &mut Simulator, actor: PlayerId) {
         .great_people()
         .offer(GreatPersonClass::Prophet)
         .unwrap();
-    sim.trace_decision(
+    sim.execute(
         actor,
         Command::GreatPerson(Order::Patronize(offer.person, Currency::Faith)),
     )
@@ -88,10 +88,10 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     w.player_mut(B).unwrap().set_faith(100000);
     w.player_mut(C).unwrap().ages.era_score = 1000;
     let mut sim = restore(&s);
-    sim.trace_decision(last, Command::EndTurn).unwrap();
+    sim.execute(last, Command::EndTurn).unwrap();
     assert_eq!((sim.state().turn(), sim.state().active_player()), (500, A));
     settle(&mut sim, A);
-    sim.trace_decision(A, Command::EndTurn).unwrap();
+    sim.execute(A, Command::EndTurn).unwrap();
     settle(&mut sim, B);
     let mut replay = restore(sim.state());
     for game in [&mut sim, &mut replay] {
@@ -109,7 +109,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
         assert_eq!(revised.era_score, china.era_score + 3);
         assert_eq!(revised.total(), china.total() + 8);
         assert!(revised.total() > rome.total());
-        game.trace_decision(B, Command::EndTurn).unwrap();
+        game.execute(B, Command::EndTurn).unwrap();
         let before = PlayerView::from_simulator(game, C).unwrap().victory_score();
         settle(game, C);
         let minor = PlayerView::from_simulator(game, C).unwrap();
@@ -154,7 +154,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
         sim.trace_decision(A, Command::EndTurn),
         Err(CommandError::GameFinished)
     );
-    sim.trace_decision(B, Command::OneMoreTurn).unwrap();
+    sim.execute(B, Command::OneMoreTurn).unwrap();
     assert_eq!(sim.state().victory(), Some(result));
 }
 

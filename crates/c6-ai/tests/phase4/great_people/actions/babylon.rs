@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{DistrictKind, TechKind, UnitKind};
 
 fn trigger(sim: &mut Simulator, id: UnitId) {
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Unit(UnitOrder::ActivateGreatPerson { unit: id }),
     )
@@ -75,7 +75,7 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         kind: def.kind,
         plot: plot(3),
     };
-    sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     activate(&mut sim, gp);
     assert_eq!(
@@ -457,7 +457,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     activate(&mut sim, gp);
     assert_eq!(sim.state().great_people().adjacency_tourism.len(), 2);
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Deal(Offer {
             to: B,
@@ -472,7 +472,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     )
     .unwrap();
     let mut sim = restore(&sim, B);
-    sim.trace_decision(B, Command::Deal(Accept { from: A }))
+    sim.execute(B, Command::Deal(Accept { from: A }))
         .unwrap();
     assert_eq!(sim.state().cities().get(gift).unwrap().owner, B);
     assert!(sim.state().great_people().adjacency_tourism.is_empty());

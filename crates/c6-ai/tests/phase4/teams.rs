@@ -100,7 +100,7 @@ fn changing_direct_sight_reaches_teammates_and_temporary_coalitions() {
                 .is_err()
             )
         }
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) }),
         )
@@ -279,10 +279,10 @@ mod wars {
             alliance: Some(c6_rules::Alliance::Military),
             ..Default::default()
         };
-        sim.trace_decision(B, Command::Deal(Order::Offer { to: D, terms }))
+        sim.execute(B, Command::Deal(Order::Offer { to: D, terms }))
             .unwrap();
         let mut sim = reload(&sim, D, 1);
-        sim.trace_decision(D, Command::Deal(Order::Accept { from: B }))
+        sim.execute(D, Command::Deal(Order::Accept { from: B }))
             .unwrap();
         let link = sim.state().diplomacy().get(B, D);
         assert!(link.permanent_alliance && link.alliance);
@@ -290,10 +290,10 @@ mod wars {
         let mut attack = reload(&sim, A, 12);
         assert_eq!(declare(&mut attack), [(A, B), (A, D), (C, B), (C, D)]);
         let mut expiry = reload(&sim, D, 30);
-        expiry.trace_decision(D, Command::EndTurn).unwrap();
+        expiry.execute(D, Command::EndTurn).unwrap();
         assert!(expiry.state().diplomacy().get(B, D).alliance);
         let mut expiry = reload(&expiry, D, 31);
-        expiry.trace_decision(D, Command::EndTurn).unwrap();
+        expiry.execute(D, Command::EndTurn).unwrap();
         let d = expiry.state().diplomacy();
         let link = d.get(B, D);
         assert!(link.permanent_alliance && link.friendship && !link.alliance);
@@ -370,7 +370,7 @@ mod wars {
             }
         }
         let mut sim = reload(&sim, D, 22);
-        sim.trace_decision(
+        sim.execute(
             D,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
         )
@@ -402,7 +402,7 @@ mod wars {
             player.ages.age = Age::Golden;
             player.ages.dedications.insert(Dedication::ToArms as usize);
         });
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
         )
@@ -414,7 +414,7 @@ mod wars {
         };
         assert!(check(A));
         assert!(!check(C));
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::DeclareWarWithCause {
                 target: B,
@@ -456,7 +456,7 @@ mod wars {
         };
         let mut direct = create();
         direct
-            .trace_decision(
+            .execute(
                 A,
                 Command::Diplomacy(DiplomacyOrder::DeclareWar { target: F }),
             )
@@ -494,11 +494,11 @@ mod wars {
             .unwrap()
             .peace_terms(D)
             .unwrap();
-        due.trace_decision(C, Command::Deal(Order::Offer { to: D, terms }))
+        due.execute(C, Command::Deal(Order::Offer { to: D, terms }))
             .unwrap();
         let mut peace = reload(&due, D, 22);
         peace
-            .trace_decision(D, Command::Deal(Order::Accept { from: C }))
+            .execute(D, Command::Deal(Order::Accept { from: C }))
             .unwrap();
         for red in [A, C, E] {
             for blue in [B, D, F] {
@@ -553,7 +553,7 @@ mod wars {
             joint_war: Some(item),
             ..Default::default()
         };
-        sim.trace_decision(A, Command::Deal(Order::Offer { to: C, terms }))
+        sim.execute(A, Command::Deal(Order::Offer { to: C, terms }))
             .unwrap();
         let mut sim = reload(&sim, C, 12);
         let report = sim

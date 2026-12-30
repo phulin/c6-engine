@@ -19,7 +19,7 @@ fn preview(sim: &Simulator, plan: AttackPlan) -> combat::CombatForecast {
     combat::forecast_attack(sim.world(), plan)
 }
 fn execute(sim: &mut Simulator, plan: AttackPlan) {
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: plan.attacker,
@@ -266,7 +266,7 @@ fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
             .plot,
         plot(7)
     );
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: plane,
@@ -515,7 +515,7 @@ fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
     let placement = a.forecast_air_order(order).unwrap();
     assert_eq!(placement.base, Base::Center(city));
     assert_eq!(a.carrier_capacity(ship), Some((1, 2)));
-    sim.trace_decision(A, Command::Air(order)).unwrap();
+    sim.execute(A, Command::Air(order)).unwrap();
     let a = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(a.flight(ace).unwrap().base, placement.base);
     assert_eq!(a.own_unit(ace).unwrap().plot, placement.plot);

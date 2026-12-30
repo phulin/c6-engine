@@ -77,7 +77,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
         assert_eq!(jobs(s), [bank]);
         assert!(economy::growth_forecast(r, s, city).unwrap().change_q8 > growth.change_q8);
         let charges = s.units().get(builder).unwrap().charges;
-        sim.trace_decision(CHINA, repair.clone()).unwrap();
+        sim.execute(CHINA, repair.clone()).unwrap();
         let s = sim.state();
         assert_eq!(s.units().get(builder).unwrap().charges, charges);
         assert!(!s.board().is_improvement_pillaged(farm));

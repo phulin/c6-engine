@@ -149,7 +149,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
         (home, city)
     });
     for city in [home, other] {
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::City(CityOrder::SetProduction {
                 city,
@@ -193,7 +193,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         (home, city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -279,7 +279,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
         };
         let expected = if active { 24 } else { 20 };
         assert_eq!(strength(&sim, u), expected);
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
         )
@@ -326,7 +326,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             spawn(w, A, UnitKind::Warrior, 9)
         });
         let before = sim.state().players().get(A).unwrap().faith;
-        sim.trace_decision(A, Command::Combat(CombatOrder::Pillage { unit }))
+        sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
             .unwrap();
         assert_eq!(
             sim.state().players().get(A).unwrap().faith - before,
@@ -353,7 +353,7 @@ fn war_department_heals_the_surviving_unit_on_a_kill() {
             w.edit_unit(unit, |u| u.hp = 55);
             unit
         });
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Combat(CombatOrder::Attack {
                 attacker: unit,
@@ -407,7 +407,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
         let unit = spawn(w, A, kind, 10);
         (home, city, unit)
     });
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::City(CityOrder::SetProduction {
             city,
@@ -439,7 +439,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(view.can_contribute_project_production(unit));
         assert!(!view.can_contribute_district_production(unit));
-        sim.trace_decision(A, project_command(unit)).unwrap();
+        sim.execute(A, project_command(unit)).unwrap();
         assert!(sim.state().units().get(unit).is_none());
         let c = sim.state().cities().get(city).unwrap();
         let o = c.active_order().unwrap();

@@ -346,7 +346,7 @@ fn gotm_226_concert_political_hippos_tour() {
             w.set_turn(turn - 1);
             w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
             let mut sim = Simulator::from_snapshot(state);
-            sim.trace_decision(
+            sim.execute(
                 mali,
                 Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
             )

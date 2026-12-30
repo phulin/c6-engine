@@ -303,7 +303,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
         sim.trace_decision(ROME, Command::EndTurn),
         Err(CommandError::GameFinished)
     );
-    sim.trace_decision(QIN, Command::OneMoreTurn).unwrap();
+    sim.execute(QIN, Command::OneMoreTurn).unwrap();
 
     assert_eq!(sim.state().active_player(), ROME);
     let mut runner = MatchRunner::from_snapshot(

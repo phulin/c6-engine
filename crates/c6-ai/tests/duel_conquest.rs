@@ -24,7 +24,7 @@ fn issue(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let actor = s.active_player();
     let t = s.turn();
 
-    sim.trace_decision(actor, cmd.clone())
+    sim.execute(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"))
 }
 
@@ -475,7 +475,7 @@ fn campaign(fortified: bool) {
         let v = view(&sim);
         let actor = v.actor();
         if v.player().kind != PlayerKind::Major {
-            sim.trace_decision(actor, npc.decide(&sim)).unwrap();
+            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         npc.observe_major(&v);

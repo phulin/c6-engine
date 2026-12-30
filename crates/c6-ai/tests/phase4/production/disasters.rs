@@ -40,7 +40,7 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
 // Select a deterministic stream for a weighted interval. Only the round
 // hook gets to choose and apply the event, including after reload.
 fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Option<Occurrence> {
-    sim.trace_decision(A, Command::EndTurn).unwrap();
+    sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     *state.world_mut(&mut context).gameplay_rng() = (1..100000)
@@ -482,7 +482,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
             .unwrap()
             .is_visible_meteor(target)
     );
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Movement(MovementOrder::MoveUnit { unit, to: target }),
     )

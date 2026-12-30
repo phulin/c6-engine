@@ -122,7 +122,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
                 .contains(&site(minor))
         };
         assert!(allowed(&sim, builder));
-        sim.trace_decision(A, build(builder, minor)).unwrap();
+        sim.execute(A, build(builder, minor)).unwrap();
         assert!(allowed(&sim, other));
         let before = tile(sim.state(), plot(4));
         let mut state = sim.snapshot();
@@ -200,7 +200,7 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
     let save = serde_json::to_vec(sim.state()).unwrap();
     let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
         .with_runtime_verification(true);
-    sim.trace_decision(A, build(second, Nalanda)).unwrap();
+    sim.execute(A, build(second, Nalanda)).unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().techs, known);
 }
 
@@ -325,7 +325,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
         (worker, guard, units)
     });
     let before = tile(sim.state(), plot(3));
-    sim.trace_decision(A, build(builder, Granada)).unwrap();
+    sim.execute(A, build(builder, Granada)).unwrap();
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
     assert_eq!(
         c6_sim::combat::terrain_defense_bonus(r, sim.state(), plot(3)),
@@ -337,7 +337,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
         tile(sim.state(), plot(3)) - before,
         Yields::whole(0, 0, 0, appeal / 2, 2, 0)
     );
-    sim.trace_decision(A, Command::EndTurn).unwrap();
+    sim.execute(A, Command::EndTurn).unwrap();
     crate::finish_recovery_round(&mut sim);
     assert_eq!(
         units.map(|id| sim.state().units().get(id).unwrap().hp),

@@ -84,7 +84,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         let attacker = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
         visibility::refresh_all(&mut w);
         let mut sim = checkpoint(w.state());
-        sim.trace_decision(
+        sim.execute(
             ROME,
             Command::Combat(CombatOrder::Attack {
                 attacker,
@@ -193,7 +193,7 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
             previous_owner: MOHENJO,
         }));
         let mut sim = checkpoint(w.state());
-        sim.trace_decision(
+        sim.execute(
             survivor,
             Command::City(CityOrder::ResolveCapture {
                 city,
@@ -242,7 +242,7 @@ fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
     assert!(!w.state().players().get(MOHENJO).unwrap().alive);
     for disposition in [CaptureDisposition::Raze, CaptureDisposition::Liberate] {
         let mut sim = checkpoint(&s);
-        sim.trace_decision(
+        sim.execute(
             ROME,
             Command::City(CityOrder::ResolveCapture { city, disposition }),
         )

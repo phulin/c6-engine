@@ -196,7 +196,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
             destination: plot(6),
         },
     );
-    sim.trace_decision(A, Command::EndTurn).unwrap();
+    sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -206,7 +206,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut branch = restore(&sim);
     for sim in [&mut sim, &mut branch] {
-        sim.trace_decision(B, Command::EndTurn).unwrap();
+        sim.execute(B, Command::EndTurn).unwrap();
         let v = view(sim);
         assert!(v.ready_to_move(unit));
         assert_eq!(v.own_unit(unit).unwrap().attacks_remaining, 1);

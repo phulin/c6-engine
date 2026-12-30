@@ -75,7 +75,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
     assert_eq!(hit.defender_strength, 100 + 3 - 10);
     let mut rng = sim.state().rng().gameplay;
     rng.below(12);
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Combat(CombatOrder::CityStrike { city, target: ace }),
     )
@@ -94,7 +94,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
         let mut rolls = game.state().rng().gameplay;
         let damage = combat::compute_damage(110, 90, rolls.below(12) as i32, 100);
         let retaliation = combat::compute_damage(90, 110, rolls.below(12) as i32, 100);
-        game.trace_decision(A, strike(bomber, reef, AttackMode::Bombard))
+        game.execute(A, strike(bomber, reef, AttackMode::Bombard))
             .unwrap();
         assert_eq!(game.state().rng().gameplay, rolls);
         assert_eq!(
@@ -184,9 +184,9 @@ fn danger_includes_an_attack_below_the_patrol_and_drops_after_return() {
     assert!(view(&sim).can_attack(ace, AttackMode::Ranged, reef));
     let mut branch = checkpoint(&sim);
     branch
-        .trace_decision(A, strike(ace, reef, AttackMode::Ranged))
+        .execute(A, strike(ace, reef, AttackMode::Ranged))
         .unwrap();
-    sim.trace_decision(A, Command::Air(Order::Return { unit: ace }))
+    sim.execute(A, Command::Air(Order::Return { unit: ace }))
         .unwrap();
     assert_eq!(danger(&sim), 0);
     assert_eq!(sim.state().flight(ace).unwrap().patrol, None);

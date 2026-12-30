@@ -84,7 +84,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             .iter()
             .find(|&&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        sim.trace_decision(
+        sim.execute(
             owner,
             Command::Unit(UnitOrder::FoundCity {
                 settler,
@@ -106,13 +106,13 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
             ] {
-                sim.trace_decision(owner, order).unwrap();
+                sim.execute(owner, order).unwrap();
             }
         }
-        sim.trace_decision(owner, Command::EndTurn).unwrap();
+        sim.execute(owner, Command::EndTurn).unwrap();
     }
     while sim.state().active_player() != A {
-        sim.trace_decision(sim.state().active_player(), Command::EndTurn)
+        sim.execute(sim.state().active_player(), Command::EndTurn)
             .unwrap();
     }
     // Stage one mounted attacker outside the border. All moves from here,
@@ -289,7 +289,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
     assert!(next.works.is_empty());
     assert!(s.cities().get(capital).unwrap().works.is_empty());
     let mut resumed = restore(&sim);
-    resumed.trace_decision(A, keep(capital)).unwrap();
+    resumed.execute(A, keep(capital)).unwrap();
     assert_eq!(
         resumed.state().victory().unwrap().kind,
         VictoryKind::Domination
@@ -314,7 +314,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
     assert_eq!(claim.kind, VictoryKind::Domination);
     let mut branch = restore(&sim);
     branch
-        .trace_decision(
+        .execute(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city: capital,
@@ -367,7 +367,7 @@ fn only_off_map_agents_resume_after_liberation() {
     attack(&mut sim, attacker, 8);
     let mut branch = restore(&sim);
     branch
-        .trace_decision(
+        .execute(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city: capital,

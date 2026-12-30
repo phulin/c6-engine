@@ -219,7 +219,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state).with_runtime_verification(true);
-    sim.trace_decision(seat, Command::EndTurn).unwrap();
+    sim.execute(seat, Command::EndTurn).unwrap();
 
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(qin.player().ages.age, Age::Golden);
@@ -237,7 +237,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     });
     assert!(sim.validate(A, &policy).is_err());
     let d = Dedication::PenBrushAndVoice;
-    sim.trace_decision(A, choose(d)).unwrap();
+    sim.execute(A, choose(d)).unwrap();
     let government = Command::Progression(ProgressionOrder::SetGovernment {
         government: GovernmentKind::Autocracy,
     });
@@ -251,7 +251,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         }),
         "{events:?}"
     );
-    sim.trace_decision(A, policy.clone()).unwrap();
+    sim.execute(A, policy.clone()).unwrap();
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(120);
@@ -259,7 +259,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(121);
     w.edit_age(A, |a| a.era_score = 33);
     let mut sim = reload(&s).with_runtime_verification(true);
-    sim.trace_decision(seat, Command::EndTurn).unwrap();
+    sim.execute(seat, Command::EndTurn).unwrap();
 
     assert!(sim.state().players().get(A).unwrap().has_policy(card));
     super::super::congress::finish(&mut sim);
@@ -327,7 +327,7 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         let events = sim.trace_decision(seat, Command::EndTurn).unwrap();
         assert!(sim.state().victory().is_some(), "{events:?}");
 
-        sim.trace_decision(A, Command::OneMoreTurn).unwrap();
+        sim.execute(A, Command::OneMoreTurn).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.ages.era_score, 117);
         assert_eq!(p.ages.age.is_golden(), era == Era::Information);

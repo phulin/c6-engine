@@ -222,7 +222,7 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
         assert!(hit.defender_damage > 0);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
-        sim.trace_decision(B, cmd.clone()).unwrap();
+        sim.execute(B, cmd.clone()).unwrap();
         assert_eq!(sim.state().rng().gameplay, rng);
         sim = checkpoint(sim.snapshot());
         assert!(sim.validate(B, &cmd).is_err());
@@ -291,7 +291,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     );
     assert!(sim.validate(B, &order(walls)).is_err());
     for item in [repair, RepairBuilding(BuildingKind::Barracks), walls] {
-        sim.trace_decision(B, order(item)).unwrap();
+        sim.execute(B, order(item)).unwrap();
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         assert_eq!(

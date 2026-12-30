@@ -100,7 +100,7 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
             .is_err()
     );
     assert_eq!(sim.state(), &s);
-    sim.trace_decision(QIN, Command::Unit(UnitOrder::Delete { unit: b }))
+    sim.execute(QIN, Command::Unit(UnitOrder::Delete { unit: b }))
         .unwrap();
 
     assert_eq!(sim.state().victory().unwrap().winner, ROME);
@@ -143,7 +143,7 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
         // explicit entry to exercise the same edge as apply_step above.
         let mut route = restore(sim.state());
         route
-            .trace_decision(
+            .execute(
                 ROME,
                 Command::Movement(MovementOrder::MoveTo {
                     unit: mover,
@@ -337,7 +337,7 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
         unit: guard,
         destination: TO,
     });
-    sim.trace_decision(ROME, attack).unwrap();
+    sim.execute(ROME, attack).unwrap();
     let mut state = sim.snapshot();
     let founder = *state.players().get(ROME).unwrap().units.last().unwrap();
     assert_eq!(state.captured_from(founder), Some(BARB));

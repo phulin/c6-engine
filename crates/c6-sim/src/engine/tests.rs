@@ -44,7 +44,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         .find(|&uid| sim.state().units().get(uid).unwrap().kind == UnitKind::Settler)
         .unwrap();
 
-    sim.trace_decision(
+    sim.execute(
         p0,
         Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -60,7 +60,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     ));
 
     let city = sim.state().players().get(p0).unwrap().cities[0];
-    sim.trace_decision(
+    sim.execute(
         p0,
         Command::Progression(ProgressionOrder::ChooseTech {
             tech: c6_core::TechKind::Mining,
@@ -71,7 +71,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         sim.state().players().get(p0).unwrap().current_civic,
         Some(c6_core::CivicKind::CodeOfLaws)
     );
-    sim.trace_decision(
+    sim.execute(
         p0,
         Command::City(CityOrder::SetProduction {
             city,
@@ -87,7 +87,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     assert_eq!(snap, restored);
 
     // Now EndTurn succeeds and advances to Player 1.
-    sim.trace_decision(p0, Command::EndTurn).unwrap();
+    sim.execute(p0, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), PlayerId::new(1));
 }
 

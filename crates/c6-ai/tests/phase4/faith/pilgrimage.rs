@@ -73,7 +73,7 @@ fn reload(sim: &Simulator) -> Simulator {
 }
 fn issue(sim: &mut Simulator, command: Command) {
     let actor = sim.state().active_player();
-    sim.trace_decision(actor, command.clone())
+    sim.execute(actor, command.clone())
         .unwrap_or_else(|e| panic!("turn {} {actor:?} {command:?} {e:?}", sim.state().turn()));
 }
 pub(super) fn next(sim: &mut Simulator, player: PlayerId) {

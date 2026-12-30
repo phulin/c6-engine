@@ -87,7 +87,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             )
         };
         assert_eq!(damage(sim.state()), (hit, 0, Some(turn)));
-        sim.trace_decision(barb, Command::EndTurn).unwrap();
+        sim.execute(barb, Command::EndTurn).unwrap();
         assert_eq!(damage(sim.state()), (hit - 20, 0, Some(turn)));
     }
 }

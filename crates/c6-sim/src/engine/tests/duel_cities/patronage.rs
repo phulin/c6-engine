@@ -149,11 +149,11 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
                 city,
             })
         };
-        sim.trace_decision(CHINA, assign(home)).unwrap();
+        sim.execute(CHINA, assign(home)).unwrap();
         assert_eq!(sim.state().suzerain(minor), Some(ROME));
         assert_eq!(gold(sim.state()), 100);
         assert_eq!(sim.state().cities().get(home).unwrap().luxury_amenities, 0);
-        sim.trace_decision(CHINA, assign(city)).unwrap();
+        sim.execute(CHINA, assign(city)).unwrap();
         assert_eq!(gold(sim.state()), 600);
         assert_eq!(sim.state().suzerain(minor), Some(CHINA));
         assert!(sim.state().diplomacy().levies().is_empty());

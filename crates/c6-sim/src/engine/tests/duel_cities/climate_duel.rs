@@ -403,7 +403,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     w.climate_mut().removed_features = threshold - 2;
     climate::consume(&mut w, ROME, ResourceKind::Coal, 150, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
-    sim.trace_decision(
+    sim.execute(
         ROME,
         Command::Unit(UnitOrder::BuilderAction {
             builder,
@@ -441,7 +441,7 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;
     let mut sim = checkpoint(w.state());
-    sim.trace_decision(
+    sim.execute(
         ROME,
         Command::Unit(UnitOrder::BuilderAction {
             builder,
@@ -614,7 +614,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     w.set_turn(event.end_turn);
     crate::disasters::advance(&mut w, true);
     let mut recovered = checkpoint(w.state());
-    recovered.trace_decision(ROME, repair.clone()).unwrap();
+    recovered.execute(ROME, repair.clone()).unwrap();
     assert!(!recovered.state().board().is_improvement_pillaged(plot));
     assert_eq!(
         recovered.state().units().get(builder).unwrap().charges,

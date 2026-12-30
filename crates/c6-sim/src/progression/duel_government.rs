@@ -476,7 +476,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
         Command::Progression(ProgressionOrder::ChooseDedication { dedication }),
     )
     .unwrap();
-    sim.trace_decision(ROME, Command::EndTurn).unwrap();
+    sim.execute(ROME, Command::EndTurn).unwrap();
     let s = sim.state();
     assert!(!s.players().get(QIN).unwrap().has_policy(card.kind));
     assert_eq!(xp(s), base);

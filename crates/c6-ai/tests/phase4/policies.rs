@@ -156,7 +156,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
             )
             .is_err()
         );
-        sim.trace_decision(A, buy(4)).unwrap();
+        sim.execute(A, buy(4)).unwrap();
         assert_eq!(sim.state().board().city_owner(plot(4)), Some(city));
         assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
         assert_eq!(
@@ -299,7 +299,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     });
     let promote = |promotion| Command::Progression(ProgressionOrder::PromoteGovernor { promotion });
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Progression(ProgressionOrder::AssignGovernor {
             governor: Victor,
@@ -310,7 +310,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     let rt = SimRuntime::rebuild(sim.state());
     let before = loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city);
     assert!(sim.validate(A, &promote(Embrasure)).is_err());
-    sim.trace_decision(A, promote(GarrisonCommander)).unwrap();
+    sim.execute(A, promote(GarrisonCommander)).unwrap();
     assert_eq!(
         loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city),
         before + 256
@@ -393,7 +393,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         let buy = Command::City(CityOrder::PurchaseFaith { city, unit: kind });
         assert!(sim.validate(A, &buy).is_err());
         let start = sim.state().players().get(A).unwrap().ages.era_score;
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
         )
@@ -410,7 +410,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             sim.state().players().get(A).unwrap().ages.era_score,
             start + 2
         );
-        sim.trace_decision(A, buy).unwrap();
+        sim.execute(A, buy).unwrap();
         let inquisitor = sim
             .state()
             .units()
@@ -425,7 +425,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(inquisitor, |u| u.movement = u.movement_start);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-        sim.trace_decision(A, purge).unwrap();
+        sim.execute(A, purge).unwrap();
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.pressure_q8(other), 100 * 256);
         assert_eq!(c.pressure_q8(rel), 1150 * 256);
@@ -557,7 +557,7 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         )
         .is_err()
     );
-    sim.trace_decision(A, promote(limited[0])).unwrap();
+    sim.execute(A, promote(limited[0])).unwrap();
     assert_eq!(
         sim.state().players().get(A).unwrap().promotion_history,
         vec![(limited[0], 1)]
@@ -643,7 +643,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             Some(c6_sim::progression::concerts::ConcertRequirement::Name)
         );
         assert_eq!((status.base_tourism, status.retirement_percent), (500, 50));
-        sim.trace_decision(
+        sim.execute(
             A,
             Command::Culture(CultureOrder::NameBand {
                 unit,

@@ -13,7 +13,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for &(city, item) in items {
-        sim.trace_decision(
+        sim.execute(
             CHINA,
             Command::City(CityOrder::SetProduction { city, item }),
         )

@@ -102,7 +102,7 @@ fn scenario_at_speed<T>(
     let out = setup(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     (
-        Simulator::from_snapshot(state).with_runtime_verification(true),
+        Simulator::from_parts(rules.clone(), state).with_runtime_verification(true),
         out,
     )
 }
@@ -127,14 +127,14 @@ fn finish_recovery_round(sim: &mut Simulator) {
                 }),
                 other => panic!("unexpected obligation {other:?}"),
             };
-            sim.trace_decision(actor, command).unwrap();
+            sim.execute(actor, command).unwrap();
         }
-        sim.trace_decision(actor, Command::EndTurn).unwrap();
+        sim.execute(actor, Command::EndTurn).unwrap();
     }
 }
 
 fn attack(sim: &mut Simulator, unit: UnitId, x: u32) {
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: unit,
@@ -184,7 +184,7 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
         );
     }
     assert_eq!(sim.state(), &saved);
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -213,7 +213,7 @@ fn raze_and_liberation_branch_from_one_capture() {
     });
     attack(&mut sim, unit, 8);
     let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -228,7 +228,7 @@ fn raze_and_liberation_branch_from_one_capture() {
     assert_ne!(sim.state().units().get(unit).unwrap().plot, plot(8));
     let territory = sim.state().cities().get(city).unwrap().territory.clone();
     branch
-        .trace_decision(
+        .execute(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city,
@@ -341,7 +341,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
             .unwrap()
             .can_swap_units(first, second)
     );
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Movement(MovementOrder::SwapUnits { first, second }),
     )
@@ -383,7 +383,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         )
     });
     let item = ProductionItem::Unit(UnitKind::Scout);
-    sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
@@ -411,7 +411,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         sim.state().board().feature(plot(1)),
         c6_rules::Feature::None
     );
-    sim.trace_decision(A, command(farmer, HarvestResource))
+    sim.execute(A, command(farmer, HarvestResource))
         .unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().population, 2);
     assert_eq!(sim.state().board().resource(plot(3)), None);
@@ -724,7 +724,7 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
     });
     let shared = plot(11);
     let command = |unit, x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
-    sim.trace_decision(A, command(first, 8)).unwrap();
+    sim.execute(A, command(first, 8)).unwrap();
     assert!(
         sim.state()
             .players()
@@ -733,11 +733,11 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
             .visible
             .contains(shared.index())
     );
-    sim.trace_decision(A, command(second, 9)).unwrap();
+    sim.execute(A, command(second, 9)).unwrap();
     let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut resumed] {
-        game.trace_decision(A, command(first, 7)).unwrap();
-        game.trace_decision(A, command(second, 8)).unwrap();
+        game.execute(A, command(first, 7)).unwrap();
+        game.execute(A, command(second, 8)).unwrap();
         let player = game.state().players().get(A).unwrap();
         assert!(!player.visible.contains(shared.index()));
         assert!(player.discovered.contains(shared.index()));
@@ -806,7 +806,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     );
     w.set_active_player(B);
     let mut resumed = Simulator::from_snapshot(state).with_runtime_verification(true);
-    resumed.trace_decision(B, Command::EndTurn).unwrap();
+    resumed.execute(B, Command::EndTurn).unwrap();
     let p = resumed.state().players().get(A).unwrap();
     assert_eq!(p.active_policies, [monasticism]);
     assert!(!progression::policy_available(
@@ -844,14 +844,14 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         policies: vec![PolicyKind::OligarchicLegacy],
     });
     assert!(sim.validate(A, &policy).is_err());
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Progression(ProgressionOrder::SetGovernment {
             government: GovernmentKind::ClassicalRepublic,
         }),
     )
     .unwrap();
-    sim.trace_decision(A, policy).unwrap();
+    sim.execute(A, policy).unwrap();
     assert!(
         sim.state()
             .players()
@@ -976,7 +976,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                 kind: DistrictKind::Campus,
                 plot: plot(4),
             };
-            sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
+            sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
                 .unwrap();
         }
         let v = PlayerView::from_simulator(&sim, A).unwrap();

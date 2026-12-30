@@ -93,21 +93,21 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
     w.player_mut(A).unwrap().diplomatic_favor = 55;
     w.player_mut(B).unwrap().diplomatic_favor = 30;
     let mut sim = restore(&s);
-    sim.trace_decision(A, ballot(plants[1], false)).unwrap();
-    sim.trace_decision(A, votes(Target::Grievances(A), true, 3))
+    sim.execute(A, ballot(plants[1], false)).unwrap();
+    sim.execute(A, votes(Target::Grievances(A), true, 3))
         .unwrap();
     let before = sim.snapshot();
     for invalid in [ballot(plants[0], true), votes(Target::Player(A), true, 3)] {
         assert!(sim.trace_decision(A, invalid).is_err());
         assert_eq!(&before, sim.state());
     }
-    sim.trace_decision(A, votes(Target::Player(A), true, 2))
+    sim.execute(A, votes(Target::Player(A), true, 2))
         .unwrap();
     let mut sim = restore(sim.state());
-    sim.trace_decision(B, ballot(plants[0], false)).unwrap();
-    sim.trace_decision(B, votes(Target::Grievances(B), false, 2))
+    sim.execute(B, ballot(plants[0], false)).unwrap();
+    sim.execute(B, votes(Target::Grievances(B), false, 2))
         .unwrap();
-    sim.trace_decision(B, votes(Target::Player(B), true, 2))
+    sim.execute(B, votes(Target::Player(B), true, 2))
         .unwrap();
 
     // Qin spends 10 of 20 versus Trajan's 10 of 25. Refunding Qin's
@@ -140,9 +140,9 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     assert_eq!(categories.len(), 6);
     let mut sim = restore(&s);
     for actor in [A, B] {
-        sim.trace_decision(actor, ballot(Target::CityStates(minor.category()), false))
+        sim.execute(actor, ballot(Target::CityStates(minor.category()), false))
             .unwrap();
-        sim.trace_decision(actor, ballot(Target::Trade(actor), true))
+        sim.execute(actor, ballot(Target::Trade(actor), true))
             .unwrap();
     }
     let mut s = sim.snapshot();
@@ -172,7 +172,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
         for issue in &agenda {
             assert!(!sim.state().has_city_state_bonus(A, minor));
             let target = congress::choices(sim.rules(), sim.state(), actor, *issue)[0];
-            sim.trace_decision(actor, ballot(target, true)).unwrap();
+            sim.execute(actor, ballot(target, true)).unwrap();
         }
     }
     assert!(sim.state().has_city_state_bonus(A, minor));
@@ -225,7 +225,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
             w.player_mut(actor).unwrap().save_score(500, 0);
         }
         let mut sim = restore(&s);
-        sim.trace_decision(last, Command::EndTurn).unwrap();
+        sim.execute(last, Command::EndTurn).unwrap();
 
         assert_eq!(sim.state().turn(), 501);
         let agenda = sim.state().congress().agenda.clone();
@@ -268,7 +268,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(501));
         assert_eq!(sim.state().players().get(B).unwrap().score_turn, Some(500));
         let mut sim = restore(sim.state());
-        sim.trace_decision(A, Command::OneMoreTurn).unwrap();
+        sim.execute(A, Command::OneMoreTurn).unwrap();
         let events = sim.trace_decision(A, Command::EndTurn).unwrap();
         assert!(
             !events
@@ -321,7 +321,7 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
         }
         let mut sim = restore(&s);
-        sim.trace_decision(survivor, ballot(Target::Player(survivor), true))
+        sim.execute(survivor, ballot(Target::Player(survivor), true))
             .unwrap();
 
         assert_eq!(sim.state().active_player(), survivor);

@@ -121,7 +121,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     );
     let mut ready = reload(&sim, A, 11);
     ready
-        .trace_decision(
+        .execute(
             A,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
         )
@@ -215,7 +215,7 @@ fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
     assert!(!s.diplomacy().has_open_borders(C, A));
     assert!(s.trade_routes().is_empty());
     assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
-    sim.trace_decision(A, Command::ForceEndTurn).unwrap();
+    sim.execute(A, Command::ForceEndTurn).unwrap();
     assert_eq!(sim.state().diplomacy().deals().len(), 1);
     assert!(sim.state().diplomacy().get(C, B).alliance);
 }
@@ -248,7 +248,7 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
         )
         .is_err()
     );
-    sim.trace_decision(
+    sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
     )
@@ -287,7 +287,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(sim.state().is_at_war(A, D));
     let mut sim = reload(&sim, C, 2);
     for minor in [D, F] {
-        sim.trace_decision(
+        sim.execute(
             C,
             Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: minor }),
         )
@@ -299,7 +299,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(!d.at_war(A, D));
     assert!(d.at_war(A, F));
     assert!(diplomacy::can_declare_war(sim.state(), A, D).is_ok());
-    sim.trace_decision(
+    sim.execute(
         C,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
     )
@@ -329,7 +329,7 @@ fn only_the_aggressor_loses_envoy_access_until_peace() {
     assert!(sim.state().is_at_war(A, D));
     assert!(sim.state().is_at_war(A, E));
     assert!(sim.trace_decision(A, send(E)).is_err());
-    sim.trace_decision(A, send(D)).unwrap();
+    sim.execute(A, send(D)).unwrap();
     assert_eq!(sim.state().suzerain(D), None);
     assert!(!sim.state().is_at_war(A, D));
     assert_eq!(sim.state().effective_envoys(A, D), 3);
