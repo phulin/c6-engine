@@ -75,7 +75,6 @@ impl WorldMut<'_> {
         let regions = &mut self.state.exploration[owner.index()];
         if known != regions.known {
             regions.known = known;
-            self.runtime.nav.reset();
         }
     }
 

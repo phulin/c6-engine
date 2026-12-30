@@ -96,7 +96,6 @@ impl WorldMut<'_> {
                 ))
             {
                 faith.holy_city = city;
-                self.runtime.nav.reset();
             }
         }
     }
@@ -105,7 +104,6 @@ impl WorldMut<'_> {
         for (_, faith) in self.state.religions.iter_mut() {
             if faith.holy_city == city {
                 faith.holy_city = CityId::NONE;
-                self.runtime.nav.reset();
             }
         }
     }
@@ -240,7 +238,6 @@ impl WorldMut<'_> {
             for (_, p) in self.state.players.iter_mut() {
                 if p.alive && p.discovered.contains(i) && !p.visible.contains(i) {
                     after.remember(&mut p.remembered[i]);
-                    self.runtime.nav.reset();
                 }
             }
         }
@@ -362,7 +359,6 @@ impl WorldMut<'_> {
         player.facts.capital = to;
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
-        self.runtime.nav.reset();
         self.edit_city(original, |c| c.is_original_capital = false);
         self.edit_city(to, |c| c.is_original_capital = true);
     }

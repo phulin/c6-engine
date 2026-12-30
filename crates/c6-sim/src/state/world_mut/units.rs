@@ -43,7 +43,6 @@ impl WorldMut<'_> {
             self.state.placements.arrive(id);
             self.unit_placed(id, None, plot, scout);
         } else {
-            self.runtime.nav.reset();
         }
         id
     }
@@ -52,7 +51,6 @@ impl WorldMut<'_> {
     pub fn record_capture(&mut self, id: UnitId, previous: PlayerId) {
         if self.state.units.get(id).is_some() {
             self.state.placements.captured_from.push((id, previous));
-            self.runtime.nav.reset();
         }
     }
 
@@ -122,6 +120,7 @@ impl WorldMut<'_> {
             let embarked = u.embarked;
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
+            let religion = u.religion;
 
             f(u);
             if u.avoid_capture
@@ -150,9 +149,13 @@ impl WorldMut<'_> {
                 u.owner, old_owner,
                 "use WorldMut::transfer_unit to change owner"
             );
-            self.runtime.nav.reset();
             let new_order = u.standing_order;
-            if old_plot.is_some() && (sight_changed || u.hp != old_hp || old_order != new_order) {
+            if old_plot.is_some()
+                && (sight_changed
+                    || religion != u.religion
+                    || u.hp != old_hp
+                    || old_order != new_order)
+            {
                 self.state.changed(super::Change::UnitStats(old_plot));
             }
 
@@ -261,9 +264,7 @@ impl WorldMut<'_> {
         let player = pass.owner;
         if let Some(p) = self.state.players.get_mut(player)
             && pass.finish(p)
-        {
-            self.runtime.nav.reset();
-        }
+        {}
     }
 
     /// Only a same-owner upgrade carries a levy contract to the new ID.
@@ -322,7 +323,6 @@ impl WorldMut<'_> {
         if unit.plot.is_some() {
             self.unit_removed(unit);
         } else {
-            self.runtime.nav.reset();
         }
         Some(unit)
     }

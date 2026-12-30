@@ -92,7 +92,6 @@ impl WorldMut<'_> {
                 }
             }
         } else {
-            self.runtime.nav.reset();
         }
     }
 

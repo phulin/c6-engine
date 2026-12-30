@@ -22,6 +22,9 @@ impl WorldMut<'_> {
                 last_intercept: None,
             });
         }
+        self.state.changed(super::Change::UnitStats(
+            self.state.units.get(unit).unwrap().plot,
+        ));
         self.refresh_sight(owner);
     }
 
@@ -32,6 +35,9 @@ impl WorldMut<'_> {
             self.move_one(unit, destination);
             self.state.flights[index].patrol = plot;
             let owner = self.state.units.get(unit).unwrap().owner;
+            self.state.changed(super::Change::UnitStats(
+                self.state.units.get(unit).unwrap().plot,
+            ));
             self.refresh_sight(owner);
         }
     }
@@ -42,6 +48,9 @@ impl WorldMut<'_> {
             && f.patrol.take().is_some()
         {
             let owner = self.state.units.get(unit).unwrap().owner;
+            self.state.changed(super::Change::UnitStats(
+                self.state.units.get(unit).unwrap().plot,
+            ));
             self.refresh_sight(owner);
         }
     }
@@ -49,7 +58,6 @@ impl WorldMut<'_> {
     pub fn record_interception(&mut self, unit: UnitId) {
         if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit) {
             f.last_intercept = Some(self.state.turn);
-            self.runtime.nav.reset();
         }
     }
 

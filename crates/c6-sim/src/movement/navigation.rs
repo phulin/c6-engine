@@ -1,7 +1,7 @@
 //! Movement queries read one live map through a player's own masks. Explored
 //! plots are always current, exactly as Civ 6 prices them. Current sight
 //! decides only which units are known. Occupancy and zones of control are
-//! relative to the moving player and derived per batch.
+//! relative to the moving player and updated from changed plots.
 use super::zoc::{self, Site};
 use super::{
     StepCost,
@@ -13,6 +13,7 @@ use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, Pl
 use c6_rules::{CompiledRules, Domain};
 
 mod live;
+pub(super) use live::Costs;
 pub(crate) use live::LiveMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,7 +45,8 @@ impl NavView {
 /// Reusable storage for everything that isn't shared between players.
 #[derive(Default, Debug)]
 pub(crate) struct Navigation {
-    layer: Layer,
+    layers: Vec<Layer>,
+    empty: Layer,
     /// By the player whose exploration masks the map.
     regions: Vec<Regions>,
 }
@@ -60,6 +62,8 @@ impl Clone for Navigation {
 struct Layer {
     // The mover and the player whose sight reveals the other units.
     key: Option<(PlayerId, Option<PlayerId>)>,
+    branch: u64,
+    tick: u64,
     occupants: Vec<Occupants>,
     land_zoc: BitSet,
     sea_zoc: BitSet,
@@ -74,7 +78,7 @@ struct Layer {
 /// The live map as one player may use it, with one mover's occupancy.
 #[derive(Clone, Copy)]
 pub(crate) struct Nav<'a> {
-    map: &'a LiveMap,
+    pub(super) map: &'a LiveMap,
     layer: &'a Layer,
     explored: Option<&'a BitSet>,
     /// Portal exits must be explored even in an omniscient view.
@@ -329,11 +333,6 @@ impl Regions {
 }
 
 impl Navigation {
-    /// Start a batch on another snapshot. Regions carry their own identity.
-    pub(crate) fn reset(&mut self) {
-        self.layer.key = None;
-    }
-
     /// The masked map without deriving occupancy. Unless a query has just
     /// prepared this mover, use only the terrain.
     pub(super) fn view<'a>(
@@ -344,7 +343,17 @@ impl Navigation {
         actor: PlayerId,
         view: NavView,
     ) -> Option<Nav<'a>> {
-        view_of(&self.layer, r, s, rt, actor, view)
+        view_of(
+            self.layers
+                .iter()
+                .find(|l| l.key == Some((actor, view.observer())))
+                .unwrap_or(&self.empty),
+            r,
+            s,
+            rt,
+            actor,
+            view,
+        )
     }
 
     pub(super) fn prepare<'a>(
@@ -367,16 +376,30 @@ impl Navigation {
         view: NavView,
     ) -> Option<(Nav<'a>, &'a mut Regions)> {
         let key = (actor, view.observer());
-        if self.layer.key != Some(key) {
-            self.layer.project(r, s, rt, actor, view.observer())?;
-            self.layer.key = Some(key);
+        let i = self
+            .layers
+            .iter()
+            .position(|l| l.key == Some(key))
+            .unwrap_or_else(|| {
+                self.layers.push(Layer {
+                    key: Some(key),
+                    ..Default::default()
+                });
+                self.layers.len() - 1
+            });
+        let layer = &mut self.layers[i];
+        let d = s.derived();
+        if layer.branch != d.branch() || layer.tick != d.tick {
+            layer.refresh(r, s, rt, actor, view.observer())?;
+            layer.branch = d.branch();
+            layer.tick = d.tick;
         }
         let viewer = view.observer().unwrap_or(actor).index();
         if self.regions.len() <= viewer {
             self.regions.resize_with(viewer + 1, Regions::default);
         }
         Some((
-            view_of(&self.layer, r, s, rt, actor, view)?,
+            view_of(layer, r, s, rt, actor, view)?,
             &mut self.regions[viewer],
         ))
     }
@@ -407,7 +430,7 @@ fn view_of<'a>(
 }
 
 impl Layer {
-    fn project(
+    fn refresh(
         &mut self,
         r: &CompiledRules,
         s: &GameState,
@@ -416,37 +439,56 @@ impl Layer {
         observer: Option<PlayerId>,
     ) -> Option<()> {
         let map = rt.live_map(r, s);
-        self.open = BitMask64::EMPTY;
-        self.friendly = BitMask64::EMPTY;
-        self.war = BitMask64::EMPTY;
-        for (id, _) in s.players().iter() {
-            if super::borders::territory_of(s, actor, Some(id))
-                == super::borders::Territory::Friendly
-            {
-                self.friendly.insert(id.index());
-            }
-            if s.is_at_war(actor, id) {
-                self.war.insert(id.index());
-            }
-            // An observed threat estimate must not inspect the border
-            // enforcement of an unrelated, unmet third party.
-            let known = observer.is_none_or(|o| o == id || s.diplomacy().has_met(o, id));
-            if !known || super::borders::can_enter(r, s, actor, Some(id)) {
-                self.open.insert(id.index());
+        let d = s.derived();
+        let full = self.branch != d.branch()
+            || self.tick < d.diplomacy
+            || d.player_tick[actor.index()] > self.tick;
+        if full {
+            self.open = BitMask64::EMPTY;
+            self.friendly = BitMask64::EMPTY;
+            self.war = BitMask64::EMPTY;
+            for (id, _) in s.players().iter() {
+                if super::borders::territory_of(s, actor, Some(id))
+                    == super::borders::Territory::Friendly
+                {
+                    self.friendly.insert(id.index());
+                }
+                if s.is_at_war(actor, id) {
+                    self.war.insert(id.index());
+                }
+                // An observed threat estimate must not inspect the border
+                // enforcement of an unrelated, unmet third party.
+                let known = observer.is_none_or(|o| o == id || s.diplomacy().has_met(o, id));
+                if !known || super::borders::can_enter(r, s, actor, Some(id)) {
+                    self.open.insert(id.index());
+                }
             }
         }
         let len = map.plot_count();
-        for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
-            if z.len() != len {
-                *z = BitSet::new(len);
-            } else {
-                z.clear();
+        let g = s.board().geometry();
+        let mut dirty = Vec::new();
+        if full {
+            for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
+                if z.len() != len {
+                    *z = BitSet::new(len)
+                } else {
+                    z.clear()
+                }
+            }
+            self.religious_zoc.clear();
+            self.occupants.clear();
+            self.occupants.resize(len, Occupants::default());
+        } else {
+            dirty.extend(d.changed_plots(self.tick));
+            if dirty.is_empty() {
+                return Some(());
+            }
+            self.religious_zoc
+                .retain(|&(_, source, _)| !dirty.contains(&source));
+            for &p in &dirty {
+                self.occupants[p.index()] = Occupants::default();
             }
         }
-        self.religious_zoc.clear();
-        self.occupants.clear();
-        self.occupants.resize(len, Occupants::default());
-        let g = s.board().geometry();
         // Detection depends on the observer, while hostility and stacking
         // depend on the moving player.
         let mut project = |u: &crate::state::Unit| {
@@ -490,7 +532,55 @@ impl Layer {
                 }
             }
         };
-        if let Some(id) = observer {
+        if !full {
+            let player = observer.and_then(|id| s.players().get(id));
+            for &p in &dirty {
+                for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
+                    if player.is_none_or(|pl| {
+                        pl.visible.contains(p.index()) && crate::visibility::sees_unit(r, s, pl, u)
+                    }) {
+                        project(u);
+                    }
+                }
+            }
+            // Several sources can cover the same target. Recompute the union
+            // from the six adjacent controllers when a source leaves.
+            for &p in &dirty {
+                for target in
+                    std::iter::once(p).chain(g.neighbors_raw(p).into_iter().filter(|x| x.is_some()))
+                {
+                    let i = target.index();
+                    let here = map.site(target);
+                    let hostile =
+                        |site: Site| site.owner.is_some_and(|o| self.war.contains(o.index()));
+                    let mut site = here.tile && hostile(here);
+                    let (mut land, mut sea) = (false, false);
+                    for (dir, n) in g.neighbors_raw(target).into_iter().enumerate() {
+                        if n.is_none() {
+                            continue;
+                        }
+                        let near = map.site(n);
+                        site |= near.adjacent && hostile(near);
+                        if zoc::crosses(map.tile(n).city(), map.tile(target).river(dir)) {
+                            land |= self.occupants[n.index()].land_controller;
+                            sea |= self.occupants[n.index()].sea_controller;
+                        }
+                    }
+                    for (set, on) in [
+                        (&mut self.land_zoc, site || land),
+                        (&mut self.sea_zoc, site || sea),
+                        (&mut self.site_zoc, site),
+                    ] {
+                        if on {
+                            set.insert(i);
+                        } else {
+                            set.remove(i);
+                        }
+                    }
+                }
+            }
+            return Some(());
+        } else if let Some(id) = observer {
             let player = s.players().get(id)?;
             for u in s
                 .visible_units(&player.visible)
@@ -532,7 +622,7 @@ impl Layer {
 
 impl<'a> Nav<'a> {
     #[inline]
-    fn explored(&self, p: PlotId) -> bool {
+    pub(super) fn explored(&self, p: PlotId) -> bool {
         self.explored.is_none_or(|seen| seen.contains(p.index()))
     }
     #[inline]

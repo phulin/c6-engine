@@ -11,6 +11,31 @@ enum Influence {
     RangedExposure,
 }
 
+// Use wide sums so removing a contribution after saturation is exact.
+pub(super) struct ThreatMap {
+    actor: PlayerId,
+    mode: Influence,
+    branch: u64,
+    entries: Vec<Threat>,
+    sum: Vec<u32>,
+}
+struct Threat {
+    unit: Unit,
+    tick: u64,
+    power: u16,
+    sets_one: bool,
+    tiles: Vec<PlotId>,
+    guards: Vec<PlotId>,
+    footprint: Vec<PlotId>,
+}
+impl Threat {
+    fn remove(&self, sum: &mut [u32]) {
+        for p in &self.tiles {
+            sum[p.index()] -= u32::from(self.power);
+        }
+    }
+}
+
 impl CivilianDanger {
     pub(crate) fn extend_capture(&mut self, q: &mut SpatialQueries<'_>) {
         let mut current = Vec::new();
@@ -66,7 +91,7 @@ impl SpatialQueries<'_> {
 
     fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) -> Vec<PlotId> {
         let mut guarded = Vec::new();
-        let mut ranged_guards = Vec::new();
+
         let capture = mode == Influence::Capture;
         let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
@@ -79,8 +104,21 @@ impl SpatialQueries<'_> {
         let Some(player) = s.players().get(actor) else {
             return guarded;
         };
-        self.scratch.attackers.clear();
-        self.scratch.attackers.resize(g.plot_count(), 0);
+        let derived = s.derived();
+        let maps = &mut self.scratch.influence;
+        let mut map = maps
+            .iter()
+            .position(|m| m.actor == actor && m.mode == mode)
+            .map(|i| maps.swap_remove(i))
+            .filter(|m| m.branch == derived.branch())
+            .unwrap_or_else(|| ThreatMap {
+                actor,
+                mode,
+                branch: derived.branch(),
+                entries: Vec::new(),
+                sum: vec![0; g.plot_count()],
+            });
+        let mut old = std::mem::take(&mut map.entries);
         for (unit, plot) in
             crate::visibility::observed_units(crate::World::from_parts(r, s, rt), player)
         {
@@ -161,132 +199,154 @@ impl SpatialQueries<'_> {
             } else {
                 Target::AttackReach
             };
+            if let Some(i) = old.iter().position(|e| e.unit.id == u.id) {
+                let e = old.swap_remove(i);
+                if e.unit == u
+                    && (e.sets_one || e.power == power)
+                    && derived.diplomacy <= e.tick
+                    && derived.player_tick[u.owner.index()] <= e.tick
+                    && derived.player_tick[actor.index()] <= e.tick
+                    && e.footprint
+                        .iter()
+                        .all(|p| derived.tile_tick[p.index()] <= e.tick)
+                {
+                    map.entries.push(e);
+                    continue;
+                }
+                e.remove(&mut map.sum);
+            }
             let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, target);
+            let sets_one = exposure || capture && range > 0;
+            let mut tiles = Vec::new();
+            let mut guarded = Vec::new();
+            let mut ranged_guards = Vec::new();
             // Ranged units can take a settler by entering its tile. For
             // melee units include attacks on occupied tiles below as well.
             if capture && range > 0 {
-                out[plot.index()] = 1;
+                tiles.push(plot);
                 if mobile {
                     for a in &self.scratch.paths.results {
                         if a.can_stop {
-                            out[a.plot.index()] = 1;
+                            tiles.push(a.plot);
                         }
                     }
                 }
-                continue;
-            }
-            let raid =
-                crate::modifiers::has_ability(r, s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
-            let markers = &mut self.scratch.attackers;
-            let mut add = |p: PlotId| {
-                let i = p.index();
-                if exposure {
-                    // A shot at a friendly city or intact Encampment hits
-                    // its defenses, leaving a civilian inside sheltered
-                    // (Standard 46, 268344).
-                    if s.board().owner(p) == Some(actor)
-                        && combat::district_target(r, s, unit.owner, p).is_some()
-                    {
+            } else {
+                let raid = crate::modifiers::has_ability(
+                    r,
+                    s,
+                    unit,
+                    c6_rules::RuleFlag::ConductCoastalRaid,
+                );
+
+                let mut add = |p: PlotId| {
+                    if exposure {
+                        // A shot at a friendly city or intact Encampment hits
+                        // its defenses, leaving a civilian inside sheltered
+                        // (Standard 46, 268344).
+                        if s.board().owner(p) == Some(actor)
+                            && combat::district_target(r, s, unit.owner, p).is_some()
+                        {
+                            return;
+                        }
+                        if s.units_at(p).any(|id| {
+                            s.units().get(id).is_some_and(|unit| {
+                                unit.owner == actor && r.unit(unit.kind).is_combat()
+                            })
+                        }) {
+                            if !ranged_guards.contains(&p) {
+                                ranged_guards.push(p);
+                            }
+                        } else {
+                            tiles.push(p);
+                        }
                         return;
                     }
-                    if s.units_at(p).any(|id| {
-                        s.units().get(id).is_some_and(|unit| {
-                            unit.owner == actor && r.unit(unit.kind).is_combat()
-                        })
-                    }) {
-                        if !ranged_guards.contains(&p) {
-                            ranged_guards.push(p);
+                    tiles.push(p);
+                };
+                let melee = if range == 0 && mobile {
+                    super::super::profile::Melee::in_view(r, s, &u, NavView::Observed(actor))
+                } else {
+                    None
+                };
+                // Evaluate the guard at the time danger is assessed. A healthy
+                // warrior protects the builder's destination (Standard 45, 93369),
+                // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
+                let mut exposed = |p, affordable: bool| {
+                    let mut occupied = false;
+                    for defender in s.units_at(p).filter_map(|id| s.units().get(id)) {
+                        if defender.owner != actor {
+                            // Standard 46, 193554. A scout can attack the
+                            // city-state warrior. Its tile is unsafe for a
+                            // builder even though the scout cannot enter it.
+                            occupied |= s.is_at_war(u.owner, defender.owner)
+                                && r.unit(defender.kind).on_primary_layer()
+                                && r.unit(defender.kind).is_combat()
+                                && crate::visibility::sees_unit(r, s, player, defender);
+                            continue;
                         }
-                    } else {
-                        out[i] = 1;
-                    }
-                    return;
-                }
-                let key = u.id.index() as u32 + 1;
-                if markers[i] != key {
-                    markers[i] = key;
-                    out[i] = out[i].saturating_add(power);
-                }
-            };
-            let melee = if range == 0 && mobile {
-                super::super::profile::Melee::in_view(r, s, &u, NavView::Observed(actor))
-            } else {
-                None
-            };
-            // Evaluate the guard at the time danger is assessed. A healthy
-            // warrior protects the builder's destination (Standard 45, 93369),
-            // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
-            let mut exposed = |p, affordable: bool| {
-                let mut occupied = false;
-                for defender in s.units_at(p).filter_map(|id| s.units().get(id)) {
-                    if defender.owner != actor {
-                        // Standard 46, 193554. A scout can attack the
-                        // city-state warrior. Its tile is unsafe for a
-                        // builder even though the scout cannot enter it.
-                        occupied |= s.is_at_war(u.owner, defender.owner)
-                            && r.unit(defender.kind).on_primary_layer()
-                            && r.unit(defender.kind).is_combat()
-                            && crate::visibility::sees_unit(r, s, player, defender);
-                        continue;
-                    }
-                    occupied = true;
-                    let def = r.unit(defender.kind);
-                    if def.domain != Domain::Air && def.is_combat() && def.on_primary_layer() {
-                        let plan = combat::AttackPlan {
-                            attacker: u.id,
-                            target: CombatTarget::Unit(defender.id),
-                            mode: AttackMode::Melee,
-                            target_plot: p,
-                            priority: false,
-                            defense: Default::default(),
-                        };
-                        if combat::forecast_counter(crate::World::from_parts(r, s, rt), plan, actor)
+                        occupied = true;
+                        let def = r.unit(defender.kind);
+                        if def.domain != Domain::Air && def.is_combat() && def.on_primary_layer() {
+                            let plan = combat::AttackPlan {
+                                attacker: u.id,
+                                target: CombatTarget::Unit(defender.id),
+                                mode: AttackMode::Melee,
+                                target_plot: p,
+                                priority: false,
+                                defense: Default::default(),
+                            };
+                            if combat::forecast_counter(
+                                crate::World::from_parts(r, s, rt),
+                                plan,
+                                actor,
+                            )
                             .defender_damage
-                            < i32::from(defender.hp)
-                        {
-                            if affordable
-                                && !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
-                                && !guarded.contains(&p)
+                                < i32::from(defender.hp)
                             {
-                                guarded.push(p);
+                                if affordable
+                                    && !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
+                                    && !guarded.contains(&p)
+                                {
+                                    guarded.push(p);
+                                }
+                                return false;
                             }
-                            return false;
                         }
                     }
-                }
-                occupied
-            };
-            let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
-                let range = reach.at(crate::World::from_parts(r, s, rt), &u, from, Some(actor));
-                for (p, _) in g.in_radius(from, range) {
-                    add(p)
-                }
-                if budget.is_some_and(MovementPoints::is_zero) {
-                    return;
-                }
-                if let Some(m) = &melee {
-                    let nav = self
-                        .scratch
-                        .nav
-                        .view(r, s, rt, u.owner, NavView::Observed(actor))
-                        .expect("observing player");
-                    for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
-                        if p.is_none() || !player.discovered.contains(p.index()) {
-                            continue;
-                        }
-                        let edge = nav.edge(from, p, dir);
-                        // A control zone ends the path, but a melee unit with
-                        // personal MP can still attack from there. Price the
-                        // last edge for an empty destination where a civilian
-                        // might move (Standard 42, 139770 and 20834).
-                        if !m.can_attack(edge, embarked, parked) {
-                            continue;
-                        }
-                        // Standard 44, 253163. The scout can attack both
-                        // defenders, but cannot pay the last edge onto
-                        // the chariot’s rainforest hill. Price that edge
-                        // without the guard when testing civilian transit.
-                        if capture
+                    occupied
+                };
+                let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
+                    let range = reach.at(crate::World::from_parts(r, s, rt), &u, from, Some(actor));
+                    for (p, _) in g.in_radius(from, range) {
+                        add(p)
+                    }
+                    if budget.is_some_and(MovementPoints::is_zero) {
+                        return;
+                    }
+                    if let Some(m) = &melee {
+                        let nav = self
+                            .scratch
+                            .nav
+                            .view(r, s, rt, u.owner, NavView::Observed(actor))
+                            .expect("observing player");
+                        for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
+                            if p.is_none() || !player.discovered.contains(p.index()) {
+                                continue;
+                            }
+                            let edge = nav.edge(from, p, dir);
+                            // A control zone ends the path, but a melee unit with
+                            // personal MP can still attack from there. Price the
+                            // last edge for an empty destination where a civilian
+                            // might move (Standard 42, 139770 and 20834).
+                            if !m.can_attack(edge, embarked, parked) {
+                                continue;
+                            }
+                            // Standard 44, 253163. The scout can attack both
+                            // defenders, but cannot pay the last edge onto
+                            // the chariot’s rainforest hill. Price that edge
+                            // without the guard when testing civilian transit.
+                            if capture
                             && !exposed(
                                 p,
                                 budget.is_none_or(|mp| {
@@ -300,40 +360,106 @@ impl SpatialQueries<'_> {
                             && !(locked
                                 && u.escort.is_none()
                                 && budget.is_some_and(|mp| m.can_enter_with(edge, embarked, mp)))
-                        {
-                            continue;
-                        }
-                        add(p)
-                    }
-                }
-                if raid {
-                    for p in g.neighbors_raw(from) {
-                        if p.is_some()
-                            && player.discovered.contains(p.index())
-                            && !player.remembered[p.index()].terrain.is_water()
-                        {
+                            {
+                                continue;
+                            }
                             add(p)
                         }
                     }
-                }
-            };
-            project(plot, u.embarked, false, false, None);
-            if mobile {
-                for a in &self.scratch.paths.results {
-                    if a.can_stop
-                        && let Some(mp) = a.unit_remaining
-                    {
-                        project(
-                            a.plot,
-                            a.embarked,
-                            a.land_remaining.is_none(),
-                            a.remaining.is_zero(),
-                            Some(mp),
-                        )
+                    if raid {
+                        for p in g.neighbors_raw(from) {
+                            if p.is_some()
+                                && player.discovered.contains(p.index())
+                                && !player.remembered[p.index()].terrain.is_water()
+                            {
+                                add(p)
+                            }
+                        }
+                    }
+                };
+                project(plot, u.embarked, false, false, None);
+                if mobile {
+                    for a in &self.scratch.paths.results {
+                        if a.can_stop
+                            && let Some(mp) = a.unit_remaining
+                        {
+                            project(
+                                a.plot,
+                                a.embarked,
+                                a.land_remaining.is_none(),
+                                a.remaining.is_zero(),
+                                Some(mp),
+                            )
+                        }
                     }
                 }
             }
+            tiles.sort_unstable();
+            tiles.dedup();
+            let power = if sets_one { 1 } else { power };
+            for p in &tiles {
+                map.sum[p.index()] += u32::from(power);
+            }
+            guarded.extend(ranged_guards);
+            let mut footprint = vec![plot];
+            footprint.extend_from_slice(&tiles);
+            footprint.extend_from_slice(&guarded);
+            if mobile {
+                footprint.extend(self.scratch.paths.results.iter().map(|a| a.plot));
+            }
+            // Include blocked approaches and the neighbouring controllers.
+            for i in 0..footprint.len() {
+                footprint.extend(
+                    g.neighbors_raw(footprint[i])
+                        .into_iter()
+                        .filter(|p| p.is_some()),
+                );
+            }
+            footprint.sort_unstable();
+            footprint.dedup();
+            map.entries.push(Threat {
+                unit: u,
+                tick: derived.tick,
+                power,
+                sets_one,
+                tiles,
+                guards: guarded,
+                footprint,
+            });
         }
+        for e in old {
+            e.remove(&mut map.sum);
+        }
+        // A ranged capture sets risk to one even after a melee contribution.
+        // Preserve that ordering and the overlay on the capture map.
+        if capture && map.entries.iter().any(|e| e.sets_one) {
+            for e in &map.entries {
+                for p in &e.tiles {
+                    let v = &mut out[p.index()];
+                    *v = if e.sets_one {
+                        1
+                    } else {
+                        v.saturating_add(e.power)
+                    };
+                }
+            }
+        } else {
+            for (value, &sum) in out.iter_mut().zip(&map.sum) {
+                if !exposure {
+                    *value = sum.min(u16::MAX.into()) as u16;
+                } else if sum > 0 {
+                    *value = 1;
+                }
+            }
+        }
+        for e in &map.entries {
+            for &p in &e.guards {
+                if !guarded.contains(&p) {
+                    guarded.push(p);
+                }
+            }
+        }
+        self.scratch.influence.push(map);
         if capture {
             // A melee attack on a city targets its defenses. A civilian
             // inside cannot be captured by entering the tile as on open
@@ -346,7 +472,7 @@ impl SpatialQueries<'_> {
         } else {
             self.site_influence(out, exposure);
         }
-        if exposure { ranged_guards } else { guarded }
+        guarded
     }
     fn site_influence(&self, out: &mut [u16], exposure: bool) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);

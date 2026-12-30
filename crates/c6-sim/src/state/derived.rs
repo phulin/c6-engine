@@ -19,9 +19,28 @@ impl std::fmt::Debug for Cache {
         f.write_str("Derived")
     }
 }
+// A copy-on-write fork can advance through the same local tick values.
+struct Branch(u64);
+impl Branch {
+    fn new() -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+impl Clone for Branch {
+    fn clone(&self) -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Derived {
-    tick: u64,
+    branch: Branch,
+    pub(crate) tick: u64,
+    pub(crate) diplomacy: u64,
+    pub(crate) terrain: u64,
+    blocks: Vec<u64>,
     pub(crate) tile_tick: Vec<u64>,
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
@@ -48,11 +67,34 @@ pub(super) enum Change {
     Trade(PlayerId),
 }
 
+impl Derived {
+    pub(crate) fn branch(&self) -> u64 {
+        self.branch.0
+    }
+    pub(crate) fn changed_plots(&self, since: u64) -> impl Iterator<Item = PlotId> + '_ {
+        self.blocks
+            .iter()
+            .enumerate()
+            .filter(move |(_, t)| **t > since)
+            .flat_map(move |(block, _)| {
+                let first = block * 64;
+                self.tile_tick[first..(first + 64).min(self.tile_tick.len())]
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, t)| **t > since)
+                    .map(move |(i, _)| PlotId::from_index(first + i))
+            })
+    }
+}
 impl GameState {
     pub(crate) fn derived(&self) -> &Derived {
         self.derived.0.get_or_init(|| {
             Arc::new(Derived {
+                branch: Branch::new(),
                 tick: 0,
+                diplomacy: 0,
+                terrain: 0,
+                blocks: vec![0; self.board().plot_count().div_ceil(64)],
                 sites: vec![OnceLock::new(); self.cities().slot_count()],
                 parts: vec![OnceLock::new(); self.cities().slot_count()],
                 tiles: OnceLock::new(),
@@ -279,6 +321,10 @@ impl Cache {
         let d = Arc::make_mut(d);
         d.tick += 1;
         let tick = d.tick;
+        let mut mark = |p: PlotId| {
+            d.tile_tick[p.index()] = tick;
+            d.blocks[p.index() / 64] = tick;
+        };
         let touch = |v: &mut Vec<u64>, i: usize| {
             if i == PlayerId::NONE.index() {
                 return;
@@ -311,7 +357,11 @@ impl Cache {
             }
         }
         match change {
-            Tile(p) | UnitStats(p) => d.tile_tick[p.index()] = tick,
+            Tile(p) => {
+                mark(p);
+                d.terrain = tick;
+            }
+            UnitStats(p) => mark(p),
             Player(id) => {
                 d.effects.player_changed(id);
                 touch(&mut d.player_tick, id.index());
@@ -328,6 +378,7 @@ impl Cache {
                 d.tiles.take();
             }
             Relations(a, b) => {
+                d.diplomacy = tick;
                 for site in &mut d.sites {
                     site.take();
                 }
@@ -343,11 +394,11 @@ impl Cache {
                 let units = Arc::make_mut(&mut d.units);
                 if let Some(p) = from.filter(|p| p.is_some()) {
                     units.unlink_unit(id, p);
-                    d.tile_tick[p.index()] = tick;
+                    mark(p);
                 }
                 if let Some(p) = to.filter(|p| p.is_some()) {
                     units.link_unit(id, p);
-                    d.tile_tick[p.index()] = tick;
+                    mark(p);
                 }
             }
         }

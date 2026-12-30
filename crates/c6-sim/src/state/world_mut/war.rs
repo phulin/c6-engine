@@ -86,7 +86,6 @@ impl WorldMut<'_> {
         deal.expires = expires;
         self.declaration(a, b, false, true);
         self.state.waypoints.clear();
-        self.runtime.nav.reset();
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
@@ -118,7 +117,6 @@ impl WorldMut<'_> {
         }
         for (i, &id) in ids.iter().enumerate() {
             self.state.players.get_mut(id).unwrap().team = teams[i];
-            self.runtime.nav.reset();
             for (j, &other) in ids[..i].iter().enumerate() {
                 if teams[i] == teams[j] {
                     self.state
@@ -126,7 +124,6 @@ impl WorldMut<'_> {
                         .permanent_alliance(id, other, self.state.turn);
                     self.declaration(id, other, true, false);
                     self.state.waypoints.clear();
-                    self.runtime.nav.reset();
                     self.runtime
                         .changes
                         .diplomacy_changed(&mut self.state.derived, id, other);
@@ -206,7 +203,6 @@ impl WorldMut<'_> {
         if self.state.diplomacy.get(a, b).representation != value {
             self.state.diplomacy.set_representation(a, b, value);
             self.state.waypoints.clear();
-            self.runtime.nav.reset();
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, a, b);
@@ -296,7 +292,6 @@ impl WorldMut<'_> {
                 minor && p.alive && p.kind == crate::state::PlayerKind::Major,
             );
             self.state.waypoints.clear();
-            self.runtime.nav.reset();
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, other, defeated);
@@ -365,7 +360,6 @@ impl WorldMut<'_> {
             self.state.diplomacy.set_influence_blocked(a, b, false);
         }
         self.state.waypoints.clear();
-        self.runtime.nav.reset();
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
@@ -421,7 +415,6 @@ impl WorldMut<'_> {
             .diplomacy
             .set_war(a, b, Some(cause), self.state.turn, 0);
         self.state.waypoints.clear();
-        self.runtime.nav.reset();
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);

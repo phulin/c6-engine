@@ -21,7 +21,6 @@ impl WorldMut<'_> {
             .unwrap()
             .gp_bonuses
             .insert(bonus as usize);
-        self.runtime.nav.reset();
         if bonus.changes_building_yield() {
             // Apply to every existing city, including those with no host building yet.
             for city in self.state.players.get(owner).unwrap().cities.clone() {
@@ -92,13 +91,11 @@ impl WorldMut<'_> {
         id: PlayerId,
     ) -> Option<&mut crate::state::entities::PlayerFacts> {
         self.state.changed(super::Change::Player(id));
-        self.runtime.nav.reset();
         Some(&mut self.state.players.get_mut(id)?.facts)
     }
 
     pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
         self.state.changed(super::Change::Player(id));
-        self.runtime.nav.reset();
         self.state.players.get_mut(id)
     }
     /// Losing or restoring a major can change imports and resource visibility for every minor.
@@ -243,7 +240,6 @@ impl WorldMut<'_> {
         if let Some(city) = lost_growth {
             self.edit_city(city, |c| c.growth_rounding_q8 -= 1);
         }
-        self.runtime.nav.reset();
         if before == after {
             return false;
         }
@@ -254,7 +250,6 @@ impl WorldMut<'_> {
                 && previous != Some(c.owner)
             {
                 self.state.waypoints.clear();
-                self.runtime.nav.reset();
                 self.runtime
                     .changes
                     .diplomacy_changed(&mut self.state.derived, player, c.owner);

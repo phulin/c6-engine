@@ -462,6 +462,7 @@ pub(super) enum Target<'a> {
 }
 
 struct Query<'a> {
+    costs: Option<super::navigation::Costs>,
     hazard_sight: Option<(&'a c6_core::BitSet, Option<PlotId>)>,
     avoid_hostile: bool,
     projection: Option<Projection<'a>>,
@@ -924,6 +925,11 @@ pub(super) fn run<const SINGLE: bool>(
         None
     };
     let q = Query {
+        costs: profile
+            .partners()
+            .next()
+            .is_none()
+            .then(|| nav.map.costs(profile.lead)),
         hazard_sight,
         avoid_hostile,
         projection,

@@ -24,7 +24,6 @@ impl WorldMut<'_> {
                 era_score,
             },
         ));
-        self.runtime.nav.reset();
     }
 
     /// Attach the payload to the first just accepted by remember_moment.
@@ -55,6 +54,5 @@ impl WorldMut<'_> {
                 era_score,
             },
         ));
-        self.runtime.nav.reset();
     }
 }

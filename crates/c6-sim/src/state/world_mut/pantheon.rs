@@ -6,7 +6,6 @@ impl WorldMut<'_> {
         let previous = self.state.pantheon_founder;
         if previous != next {
             self.state.pantheon_founder = next;
-            self.runtime.nav.reset();
         }
     }
 
@@ -15,7 +14,6 @@ impl WorldMut<'_> {
         self.state.pantheons_claimed.insert(belief.index());
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.pantheon = Some(belief);
-            self.runtime.nav.reset();
         }
     }
 }

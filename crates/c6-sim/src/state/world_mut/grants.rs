@@ -62,7 +62,6 @@ impl WorldMut<'_> {
             // A stationary observer may now see this unit on a known tile.
             self.refresh_sight(owner);
         }
-        self.runtime.nav.reset();
     }
     pub(super) fn clear_unit_grants(&mut self, id: UnitId) {
         if let Some(grants) = self.state.unit_grants.get_mut(id.index()) {

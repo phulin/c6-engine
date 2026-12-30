@@ -54,12 +54,43 @@ impl Query<'_> {
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return;
         }
-        let Some((mut step, after_first)) = (match self.projection {
-            Some(policy) => policy.step::<SOLO>(self, active, a, to, edge, embarked),
-            None => self
+        let Some((mut step, after_first)) = (if SOLO
+            && !tunnel
+            && edge.guarded.is_none()
+            && edge.occupants == Default::default()
+            && self.nav.explored(a.plot)
+            && self.nav.explored(to)
+            && self.projection.is_none_or(|p| p.origin != to)
+            && embarked == active.lead.embarked_at(edge.from)
+            && !self
                 .nav
-                .step_edge::<SOLO>(active, edge, to, embarked)
-                .map(|step| (step, false)),
+                .in_control_zone(active, to, active.lead.embarked_at(edge.to))
+            && let Some(costs) = &self.costs
+        {
+            if active.lead.denied(edge) {
+                return;
+            }
+            let raw = costs[a.plot.index()]
+                .get_or_init(|| self.nav.map.row(self.geom, active.lead, a.plot))[edge.dir];
+            if raw == u16::MAX {
+                return;
+            }
+            Some((
+                super::super::StepCost {
+                    cost: Mp::from_q8(raw.into()),
+                    triggers_zoc: false,
+                    next_embarked: active.lead.embarked_at(edge.to),
+                },
+                false,
+            ))
+        } else {
+            match self.projection {
+                Some(policy) => policy.step::<SOLO>(self, active, a, to, edge, embarked),
+                None => self
+                    .nav
+                    .step_edge::<SOLO>(active, edge, to, embarked)
+                    .map(|step| (step, false)),
+            }
         }) else {
             return;
         };

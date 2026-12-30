@@ -35,13 +35,11 @@ impl WorldMut<'_> {
                 captor,
                 origin,
             });
-        self.runtime.nav.reset();
     }
 
     pub fn release_barbarian_capture(&mut self, civilian: UnitId) {
         if self.state.units.get(civilian).is_some() {
             self.forget_capture(civilian);
-            self.runtime.nav.reset();
         }
     }
 

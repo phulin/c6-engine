@@ -12,7 +12,6 @@ impl crate::state::WorldMut<'_> {
         if old != p.facts.ages.age {
             self.refresh_age_opinions(id);
         }
-        self.runtime.nav.reset();
     }
 
     /// A positive first meeting answer writes history after PlayersMet.

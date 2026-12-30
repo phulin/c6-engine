@@ -63,6 +63,7 @@ pub struct SpatialScratch {
     positions: Vec<AttackPosition>,
     planned: Vec<PlannedPosition>,
     danger: Vec<u16>,
+    influence: Vec<influence::ThreatMap>,
     attackers: Vec<u32>,
     threats: Vec<(PlayerId, UnitId)>,
     interests: Vec<(PlotId, u32)>,
@@ -111,7 +112,6 @@ impl<'a> SpatialQueries<'a> {
         actor: PlayerId,
         mut scratch: SpatialScratch,
     ) -> Self {
-        scratch.nav.reset();
         scratch.frontiers.clear();
         scratch.paths.exhausted = None;
         scratch.danger.clear();

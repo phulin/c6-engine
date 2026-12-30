@@ -268,6 +268,18 @@ pub(super) struct Member {
 /// applies when every member has it or an Escort Mobility source grants it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Exemptions(u8);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct MoveClass(Domain, bool, bool, Exemptions);
+impl Member {
+    pub fn movement_class(self) -> MoveClass {
+        MoveClass(self.domain, self.can_embark, self.ocean, self.exemptions)
+    }
+    pub fn denied(self, e: Edge) -> bool {
+        e.closed && !self.open
+            || e.owner
+                .is_some_and(|id| self.blocked_by.contains(id.index()))
+    }
+}
 impl Exemptions {
     const CLIFFS: u8 = 1;
     const RIVERS: u8 = 2;
@@ -464,8 +476,7 @@ impl Member {
             from,
             to,
             dir,
-            closed,
-            owner,
+
             guarded,
             occupants,
             ..
@@ -478,7 +489,7 @@ impl Member {
         if to.blocked() {
             return Err(MoveError::Impassable);
         }
-        if closed && !self.open || owner.is_some_and(|id| self.blocked_by.contains(id.index())) {
+        if self.denied(edge) {
             return Err(MoveError::ClosedBorders);
         }
         let bridge = self.domain == Domain::Land && to.bridge();

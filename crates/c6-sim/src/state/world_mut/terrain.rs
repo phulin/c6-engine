@@ -157,7 +157,6 @@ impl WorldMut<'_> {
                     } else if !mapped {
                         continue;
                     }
-                    self.runtime.nav.reset();
                 }
             }
         }

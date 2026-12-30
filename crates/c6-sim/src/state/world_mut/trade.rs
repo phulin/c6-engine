@@ -72,16 +72,12 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(actor) else {
             return;
         };
-        let old = p.trading_post_reports.len();
         p.trading_post_reports.retain(|&(id, plot)| {
             (!surveyed_world && !p.visible.contains(plot.index()))
                 || self.state.cities.get(id).is_some_and(|city| {
                     city.plot == plot && city.trading_posts.contains(actor.index())
                 })
         });
-        if old != p.trading_post_reports.len() {
-            self.runtime.nav.reset();
-        }
     }
 
     fn retire_city_itineraries(&mut self, city: CityId) {
