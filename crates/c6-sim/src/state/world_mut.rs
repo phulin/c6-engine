@@ -428,6 +428,7 @@ impl<'a> WorldMut<'a> {
     pub fn create_park(&mut self, park: crate::state::works::Park) {
         self.observe_land_use(park.founder, 0, 1);
         self.state.parks.push(park);
+        self.state.refresh_city(park.city);
         for plot in park.plots {
             self.plot_changed(plot, true);
         }

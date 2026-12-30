@@ -321,6 +321,17 @@ mod tests {
         let mut rt = SimRuntime::live(&s, r);
         rt.live_map(r, &s);
         let p = PlotId::new;
+        // The initial map had no classes. Spawning registers the class and
+        // every subsequent edit must maintain its entry costs.
+        let mut w = s.world_with_rules(r, &mut rt);
+        spawn_unit(
+            &mut w,
+            PlayerId::new(0),
+            c6_core::UnitKind::Warrior,
+            p(20),
+            None,
+        );
+        assert!(!rt.live_map(r, &s).prices.is_empty());
         // Each edit, and whether it changes where a unit could ever go.
         type Edit = fn(&mut crate::WorldMut<'_>, PlotId);
         let edits: [(u32, bool, Edit); 6] = [

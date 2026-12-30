@@ -637,7 +637,8 @@ impl WorldMut<'_> {
         };
         // A new center is placed directly, without Culture::AnnexPlot.
         let annex = destination.plot != plot;
-        if let Some(old) = self.state.board.city_owner(plot) {
+        let previous = self.state.board.city_owner(plot);
+        if let Some(old) = previous {
             if old == new_city {
                 return;
             }
@@ -653,12 +654,15 @@ impl WorldMut<'_> {
                 self.runtime.changes.supply_changed = true;
             }
         }
-        self.claim_plot_for_city(new_city, plot);
         // XP2 attributes a park to the owner of its southern base tile.
         for park in &mut self.state.parks {
             if park.plots[3] == plot {
                 park.city = new_city;
             }
+        }
+        self.claim_plot_for_city(new_city, plot);
+        if let Some(old) = previous {
+            self.state.refresh_city(old);
         }
     }
 
