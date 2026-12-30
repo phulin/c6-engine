@@ -26,31 +26,83 @@ fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
 
 impl WorldMut<'_> {
     pub(super) fn building_changed(&mut self, city: CityId, kind: BuildingKind) {
+        use c6_rules::{Channel, DistrictRole, TargetKind};
+        let Some(c) = self.state.cities.get(city) else {
+            return;
+        };
+        let owner = c.owner;
         let def = self.rules.building(kind);
+        let district = self.rules.district(def.district);
+        if !def.empire_modifiers.is_empty() {
+            self.refresh_player_effects(owner);
+        } else {
+            if def.modifiers.iter().any(|m| m.target == TargetKind::Player) {
+                self.state.player_tables(owner);
+            }
+            self.state.city_tables(city);
+            // Stadium and Preserve buildings supply bonuses across city borders.
+            if def.modifiers.iter().any(|m| {
+                m.target == TargetKind::Plot
+                    || matches!(m.channel, Channel::Appeal | Channel::FeatureAppeal)
+            }) || kind == BuildingKind::Stadium
+                || district
+                    .adjacent_appeal_yields
+                    .iter()
+                    .any(|row| row.building == kind)
+            {
+                self.state.owned_yields(&[city]);
+            } else {
+                if def.citizen_slots != 0 || def.citizen_yields != c6_core::Yields::ZERO {
+                    // Include the old site when a building moves or disappears.
+                    let sites: Vec<_> = self
+                        .state
+                        .cities
+                        .get(city)
+                        .unwrap()
+                        .districts
+                        .iter()
+                        .filter_map(|&id| self.state.districts.get(id))
+                        .filter(|d| self.rules.district(d.kind).role == district.role)
+                        .map(|d| d.plot)
+                        .collect();
+                    self.state.tile_output(&sites);
+                }
+                self.state.local_income(city);
+            }
+            if district.role == DistrictRole::HolySite
+                || def.modifiers.iter().any(|m| {
+                    matches!(
+                        m.channel,
+                        Channel::TradeReceived
+                            | Channel::TradeSent
+                            | Channel::TradeToDestination
+                            | Channel::TradeToOrigin
+                    )
+                })
+            {
+                self.state.refresh_city_trade(city);
+            }
+        }
         if def.regional.is_some() {
             self.state.regional_source(city);
-        }
-        if !def.empire_modifiers.is_empty()
+        } else if def.power_demand > 0
             || def
                 .modifiers
                 .iter()
-                .any(|m| m.target == c6_rules::TargetKind::Player)
+                .any(|m| m.channel == Channel::CityPower)
         {
-            if let Some(c) = self.state.cities.get(city) {
-                self.refresh_player_effects(c.owner);
-            }
-        } else {
-            self.state.refresh_city(city);
-            if def.regional.is_none()
-                && (def.power_demand > 0
-                    || def
-                        .modifiers
-                        .iter()
-                        .any(|m| m.channel == c6_rules::Channel::CityPower))
-            {
-                self.state.regional_power(city);
-            }
+            self.state.regional_power(city);
         }
+    }
+
+    pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId) {
+        self.state.city_tables(city);
+        self.state.regional_source(city);
+        self.state.refresh_nearby_yields(plot);
+        self.state.refresh_city_trade(city);
+        self.extraction_changed(plot);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
     }
 
     pub(super) fn structure_changed(&mut self, city: CityId) {
@@ -473,12 +525,8 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
-        self.state.regional_source(city_id);
-        self.state.refresh_city(city_id);
         preserve(self, Previous::District(plot, None));
-        self.extraction_changed(plot);
-        self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
+        self.district_site_changed(city_id, plot);
         id
     }
 
@@ -566,12 +614,8 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
-        self.state.regional_source(d.city);
-        self.state.refresh_city(d.city);
         preserve(self, Previous::District(d.plot, Some((&d).into())));
-        self.extraction_changed(d.plot);
-        self.state.refresh_crossings(d.plot);
-        self.map_changed(d.plot, true);
+        self.district_site_changed(d.city, d.plot);
     }
 
     /// Re-run placement before restoring the old city's purchased plots.
@@ -620,7 +664,9 @@ impl WorldMut<'_> {
         if sites.iter().any(|p| p.wonder.is_some()) {
             self.structure_changed(id);
         } else {
-            self.state.refresh_city(id);
+            self.state.city_tables(id);
+            self.state.owned_yields(&[id]);
+            self.state.refresh_city_trade(id);
         }
         sites
     }
@@ -666,7 +712,9 @@ impl WorldMut<'_> {
         if wonders {
             self.structure_changed(id);
         } else {
-            self.state.refresh_city(id);
+            self.state.city_tables(id);
+            self.state.owned_yields(&[id]);
+            self.state.refresh_city_trade(id);
         }
         self.runtime.changes.supply_changed = true;
     }

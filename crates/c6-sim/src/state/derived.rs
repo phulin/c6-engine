@@ -210,6 +210,9 @@ impl GameState {
     }
 
     pub(super) fn tile_output(&mut self, plots: &[PlotId]) {
+        if !self.derived.warm() {
+            return;
+        }
         let r = self.content.compiled();
         for &p in plots {
             let i = p.index();
@@ -367,7 +370,6 @@ impl GameState {
         // The new center has yet to be assigned on the board.
         nearby.push((id, 0));
         d.neighbors[id.index()] = nearby;
-        self.city_tables(id);
     }
 
     fn size_cities(&mut self) {
@@ -426,6 +428,9 @@ impl GameState {
         }
         self.derived_mut().effects = effects;
         self.owned_yields(&cities);
+        for city in cities {
+            self.refresh_city_trade(city);
+        }
     }
 
     pub(super) fn owned_yields(&mut self, cities: &[CityId]) {
@@ -439,9 +444,6 @@ impl GameState {
             }
         }
         self.refresh_territory(plots, cities);
-        for &city in cities {
-            self.refresh_city_trade(city);
-        }
     }
 
     pub(super) fn regional_reach(&mut self, id: PlayerId) {
@@ -496,14 +498,6 @@ impl GameState {
                 }
             }
         }
-    }
-
-    pub(super) fn refresh_city(&mut self, id: CityId) {
-        if !self.derived.warm() || self.cities().get(id).is_none() {
-            return;
-        }
-        self.city_tables(id);
-        self.owned_yields(&[id]);
     }
 
     pub(super) fn city_tables(&mut self, id: CityId) {

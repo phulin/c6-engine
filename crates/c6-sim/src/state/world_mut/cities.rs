@@ -1890,11 +1890,7 @@ impl WorldMut<'_> {
             self.pillage_incident(plot);
         }
         preserve(self, Previous::District(plot, Some(previous)));
-        self.state.regional_source(city);
-        self.state.refresh_city(city);
-        self.extraction_changed(plot);
-        self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
+        self.district_site_changed(city, plot);
     }
 }
 

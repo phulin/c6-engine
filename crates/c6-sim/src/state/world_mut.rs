@@ -374,7 +374,24 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.city_membership_changed(owner);
+        // Founding a city does not change the terrain of the other cities.
+        self.state.envoy_thresholds(owner);
+        self.state.regional_reach(owner);
+        self.state.city_tables(id);
+        self.state.owned_yields(&[id]);
+        if let Some((kind, first)) = self
+            .state
+            .players
+            .get(owner)
+            .map(|p| (p.kind, p.cities.len() == 1))
+        {
+            if kind == crate::state::PlayerKind::CityState {
+                self.state.refresh_privileges(owner);
+            }
+            if first {
+                self.state.player_tables(owner);
+            }
+        }
         self.state.refresh_crossings(plot);
         self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
@@ -1039,6 +1056,9 @@ impl<'a> WorldMut<'a> {
         if old != new {
             let cities = self.state.players.get(minor).unwrap().cities.clone();
             self.state.owned_yields(&cities);
+            for city in cities {
+                self.state.refresh_city_trade(city);
+            }
             for id in old.into_iter().chain(new) {
                 self.patron_bonus(id);
             }

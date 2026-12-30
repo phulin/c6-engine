@@ -430,7 +430,9 @@ impl WorldMut<'_> {
                     .get(site)
                     .is_some_and(|c| c.owner == player)
                 {
-                    self.state.refresh_city(site);
+                    self.state.city_tables(site);
+                    self.state.owned_yields(&[site]);
+                    self.state.refresh_city_trade(site);
                 }
             }
         }

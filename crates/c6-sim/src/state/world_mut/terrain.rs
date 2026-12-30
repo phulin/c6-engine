@@ -34,7 +34,7 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if let Some((id, _)) = self.state.city_at_plot(center) {
-                    self.state.refresh_city(id);
+                    self.state.city_tables(id);
                     self.map_changed(center, true);
                 }
             }
@@ -124,7 +124,7 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if let Some((id, _)) = self.state.city_at_plot(n) {
-                    self.state.refresh_city(id);
+                    self.state.city_tables(id);
                 }
             }
         }
