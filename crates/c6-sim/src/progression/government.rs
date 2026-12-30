@@ -288,7 +288,6 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
             }),
         );
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
-        w.offer_choice(crate::state::PendingChoice::Policies(actor));
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);
     } else {
@@ -339,7 +338,6 @@ fn enact(
     let tier = w.rules().government(gov).tier;
     super::ages::record(w, actor, super::ages::Moment::GovernmentTier(tier));
     super::boosts::government(w, actor, tier);
-    w.offer_choice(crate::state::PendingChoice::Policies(actor));
 }
 
 pub(crate) struct Layout {
@@ -388,7 +386,6 @@ impl Layout {
             }
         }
         let lost_slot = lost.contains(&true);
-        let gov = p.government;
         // Adoption cleared the old cards before changing government. A
         // changed slot count instead needs the pre-change assignments,
         // since they may no longer fit in the new layout.
@@ -431,8 +428,6 @@ impl Layout {
             p.last_policy_change = None;
             if !lost_slot {
                 p.policy_unlocked_this_turn = true;
-            } else if gov.is_some() {
-                w.offer_choice(crate::state::PendingChoice::Policies(actor));
             }
         }
         crate::movement::borders::policies(w, actor);

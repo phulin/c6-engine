@@ -253,8 +253,6 @@ pub struct GameState {
     pub(in crate::state) revived_this_turn: BitMask64,
     pub(in crate::state) phase: Phase,
     pub(in crate::state) external_controllers: BitMask64,
-    pub(in crate::state) pending_choices: Vec<super::PendingChoice>,
-    pub(in crate::state) rebellions: Vec<(CityId, crate::diplomacy::loyalty::Rebellion)>,
     pub(crate) initial_danger: Option<Box<crate::movement::CivilianDanger>>,
     #[serde(default)]
     pub(in crate::state) pending_capture: Option<PendingCapture>,
@@ -398,9 +396,7 @@ impl GameState {
             revived_this_turn: BitMask64::EMPTY,
             phase: Phase::Decisions,
             external_controllers: Default::default(),
-            pending_choices: Vec::new(),
             initial_danger: None,
-            rebellions: Vec::new(),
             pending_capture: None,
             victory: None,
             victory_options: crate::state::VictoryOptions::default(),
@@ -576,10 +572,6 @@ impl GameState {
     #[inline]
     pub fn external_controller(&self, actor: PlayerId) -> bool {
         self.external_controllers.contains(actor.index())
-    }
-
-    pub fn pending_choices(&self) -> &[super::PendingChoice] {
-        &self.pending_choices
     }
 
     pub fn phase(&self) -> Phase {

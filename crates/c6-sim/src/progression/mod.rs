@@ -479,7 +479,6 @@ fn set_science(
     crate::traits::researched(world, actor, tech);
     boosts::researched(world, actor, tech);
     world.player_mut(actor).unwrap().finish_tech(tech);
-    world.offer_choice(crate::state::PendingChoice::Technology(actor));
     Some(tech)
 }
 
@@ -598,7 +597,6 @@ fn set_culture(
     }
     // A completion waives the price but leaves the last actual swap intact.
     p.policy_unlocked_this_turn = true;
-    world.offer_choice(crate::state::PendingChoice::Civic(actor, civic));
     world.observe(crate::Observation::CivicCompleted {
         player: actor,
         civic,

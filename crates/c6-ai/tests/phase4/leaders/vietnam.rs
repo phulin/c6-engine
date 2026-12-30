@@ -1,5 +1,5 @@
 use super::*;
-use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
+use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_rules::Feature;
 use c6_sim::state::ProductionItem::{self, District};
 use c6_sim::{

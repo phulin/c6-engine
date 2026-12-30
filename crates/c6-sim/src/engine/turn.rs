@@ -156,19 +156,13 @@ impl Simulator {
         }
     }
 
-    fn close_orders(&mut self, actor: PlayerId) {
-        self.survey_armies(actor, false);
-        diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
-        self.world_mut().set_phase(Phase::OrdersComplete);
-    }
-
-    /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId) {
-        self.finish_orders();
+        self.finish_unit_orders(actor);
         if self.state.phase() == Phase::Finished {
             return;
         }
-        self.world_mut().set_phase(Phase::Decisions);
+        self.survey_armies(actor, false);
+        diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
         self.finish_accessions(actor);
         let mut w = self.world_mut();
         economy::stockpile::trim(&mut w, actor);
@@ -419,9 +413,6 @@ impl Simulator {
             diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor);
             income::activate(&mut w, actor);
-            if matches!(w.state().phase(), Phase::PolicyReview { .. }) {
-                return;
-            }
         } else if crate::world::barbarians::activate_research(&mut w, actor)
             && w.state().phase() != Phase::Finished
         {

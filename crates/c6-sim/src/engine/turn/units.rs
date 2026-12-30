@@ -2,7 +2,7 @@
 //! readiness. Operation updates run separately once formations are ready.
 use super::{Simulator, StandingOrder, Unit};
 use crate::movement;
-use crate::state::{Phase, UnitInstance};
+use crate::state::UnitInstance;
 #[cfg(test)]
 use c6_core::UnitKind;
 use c6_core::{PlayerId, UnitId};
@@ -113,48 +113,9 @@ impl Simulator {
         self.advance_teleports(id);
     }
 
-    /// Advance one pending field order, returning its unit and starting
-    /// movement. Once the roster is exhausted, update contacts exactly once.
-    /// EndTurn can resume from either point, including after a snapshot.
-    pub fn step_orders(&mut self) -> Option<(UnitId, c6_core::MovementPoints)> {
-        if !matches!(
-            self.state.phase(),
-            Phase::Decisions | Phase::Automation { .. }
-        ) {
-            return None;
-        }
-        let actor = self.state.active_player();
-        let step = self.advance_order(actor);
-        if step.is_none() {
-            self.close_orders(actor);
-        }
-        step
-    }
-
-    pub fn finish_orders(&mut self) {
-        while self.step_orders().is_some() {}
-    }
-
-    #[cfg(test)]
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
-        // Isolated unit scenarios can already have won on their one-city boards.
-        self.world_mut().set_phase(Phase::Decisions);
-        while self.advance_order(actor).is_some() {}
-    }
-
-    fn advance_order(&mut self, actor: PlayerId) -> Option<(UnitId, c6_core::MovementPoints)> {
-        let (mut cursor, returning, surveyed) = match self.state.phase() {
-            Phase::Automation {
-                next,
-                returning,
-                surveyed,
-            } => (next, returning, surveyed),
-            Phase::OrdersComplete | Phase::Finished => return None,
-            _ => (0, None, false),
-        };
-        if let Some(route) = returning {
-            crate::economy::trade::complete_route(&mut self.world_mut(), route);
-        }
+        let mut cursor = 0;
+        let mut surveyed = false;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
             // DoAutomation walks one live roster. A Trader's new road
@@ -184,14 +145,6 @@ impl Simulator {
                     let returned =
                         crate::economy::trade::advance_route(&mut self.world_mut(), key, can_move);
 
-                    if can_move {
-                        self.world_mut().set_phase(Phase::Automation {
-                            next: cursor,
-                            returning: returned.then_some(key),
-                            surveyed,
-                        });
-                        return Some((id, movement));
-                    }
                     if returned {
                         crate::economy::trade::complete_route(&mut self.world_mut(), key);
                     }
@@ -199,23 +152,9 @@ impl Simulator {
                 }
             }
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
-                let movement = u.movement;
-                let mut surveyed = surveyed;
                 self.continue_order(actor, id, &mut surveyed);
-                if self.state.phase() != Phase::Finished {
-                    self.world_mut().set_phase(Phase::Automation {
-                        next: cursor,
-                        returning: None,
-                        surveyed,
-                    });
-                }
-                return Some((id, movement));
             }
         }
-        if matches!(self.state.phase(), Phase::Automation { .. }) {
-            self.world_mut().set_phase(Phase::Decisions);
-        }
-        None
     }
 
     fn continue_order(&mut self, actor: PlayerId, id: UnitId, surveyed: &mut bool) {

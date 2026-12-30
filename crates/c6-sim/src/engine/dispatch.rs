@@ -117,10 +117,7 @@ impl<'a> Dispatch<'a> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
         };
-        if !matches!(sim.state.phase(), crate::state::Phase::PolicyReview { .. }) {
-            sim.runtime.changes = Default::default();
-            sim.world_mut().close_choices();
-        }
+        sim.runtime.changes = Default::default();
         if let Some(cursor) = cursor {
             *sim.world_mut().gameplay_rng() = cursor;
         }
@@ -139,9 +136,7 @@ impl<'a> Dispatch<'a> {
         let command = self.command;
         if let Some(sim) = self.commit() {
             f(sim);
-            if !matches!(sim.state.phase(), crate::state::Phase::PolicyReview { .. }) {
-                sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
-            }
+            sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
         }
         Ok(())
     }

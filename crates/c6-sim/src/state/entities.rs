@@ -31,27 +31,6 @@ pub enum Phase {
     Finished = 1,
     /// Shared techs are known. Unit readiness and camp recruitment are still pending.
     BarbarianResearch = 2,
-    /// The live roster is traversed in slot order. A returning trade
-    /// route settles its rewards before the next order runs.
-    Automation {
-        next: usize,
-        returning: Option<c6_core::TradeRouteId>,
-        surveyed: bool,
-    },
-    OrdersComplete,
-    /// Before faith, or after production and growth but before this city's loyalty.
-    PolicyReview {
-        city: Option<CityId>,
-    },
-}
-
-/// Optional responses to a discovery during another seat's order. The
-/// next committed order closes the window, including when it is a reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PendingChoice {
-    Technology(PlayerId),
-    Civic(PlayerId, CivicKind),
-    Policies(PlayerId),
 }
 
 #[repr(u8)]

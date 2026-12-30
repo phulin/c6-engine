@@ -208,26 +208,6 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub(crate) fn offer_choice(&mut self, choice: super::PendingChoice) {
-        use super::PendingChoice::*;
-        let actor = match choice {
-            Technology(p) | Civic(p, _) | Policies(p) => p,
-        };
-        if self.state.external_controller(actor) && actor != self.state.active_player() {
-            self.state.pending_choices.push(choice);
-        }
-    }
-
-    pub(crate) fn close_choices(&mut self) {
-        self.state.pending_choices.clear();
-    }
-
-    pub(crate) fn rebellions(
-        &mut self,
-    ) -> &mut Vec<(CityId, crate::diplomacy::loyalty::Rebellion)> {
-        &mut self.state.rebellions
-    }
-
     pub fn set_phase(&mut self, phase: Phase) {
         self.state.phase = phase;
     }
