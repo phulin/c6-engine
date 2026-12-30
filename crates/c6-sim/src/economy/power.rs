@@ -7,7 +7,7 @@ use c6_core::{BitMask64, CityId, PlayerId, ResourceKind};
 use c6_rules::CompiledRules;
 
 mod harbors;
-pub(crate) use harbors::{Cardiff, building_change};
+pub(crate) use harbors::{Cardiff, building_power,update_building_power};
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.

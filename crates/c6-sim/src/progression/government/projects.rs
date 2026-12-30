@@ -142,10 +142,9 @@ fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
         .sum()
 }
 
-fn site_loss(w: &mut WorldMut<'_>, city: CityId, change: impl FnOnce(&mut WorldMut<'_>)) {
+fn site_loss(w: &mut WorldMut<'_>, city: CityId, before:i32,power:Option<i32>) {
     let r = w.rules();
-    let before = space_policy(r, w.state(), city);
-    crate::economy::power::building_change(w, city, change);
+    crate::economy::power::update_building_power(w,city,power);
     if before != 0 {
         let lost = before - space_policy(r, w.state(), city);
         if lost != 0 {
@@ -156,7 +155,7 @@ fn site_loss(w: &mut WorldMut<'_>, city: CityId, change: impl FnOnce(&mut WorldM
 
 pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     let r = w.rules();
-    site_loss(w, city, |w| {
+    let before=space_policy(r,w.state(),city);let power=crate::economy::power::building_power(w,city);
         if w.state()
             .cities()
             .get(city)
@@ -170,10 +169,10 @@ pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKi
                 w.edit_city(city, |c| c.power_consumer_changed(k));
             }
         }
-    });
+    site_loss(w,city,before,power);
 }
 
 pub(crate) fn remove_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     crate::diplomacy::agendas::structure(w, city);
-    site_loss(w, city, |w| w.remove_city_building(city, k));
+    let before=space_policy(w.rules(),w.state(),city);let power=crate::economy::power::building_power(w,city);w.remove_city_building(city,k);site_loss(w,city,before,power);
 }

@@ -539,7 +539,7 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
         .unwrap()
         .pillaged_buildings
         .contains(kind.index());
-    super::power::building_change(world, city, |w| w.add_city_building(city, kind));
+    let power=super::power::building_power(world,city); world.add_city_building(city,kind); super::power::update_building_power(world,city,power);
     if repaired {
         crate::diplomacy::agendas::structure(world, city);
     }
