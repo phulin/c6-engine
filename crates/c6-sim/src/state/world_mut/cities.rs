@@ -1875,7 +1875,9 @@ impl WorldMut<'_> {
         preserve(self, Previous::District(plot, Some(previous)));
         self.state.regional_source(city);
         self.state.refresh_city(city);
-        self.plot_changed(plot, true);
+        self.extraction_changed(plot);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
     }
 }
 

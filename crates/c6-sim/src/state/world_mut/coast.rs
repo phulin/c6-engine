@@ -9,8 +9,8 @@ impl WorldMut<'_> {
         {
             self.state.board.cliff_mask[a.index()] &= !dir.bit();
             self.state.board.cliff_mask[b.index()] &= !dir.opposite().bit();
-            self.plot_changed(a, true);
-            self.plot_changed(b, true);
+            self.map_changed(a, true);
+            self.map_changed(b, true);
         }
     }
 
@@ -19,7 +19,7 @@ impl WorldMut<'_> {
             self.state.board.lowland_order.push(plot);
         }
         self.state.board.lowlands[plot.index()] = Some(lowland);
-        self.plot_changed(plot, true);
+        self.map_changed(plot, true);
     }
 
     pub fn set_flooded(&mut self, plot: PlotId, value: bool) {
@@ -32,7 +32,7 @@ impl WorldMut<'_> {
         } else {
             board.flooded.remove(plot.index());
         }
-        self.plot_changed(plot, true);
+        self.map_changed(plot, true);
     }
 
     pub fn submerge_lowland(&mut self, plot: PlotId) {
@@ -42,7 +42,7 @@ impl WorldMut<'_> {
         }
         b.flooded.remove(plot.index());
         b.submerged.insert(plot.index());
-        self.plot_changed(plot, true);
+        self.map_changed(plot, true);
     }
 
     /// Land converted to water loses every incident river and cliff.
@@ -54,7 +54,8 @@ impl WorldMut<'_> {
                 if (b.river_mask[n.index()] | b.cliff_mask[n.index()]) & bit != 0 {
                     b.river_mask[n.index()] &= !bit;
                     b.cliff_mask[n.index()] &= !bit;
-                    self.plot_changed(n, true);
+                    self.state.refresh_nearby_yields(n);
+                    self.map_changed(n, true);
                 }
             }
         }
@@ -64,7 +65,8 @@ impl WorldMut<'_> {
         // Terrain::Builder clears crossings, but the river manager retains
         // its generated edge pairs and floodplain indices. A neighboring
         // inland bank still floods and counts its original edges for Dams.
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
     }
 
     pub fn set_route_pillaged(&mut self, plot: PlotId, value: bool) {
@@ -77,6 +79,9 @@ impl WorldMut<'_> {
         } else {
             board.route_pillaged.remove(plot.index());
         }
-        self.plot_changed(plot, true);
+        if board.route_tier(plot) == RouteTier::Railroad {
+            self.state.refresh_crossings(plot);
+        };
+        self.map_changed(plot, true);
     }
 }

@@ -115,7 +115,7 @@ impl WorldMut<'_> {
             if self.state.city_at_plot(plot).is_some() && !self.state.board.center_sea_access(plot)
             {
                 self.state.board.canal_centers.push(plot);
-                self.plot_changed(plot, true);
+                self.map_changed(plot, true);
             }
         }
     }
@@ -239,20 +239,37 @@ impl WorldMut<'_> {
     }
 
     fn improvement_changed(&mut self, plot: PlotId, previous: ImprovementKind) {
-        self.plot_changed(plot, true);
-        let b = &self.state.board;
-        if let Some(city) = b.city_owner(plot)
-            && [Some(previous), b.improvement(plot)]
-                .into_iter()
-                .flatten()
-                .any(|kind| {
-                    self.rules
-                        .improvements
-                        .get(kind.index())
-                        .is_some_and(|d| d.renewable_power > 0)
-                })
-        {
-            self.state.regional_power(city);
+        self.extraction_changed(plot);
+        self.map_changed(plot, true);
+        let kinds = [Some(previous), self.board().improvement(plot)];
+        let mut renewable = false;
+        let mut drought = false;
+        let mut dome = false;
+        for kind in kinds.into_iter().flatten().filter(|k| k.is_some()) {
+            let def = self.rules.improvement(kind);
+            renewable |= def.renewable_power > 0;
+            drought |= def.prevents_drought;
+            dome |= def.city_state == Some(c6_rules::CityState::Samarkand);
+        }
+        if let Some(city) = self.board().city_owner(plot) {
+            if drought {
+                self.state.owned_yields(&[city]);
+            } else {
+                self.state.refresh_nearby_yields(plot);
+            }
+            if renewable {
+                self.state.regional_power(city);
+            }
+        } else {
+            self.state.refresh_nearby_yields(plot);
+        }
+        if dome {
+            for id in self
+                .state
+                .centers_near(plot, crate::economy::CITY_WORK_RADIUS as u16)
+            {
+                self.state.refresh_route_total(id);
+            }
         }
     }
 
@@ -459,7 +476,9 @@ impl WorldMut<'_> {
         self.state.regional_source(city_id);
         self.state.refresh_city(city_id);
         preserve(self, Previous::District(plot, None));
-        self.plot_changed(plot, true);
+        self.extraction_changed(plot);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
         id
     }
 
@@ -550,7 +569,9 @@ impl WorldMut<'_> {
         self.state.regional_source(d.city);
         self.state.refresh_city(d.city);
         preserve(self, Previous::District(d.plot, Some((&d).into())));
-        self.plot_changed(d.plot, true);
+        self.extraction_changed(d.plot);
+        self.state.refresh_crossings(d.plot);
+        self.map_changed(d.plot, true);
     }
 
     /// Re-run placement before restoring the old city's purchased plots.
@@ -591,7 +612,10 @@ impl WorldMut<'_> {
             b.improvement_pillaged.remove(i);
         }
         for site in &sites {
-            self.plot_changed(site.plot, true);
+            self.state.refresh_nearby_yields(site.plot);
+            self.extraction_changed(site.plot);
+            self.state.refresh_crossings(site.plot);
+            self.map_changed(site.plot, true);
         }
         if sites.iter().any(|p| p.wonder.is_some()) {
             self.structure_changed(id);
@@ -635,10 +659,14 @@ impl WorldMut<'_> {
 
             let after = b.sight_owners(p);
             self.plot_sight(p, before, after);
-            self.plot_changed(p, true);
+            self.extraction_changed(p);
+            self.state.refresh_crossings(p);
+            self.map_changed(p, true);
         }
         if wonders {
             self.structure_changed(id);
+        } else {
+            self.state.refresh_city(id);
         }
         self.runtime.changes.supply_changed = true;
     }
@@ -676,7 +704,8 @@ impl WorldMut<'_> {
         }
         self.claim_plot_for_city(new_city, plot);
         if let Some(old) = previous {
-            self.state.refresh_city(old);
+            self.state.local_income(old);
+            self.state.refresh_city_trade(old);
             self.state.regional_power(old);
         }
     }
@@ -701,7 +730,8 @@ impl WorldMut<'_> {
             owner.refresh_specialties(site.city);
         }
         self.state.board.wonder_sites.push(site);
-        self.plot_changed(site.plot, true);
+        self.state.refresh_nearby_yields(site.plot);
+        self.map_changed(site.plot, true);
     }
 
     pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::state::WonderSite> {
@@ -719,7 +749,8 @@ impl WorldMut<'_> {
         let sites = &mut self.state.board.wonder_sites;
         let i = sites.iter().position(|s| s.plot == plot)?;
         let site = sites.swap_remove(i);
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
         if let Some(d) = self
             .state
             .board
@@ -782,7 +813,8 @@ impl WorldMut<'_> {
         }
         self.runtime.changes.supply_changed = true;
         self.structure_changed(id);
-        self.plot_changed(plot, true);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
     }
 
     pub fn destroy_wonder(&mut self, plot: PlotId) {
@@ -806,7 +838,9 @@ impl WorldMut<'_> {
         owner.refresh_specialties(id);
         self.runtime.changes.supply_changed = true;
         self.structure_changed(id);
-        self.plot_changed(plot, true);
+        self.extraction_changed(plot);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
         self.remove_works_in_venue(id, venue);
     }
 
@@ -826,6 +860,8 @@ impl WorldMut<'_> {
         self.state.board.wonder[plot.index()] = kind;
         self.runtime.changes.supply_changed = true;
         self.structure_changed(city_id);
-        self.plot_changed(plot, true);
+        self.extraction_changed(plot);
+        self.state.refresh_crossings(plot);
+        self.map_changed(plot, true);
     }
 }

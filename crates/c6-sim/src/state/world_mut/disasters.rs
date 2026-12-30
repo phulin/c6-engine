@@ -75,7 +75,7 @@ impl WorldMut<'_> {
             false
         });
         for p in expired {
-            self.plot_changed(p, true);
+            self.map_changed(p, true);
         }
         reopened
     }
@@ -95,7 +95,8 @@ impl WorldMut<'_> {
             .partition_point(|f| f.plot.index() < plot.index());
         let end = start + board.floodplain_rivers(plot).len();
         board.floodplains.splice(start..end, [record]);
-        self.plot_changed(plot, true);
+        self.state.weather_yields(&[plot]);
+        self.map_changed(plot, true);
     }
 
     /// Record one river segment without changing the primary assignment at a confluence.
@@ -121,7 +122,8 @@ impl WorldMut<'_> {
                 .floodplains
                 .insert(end, crate::state::board::Floodplain { plot, river, edges });
         }
-        self.plot_changed(plot, true);
+        self.state.weather_yields(&[plot]);
+        self.map_changed(plot, true);
     }
 
     pub fn add_river_bank(&mut self, plot: PlotId, river: u32) {
@@ -210,6 +212,7 @@ impl WorldMut<'_> {
 
     pub fn add_fertility(&mut self, plot: PlotId, delta: c6_core::Yields) {
         self.state.climate.disasters.add_fertility(plot, delta);
-        self.plot_changed(plot, true);
+        self.state.weather_yields(&[plot]);
+        self.map_changed(plot, true);
     }
 }

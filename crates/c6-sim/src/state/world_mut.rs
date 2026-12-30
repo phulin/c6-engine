@@ -122,17 +122,16 @@ impl<'a> WorldMut<'a> {
         self.units().get(id).expect("live unit")
     }
 
-    fn plot_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, routes);
+    fn extraction_changed(&mut self, plot: PlotId) {
+        self.state.refresh_deposit(plot);
+        self.runtime.changes.supply_changed = true;
     }
 
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.refresh_plot(plot);
+        self.state.update_map_tile(plot);
         if routes {
             self.invalidate_waypoints();
         }
-        self.runtime.changes.supply_changed = true;
         let (s, rt) = (&*self.state, &mut *self.runtime);
         if !rt.is_live() {
             return;
@@ -203,7 +202,7 @@ impl<'a> WorldMut<'a> {
                 until > turn
             });
             for plot in expired {
-                self.plot_changed(plot, true);
+                self.map_changed(plot, true);
             }
         }
         self.state.turn = turn;
@@ -353,6 +352,7 @@ impl<'a> WorldMut<'a> {
             self.state.board.annex(p, owner);
             self.plot_sight(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
+            self.extraction_changed(p);
             self.map_changed(p, true);
         }
         if let Some(p) = self.state.players.get_mut(owner) {
@@ -375,6 +375,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.city_membership_changed(owner);
+        self.state.refresh_crossings(plot);
         self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
         id
@@ -384,9 +385,10 @@ impl<'a> WorldMut<'a> {
     pub fn create_park(&mut self, park: crate::state::works::Park) {
         self.observe_land_use(park.founder, 0, 1);
         self.state.parks.push(park);
-        self.state.refresh_city(park.city);
+        self.state.local_income(park.city);
         for plot in park.plots {
-            self.plot_changed(plot, true);
+            self.state.refresh_nearby_yields(plot);
+            self.map_changed(plot, true);
         }
     }
 
@@ -410,6 +412,7 @@ impl<'a> WorldMut<'a> {
         self.state.refresh_city_trade(city_id);
         self.state.regional_power(city_id);
         self.plot_sight(plot, before, self.state.board.sight_owners(plot));
+        self.extraction_changed(plot);
         self.map_changed(plot, true);
     }
 
@@ -574,6 +577,7 @@ impl<'a> WorldMut<'a> {
                 b.sight_owners(p)
             };
             self.plot_sight(p, before, after);
+            self.extraction_changed(p);
             self.map_changed(p, true);
         }
         self.detach_city(city_id, old_owner, true);
@@ -590,6 +594,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.city_membership_changed(new_owner);
+        self.state.refresh_crossings(plot);
     }
 
     fn destroy_city_air_bases(&mut self, city_id: CityId) {
@@ -633,7 +638,9 @@ impl<'a> WorldMut<'a> {
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
                 }
-                self.plot_changed(p, true);
+                self.state.refresh_nearby_yields(p);
+                self.extraction_changed(p);
+                self.map_changed(p, true);
             }
         }
         let owner = self.state.players.get_mut(city.owner).unwrap();
@@ -654,7 +661,7 @@ impl<'a> WorldMut<'a> {
         {
             self.clear_congress_holy_majority(city.plot);
         }
-        self.plot_changed(city.plot, true);
+        self.state.refresh_crossings(city.plot);
         Some(city)
     }
 
@@ -665,15 +672,16 @@ impl<'a> WorldMut<'a> {
         if duration > 0 {
             self.state.fallout.push((plot, self.state.turn + duration));
         }
-        self.plot_changed(plot, true);
+        self.map_changed(plot, true);
     }
 
     pub fn fire_silo(&mut self, plot: PlotId) {
         self.state.fired_silos.push(plot);
-        self.plot_changed(plot, true);
+        self.state.touch_plot(plot);
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
+        let rail = self.board().route(plot) == RouteTier::Railroad;
         self.state.board.route[plot.index()] = tier;
         self.state.board.route_pillaged.remove(plot.index());
         // Standard 44, 296484. A trader laying a distant road does
@@ -686,7 +694,10 @@ impl<'a> WorldMut<'a> {
             }
             true
         });
-        self.plot_changed(plot, false);
+        if rail != (tier == RouteTier::Railroad) {
+            self.state.refresh_crossings(plot);
+        }
+        self.map_changed(plot, false);
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
@@ -703,11 +714,13 @@ impl<'a> WorldMut<'a> {
         }
         self.state.board.river_mask[a.index()] |= dir.bit();
         self.state.board.refresh_fresh_water(a);
-        self.plot_changed(a, true);
+        self.state.refresh_nearby_yields(a);
+        self.map_changed(a, true);
         if let Some(b) = neighbor {
             self.state.board.river_mask[b.index()] |= dir.opposite().bit();
             self.state.board.refresh_fresh_water(b);
-            self.plot_changed(b, true);
+            self.state.refresh_nearby_yields(b);
+            self.map_changed(b, true);
         }
     }
 
@@ -715,14 +728,15 @@ impl<'a> WorldMut<'a> {
         if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
             self.state.board.cliff_mask[a.index()] |= dir.bit();
             self.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
-            self.plot_changed(b, true);
-            self.plot_changed(a, true);
+            self.map_changed(b, true);
+            self.map_changed(a, true);
         }
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
     }
 
     pub fn recompute_fresh_water(&mut self) {

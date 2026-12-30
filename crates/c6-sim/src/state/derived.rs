@@ -414,6 +414,9 @@ impl GameState {
     }
 
     pub(super) fn owned_yields(&mut self, cities: &[CityId]) {
+        if !self.derived.warm() {
+            return;
+        }
         let mut plots = Vec::new();
         for &id in cities {
             if let Some(c) = self.cities().get(id) {
@@ -421,6 +424,9 @@ impl GameState {
             }
         }
         self.refresh_territory(plots, cities);
+        for &city in cities {
+            self.refresh_city_trade(city);
+        }
     }
 
     pub(super) fn regional_reach(&mut self, id: PlayerId) {
@@ -456,9 +462,7 @@ impl GameState {
             }
         }
         for city in affected {
-            self.touch_city(city);
-            self.refresh_parts(city);
-            self.refresh_city_trade(city);
+            self.local_income(city);
         }
     }
 
@@ -515,15 +519,6 @@ impl GameState {
         }
     }
 
-    pub(super) fn refresh_plot(&mut self, p: PlotId) {
-        if !self.derived.warm() {
-            return;
-        }
-        self.update_map_tile(p);
-        self.refresh_crossings(p);
-        self.refresh_deposit(p);
-    }
-
     pub(crate) fn centers_near(&self, p: PlotId, radius: u16) -> Vec<CityId> {
         let mut centers = Vec::new();
         for q in self.board().geometry().neighborhood(p, radius) {
@@ -563,26 +558,13 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let mut plots = Vec::new();
-        let mut cities = Vec::new();
-        for q in self
+        let plots = self
             .board()
             .geometry()
             .neighborhood(p, self.content.compiled().modifiers.plot_radius)
-        {
-            if self.board().owner(q).is_some() {
-                plots.push(q);
-                if let Some(id) = self.board().city_owner(q)
-                    && !cities.contains(&id)
-                {
-                    cities.push(id);
-                }
-            }
-        }
-        self.refresh_tiles(&plots);
-        for id in cities {
-            self.local_income(id);
-        }
+            .filter(|&q| self.board().owner(q).is_some())
+            .collect();
+        self.refresh_territory(plots, &[]);
     }
 
     pub(super) fn refresh_trade_terms(&mut self) {
@@ -649,8 +631,8 @@ impl GameState {
         }
     }
 
-    fn refresh_route_total(&mut self, city: CityId) {
-        if self.derived().trade.at(city).is_empty() {
+    pub(super) fn refresh_route_total(&mut self, city: CityId) {
+        if !self.derived.warm() || self.derived().trade.at(city).is_empty() {
             return;
         }
         let income = self.derived().trade.calculate(self, city);
@@ -684,7 +666,10 @@ impl GameState {
             self.refresh_route_total(partner);
         }
     }
-    fn refresh_crossings(&mut self, plot: PlotId) {
+    pub(super) fn refresh_crossings(&mut self, plot: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
         let origins: Vec<_> = self
             .derived()
             .trade
@@ -731,7 +716,10 @@ impl GameState {
         }
     }
 
-    fn update_map_tile(&mut self, p: PlotId) {
+    pub(super) fn update_map_tile(&mut self, p: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
         let d = Arc::make_mut(self.derived.values.get_mut().unwrap());
         d.touch_plot(p);
         d.economy = d.tick;

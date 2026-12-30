@@ -77,7 +77,8 @@ impl WorldMut<'_> {
                 spawned_turn: turn,
                 tribe: None,
             });
-            self.plot_changed(plot, true);
+            self.state.refresh_nearby_yields(plot);
+            self.map_changed(plot, true);
         }
     }
 
@@ -95,7 +96,8 @@ impl WorldMut<'_> {
         }
         self.state.board.villages.insert(plot.index());
 
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
     }
 
     // An annexed camp or village can already have an improvement owner.
@@ -113,7 +115,8 @@ impl WorldMut<'_> {
             self.state.board.meteor_sites.retain(|&p| p != plot);
             self.clear_tribal_site(plot);
 
-            self.plot_changed(plot, false);
+            self.state.refresh_nearby_yields(plot);
+            self.map_changed(plot, false);
             true
         } else {
             false
@@ -156,7 +159,8 @@ impl WorldMut<'_> {
             t.defender = UnitId::NONE;
         }
         self.state.camps.retain(|c| c.plot != plot);
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
         true
     }
 

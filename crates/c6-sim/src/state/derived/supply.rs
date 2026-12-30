@@ -80,7 +80,10 @@ impl GameState {
         Some((city.owner, k))
     }
 
-    pub(super) fn refresh_deposit(&mut self, p: PlotId) {
+    pub(in crate::state) fn refresh_deposit(&mut self, p: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
         let current = self.deposit(p);
         let old = self.derived().deposits.get(&p).copied();
         if old == current {

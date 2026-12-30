@@ -35,11 +35,16 @@ impl WorldMut<'_> {
             {
                 if let Some((id, _)) = self.state.city_at_plot(center) {
                     self.state.refresh_city(id);
-                    self.plot_changed(center, true);
+                    self.map_changed(center, true);
                 }
             }
         }
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.extraction_changed(plot);
+        if old.is_water() != terrain.is_water() {
+            self.state.refresh_crossings(plot);
+        };
+        self.map_changed(plot, true);
     }
 
     pub fn plant_forest(&mut self, plot: PlotId) {
@@ -121,7 +126,8 @@ impl WorldMut<'_> {
         if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
             preserve(self, Previous::Terrain(plot, before));
         }
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.map_changed(plot, true);
     }
 
     fn refresh_water_source(&mut self, plot: PlotId, supplied: bool) {
@@ -135,7 +141,7 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if self.state.board.refresh_fresh_water(neighbor) {
-                    self.plot_changed(neighbor, true);
+                    self.map_changed(neighbor, true);
                 }
             }
         }
@@ -158,14 +164,20 @@ impl WorldMut<'_> {
             }
         }
         self.state.board.resource[i] = resource;
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        self.extraction_changed(plot);
+        self.map_changed(plot, true);
     }
 
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
         self.refresh_water_source(plot, source);
-        self.plot_changed(plot, true);
+        self.state.refresh_nearby_yields(plot);
+        if let Some(id) = self.board().city_owner(plot) {
+            self.state.refresh_route_total(id);
+        };
+        self.map_changed(plot, true);
     }
 }
 
