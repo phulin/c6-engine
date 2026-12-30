@@ -19,8 +19,7 @@ pub struct Evaluation<'a, 'r> {
     /// Forecasts can replace the current queue item.
     pub production: Option<crate::state::ProductionItem>,
     pub target: Option<c6_core::UnitKind>,
-    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
-    pub observer: Option<PlayerId>,
+    pub observer: Option<&'a crate::state::Player>,
     pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
     pub friendly: Option<bool>,
     pub(crate) movement: Option<MovementSite>,
@@ -42,7 +41,6 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             adjacency: 0,
             production: None,
             target: None,
-            delayed_formation: None,
             observer: None,
             prior_city_state_bonus: None,
             friendly: None,
@@ -64,14 +62,13 @@ impl<'a, 'r> Evaluation<'a, 'r> {
     pub fn for_unit(
         rules: &'r CompiledRules,
         state: &'a GameState,
-        id: PlayerId,
-        unit: UnitId,
+        unit: &'a crate::state::Unit,
         plot: PlotId,
     ) -> Self {
         Self {
-            unit: state.units().get(unit),
+            unit: Some(unit),
             plot: Some(plot),
-            ..Self::for_player(rules, state, id)
+            ..Self::for_player(rules, state, unit.owner)
         }
     }
     pub(crate) fn for_trade(
@@ -134,7 +131,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
                     Worship => local().is_some_and(|r| r.worship == Some(id)),
                     // Missionary Zeal attaches to the founder's units, including
                     // those bought in cities following somebody else's religion.
-                    Enhancer if self.combat.is_some() || self.city.map(|c| c.id).is_none() => {
+                    Enhancer if self.combat.is_some() || self.city.is_none() => {
                         founded().is_some_and(|r| r.enhancer == Some(id))
                     }
                     Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
@@ -368,7 +365,7 @@ mod tests {
             for ctx in [
                 Evaluation::for_player(rules, s, owner),
                 Evaluation::for_city(rules, s, owner, city),
-                Evaluation::for_unit(rules, s, owner, uid, plot),
+                Evaluation::for_unit(rules, s, s.units().get(uid).unwrap(), plot),
             ] {
                 for &(target, channel) in &hooks {
                     let actual: Vec<_> = ctx

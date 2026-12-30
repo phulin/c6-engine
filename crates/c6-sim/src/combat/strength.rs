@@ -176,13 +176,9 @@ pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
     if u.formation == c6_rules::MilitaryFormation::Single {
         return 0;
     }
-    if u.id == c6_core::UnitId::NONE {
-        let mut ctx = modifiers::Evaluation::for_player(r, s, u.owner);
-        ctx.target = Some(u.kind);
-        ctx.delayed_formation = Some(u.formation);
-        return ctx.sum_i32(TargetKind::Unit, Channel::FormationStrength);
-    }
-    modifiers::unit_bonus(r, s, u, Channel::FormationStrength)
+    // Delayed formations already have a unit, even before insertion.
+    modifiers::Evaluation::for_unit(r, s, u, u.plot)
+        .sum_i32(TargetKind::Unit, Channel::FormationStrength)
 }
 
 pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
@@ -481,8 +477,8 @@ pub(super) fn observed_strength_q8(
     // A prospective defender loses the source fortification on movement.
     // Both Charge and the defender must see the same arrival grant.
     let defender = if attacking { opp_unit } else { Some(unit) };
-    let memory = observer
-        .and_then(|id| state.players().get(id))
+    let viewer = observer.and_then(|id| state.players().get(id));
+    let memory = viewer
         .filter(|p| !p.visible.contains(defender_plot.index()))
         .map(|p| p.remembered[defender_plot.index()]);
     let projected = |u: &Unit| {
@@ -582,7 +578,7 @@ pub(super) fn observed_strength_q8(
             .city_owner(unit_plot)
             .and_then(|id| state.cities().get(id)),
         target: Some(unit.kind),
-        observer,
+        observer: viewer,
         combat: Some(CombatEvalFacts {
             attacking,
             detached: unit.escort.is_some()
@@ -606,7 +602,7 @@ pub(super) fn observed_strength_q8(
             attacker_plot,
             defender_plot,
         }),
-        ..Evaluation::for_unit(rules, state, unit.owner, unit_id, unit_plot)
+        ..Evaluation::for_unit(rules, state, unit, unit_plot)
     };
     total += eval_ctx.sum_i32(TargetKind::Combat, Channel::CombatStrength);
 

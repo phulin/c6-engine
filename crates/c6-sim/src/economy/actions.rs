@@ -405,7 +405,12 @@ pub(super) fn prepare_plunder(
     };
     // Harald's XP2 improvement rewards are each escalated and rounded
     // separately, using the improvement before the pillage flag is set.
-    let ctx = Evaluation::for_unit(rules, state, actor, unit_id, plot);
+    let ctx = Evaluation::for_unit(
+        rules,
+        state,
+        state.units().get(unit_id).ok_or("unknown unit")?,
+        plot,
+    );
     let additional = [
         (Channel::PlunderCulture, PlunderKind::Culture),
         (Channel::PlunderScience, PlunderKind::Science),

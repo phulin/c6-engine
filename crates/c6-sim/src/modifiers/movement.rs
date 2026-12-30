@@ -90,7 +90,7 @@ pub(crate) fn movement_bonuses(
     }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
-    let ctx = Evaluation::for_unit(rules, state, u.owner, u.id, u.plot);
+    let ctx = Evaluation::for_unit(rules, state, u, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
 
     for m in ctx.entries(target, channel) {
@@ -120,15 +120,13 @@ pub(crate) fn movement_bonuses(
 pub(super) fn combat_ground(ctx: Evaluation, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
     let state = ctx.state;
     let b = state.board();
-    ctx.observer
-        .and_then(|id| state.players().get(id))
-        .map_or_else(
-            || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
-            |observer| {
-                let m = observer.remembered[c.defender_plot.index()];
-                (m.hills, m.feature)
-            },
-        )
+    ctx.observer.map_or_else(
+        || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
+        |observer| {
+            let m = observer.remembered[c.defender_plot.index()];
+            (m.hills, m.feature)
+        },
+    )
 }
 
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both
@@ -142,7 +140,6 @@ pub(super) fn unit_ground(state: &GameState, ctx: &Evaluation) -> Option<(bool, 
             if let Some(viewer) = ctx
                 .combat
                 .and(ctx.observer)
-                .and_then(|id| state.players().get(id))
                 .filter(|v| !v.visible.contains(p.index()))
             {
                 let m = viewer.remembered[p.index()];

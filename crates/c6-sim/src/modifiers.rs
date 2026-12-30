@@ -6,7 +6,7 @@ mod conversions;
 mod plots;
 mod resources;
 use crate::state::{GameState, PlayerKind};
-use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
     TargetKind,
@@ -50,9 +50,8 @@ pub fn unit_bonus(
         Channel::Healing => state.unit_grants(u.id).training.healing(),
         _ => 0,
     };
-    let value = training
-        + Evaluation::for_unit(rules, state, u.owner, u.id, u.plot)
-            .sum_i32(TargetKind::Unit, channel);
+    let value =
+        training + Evaluation::for_unit(rules, state, u, u.plot).sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -73,17 +72,11 @@ pub fn has_ability(
     let leader = state.players().get(u.owner).and_then(|p| p.leader);
     if !rules
         .modifiers
-        .may_grant_unit_flag(leader, flag, &u.promotions, || {
-            state
-                .units()
-                .get(u.id)
-                .filter(|actual| actual.promotions == u.promotions)
-                .map(|actual| actual.kind)
-        })
+        .may_grant_unit_flag(leader, flag, &u.promotions, u.kind)
     {
         return false;
     }
-    Evaluation::for_unit(rules, state, u.owner, u.id, u.plot).has_flag(flag)
+    Evaluation::for_unit(rules, state, u, u.plot).has_flag(flag)
 }
 
 impl Evaluation<'_, '_> {
@@ -629,7 +622,7 @@ mod tests {
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
             for (i, actual) in movement_bonuses(&rules, s, u).into_iter().enumerate() {
-                let mut ctx = Evaluation::for_unit(&rules, s, owner, uid, u.plot);
+                let mut ctx = Evaluation::for_unit(&rules, s, u, u.plot);
                 ctx.movement = Some(MovementSite::ROWS[i]);
                 let expected = rules
                     .modifiers

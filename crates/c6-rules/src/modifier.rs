@@ -861,15 +861,13 @@ impl CompiledModifiers {
         self.bucket((id as usize + 1) * Self::STRIDE + Self::bucket_index(target, channel))
     }
 
-    /// The kind is needed only when unit definitions grant this flag.
-    /// An unavailable kind leaves this a conservative possibility test.
     #[inline]
     pub fn may_grant_unit_flag(
         &self,
         leader: Option<crate::Leader>,
         flag: RuleFlag,
         learned: &c6_core::BitMask192,
-        kind: impl FnOnce() -> Option<UnitKind>,
+        kind: UnitKind,
     ) -> bool {
         let Some(sources) = &self.flag_sources[flag as usize] else {
             return true;
@@ -878,7 +876,7 @@ impl CompiledModifiers {
             || sources
                 .kinds
                 .as_ref()
-                .is_some_and(|kinds| kind().is_none_or(|id| kinds.contains(id.index())))
+                .is_some_and(|kinds| kinds.contains(kind.index()))
             || leader.is_some_and(|id| {
                 !self
                     .bucket((id as usize + 1) * Self::STRIDE + Self::FLAGS + flag as usize)

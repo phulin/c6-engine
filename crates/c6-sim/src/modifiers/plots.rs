@@ -124,7 +124,7 @@ mod tests {
         let city = crate::lifecycle::apply_found_city(
             &mut w,
             actor,
-            UnitId::NONE,
+            c6_core::UnitId::NONE,
             PlotId::new(78),
             "City".into(),
         );

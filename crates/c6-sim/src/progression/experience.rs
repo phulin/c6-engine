@@ -16,7 +16,7 @@ pub(crate) fn multiplier_q8(r: &CompiledRules, s: &GameState, u: &Unit, attackin
     // leaving only the upgrade carry with a fractional Q8 remainder.
     let q8 = |n: i32| (n * 256).div_euclid(100);
     let grants = s.unit_grants(u.id);
-    let ctx = modifiers::Evaluation::for_unit(r, s, u.owner, u.id, u.plot);
+    let ctx = modifiers::Evaluation::for_unit(r, s, u, u.plot);
     let mut multiplier = 256 + q8(grants.experience_percent) + q8(grants.training.xp_bonus());
     for entry in ctx.matching(TargetKind::Unit, Channel::ExperiencePercent) {
         multiplier += match entry.def.op {

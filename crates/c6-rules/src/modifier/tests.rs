@@ -33,7 +33,7 @@ fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
     assert!(
         !rules
             .modifiers
-            .may_grant_unit_flag(None, flag, &learned, || None)
+            .may_grant_unit_flag(None, flag, &learned, c6_core::UnitKind::Warrior)
     );
     let entry = rules.modifiers.flags(None, flag).next().unwrap();
     let ModifierSource::Promotion(id) = entry.source else {
@@ -43,7 +43,7 @@ fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
     assert!(
         rules
             .modifiers
-            .may_grant_unit_flag(None, flag, &learned, || None)
+            .may_grant_unit_flag(None, flag, &learned, c6_core::UnitKind::Warrior)
     );
     let mut data = rules.rules.clone();
     let leader = data.leaders[0].leader;
@@ -53,13 +53,14 @@ fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
         Some(leader),
         flag,
         &Default::default(),
-        || None
+        c6_core::UnitKind::Warrior
     ));
-    assert!(
-        !compiled
-            .modifiers
-            .may_grant_unit_flag(None, flag, &Default::default(), || None)
-    );
+    assert!(!compiled.modifiers.may_grant_unit_flag(
+        None,
+        flag,
+        &Default::default(),
+        c6_core::UnitKind::Warrior
+    ));
 }
 
 #[test]
@@ -156,10 +157,7 @@ fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules()
         let grants = m
             .flags(None, flag)
             .any(|f| f.source == ModifierSource::Unit(u.kind));
-        assert_eq!(
-            m.may_grant_unit_flag(None, flag, &learned, || Some(u.kind)),
-            grants
-        );
+        assert_eq!(m.may_grant_unit_flag(None, flag, &learned, u.kind), grants);
         if grants {
             inherent = true;
         } else {
@@ -172,7 +170,7 @@ fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules()
         Some(l.leader),
         flag,
         &learned,
-        || Some(kind)
+        kind
     )));
     let promotion = m
         .flags(None, flag)
@@ -182,7 +180,7 @@ fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules()
         })
         .unwrap();
     learned.insert(promotion.index());
-    assert!(m.may_grant_unit_flag(None, flag, &learned, || Some(kind)));
+    assert!(m.may_grant_unit_flag(None, flag, &learned, kind));
     let mut custom = rules.rules.clone();
     custom
         .global_modifiers
@@ -191,6 +189,6 @@ fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules()
     assert!(
         custom
             .modifiers
-            .may_grant_unit_flag(None, flag, &Default::default(), || Some(kind))
+            .may_grant_unit_flag(None, flag, &Default::default(), kind)
     );
 }

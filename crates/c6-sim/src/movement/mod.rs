@@ -230,7 +230,7 @@ pub(crate) fn allowance_in(
     } else {
         def.base_movement as u32
     };
-    let mut ctx = Evaluation::for_unit(rules, state, u.owner, unit_id, plot);
+    let mut ctx = Evaluation::for_unit(rules, state, u, plot);
     let (owner, feature) = view
         .observer()
         .and_then(|id| state.players().get(id))

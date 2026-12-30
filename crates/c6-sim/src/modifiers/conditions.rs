@@ -484,6 +484,7 @@ impl Evaluation<'_, '_> {
             FriendlyTerritory => self
                 .movement
                 .map(MovementSite::friendly)
+                .or_else(|| self.ground.map(|(_, owned)| owned))
                 .or(self.friendly)
                 .unwrap_or_else(|| plot.is_some_and(|p| b.owner(p) == Some(owner))),
             // Movement uses diplomatic territory even at peace. The unit test checks war.
@@ -510,7 +511,7 @@ impl Evaluation<'_, '_> {
                     state,
                     u,
                     plot.unwrap_or(u.plot),
-                    self.observer,
+                    self.observer.map(|p| p.id),
                 )
             }),
             ReligiousUnit => unit.is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
@@ -539,7 +540,7 @@ impl Evaluation<'_, '_> {
                 movement::unit_ground(state, &self) == Some((true, *owned))
             }
             SpreadsReligion => unit.is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
-            Formation(rank) => unit.map(|u| u.formation).or(self.delayed_formation) == Some(*rank),
+            Formation(rank) => unit.map(|u| u.formation) == Some(*rank),
             // AdjustCityAllMilitaryUnitsProduction excludes only civilian
             // formations. Support units qualify even with zero combat strength.
             MilitaryUnit => self
@@ -563,14 +564,14 @@ impl Evaluation<'_, '_> {
             }
             CombatInFriendlyTerritory => {
                 use crate::movement::borders::{Territory, territory_of};
-                let territory = self.owner_at(state, combat?.defender_plot);
+                let territory = self.owner_at(combat?.defender_plot);
                 territory_of(state, owner, territory) == Territory::Friendly
             }
             CombatNearOwned(radius) => state
                 .board()
                 .geometry()
                 .neighborhood(combat?.defender_plot, *radius)
-                .any(|p| self.owner_at(state, p) == Some(owner)),
+                .any(|p| self.owner_at(p) == Some(owner)),
             CombatAttacking => combat?.attacking,
             CombatDefending => !combat?.attacking,
             CombatMethod(m) => combat?.method == Some(*m),
@@ -595,13 +596,9 @@ impl Evaluation<'_, '_> {
             }
             CombatVsBarbarian => combat?.opponent_is_barbarian,
 
-            CombatOnDistrictOrCity => combat_district(rules, state, &self, plot?, false),
-            DefenderOnDistrict => {
-                combat_district(rules, state, &self, combat?.defender_plot, false)
-            }
-            DefenderOnDefensibleDistrict => {
-                combat_district(rules, state, &self, combat?.defender_plot, true)
-            }
+            CombatOnDistrictOrCity => self.combat_district(plot?, false),
+            DefenderOnDistrict => self.combat_district(combat?.defender_plot, false),
+            DefenderOnDefensibleDistrict => self.combat_district(combat?.defender_plot, true),
 
             // Trade
             InternationalRoute => foreign().is_some(),
@@ -638,15 +635,15 @@ impl Evaluation<'_, '_> {
     }
 }
 impl Evaluation<'_, '_> {
-    fn owner_at(&self, state: &GameState, plot: PlotId) -> Option<PlayerId> {
-        if let Some(observer) = self.observer.and_then(|id| state.players().get(id)) {
+    fn owner_at(&self, plot: PlotId) -> Option<PlayerId> {
+        if let Some(observer) = self.observer {
             observer
                 .discovered
                 .contains(plot.index())
                 .then(|| observer.remembered[plot.index()].owner())
                 .flatten()
         } else {
-            state.board().owner(plot)
+            self.state.board().owner(plot)
         }
     }
 }
@@ -672,8 +669,8 @@ impl Evaluation<'_, '_> {
         {
             return None;
         }
-        if let Some(id) = self.observer
-            && !self.state.players().get(id)?.visible.contains(plot.index())
+        if let Some(viewer) = self.observer
+            && !viewer.visible.contains(plot.index())
         {
             return None;
         }
@@ -696,40 +693,35 @@ impl Evaluation<'_, '_> {
                 item => Some(item),
             })
     }
-}
 
-fn combat_district(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &Evaluation,
-    plot: PlotId,
-    defensible: bool,
-) -> bool {
-    // IsDefensible always accepts the city center. The separate
-    // PlotHasAnyDistrict and PlotUnitCityHasAnyDistrict requirements
-    // default MustBeFunctioning to true, even at a city center.
-    let matches_district = |kind, active: bool, garrison: bool| {
-        let def = rules.district(kind);
-        if defensible {
-            def.role == c6_rules::DistrictRole::Center || active && def.defensible && garrison
-        } else {
-            active
+    fn combat_district(&self, plot: PlotId, defensible: bool) -> bool {
+        let (rules, state) = (self.rules, self.state);
+        // IsDefensible always accepts the city center. The separate
+        // PlotHasAnyDistrict and PlotUnitCityHasAnyDistrict requirements
+        // default MustBeFunctioning to true, even at a city center.
+        let matches_district = |kind, active: bool, garrison: bool| {
+            let def = rules.district(kind);
+            if defensible {
+                def.role == c6_rules::DistrictRole::Center || active && def.defensible && garrison
+            } else {
+                active
+            }
+        };
+        if let Some(observer) = self.observer
+            && !observer.visible.contains(plot.index())
+        {
+            let m = observer.remembered[plot.index()];
+            return m.district_kind.is_some()
+                && matches_district(
+                    m.district_kind,
+                    m.navigation & crate::state::RememberedPlot::DISTRICT_ACTIVE != 0,
+                    m.navigation & crate::state::RememberedPlot::NO_GARRISON == 0,
+                );
         }
-    };
-    if let Some(observer) = ctx.observer.and_then(|id| state.players().get(id))
-        && !observer.visible.contains(plot.index())
-    {
-        let m = observer.remembered[plot.index()];
-        return m.district_kind.is_some()
-            && matches_district(
-                m.district_kind,
-                m.navigation & crate::state::RememberedPlot::DISTRICT_ACTIVE != 0,
-                m.navigation & crate::state::RememberedPlot::NO_GARRISON == 0,
-            );
+        state
+            .board()
+            .district(plot)
+            .and_then(|id| state.districts().get(id))
+            .is_some_and(|d| matches_district(d.kind, d.completed && !d.pillaged, d.max_hp > 0))
     }
-    state
-        .board()
-        .district(plot)
-        .and_then(|id| state.districts().get(id))
-        .is_some_and(|d| matches_district(d.kind, d.completed && !d.pillaged, d.max_hp > 0))
 }

@@ -189,8 +189,8 @@ pub(super) fn strength(
     } else {
         defender_plot
     };
-    let mut ctx = modifiers::Evaluation::for_unit(rules, state, unit.owner, unit.id, plot);
-    ctx.observer = observer;
+    let mut ctx = modifiers::Evaluation::for_unit(rules, state, unit, plot);
+    ctx.observer = viewer;
     ctx.ground = Some(memory.map_or_else(
         || {
             (
@@ -200,10 +200,6 @@ pub(super) fn strength(
         },
         |m| (m.feature.vegetation(), m.owner() == Some(unit.owner)),
     ));
-    ctx.friendly = Some(
-        memory.map_or_else(|| state.board().owner(defender_plot), |m| m.owner())
-            == Some(unit.owner),
-    );
     (base
         + city_bonus
         + congress
