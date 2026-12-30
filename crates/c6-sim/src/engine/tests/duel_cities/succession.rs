@@ -4,7 +4,7 @@ use crate::diplomacy::loyalty::Rebellion;
 use crate::lifecycle::ownership;
 use crate::state::{PendingCapture, VictoryKind};
 use crate::{
-    CityOrder, CombatOrder, Command, GameEvent,
+    CityOrder, CombatOrder, Command,
     progression::{culture, religion},
 };
 use c6_core::ReligionId;
@@ -84,7 +84,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         let attacker = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
         visibility::refresh_all(&mut w);
         let mut sim = checkpoint(w.state());
-        sim.execute(
+        sim.trace_decision(
             ROME,
             Command::Combat(CombatOrder::Attack {
                 attacker,
@@ -105,8 +105,8 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
             city,
             disposition: CaptureDisposition::Keep,
         });
-        let report = resumed.execute(ROME, keep.clone()).unwrap();
-        assert_eq!(sim.execute(ROME, keep).unwrap(), report);
+        let report = resumed.trace_decision(ROME, keep.clone()).unwrap();
+        assert_eq!(sim.trace_decision(ROME, keep).unwrap(), report);
         assert_eq!(sim.state(), resumed.state());
         assert_eq!(
             resumed.state().victory().map(|v| (v.winner, v.kind)),
@@ -144,16 +144,15 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     let mut sim = checkpoint(&s);
     let mut events = vec![];
     sim.finish_action();
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     assert_eq!(sim.state().victory(), Some(claim));
     let mut sim = checkpoint(sim.state());
-    let report = sim.execute(ROME, Command::OneMoreTurn).unwrap();
+    let report = sim.trace_decision(ROME, Command::OneMoreTurn).unwrap();
     assert_eq!(sim.state().active_player(), MOHENJO);
     assert!(
         report
-            .events
             .iter()
-            .all(|e| !matches!(e, GameEvent::VictoryAchieved { .. }))
+            .all(|e| !matches!(e, crate::Observation::VictoryAchieved { .. }))
     );
     assert_eq!(sim.state().victory(), Some(claim));
 }
@@ -194,7 +193,7 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
             previous_owner: MOHENJO,
         }));
         let mut sim = checkpoint(w.state());
-        sim.execute(
+        sim.trace_decision(
             survivor,
             Command::City(CityOrder::ResolveCapture {
                 city,
@@ -243,7 +242,7 @@ fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
     assert!(!w.state().players().get(MOHENJO).unwrap().alive);
     for disposition in [CaptureDisposition::Raze, CaptureDisposition::Liberate] {
         let mut sim = checkpoint(&s);
-        sim.execute(
+        sim.trace_decision(
             ROME,
             Command::City(CityOrder::ResolveCapture { city, disposition }),
         )

@@ -8,7 +8,6 @@ use crate::state::{
     works::Venue,
 };
 use crate::{
-    GameEvent,
     diplomacy::{conquest, deals::Order, loyalty::Rebellion},
     lifecycle::ownership,
 };
@@ -116,12 +115,8 @@ pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: Playe
     let plot = w.state().cities().get(city).unwrap().plot;
     let attacker = spawn_unit(&mut w, owner, UnitKind::Warrior, from, None);
     let mut sim = ready(s);
-    let events = replay_events(&mut sim, attack(attacker, plot));
-    assert!(
-        events.iter().any(
-            |e| matches!(e,GameEvent::CombatResolved{city_captured:Some(id),..} if *id == city)
-        )
-    );
+    replay_events(&mut sim, attack(attacker, plot));
+    assert_eq!(sim.state().cities().get(city).unwrap().owner, owner);
     sim
 }
 

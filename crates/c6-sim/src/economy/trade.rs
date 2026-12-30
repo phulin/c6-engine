@@ -25,14 +25,15 @@ pub(crate) fn route_post(w: &mut WorldMut<'_>, player: PlayerId, city: CityId, i
     let Some(plot) = establish_post(w, player, city) else {
         return;
     };
-    w.notify(crate::GameEvent::TradingPostCreated(
-        crate::state::reports::TradingPostReport {
+    w.notify(
+        player,
+        crate::Notice::TradingPostCreated(crate::state::reports::TradingPostReport {
             player,
             city,
             plot,
             immediate,
-        },
-    ));
+        }),
+    );
 }
 
 pub(crate) fn establish_post(
@@ -79,7 +80,7 @@ pub(crate) fn check_capacity_notification(world: &mut WorldMut<'_>, player: Play
         return;
     }
     if current > previous && current > active_route_count(state, player) {
-        world.notify(crate::GameEvent::TradeRouteAvailable { player });
+        world.notify(player, crate::Notice::TradeRouteAvailable { player });
     }
     world.player_mut(player).unwrap().last_trade_capacity = current as u32;
 }

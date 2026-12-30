@@ -467,7 +467,7 @@ mod science;
 
 #[test]
 fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
-    use crate::{GameEvent, climate};
+    use crate::climate;
     let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
@@ -534,10 +534,14 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
                 break;
             }
             sim.finish_activation(sim.state().active_player());
-            events.extend(sim.runtime_mut().take_events());
+            events.extend(sim.runtime_mut().take_trace());
         }
 
-        assert!(!events.iter().any(|x| matches!(x, GameEvent::Disaster(_))));
+        assert!(
+            !events
+                .iter()
+                .any(|x| matches!(x, crate::Observation::Disaster(_)))
+        );
         assert!(sim.state().board().flooded_count() > 0);
         sim.finish_activation(ROME);
         let s = sim.state();
@@ -550,7 +554,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
 
 #[test]
 fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() {
-    use crate::GameEvent;
+    use crate::Notice;
     let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
@@ -589,13 +593,13 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         power::dispatch_with_notices(&mut w, CHINA, None);
         notices.extend(
             w.runtime_mut()
-                .take_events()
+                .take_notices()
                 .into_iter()
-                .filter(|e| matches!(e, crate::GameEvent::CityUnpowered { .. }))
+                .filter(|e| matches!(e, crate::Notice::CityUnpowered { .. }))
                 .map(|e| (turn, e)),
         );
     }
-    let warning = GameEvent::CityUnpowered {
+    let warning = Notice::CityUnpowered {
         owner: CHINA,
         city: home,
         required: 5,
@@ -619,7 +623,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
             .with_runtime_verification(true);
     let mut events = vec![];
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     assert!(events.contains(&warning));
     assert_eq!(
         sim.state().cities().get(home).unwrap().last_power_notice,

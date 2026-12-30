@@ -1,6 +1,5 @@
 //! Gathering Storm makes one weighted draw for all eligible sites each round.
 use super::{accidents, damage};
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{GameState, disasters::Occurrence};
 use c6_core::EntityId;
@@ -224,7 +223,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     for choice in choices {
         if ticket < choice.weight {
             let result = resolve_at(w, choice.event, choice.site);
-            w.notify(GameEvent::Disaster(result));
+            w.observe(crate::Observation::Disaster(result));
             return;
         }
         ticket -= choice.weight;
@@ -241,7 +240,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     for accident in accidents {
         if ticket < accident.weight {
             let record = accidents::trigger(w, accident);
-            w.notify(GameEvent::Disaster(record));
+            w.observe(crate::Observation::Disaster(record));
             return;
         }
         ticket -= accident.weight;

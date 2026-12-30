@@ -309,8 +309,8 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
         *w.gameplay_rng() = roll_seed(range);
         let (result, events) = advance(s, 16);
         let outcome = match events[0] {
-            GameEvent::SpyMissionResolved { outcome, .. } => outcome,
-            GameEvent::SpyEscapeRequired { success: true, .. } => Outcome::SuccessMustEscape,
+            Notice::SpyMissionResolved { outcome, .. } => outcome,
+            Notice::SpyEscapeRequired { success: true, .. } => Outcome::SuccessMustEscape,
             _ => panic!("{events:?}"),
         };
         (

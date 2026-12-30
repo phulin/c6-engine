@@ -90,7 +90,7 @@ fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
         let (after, events) = advance(sim.snapshot(), end);
         assert!(matches!(
             &events[..],
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Success,
                 ..
             }]
@@ -205,7 +205,7 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         assert_ne!(after.state().rng(), sim.state().rng());
         assert!(matches!(
             &events[..],
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Success,
                 ..
             }]

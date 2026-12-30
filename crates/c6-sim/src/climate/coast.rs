@@ -113,13 +113,16 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
             player,
             crate::progression::ages::Moment::First(crate::state::MomentKey::CoastalFloodPrevented),
         );
-        w.notify(crate::GameEvent::CoastalFloodMitigated {
+        w.notify(
             player,
-            city,
-            center,
-            lowland,
-            era_score: w.state().players().get(player).unwrap().ages.era_score - before,
-        });
+            crate::Notice::CoastalFloodMitigated {
+                player,
+                city,
+                center,
+                lowland,
+                era_score: w.state().players().get(player).unwrap().ages.era_score - before,
+            },
+        );
     }
     if changed_terrain {
         w.recompute_fresh_water();

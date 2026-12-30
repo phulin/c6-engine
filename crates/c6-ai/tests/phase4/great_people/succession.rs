@@ -45,7 +45,7 @@ fn replay(s: GameState, commands: &[Command]) -> Simulator {
         let actor = sim.state().active_player();
         let expected = sim.execute(actor, cmd.clone()).unwrap();
         let actual = replay.execute(actor, cmd.clone()).unwrap();
-        assert_eq!(actual.events, expected.events);
+        assert_eq!(actual, expected);
         assert_eq!(sim.state(), replay.state());
     }
     sim

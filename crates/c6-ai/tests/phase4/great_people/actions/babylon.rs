@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{DistrictKind, TechKind, UnitKind};
 
 fn trigger(sim: &mut Simulator, id: UnitId) {
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Unit(UnitOrder::ActivateGreatPerson { unit: id }),
     )
@@ -75,7 +75,7 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         kind: def.kind,
         plot: plot(3),
     };
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+    sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     activate(&mut sim, gp);
     assert_eq!(
@@ -343,20 +343,19 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let mut resumed = restore(&sim, A);
         let cmd = Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp });
-        let report = sim.execute(A, cmd.clone()).unwrap();
-        assert_eq!(report, resumed.execute(A, cmd).unwrap());
+        let report = sim.trace_decision(A, cmd.clone()).unwrap();
+        assert_eq!(report, resumed.trace_decision(A, cmd).unwrap());
         assert!(sim.state() == resumed.state());
         let s = sim.state();
         assert!(s.is_at_war(A, B));
         assert_eq!(s.diplomacy().get(A, C).influence_blocked, blocked);
         assert_eq!(s.diplomacy().get(A, C).peace_until, 0);
         let transitions: Vec<_> = report
-            .events
             .into_iter()
             .filter(|e| {
                 matches!(
                     e,
-                    GameEvent::WarDeclared { .. } | GameEvent::PeaceMade { .. }
+                    c6_sim::Observation::WarDeclared { .. } | c6_sim::Observation::PeaceMade { .. }
                 )
             })
             .collect();
@@ -368,8 +367,8 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
             assert_eq!(
                 transitions,
                 [
-                    GameEvent::PeaceMade { a: C, b: A },
-                    GameEvent::WarDeclared {
+                    c6_sim::Observation::PeaceMade { a: C, b: A },
+                    c6_sim::Observation::WarDeclared {
                         aggressor: C,
                         target: B
                     }
@@ -458,7 +457,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     activate(&mut sim, gp);
     assert_eq!(sim.state().great_people().adjacency_tourism.len(), 2);
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Deal(Offer {
             to: B,
@@ -473,7 +472,8 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     )
     .unwrap();
     let mut sim = restore(&sim, B);
-    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    sim.trace_decision(B, Command::Deal(Accept { from: A }))
+        .unwrap();
     assert_eq!(sim.state().cities().get(gift).unwrap().owner, B);
     assert!(sim.state().great_people().adjacency_tourism.is_empty());
 }

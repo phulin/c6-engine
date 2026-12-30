@@ -53,13 +53,14 @@ impl WorldMut<'_> {
         change: crate::state::reports::BuilderChange,
     ) {
         if let Some(u) = self.state.units.get(unit) {
-            self.runtime.output.events.push(crate::GameEvent::Builder(
-                crate::state::reports::BuilderReport {
+            self.runtime.output.notify(
+                u.owner,
+                crate::Notice::Builder(crate::state::reports::BuilderReport {
                     player: u.owner,
                     unit,
                     change,
-                },
-            ));
+                }),
+            );
         }
     }
 
@@ -90,31 +91,31 @@ impl WorldMut<'_> {
                 continue;
             }
             let met = self.state.diplomacy.has_met(player, owner);
-            self.runtime
-                .output
-                .events
-                .push(crate::GameEvent::WonderNotice(WonderReport {
+            self.runtime.output.notify(
+                player,
+                crate::Notice::WonderNotice(WonderReport {
                     player,
                     kind,
                     notice: WonderNotice::Completed {
                         builder: met.then_some(owner),
                         plot: (met && p.visible.contains(plot.index())).then_some(plot),
                     },
-                }));
+                }),
+            );
         }
     }
 
     pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
         use crate::state::reports::{WonderNotice, WonderReport};
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime
-                .output
-                .events
-                .push(crate::GameEvent::WonderNotice(WonderReport {
+            self.runtime.output.notify(
+                c.owner,
+                crate::Notice::WonderNotice(WonderReport {
                     player: c.owner,
                     kind,
                     notice: WonderNotice::Failed { city, salvage },
-                }));
+                }),
+            );
         }
     }
 
@@ -125,16 +126,14 @@ impl WorldMut<'_> {
         warning: crate::state::reports::GrowthWarning,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime
-                .output
-                .events
-                .push(crate::GameEvent::CityGrowth(
-                    crate::state::reports::GrowthReport {
-                        player: c.owner,
-                        city,
-                        warning,
-                    },
-                ));
+            self.runtime.output.notify(
+                c.owner,
+                crate::Notice::CityGrowth(crate::state::reports::GrowthReport {
+                    player: c.owner,
+                    city,
+                    warning,
+                }),
+            );
         }
     }
 
@@ -143,8 +142,7 @@ impl WorldMut<'_> {
             let player = c.owner;
             self.runtime
                 .output
-                .events
-                .push(crate::GameEvent::CityLosingLoyalty { player, city });
+                .notify(player, crate::Notice::CityLosingLoyalty { player, city });
         }
     }
 
@@ -154,31 +152,27 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityReligionChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime
-                .output
-                .events
-                .push(crate::GameEvent::CityReligion(
-                    crate::state::reports::CityReligionReport {
-                        player: c.owner,
-                        city,
-                        change,
-                    },
-                ));
+            self.runtime.output.notify(
+                c.owner,
+                crate::Notice::CityReligion(crate::state::reports::CityReligionReport {
+                    player: c.owner,
+                    city,
+                    change,
+                }),
+            );
         }
     }
 
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime
-                .output
-                .events
-                .push(crate::GameEvent::CityPopulation(
-                    crate::state::reports::CityPopulationReport {
-                        player: c.owner,
-                        city,
-                        population: c.population,
-                    },
-                ));
+            self.runtime.output.notify(
+                c.owner,
+                crate::Notice::CityPopulation(crate::state::reports::CityPopulationReport {
+                    player: c.owner,
+                    city,
+                    population: c.population,
+                }),
+            );
         }
     }
 
@@ -189,14 +183,15 @@ impl WorldMut<'_> {
         change: crate::state::reports::CityPlotChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.runtime.output.events.push(crate::GameEvent::CityPlot(
-                crate::state::reports::CityPlotReport {
+            self.runtime.output.notify(
+                c.owner,
+                crate::Notice::CityPlot(crate::state::reports::CityPlotReport {
                     player: c.owner,
                     city,
                     plot,
                     change,
-                },
-            ));
+                }),
+            );
         }
     }
 

@@ -56,7 +56,7 @@ fn gotm_228_alerts_and_first_aircraft() {
         alert(&mut sim, unit);
         assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
         sim.finish_unit_orders(A);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
         let u = sim.state.units().get(unit).unwrap();
         assert_eq!(
             (u.fortified_turns, u.standing_order),
@@ -84,17 +84,17 @@ fn gotm_228_alerts_and_first_aircraft() {
     let base = Base::Aerodrome(w.state().board().district(origin).unwrap());
     // Publish the independently completed order before entering the command loop.
     sim.continue_activation(A);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     alert(&mut sim, plane);
     for turn in [202, 203] {
         sim.finish_unit_orders(A);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
         let mut w = sim.world_mut();
         w.set_turn(turn);
         economy::power::military_upkeep(&mut w, A);
         combat::history::snapshot(&mut w, A);
         sim.continue_activation(A);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
     }
     let s = sim.state();
     let p = s.players().get(A).unwrap();
@@ -177,11 +177,11 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     let mut sim = Simulator::from_snapshot(state);
     let mut events = vec![];
     sim.finish_unit_orders(actor);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     assert_eq!(sim.state().units().get(unit).unwrap().fortified_turns, 2);
     assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
     sim.continue_activation(actor);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     assert!(!orders::can_wake(sim.state(), actor, unit));
     assert!(!orders::can_wake(sim.state(), actor, held));
     assert!(orders::can_cancel(sim.state(), actor, held));
@@ -197,7 +197,7 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     assert!(orders::can_wake(sim.state(), actor, unit));
     assert!(orders::ready_to_move(sim.state(), actor, held));
     assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
@@ -319,10 +319,10 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
         sim.finish_unit_orders(A);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
         sim.world_mut().set_turn(turn);
         sim.continue_activation(A);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
     }
     let u = sim.state().units().get(id).unwrap();
     assert_eq!(u.standing_order, StandingOrder::FortifyUntilHealed);

@@ -36,7 +36,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
     assert!(!sim.state().is_at_war(A, B));
     assert_eq!(sim.state().units().get(battery).unwrap().hp, 100);
     assert_eq!(sim.state().cities().get(city).unwrap().hp, 200);
-    let events = launch(
+    launch(
         &mut sim,
         Strike {
             target: plot(9),
@@ -44,13 +44,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
         },
         false,
     );
-    assert!(events.iter().any(|e| matches!(
-        e,
-        GameEvent::WarDeclared {
-            aggressor: A,
-            target: B
-        }
-    )));
+    assert!(sim.state().is_at_war(A, B));
     assert_eq!(
         sim.state().diplomacy().war_cause(A, B),
         Some(WarCause::Surprise)
@@ -201,7 +195,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
         let before = sim.snapshot();
         for x in [5, 9, 11, 13, 14] {
             assert!(
-                sim.execute(
+                sim.trace_decision(
                     A,
                     Command::Launch(Strike {
                         target: plot(x),
@@ -214,15 +208,15 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
         assert_eq!(sim.state(), &before);
         assert_eq!(sim.validate(A, &Command::Launch(strike)).is_ok(), advanced);
         if advanced {
-            sim.execute(A, Command::Launch(strike)).unwrap();
+            sim.trace_decision(A, Command::Launch(strike)).unwrap();
 
             assert_eq!(sim.state().fallout(plot(11)), 0);
             assert_eq!(
                 sim.state().players().get(A).unwrap().arsenal.weapons,
                 [2, 1]
             );
-            sim.execute(A, Command::ForceEndTurn).unwrap();
-            sim.execute(B, Command::ForceEndTurn).unwrap();
+            sim.trace_decision(A, Command::ForceEndTurn).unwrap();
+            sim.trace_decision(B, Command::ForceEndTurn).unwrap();
             let Launcher::Unit(_plane) = strike.launcher else {
                 unreachable!()
             };
@@ -261,6 +255,6 @@ fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
     assert!(targets.contains(&strike.target));
     assert!(!targets.contains(&plot(5)));
     assert!(view.project_launch(strike).is_none());
-    assert!(sim.execute(A, Command::Launch(strike)).is_err());
+    assert!(sim.trace_decision(A, Command::Launch(strike)).is_err());
     assert_eq!(sim.state(), &before);
 }

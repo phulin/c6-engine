@@ -98,7 +98,7 @@ fn settlers(w: &mut WorldMut<'_>) {
     }
 }
 
-fn round(sim: &mut Simulator) -> Vec<GameEvent> {
+fn round(sim: &mut Simulator) -> Vec<Notice> {
     let turn = sim.state().turn();
     loop {
         let report = sim
@@ -106,7 +106,7 @@ fn round(sim: &mut Simulator) -> Vec<GameEvent> {
             .unwrap();
         assert_ne!(sim.state().phase(), c6_sim::state::Phase::Finished);
         if sim.state().turn() != turn {
-            return report.events;
+            return report;
         }
     }
 }

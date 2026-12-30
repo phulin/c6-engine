@@ -1,6 +1,6 @@
 //! XP2 outposts. Each tribe gets one activation after
 //! shared research. The NPC driver chooses operations in c6-ai.
-use crate::GameEvent;
+use crate::Notice;
 use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
@@ -298,7 +298,7 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId) {
         let mut memory = p.remembered[plot.index()];
         memory.navigation |= crate::state::RememberedPlot::BARBARIAN_CAMP;
         world.remember_plot(player, plot, memory);
-        world.notify(GameEvent::NewBarbarianCamp { player, plot });
+        world.notify(player, Notice::NewBarbarianCamp { player, plot });
     }
 }
 

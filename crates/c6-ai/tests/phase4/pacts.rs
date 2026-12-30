@@ -41,23 +41,22 @@ pub(super) fn accept_peace(
     sim: &mut Simulator,
     from: PlayerId,
     to: PlayerId,
-) -> c6_sim::CommandReport {
+) -> Vec<c6_sim::Observation> {
     assert!(sim.state().is_at_war(from, to));
     let turn = sim.state().turn();
     *sim = reload(sim, to, turn);
     let result = sim
-        .execute(to, Command::Deal(diplomacy::deals::Order::Accept { from }))
+        .trace_decision(to, Command::Deal(diplomacy::deals::Order::Accept { from }))
         .unwrap();
     *sim = reload(sim, from, turn);
     result
 }
 fn wars(sim: &mut Simulator, target: PlayerId) -> Vec<(PlayerId, PlayerId)> {
-    sim.execute(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
+    sim.trace_decision(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
         .unwrap()
-        .events
         .into_iter()
         .filter_map(|e| match e {
-            GameEvent::WarDeclared { aggressor, target } => Some((aggressor, target)),
+            c6_sim::Observation::WarDeclared { aggressor, target } => Some((aggressor, target)),
             _ => None,
         })
         .collect()
@@ -114,7 +113,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     let mut early = reload(&sim, A, 10);
     assert!(
         early
-            .execute(
+            .trace_decision(
                 A,
                 Command::Diplomacy(DiplomacyOrder::MakePeace { target: C })
             )
@@ -122,7 +121,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     );
     let mut ready = reload(&sim, A, 11);
     ready
-        .execute(
+        .trace_decision(
             A,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
         )
@@ -132,7 +131,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     assert!(!ready.state().is_at_war(A, B));
     assert!(
         ready
-            .execute(
+            .trace_decision(
                 A,
                 Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
             )
@@ -216,7 +215,7 @@ fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
     assert!(!s.diplomacy().has_open_borders(C, A));
     assert!(s.trade_routes().is_empty());
     assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
-    sim.execute(A, Command::ForceEndTurn).unwrap();
+    sim.trace_decision(A, Command::ForceEndTurn).unwrap();
     assert_eq!(sim.state().diplomacy().deals().len(), 1);
     assert!(sim.state().diplomacy().get(C, B).alliance);
 }
@@ -243,22 +242,22 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
     assert_eq!(d.get(A, D).grievances, 0);
     let mut sim = reload(&sim, A, 11);
     assert!(
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: D })
         )
         .is_err()
     );
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
     )
     .unwrap();
-    let events = accept_peace(&mut sim, A, B).events;
+    let events = accept_peace(&mut sim, A, B);
     assert_eq!(
         events
             .iter()
-            .filter(|e| matches!(e, GameEvent::PeaceMade { .. }))
+            .filter(|e| matches!(e, c6_sim::Observation::PeaceMade { .. }))
             .count(),
         4
     );
@@ -288,7 +287,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(sim.state().is_at_war(A, D));
     let mut sim = reload(&sim, C, 2);
     for minor in [D, F] {
-        sim.execute(
+        sim.trace_decision(
             C,
             Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: minor }),
         )
@@ -300,7 +299,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(!d.at_war(A, D));
     assert!(d.at_war(A, F));
     assert!(diplomacy::can_declare_war(sim.state(), A, D).is_ok());
-    sim.execute(
+    sim.trace_decision(
         C,
         Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
     )
@@ -329,8 +328,8 @@ fn only_the_aggressor_loses_envoy_access_until_peace() {
     let send = |city_state| Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state });
     assert!(sim.state().is_at_war(A, D));
     assert!(sim.state().is_at_war(A, E));
-    assert!(sim.execute(A, send(E)).is_err());
-    sim.execute(A, send(D)).unwrap();
+    assert!(sim.trace_decision(A, send(E)).is_err());
+    sim.trace_decision(A, send(D)).unwrap();
     assert_eq!(sim.state().suzerain(D), None);
     assert!(!sim.state().is_at_war(A, D));
     assert_eq!(sim.state().effective_envoys(A, D), 3);

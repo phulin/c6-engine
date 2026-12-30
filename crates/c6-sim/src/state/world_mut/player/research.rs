@@ -24,11 +24,14 @@ impl WorldMut<'_> {
                 Eureka(t) => p.tech_progress[t.index()],
                 Inspiration(c) => p.civic_progress[c.index()],
             };
-            self.notify(crate::GameEvent::ResearchBoosted {
-                player: actor,
-                reward,
-                progress_before: progress.div_euclid(100),
-            });
+            self.notify(
+                actor,
+                crate::Notice::ResearchBoosted {
+                    player: actor,
+                    reward,
+                    progress_before: progress.div_euclid(100),
+                },
+            );
         }
         changed
     }

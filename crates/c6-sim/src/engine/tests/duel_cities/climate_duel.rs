@@ -1,6 +1,6 @@
 //! Stock seed-one hazards, with the industrial emissions history staged.
 use super::*;
-use crate::{GameEvent, climate};
+use crate::climate;
 use c6_core::{BitMask64, PlotId, RouteTier};
 use c6_core::{BuildingKind, ImprovementKind, ResourceKind, TechKind, UnitKind, WonderKind};
 use c6_rules::{
@@ -99,7 +99,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
 fn phase(sim: &mut Simulator, phase: u8) {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_turn(300 + u32::from(phase));
-    w.runtime_mut().take_events();
+    w.runtime_mut().take_notices();
     climate::advance(&mut w);
 
     let c = w.state().climate();
@@ -395,7 +395,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     w.climate_mut().removed_features = threshold - 2;
     climate::consume(&mut w, ROME, ResourceKind::Coal, 150, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
-    sim.execute(
+    sim.trace_decision(
         ROME,
         Command::Unit(UnitOrder::BuilderAction {
             builder,
@@ -433,7 +433,7 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;
     let mut sim = checkpoint(w.state());
-    sim.execute(
+    sim.trace_decision(
         ROME,
         Command::Unit(UnitOrder::BuilderAction {
             builder,
@@ -545,8 +545,8 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     let mut w = sim.world_mut();
     let mut events = Vec::new();
     climate::advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
-    let [GameEvent::Disaster(event)] = events.as_slice() else {
+    events.extend(w.runtime_mut().take_trace());
+    let [crate::Observation::Disaster(event)] = events.as_slice() else {
         panic!("{events:?}")
     };
     assert_eq!(
@@ -606,7 +606,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     w.set_turn(event.end_turn);
     crate::disasters::advance(&mut w, true);
     let mut recovered = checkpoint(w.state());
-    recovered.execute(ROME, repair.clone()).unwrap();
+    recovered.trace_decision(ROME, repair.clone()).unwrap();
     assert!(!recovered.state().board().is_improvement_pillaged(plot));
     assert_eq!(
         recovered.state().units().get(builder).unwrap().charges,
@@ -619,8 +619,8 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     let mut replay = checkpoint(sim.state());
     let route = Command::Unit(UnitOrder::RepairRoute { unit: builder });
     assert_eq!(
-        sim.execute(ROME, route.clone()).unwrap().events,
-        replay.execute(ROME, route).unwrap().events
+        sim.trace_decision(ROME, route.clone()).unwrap(),
+        replay.trace_decision(ROME, route).unwrap()
     );
     assert_eq!(sim.state(), replay.state());
     assert!(sim.state().board().is_improvement_pillaged(plot));

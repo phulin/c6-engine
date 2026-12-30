@@ -41,14 +41,14 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             .unwrap()
             .0;
         sim.advance_roster(last);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_trace());
         let s = sim.state();
         let event = s.climate().disasters.history.last().unwrap();
         assert_eq!(
             (event.source, event.severity, event.river),
             (Source::River, Severity::Minor, Some(1))
         );
-        assert!(events.contains(&GameEvent::Disaster(*event)));
+        assert!(events.contains(&crate::Observation::Disaster(*event)));
         assert_eq!(event.tiles_damaged, 1);
         assert!(s.board().is_improvement_pillaged(farm));
         // One volcano activity roll, one ticket, two damage rows, three yield rows. Every row
@@ -77,7 +77,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
         assert_eq!(jobs(s), [bank]);
         assert!(economy::growth_forecast(r, s, city).unwrap().change_q8 > growth.change_q8);
         let charges = s.units().get(builder).unwrap().charges;
-        sim.execute(CHINA, repair.clone()).unwrap();
+        sim.trace_decision(CHINA, repair.clone()).unwrap();
         let s = sim.state();
         assert_eq!(s.units().get(builder).unwrap().charges, charges);
         assert!(!s.board().is_improvement_pillaged(farm));

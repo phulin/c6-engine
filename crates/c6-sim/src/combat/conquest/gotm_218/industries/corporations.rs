@@ -204,7 +204,7 @@ fn corporation_takeover_and_transfer() {
     assert!(can(w.state()).is_err());
     let construction = |w: &mut WorldMut<'_>| {
         crate::progression::constructed_improvement(w, PlotId::new(2058));
-        w.runtime_mut().take_events().into_iter().filter(|d|matches!(d,crate::GameEvent::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
+        w.runtime_mut().take_notices().into_iter().filter(|d|matches!(d,crate::Notice::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
     w.damage_improvement(PlotId::new(2481));

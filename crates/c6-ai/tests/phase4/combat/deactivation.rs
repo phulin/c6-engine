@@ -40,11 +40,8 @@ fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
             return orders;
         }
         orders.push(cmd.clone());
-        let events = sim.execute_decision(actor, decision).unwrap().events;
-        assert_eq!(
-            events,
-            branch.execute_decision(actor, replay).unwrap().events
-        );
+        let events = sim.execute_decision(actor, decision).unwrap();
+        assert_eq!(events, branch.execute_decision(actor, replay).unwrap());
         assert_eq!(sim.state(), branch.state());
     }
     panic!("uncompleted activation {orders:?}")

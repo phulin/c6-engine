@@ -286,9 +286,9 @@ fn gotm_227_factory_shortage_at_824() {
         power::dispatch_with_notices(&mut w, A, None);
         events.extend(
             w.runtime_mut()
-                .take_events()
+                .take_notices()
                 .into_iter()
-                .filter(|e| matches!(e, crate::GameEvent::CityUnpowered { .. }))
+                .filter(|e| matches!(e, crate::Notice::CityUnpowered { .. }))
                 .map(|e| (turn, e)),
         );
     }
@@ -296,7 +296,7 @@ fn gotm_227_factory_shortage_at_824() {
         events,
         [(
             203,
-            crate::GameEvent::CityUnpowered {
+            crate::Notice::CityUnpowered {
                 owner: A,
                 city,
                 required: 5,

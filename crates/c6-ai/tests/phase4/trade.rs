@@ -75,10 +75,9 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
         }
         let report = sim.execute(A, Command::EndTurn).unwrap();
         let posts = report
-            .events
             .iter()
             .filter_map(|event| match event {
-                c6_sim::GameEvent::TradingPostCreated(row) => {
+                c6_sim::Notice::TradingPostCreated(row) => {
                     Some((row.player, row.city, row.plot, row.immediate))
                 }
                 _ => None,
@@ -362,8 +361,8 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
             }),
         )
         .unwrap();
-    let mut posts = report.events.iter().filter_map(|event| match event {
-        c6_sim::GameEvent::TradingPostCreated(row) => {
+    let mut posts = report.iter().filter_map(|event| match event {
+        c6_sim::Notice::TradingPostCreated(row) => {
             Some((row.player, row.city, row.plot, row.immediate))
         }
         _ => None,
@@ -745,9 +744,8 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
         let report = sim.execute(actor, Command::EndTurn).unwrap();
         assert!(
             !report
-                .events
                 .iter()
-                .any(|e| matches!(e, GameEvent::TradeRouteAvailable { .. }))
+                .any(|e| matches!(e, Notice::TradeRouteAvailable { .. }))
         );
     };
     advance(&mut sim, A);

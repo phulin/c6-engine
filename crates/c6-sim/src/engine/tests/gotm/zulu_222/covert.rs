@@ -226,9 +226,9 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
         !context
-            .events()
+            .notices()
             .iter()
-            .any(|d| matches!(d, crate::GameEvent::CityLosingLoyalty { .. }))
+            .any(|d| matches!(d, crate::Notice::CityLosingLoyalty { .. }))
     );
 
     let treasury = &ratings["treasury"];

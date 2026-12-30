@@ -3,7 +3,7 @@ use crate::state::{
     climate::{Deforestation, MapSize},
     disasters::Occurrence,
 };
-use crate::{GameEvent, climate, disasters};
+use crate::{Notice, climate, disasters};
 use c6_core::{GovernmentKind, ImprovementKind};
 use c6_core::{StockRng, Yields};
 use c6_rules::disasters::{EVENTS, Severity, Source};
@@ -122,7 +122,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     *w.gameplay_rng() = StockRng::from_seed(33);
     let mut events = vec![];
     climate::advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.deforestation, Some(Deforestation::Extreme));
@@ -244,11 +244,11 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
         let mut events = vec![];
         *w.gameplay_rng() = StockRng::from_seed(seed);
         assert_eq!(disasters::resolve_at(&mut w, event, index), e);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         if e.turn >= 186 {
             assert_eq!(
                 events,
-                [GameEvent::EruptionNotice {
+                [Notice::EruptionNotice {
                     recipient: A,
                     anchor: cone,
                     event: e
@@ -350,10 +350,10 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         *w.gameplay_rng() = StockRng::from_seed(0);
         let mut events = vec![];
         disasters::advance(&mut w, true);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(
             events,
-            [GameEvent::VolcanoActivityNotice {
+            [Notice::VolcanoActivityNotice {
                 recipient: a,
                 plot: cone,
                 active
@@ -371,7 +371,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         }
         let mut events = vec![];
         let event = disasters::resolve_at(&mut w, row, 1);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(event.plot, left);
         let summary = Occurrence {
             plot: anchor,
@@ -380,7 +380,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         };
         assert_eq!(
             events,
-            [GameEvent::EruptionNotice {
+            [Notice::EruptionNotice {
                 recipient,
                 anchor,
                 event: summary

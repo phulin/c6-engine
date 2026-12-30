@@ -149,7 +149,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
         (home, city)
     });
     for city in [home, other] {
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::City(CityOrder::SetProduction {
                 city,
@@ -193,7 +193,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         (home, city, spawn(w, A, UnitKind::Warrior, 7))
     });
     attack(&mut sim, u, 8);
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -279,7 +279,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
         };
         let expected = if active { 24 } else { 20 };
         assert_eq!(strength(&sim, u), expected);
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
         )
@@ -326,7 +326,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             spawn(w, A, UnitKind::Warrior, 9)
         });
         let before = sim.state().players().get(A).unwrap().faith;
-        sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
+        sim.trace_decision(A, Command::Combat(CombatOrder::Pillage { unit }))
             .unwrap();
         assert_eq!(
             sim.state().players().get(A).unwrap().faith - before,
@@ -353,7 +353,7 @@ fn war_department_heals_the_surviving_unit_on_a_kill() {
             w.edit_unit(unit, |u| u.hp = 55);
             unit
         });
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::Combat(CombatOrder::Attack {
                 attacker: unit,
@@ -407,7 +407,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
         let unit = spawn(w, A, kind, 10);
         (home, city, unit)
     });
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::City(CityOrder::SetProduction {
             city,
@@ -439,7 +439,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(view.can_contribute_project_production(unit));
         assert!(!view.can_contribute_district_production(unit));
-        sim.execute(A, project_command(unit)).unwrap();
+        sim.trace_decision(A, project_command(unit)).unwrap();
         assert!(sim.state().units().get(unit).is_none());
         let c = sim.state().cities().get(city).unwrap();
         let o = c.active_order().unwrap();
@@ -489,7 +489,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
                 .unwrap()
                 .can_contribute_project_production(unit)
         );
-        assert!(sim.execute(A, project_command(unit)).is_err());
+        assert!(sim.trace_decision(A, project_command(unit)).is_err());
         assert_eq!(&prior, sim.state());
     }
 }
@@ -503,8 +503,8 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
             c.queue[0].progress = c.queue[0].cost - 1;
         });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    let report = sim.execute(A, project_command(unit)).unwrap();
-    assert!(report.events.contains(&GameEvent::ProductionCompleted {
+    let report = sim.trace_decision(A, project_command(unit)).unwrap();
+    assert!(report.contains(&c6_sim::Observation::ProductionCompleted {
         city,
         item: research()
     }));
@@ -537,7 +537,10 @@ fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
                 .can_contribute_project_production(unit),
             kind == toa
         );
-        assert_eq!(sim.execute(A, project_command(unit)).is_ok(), kind == toa);
+        assert_eq!(
+            sim.trace_decision(A, project_command(unit)).is_ok(),
+            kind == toa
+        );
         if kind == toa {
             assert!(sim.state().units().get(unit).is_none());
             assert!(sim.state().cities().get(city).unwrap().used_project_charge);

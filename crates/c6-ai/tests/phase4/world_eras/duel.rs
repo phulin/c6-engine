@@ -46,7 +46,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 let p = sim.state().players().get(id).unwrap();
                 (p.tech_boosts, p.civic_boosts)
             });
-            let report = sim.execute_decision(actor, decision.clone()).unwrap();
+            let report = sim.trace_decision(actor, decision.clone()).unwrap();
             for (id, (techs, civics)) in [A, B].into_iter().zip(before) {
                 let p = sim.state().players().get(id).unwrap();
                 assert!(p.tech_boosts.is_superset(techs));
@@ -65,11 +65,11 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 }
             }
             if let Some(copy) = &mut replay {
-                assert_eq!(copy.execute_decision(actor, decision).unwrap(), report);
+                assert_eq!(copy.trace_decision(actor, decision).unwrap(), report);
             }
-            for event in report.events {
+            for event in report {
                 match event {
-                    GameEvent::EraScoreAwarded {
+                    c6_sim::Observation::EraScoreAwarded {
                         player,
                         points,
                         total,
@@ -212,7 +212,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state).with_runtime_verification(true);
-    sim.execute(seat, Command::EndTurn).unwrap();
+    sim.trace_decision(seat, Command::EndTurn).unwrap();
 
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(qin.player().ages.age, Age::Golden);
@@ -230,13 +230,13 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     });
     assert!(sim.validate(A, &policy).is_err());
     let d = Dedication::PenBrushAndVoice;
-    sim.execute(A, choose(d)).unwrap();
+    sim.trace_decision(A, choose(d)).unwrap();
     let government = Command::Progression(ProgressionOrder::SetGovernment {
         government: GovernmentKind::Autocracy,
     });
-    let events = sim.execute(A, government).unwrap().events;
+    let events = sim.trace_decision(A, government).unwrap();
     assert!(
-        events.contains(&GameEvent::EraScoreAwarded {
+        events.contains(&c6_sim::Observation::EraScoreAwarded {
             player: A,
             points: 3,
             total: 15,
@@ -244,7 +244,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         }),
         "{events:?}"
     );
-    sim.execute(A, policy.clone()).unwrap();
+    sim.trace_decision(A, policy.clone()).unwrap();
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(120);
@@ -252,7 +252,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(121);
     w.edit_age(A, |a| a.era_score = 33);
     let mut sim = reload(&s).with_runtime_verification(true);
-    sim.execute(seat, Command::EndTurn).unwrap();
+    sim.trace_decision(seat, Command::EndTurn).unwrap();
 
     assert!(sim.state().players().get(A).unwrap().has_policy(card));
     super::super::congress::finish(&mut sim);
@@ -262,8 +262,11 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     assert!(sim.validate(A, &policy).is_err());
     let mut replay = reload(sim.state());
     for dedication in [Dedication::Monumentality, d, Dedication::FreeInquiry] {
-        let report = sim.execute(A, choose(dedication)).unwrap();
-        assert_eq!(replay.execute(A, choose(dedication)).unwrap(), report);
+        let report = sim.trace_decision(A, choose(dedication)).unwrap();
+        assert_eq!(
+            replay.trace_decision(A, choose(dedication)).unwrap(),
+            report
+        );
         assert!(sim.validate(A, &choose(dedication)).is_err());
     }
     assert!(sim.state() == replay.state());
@@ -275,11 +278,11 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.set_turn(180);
     w.schedule_era_transition(181);
     let mut next = reload(&state).with_runtime_verification(true);
-    let report = next.execute(seat, Command::EndTurn).unwrap();
+    let report = next.trace_decision(seat, Command::EndTurn).unwrap();
     assert_eq!(
         report,
         Simulator::from_snapshot(state)
-            .execute(seat, Command::EndTurn)
+            .trace_decision(seat, Command::EndTurn)
             .unwrap()
     );
 
@@ -314,10 +317,10 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         });
         w.edit_age(B, |a| a.age = Age::Dark);
         let mut sim = reload(&s).with_runtime_verification(true);
-        let events = sim.execute(seat, Command::EndTurn).unwrap().events;
+        let events = sim.trace_decision(seat, Command::EndTurn).unwrap();
         assert!(sim.state().victory().is_some(), "{events:?}");
 
-        sim.execute(A, Command::OneMoreTurn).unwrap();
+        sim.trace_decision(A, Command::OneMoreTurn).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.ages.era_score, 117);
         assert_eq!(p.ages.age.is_golden(), era == Era::Information);

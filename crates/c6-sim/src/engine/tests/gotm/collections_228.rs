@@ -550,7 +550,7 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
             shared(w.state()) - before,
             if name == "Epic Peacock" { 93 } else { 0 }
         );
-        let crate::GameEvent::ConcertPerformed {
+        let crate::Observation::ConcertPerformed {
             tourism,
             retired: false,
             ..
@@ -719,7 +719,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
         *w.gameplay_rng() = c6_core::StockRng::from_seed([0, 0, 1][i]);
         let mut events = Vec::new();
         archaeology::extract(&mut w, actor, unit, site);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(targets(w.state(), None).len(), 2 - i);
         assert!(archaeology::choices(w.state(), actor).any(|p| p == expected.origin));
         let work = archaeology::choose(&mut w, actor, expected.origin).unwrap();

@@ -62,7 +62,7 @@ impl Dispatch<'_> {
                     .ok_or("concert unavailable")?;
                 self.edit(|w| {
                     let concert = progression::concerts::apply(w, plan);
-                    w.notify(concert);
+                    w.observe(concert);
                 })
             }
             CultureOrder::ExtractArtifact { unit } => {

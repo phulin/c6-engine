@@ -1,5 +1,5 @@
 //! Replayable controller decisions. A preview changes neither the stream nor the game.
-use super::{Command, CommandError, CommandReport, Simulator};
+use super::{Command, CommandError, Simulator};
 use crate::state::{GameState, PlayerKind};
 use c6_core::{PlayerId, StockRng};
 use serde::{Deserialize, Serialize};
@@ -117,8 +117,20 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         decision: Decision,
-    ) -> Result<CommandReport, CommandError> {
+    ) -> Result<Vec<crate::Notice>, CommandError> {
         let cursor = decision.replay(&self.state, actor)?;
         self.execute_with_draws(actor, decision.command, cursor)
+    }
+
+    /// Trace one decision for deterministic replay. Ordinary play never collects these.
+    pub fn trace_decision(
+        &mut self,
+        actor: PlayerId,
+        decision: impl Into<Decision>,
+    ) -> Result<Vec<crate::Observation>, CommandError> {
+        self.runtime.output.trace = Some(Vec::new());
+        let result = self.execute_decision(actor, decision.into());
+        let trace = self.runtime.output.trace.take().unwrap();
+        result.map(|_| trace)
     }
 }

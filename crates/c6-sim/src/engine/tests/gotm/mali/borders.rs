@@ -83,7 +83,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
             congress::resolve(&mut w);
             let mut events = Vec::new();
 
-            events.extend(w.runtime_mut().take_events());
+            events.extend(w.runtime_mut().take_notices());
 
             let p = w.state().players().get(mali).unwrap();
             assert_eq!(p.diplomatic_favor, 77);
@@ -168,7 +168,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         let mut sim = Simulator::from_snapshot(state);
         let mut events = vec![];
         sim.finish_activation(PlayerId::new(0));
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
 
         let p = sim.state().players().get(player).unwrap();
         assert_eq!(p.new_favor, civic.favor - 7);
@@ -179,7 +179,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         let mut w = restored.world_mut(&mut context);
         let mut events = vec![];
 
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert!(events.is_empty());
     }
 }

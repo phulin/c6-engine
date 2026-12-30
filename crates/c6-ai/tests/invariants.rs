@@ -120,12 +120,12 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
     let before = sim.snapshot();
 
     // Wrong actor command must be rejected with zero mutation.
-    assert!(sim.execute(p1, Command::EndTurn).is_err());
+    assert!(sim.trace_decision(p1, Command::EndTurn).is_err());
     assert_eq!(sim.state(), &before);
 
     // Invalid declare war before meeting must be rejected with zero mutation.
     assert!(
-        sim.execute(
+        sim.trace_decision(
             p0,
             Command::Diplomacy(DiplomacyOrder::DeclareWar { target: p1 })
         )
@@ -243,7 +243,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     let cap0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Religion(ReligionOrder::FoundPantheon {
             belief: BeliefId::FertilityRites,
@@ -257,7 +257,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     );
 
     // 2. Governor assignment consumes title and boosts loyalty.
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Progression(ProgressionOrder::AssignGovernor {
             governor: GovernorKind::Magnus,
@@ -273,17 +273,16 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 
     // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
     let report = sim
-        .execute(
+        .trace_decision(
             p0,
             Command::Unit(UnitOrder::UpgradeUnit { unit: u_warrior }),
         )
         .unwrap();
     assert!(sim.state().units().get(u_warrior).is_none());
     let replacement = report
-        .events
         .iter()
         .find_map(|e| match e {
-            c6_sim::GameEvent::UnitUpgraded {
+            c6_sim::Observation::UnitUpgraded {
                 previous,
                 replacement,
             } if *previous == u_warrior => Some(*replacement),
@@ -306,7 +305,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 
     // 4. Pillage enemy Mine awards gold and marks improvement pillaged.
     let gold_before = sim.state().players().get(p0).unwrap().gold;
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Combat(CombatOrder::Pillage { unit: u_pillager }),
     )
@@ -444,7 +443,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     let c0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Establish international trade route Madrid -> Paris. The Trader takes its first step immediately.
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Unit(UnitOrder::EstablishTradeRoute {
             trader,
@@ -456,7 +455,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     assert!(c6_sim::economy::trade::city_trade_route_yields(sim.rules(), sim.state(), c0).gold > 0);
 
     // 2. Found Religion with Great Prophet at Holy Site -> Madrid becomes Holy City!
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Religion(ReligionOrder::FoundReligion {
             prophet,
@@ -472,7 +471,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     );
 
     // 3. Purchase Missionary with Faith (150 Faith = 15000), walk to Paris, Spread Religion -> Religious Victory!
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::City(CityOrder::PurchaseFaith {
             city: c0,
@@ -496,13 +495,13 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         while !sim.obligations(actor).is_empty() {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
             let cmd = HeuristicPolicy::new().choose_command(&view, &mut rng);
-            sim.execute(actor, cmd).unwrap();
+            sim.trace_decision(actor, cmd).unwrap();
         }
-        sim.execute(actor, Command::EndTurn).unwrap();
+        sim.trace_decision(actor, Command::EndTurn).unwrap();
     }
     // Move Missionary 3 steps along Ancient Road to adjacent to Paris (1 MP left) and Spread Religion!
     let adjacent_to_paris = sim.state().board().geometry().plot_at(5, 3).unwrap();
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Movement(MovementOrder::MoveTo {
             unit: miss_id,
@@ -510,7 +509,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         }),
     )
     .unwrap();
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Religion(ReligionOrder::SpreadReligion { unit: miss_id }),
     )

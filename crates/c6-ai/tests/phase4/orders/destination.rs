@@ -83,14 +83,13 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
                 unit,
                 destination: plot(7),
             });
-            let report = sim.execute(A, order.clone()).unwrap();
+            let report = sim.trace_decision(A, order.clone()).unwrap();
             assert!(
                 report
-                    .events
                     .iter()
-                    .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
+                    .any(|e| matches!(e, c6_sim::Observation::CombatResolved { .. }))
             );
-            assert_eq!(report, copy.execute(A, order).unwrap());
+            assert_eq!(report, copy.trace_decision(A, order).unwrap());
             assert_eq!(sim.state(), copy.state());
         }
     }

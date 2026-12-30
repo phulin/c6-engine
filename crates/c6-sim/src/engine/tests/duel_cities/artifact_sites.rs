@@ -300,10 +300,10 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
             .contains(r.archaeology.unwrap().heritage.index())
     );
     let prizes = context
-        .events()
+        .trace()
         .iter()
         .filter_map(|d| match d {
-            crate::GameEvent::EraScoreAwarded {
+            crate::Observation::EraScoreAwarded {
                 player: ROME,
                 dedication: Some(d),
                 ..
@@ -314,12 +314,12 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     // Each inspiration also scores. Only the surviving Amphitheater
     // and Archaeological Museum grant construction awards.
     let inspirations = context
-        .events()
+        .notices()
         .iter()
         .filter(|d| {
             matches!(
                 d,
-                crate::GameEvent::ResearchBoosted {
+                crate::Notice::ResearchBoosted {
                     player: ROME,
                     reward: c6_rules::boosts::Reward::Inspiration(_),
                     ..

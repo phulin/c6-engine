@@ -6,7 +6,7 @@ use crate::state::{
     GameState, PlayerKind,
     espionage::{Assignment, Escape, Mission, Station},
 };
-use crate::{GameEvent, progression};
+use crate::{Notice, progression};
 use c6_core::{DistrictKind, PlayerId};
 use c6_rules::CompiledRules;
 
@@ -210,11 +210,14 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, rou
         super::history::level(agent, mission),
     );
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);
-    world.notify(GameEvent::SpyMissionResolved {
-        player: actor,
-        spy: index,
-        city: station.city,
-        mission,
-        outcome,
-    });
+    world.notify(
+        actor,
+        Notice::SpyMissionResolved {
+            player: actor,
+            spy: index,
+            city: station.city,
+            mission,
+            outcome,
+        },
+    );
 }

@@ -69,11 +69,14 @@ pub(crate) fn constructed(w: &mut WorldMut<'_>, plot: PlotId) {
             b.owner(plot)
         };
         if let Some(id) = recipient {
-            w.notify(crate::GameEvent::EnterpriseOpportunity {
-                player: id,
-                resource: k,
-                opportunity: event,
-            })
+            w.notify(
+                id,
+                crate::Notice::EnterpriseOpportunity {
+                    player: id,
+                    resource: k,
+                    opportunity: event,
+                },
+            )
         }
     }
 }
@@ -106,10 +109,13 @@ pub(crate) fn researched(w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) 
     }
     reports.sort_by_key(|(_, event)| matches!(event, Corporation(_)));
     for (resource, event) in reports {
-        w.notify(crate::GameEvent::EnterpriseOpportunity {
-            player: actor,
-            resource,
-            opportunity: event,
-        })
+        w.notify(
+            actor,
+            crate::Notice::EnterpriseOpportunity {
+                player: actor,
+                resource,
+                opportunity: event,
+            },
+        )
     }
 }

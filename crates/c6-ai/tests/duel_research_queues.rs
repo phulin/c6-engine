@@ -37,7 +37,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         .copied()
         .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -46,7 +46,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     )
     .unwrap();
     assert!(view(&sim).obligations().contains(&Obligation::ChooseTech));
-    sim.execute(
+    sim.trace_decision(
         A,
         tech(
             Exclusive,
@@ -60,7 +60,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         ),
     )
     .unwrap();
-    sim.execute(
+    sim.trace_decision(
         A,
         civic(
             Append,
@@ -101,8 +101,8 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
     let decoded: Vec<Command> =
         serde_json::from_slice(&serde_json::to_vec(&orders).unwrap()).unwrap();
     for (cmd, restored) in orders.into_iter().zip(decoded) {
-        let result = sim.execute(A, cmd).unwrap();
-        assert_eq!(replay.execute(A, restored).unwrap(), result);
+        let result = sim.trace_decision(A, cmd).unwrap();
+        assert_eq!(replay.trace_decision(A, restored).unwrap(), result);
         assert_eq!(sim.state(), replay.state());
     }
     let v = view(&sim);
@@ -128,7 +128,7 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         tech(Exclusive, Path(vec![])),
         civic(Exclusive, Path(vec![])),
     ] {
-        sim.execute(A, cmd).unwrap();
+        sim.trace_decision(A, cmd).unwrap();
     }
     assert!(view(&sim).obligations().contains(&Obligation::ChooseTech));
     assert!(view(&sim).obligations().contains(&Obligation::ChooseCivic));
@@ -147,7 +147,7 @@ fn scalar_and_path_changes_preserve_partial_progress() {
     progression::credit_culture(&mut w, A, 149);
     s = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut run = |cmd| {
-        s.execute(A, cmd).unwrap();
+        s.trace_decision(A, cmd).unwrap();
     };
     run(tech(Append, Single(TechKind::Pottery)));
     run(tech(
@@ -178,12 +178,12 @@ fn scalar_and_path_changes_preserve_partial_progress() {
 #[test]
 fn invalid_reorders_and_missing_prerequisites_are_atomic() {
     let mut s = duel();
-    s.execute(
+    s.trace_decision(
         A,
         tech(Exclusive, Path(vec![TechKind::Pottery, TechKind::Writing])),
     )
     .unwrap();
-    s.execute(A, civic(Append, Single(CivicKind::ForeignTrade)))
+    s.trace_decision(A, civic(Append, Single(CivicKind::ForeignTrade)))
         .unwrap();
     let before = s.snapshot();
     for cmd in [
@@ -198,7 +198,7 @@ fn invalid_reorders_and_missing_prerequisites_are_atomic() {
         civic(Append, Single(CivicKind::new(u16::MAX))),
     ] {
         assert!(s.validate(A, &cmd).is_err());
-        assert!(s.execute(A, cmd).is_err());
+        assert!(s.trace_decision(A, cmd).is_err());
         assert_eq!(s.state(), &before);
     }
 }
@@ -223,8 +223,8 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     p.techs.insert(t.kind.index());
     p.civics.insert(c.kind.index());
     s = Simulator::from_snapshot(state);
-    s.execute(A, research).unwrap();
-    s.execute(A, culture).unwrap();
+    s.trace_decision(A, research).unwrap();
+    s.trace_decision(A, culture).unwrap();
     assert!(view(&s).tech_queue().eq([t.kind, t.kind]));
     assert!(view(&s).civic_queue().eq([c.kind, c.kind]));
     let mut state = s.snapshot();
@@ -239,7 +239,7 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
 #[test]
 fn scalar_prepend_moves_one_duplicate_and_path_prepend_moves_all() {
     let mut s = duel();
-    s.execute(
+    s.trace_decision(
         A,
         tech(
             Exclusive,
@@ -247,7 +247,7 @@ fn scalar_prepend_moves_one_duplicate_and_path_prepend_moves_all() {
         ),
     )
     .unwrap();
-    s.execute(A, tech(Prepend, Single(TechKind::Pottery)))
+    s.trace_decision(A, tech(Prepend, Single(TechKind::Pottery)))
         .unwrap();
     assert!(
         view(&s)
@@ -255,12 +255,11 @@ fn scalar_prepend_moves_one_duplicate_and_path_prepend_moves_all() {
             .eq([TechKind::Pottery, TechKind::Mining, TechKind::Pottery])
     );
     assert!(
-        s.execute(A, tech(Prepend, Single(TechKind::Pottery)))
+        s.trace_decision(A, tech(Prepend, Single(TechKind::Pottery)))
             .unwrap()
-            .events
             .is_empty()
     );
-    s.execute(A, tech(Prepend, Path(vec![TechKind::Pottery])))
+    s.trace_decision(A, tech(Prepend, Path(vec![TechKind::Pottery])))
         .unwrap();
     assert!(
         view(&s)
@@ -279,7 +278,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         .copied()
         .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
         .unwrap();
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -287,12 +286,12 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         }),
     )
     .unwrap();
-    sim.execute(
+    sim.trace_decision(
         A,
         tech(Exclusive, Path(vec![TechKind::Mining, TechKind::Pottery])),
     )
     .unwrap();
-    sim.execute(A, civic(Append, Single(CivicKind::ForeignTrade)))
+    sim.trace_decision(A, civic(Append, Single(CivicKind::ForeignTrade)))
         .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -307,12 +306,12 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let mut events = Vec::new();
     for _ in 0..10 {
         let actor = live.state().active_player();
-        let report = live.execute(actor, Command::ForceEndTurn).unwrap();
+        let report = live.trace_decision(actor, Command::ForceEndTurn).unwrap();
         assert_eq!(
             report,
-            replay.execute(actor, Command::ForceEndTurn).unwrap()
+            replay.trace_decision(actor, Command::ForceEndTurn).unwrap()
         );
-        events.extend(report.events);
+        events.extend(report);
         if live.state().active_player() == A {
             break;
         }
@@ -323,7 +322,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         events
             .iter()
             .filter(|e| **e
-                == c6_sim::GameEvent::TechCompleted {
+                == c6_sim::Observation::TechCompleted {
                     player: A,
                     tech: TechKind::Mining
                 })
@@ -334,7 +333,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
         events
             .iter()
             .filter(|e| **e
-                == c6_sim::GameEvent::CivicCompleted {
+                == c6_sim::Observation::CivicCompleted {
                     player: A,
                     civic: CivicKind::CodeOfLaws
                 })

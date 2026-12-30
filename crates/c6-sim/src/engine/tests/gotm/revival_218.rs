@@ -120,7 +120,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     {
         events.clear();
         sim.advance_roster(sim.state().active_player());
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
 
         assert_eq!(sim.state().revived_this_turn(b), !alive && turn == 135);
     }

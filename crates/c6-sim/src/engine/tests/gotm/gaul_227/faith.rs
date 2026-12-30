@@ -358,24 +358,29 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 100));
     // Further pressure with unchanged leading followers is silent.
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 1));
-    let progress = w.runtime().events();
+    assert!(
+        w.runtime()
+            .notices()
+            .iter()
+            .any(|e| matches!(e, crate::Notice::ResearchBoosted { .. }))
+    );
+    let progress = w.runtime().trace();
     assert!(
         matches!(
             progress,
             [
-                crate::GameEvent::EraScoreAwarded { points: 2, .. },
-                crate::GameEvent::EraScoreAwarded { points: 3, .. },
-                crate::GameEvent::ResearchBoosted { .. },
+                crate::Observation::EraScoreAwarded { points: 2, .. },
+                crate::Observation::EraScoreAwarded { points: 3, .. },
                 ..
             ]
         ),
         "{progress:?}"
     );
     let reports = |d: &crate::SimRuntime| {
-        d.events()
+        d.notices()
             .iter()
             .filter_map(|ev| match ev {
-                GameEvent::CityReligion(row) if row.city == target => Some(row.change),
+                Notice::CityReligion(row) if row.city == target => Some(row.change),
                 _ => None,
             })
             .collect::<Vec<_>>()

@@ -352,11 +352,13 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
                 assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
             }
-            let from = w.runtime().events().len();
+            let from = w.runtime().trace().len();
             let step = economy::settle_opening(&mut w, second, opening).unwrap();
             if (77..=84).contains(&t) {
-                if let Some(added) = w.runtime().events()[from..].iter().find_map(|e| match e {
-                    crate::GameEvent::ProductionCredited { city, added, .. } if *city == second => {
+                if let Some(added) = w.runtime().trace()[from..].iter().find_map(|e| match e {
+                    crate::Observation::ProductionCredited { city, added, .. }
+                        if *city == second =>
+                    {
                         Some(*added)
                     }
                     _ => None,
@@ -380,8 +382,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert!(pair["growth"]["3338"]["notices"][0].is_null());
                 assert_eq!(c.growth_notices.starvation, None);
                 let mut events = Vec::new();
-                events.extend(w.runtime_mut().take_events());
-                assert!(events.contains(&crate::GameEvent::ResearchBoosted {
+                events.extend(w.runtime_mut().take_notices());
+                assert!(events.contains(&crate::Notice::ResearchBoosted {
                     player: A,
                     reward: c6_rules::boosts::Reward::Eureka(TechKind::Construction),
                     progress_before: 68

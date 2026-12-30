@@ -15,7 +15,7 @@ mod turn;
 pub(crate) use turn::income::{activate_components, opening_income};
 mod validation;
 
-pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};
+pub use commands::{Command, CommandError, Notice, Obligation, Observation};
 
 use crate::progression;
 use crate::runtime::SimRuntime;

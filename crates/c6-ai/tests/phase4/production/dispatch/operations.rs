@@ -357,9 +357,9 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
             let actor = sim.state().active_player();
             let start = sim.state().rng().gameplay.call_count();
             let draws = cmd.draws().len() as u32;
-            let events = sim.execute_decision(actor, cmd.clone()).unwrap().events;
+            let events = sim.execute_decision(actor, cmd.clone()).unwrap();
             assert!(sim.state().rng().gameplay.call_count() >= start + draws);
-            assert_eq!(events, replay.execute_decision(actor, cmd).unwrap().events);
+            assert_eq!(events, replay.execute_decision(actor, cmd).unwrap());
             assert!(sim.state() == replay.state());
         };
         for round in 0..4 {

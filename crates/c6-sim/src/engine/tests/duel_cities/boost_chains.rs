@@ -20,10 +20,10 @@ fn ring(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
 
 fn awards(context: &crate::SimRuntime, owner: PlayerId) -> Vec<Reward> {
     context
-        .events()
+        .notices()
         .iter()
         .filter_map(|d| match *d {
-            crate::GameEvent::ResearchBoosted { player, reward, .. } if player == owner => {
+            crate::Notice::ResearchBoosted { player, reward, .. } if player == owner => {
                 Some(reward)
             }
             _ => None,
@@ -202,20 +202,20 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
         assert_eq!(w.state().rng().gameplay, rng);
         assert_eq!(
             w.runtime()
-                .events()
+                .trace()
                 .iter()
                 .filter(|e| matches!(
                     e,
-                    crate::GameEvent::TechCompleted { .. }
-                        | crate::GameEvent::CivicCompleted { .. }
+                    crate::Observation::TechCompleted { .. }
+                        | crate::Observation::CivicCompleted { .. }
                 ))
                 .collect::<Vec<_>>(),
             [
-                &crate::GameEvent::TechCompleted {
+                &crate::Observation::TechCompleted {
                     player: CHINA,
                     tech: banking
                 },
-                &crate::GameEvent::CivicCompleted {
+                &crate::Observation::CivicCompleted {
                     player: CHINA,
                     civic: guilds.kind
                 }
@@ -292,11 +292,11 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         assert_eq!(awards(&context, owner), expected);
         let mut events = Vec::new();
         let mut w = s.world_mut(&mut context);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         let boosts: Vec<_> = events
             .iter()
             .filter_map(|e| match *e {
-                crate::GameEvent::ResearchBoosted {
+                crate::Notice::ResearchBoosted {
                     player,
                     reward,
                     progress_before,
@@ -316,14 +316,11 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         assert_eq!(boosts, expected);
         if owner == CHINA {
             assert!(
-                matches!(events.first(),Some(crate::GameEvent::ResearchBoosted {reward:Eureka(t),..}) if *t == TechKind::Construction)
+                matches!(events.first(),Some(crate::Notice::ResearchBoosted {reward:Eureka(t),..}) if *t == TechKind::Construction)
             );
-            assert!(events.iter().any(
-                |e| matches!(e,crate::GameEvent::TechCompleted{tech,..} if *tech==TechKind::Construction)
-            ));
         }
         let count = events.len();
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(events.len(), count);
         let p = s.players().get(owner).unwrap();
         assert_eq!(p.has_tech(TechKind::Construction), owner == CHINA);
@@ -403,11 +400,11 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
     );
     assert_eq!(
         context
-            .events()
+            .trace()
             .iter()
             .filter(|d| matches!(
                 d,
-                crate::GameEvent::EraScoreAwarded {
+                crate::Observation::EraScoreAwarded {
                     player: ROME,
                     dedication: Some(Dedication::FreeInquiry),
                     ..

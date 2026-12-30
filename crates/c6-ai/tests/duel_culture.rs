@@ -402,14 +402,7 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
         let won = end && v.culturally_dominant_over(QIN);
         if won {
             let report = finish::replay(&mut sim, cmd);
-            finish::check(
-                &sim,
-                &report.events,
-                ROME,
-                VictoryKind::Culture,
-                t,
-                Some(QIN),
-            );
+            finish::check(&sim, &report, ROME, VictoryKind::Culture, t, Some(QIN));
             let v = PlayerView::from_simulator(&sim, ROME).unwrap();
             let city = v.player().capital;
             assert!(

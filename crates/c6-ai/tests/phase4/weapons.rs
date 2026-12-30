@@ -118,10 +118,10 @@ fn silo(w: &mut WorldMut<'_>) -> Strike {
         target: plot(10),
     }
 }
-fn launch(sim: &mut Simulator, strike: Strike, _intercepted: bool) -> Vec<GameEvent> {
+fn launch(sim: &mut Simulator, strike: Strike, _intercepted: bool) -> Vec<Notice> {
     let report = sim.execute(A, Command::Launch(strike)).unwrap();
 
-    report.events
+    report
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Great Person action validation, execution and effects on nearby units.
 use super::{GameState, PlayerId, Unit, UnitId, WorldMut};
 use crate::state::ProductionItem;
-use crate::{GameEvent, economy, progression};
+use crate::{economy, progression};
 use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
@@ -552,7 +552,7 @@ impl ChargedAction {
                         _ => unreachable!(),
                     };
                     if let Some(item) = economy::grant_production(w, city, amount) {
-                        w.notify(GameEvent::ProductionCompleted { city, item });
+                        w.observe(crate::Observation::ProductionCompleted { city, item });
                     }
                     if effect == PurchaseProduction {
                         w.player_mut(actor)

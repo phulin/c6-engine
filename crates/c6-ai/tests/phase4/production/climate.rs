@@ -276,11 +276,8 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
                 game.execute(B, cmd.clone()).unwrap();
             }
         }
-        let events = sim.execute(actor, Command::EndTurn).unwrap().events;
-        assert_eq!(
-            events,
-            replay.execute(actor, Command::EndTurn).unwrap().events
-        );
+        let events = sim.execute(actor, Command::EndTurn).unwrap();
+        assert_eq!(events, replay.execute(actor, Command::EndTurn).unwrap());
 
         assert_eq!(sim.state(), replay.state());
     }

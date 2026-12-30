@@ -331,10 +331,10 @@ fn gotm_228_opening_gold() {
     });
     use crate::state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
     let changes: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .filter_map(|e| match e {
-            crate::GameEvent::Government { player, event } if *player == actor => Some(*event),
+            crate::Notice::Government { player, event } if *player == actor => Some(*event),
             _ => None,
         })
         .collect();
@@ -346,8 +346,8 @@ fn gotm_228_opening_gold() {
         ]
     );
     use crate::state::reports::BuilderChange::{Charges, Improved};
-    let mut changes = context.events().iter().filter_map(|delta| match delta {
-        crate::GameEvent::Builder(row) => Some(row.change),
+    let mut changes = context.notices().iter().filter_map(|delta| match delta {
+        crate::Notice::Builder(row) => Some(row.change),
         _ => None,
     });
     for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
@@ -384,10 +384,10 @@ fn gotm_228_opening_gold() {
     assert!(changes.next().is_none());
     use crate::state::reports::CityPlotChange::{ImprovementWorked, Purchased};
     let reports: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .filter_map(|v| match v {
-            crate::GameEvent::CityPlot(row) if row.plot == site => Some(row.change),
+            crate::Notice::CityPlot(row) if row.plot == site => Some(row.change),
             _ => None,
         })
         .collect();
@@ -396,10 +396,10 @@ fn gotm_228_opening_gold() {
         [Acquired, Purchased, Workers(1), ImprovementWorked(true)]
     );
     let sizes: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .filter_map(|d| match d {
-            crate::GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
+            crate::Notice::CityPopulation(row) if row.city == city => Some(row.population),
             _ => None,
         })
         .collect();
@@ -408,10 +408,10 @@ fn gotm_228_opening_gold() {
     assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
     use crate::state::reports::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .filter_map(|e| match e {
-            crate::GameEvent::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
+            crate::Notice::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
             _ => None,
         })
         .collect();
@@ -434,10 +434,10 @@ fn gotm_228_opening_gold() {
     );
     assert!(plots[index + 1..].contains(&(cocoa, Workers(1))));
     let rewards: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .filter_map(|e| match e {
-            crate::GameEvent::VillageReward(v) => Some(v),
+            crate::Notice::VillageReward(v) => Some(v),
             _ => None,
         })
         .collect();

@@ -43,11 +43,8 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     assert_eq!(saved, bincode::serialize(s.state()).unwrap());
     let events = s.execute_decision(actor, decision.clone()).unwrap();
     assert_eq!(
-        events.events,
-        restored
-            .execute_decision(actor, decision.clone())
-            .unwrap()
-            .events
+        events,
+        restored.execute_decision(actor, decision.clone()).unwrap()
     );
     assert_eq!(
         bincode::serialize(s.state()).unwrap(),

@@ -264,11 +264,11 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut events = vec![];
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_trace());
     assert!(
         events
             .iter()
-            .any(|e| matches!(e,GameEvent::CityRebelled{city,..} if *city==home))
+            .any(|e| matches!(e,crate::Observation::CityRebelled{city,..} if *city==home))
     );
     let after = sim.state();
     assert!(has_free_cities(after));

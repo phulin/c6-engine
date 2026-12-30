@@ -5,7 +5,7 @@ use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, TechKin
 #[path = "reservations.rs"]
 mod reservations;
 use crate::state::reports::BuilderChange;
-use crate::{BuilderAction, Command, GameEvent, UnitOrder};
+use crate::{BuilderAction, Command, Notice, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
 
 fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
@@ -100,24 +100,23 @@ fn marsh(d: &Value, w: &mut WorldMut<'_>, second: CityId) -> GameState {
             actor,
             Command::Unit(UnitOrder::BuilderAction { builder, action }),
         )
-        .unwrap()
-        .events;
+        .unwrap();
     let operation = events
         .iter()
         .position(|e| {
-            matches!(e, GameEvent::Builder(row)
+            matches!(e, Notice::Builder(row)
             if row.unit == builder && row.change == BuilderChange::RemoveFeature { plot })
         })
         .unwrap();
     let growth = events
         .iter()
         .position(|e| {
-            matches!(e, GameEvent::CityPopulation(row)
+            matches!(e, Notice::CityPopulation(row)
             if row.city == second && row.population == 4)
         })
         .unwrap();
     let spent = events.iter().position(|e| {
-        matches!(e, GameEvent::Builder(row)
+        matches!(e, Notice::Builder(row)
             if row.unit == builder && row.change == BuilderChange::Charges { previous: 3, remaining: 2 })
     }).unwrap();
     assert!(operation < growth && growth < spent);
@@ -944,8 +943,8 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     let mut roster = Vec::new();
     let mut events = Vec::new();
     crate::engine::opening_income(&mut w, actor, &mut roster, crate::Activation::Live);
-    events.extend(w.runtime_mut().take_events());
-    assert!(events.iter().any(|e| matches!(e, GameEvent::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
+    events.extend(w.runtime_mut().take_trace());
+    assert!(events.iter().any(|e| matches!(e, crate::Observation::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
     let output = roster.into_iter().find(|(id, _)| *id == city).unwrap().1;
     let step = economy::settle_opening(&mut w, city, output).unwrap();
     assert_eq!(step.food_change_q8, 384);

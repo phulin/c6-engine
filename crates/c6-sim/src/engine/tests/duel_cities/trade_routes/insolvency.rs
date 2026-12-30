@@ -5,14 +5,14 @@ use crate::state::income::{CENT, TICK};
 use crate::{CityOrder, ProgressionOrder};
 use c6_core::{BuildingKind, ResourceKind, TechKind, UnitKind};
 
-fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+fn issue(sim: &mut Simulator, cmd: Command) -> Vec<crate::Observation> {
     let actor = sim.state().active_player();
     let mut replay = checkpoint(sim.state());
-    let report = sim.execute(actor, cmd.clone()).unwrap();
-    assert_eq!(report, replay.execute(actor, cmd).unwrap());
+    let report = sim.trace_decision(actor, cmd.clone()).unwrap();
+    assert_eq!(report, replay.trace_decision(actor, cmd).unwrap());
     assert_eq!(sim.state(), replay.state());
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
-    report.events
+    report
 }
 
 fn bill(state: &GameState) -> i64 {
@@ -184,7 +184,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     let replacement = events
         .iter()
         .find_map(|ev| match ev {
-            GameEvent::UnitUpgraded { replacement, .. } => Some(*replacement),
+            crate::Observation::UnitUpgraded { replacement, .. } => Some(*replacement),
             _ => None,
         })
         .unwrap();

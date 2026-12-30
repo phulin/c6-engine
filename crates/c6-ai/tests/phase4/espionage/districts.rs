@@ -64,7 +64,7 @@ fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() 
         let (sim, events) = advance(sim.snapshot(), 16);
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Success,
                 ..
             }]
@@ -112,7 +112,7 @@ fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
         let (mut after, events) = advance(state, 9);
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Aborted,
                 ..
             }]
@@ -146,7 +146,7 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
     let (_, events) = advance(state, 9);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Aborted,
             ..
         }]
@@ -212,7 +212,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         let (after, events) = advance(lost, 9);
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Aborted,
                 ..
             }]
@@ -272,7 +272,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let (sim, events) = advance(sim.snapshot(), 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
@@ -376,7 +376,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let (mut sim, events) = advance(s, 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyEscapeRequired { success: true, .. }]
+        [Notice::SpyEscapeRequired { success: true, .. }]
     ));
     let before = sim.snapshot();
     let gold = before.players().get(A).unwrap().gold;
@@ -415,9 +415,9 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
             .incursion,
         Some(16)
     );
-    assert!(report.events.iter().any(|e| matches!(
+    assert!(report.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
+        Notice::SpyMissionResolved {
             outcome: Outcome::SuccessCaptured,
             ..
         }
@@ -432,9 +432,9 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     );
 
     let report = sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
-    assert!(report.events.iter().any(|e| matches!(
+    assert!(report.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
+        Notice::SpyMissionResolved {
             outcome: Outcome::SuccessEscaped,
             ..
         }
@@ -473,7 +473,7 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyEscapeRequired { success: true, .. }]
+        [Notice::SpyEscapeRequired { success: true, .. }]
     ));
     assert_eq!(sim.state().cities().get(city).unwrap().works.len(), 3);
     assert!(sim.state().cities().get(home).unwrap().works.is_empty());
@@ -510,7 +510,7 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyEscapeRequired { success: false, .. }]
+        [Notice::SpyEscapeRequired { success: false, .. }]
     ));
     let mut state = sim.snapshot();
     *state
@@ -518,9 +518,9 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
         .gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
     let report = after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
-    assert!(report.events.iter().any(|e| matches!(
+    assert!(report.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
+        Notice::SpyMissionResolved {
             outcome: Outcome::Escaped,
             ..
         }
@@ -550,7 +550,7 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyEscapeRequired { success: true, .. }]
+        [Notice::SpyEscapeRequired { success: true, .. }]
     ));
     assert!(
         !sim.state()

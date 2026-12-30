@@ -34,11 +34,11 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     let mut events = Vec::new();
     // 763 coal -> 2502, less 20% from light clearing -> 2001.
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
-    w.runtime_mut().take_events();
+    w.runtime_mut().take_notices();
     for n in 1..=7u8 {
         w.set_turn(u32::from(n) + 1);
         advance(&mut w);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         let c = w.state().climate();
         assert_eq!(c.total_co2(rules, w.state().game_speed()), 2001);
         assert_eq!(c.level(rules, w.state().game_speed()), 8);
@@ -55,7 +55,7 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     recapture(&mut w, A, 2_600_000, 0);
     w.set_turn(9);
     advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.phase, 7);
@@ -137,7 +137,7 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         consume(&mut w, A, ResourceKind::Coal, 0, Usage::Power);
         consume(&mut w, A, ResourceKind::Coal, -1, Usage::Power);
         let mut events = Vec::new();
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
 
         let c = w.state().climate();
         let account = c.account(A).unwrap();
@@ -198,16 +198,16 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     assert_eq!(w.state().turn(), start);
     assert!(start > 2);
     consume(&mut w, A, ResourceKind::Coal, 763, Usage::Power);
-    w.runtime_mut().take_events();
+    w.runtime_mut().take_notices();
     let rng = *w.gameplay_rng();
     let mut events = Vec::new();
     advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_eq!(*w.gameplay_rng(), rng);
     assert!(events.is_empty());
     assert_eq!(w.state().climate().phase, 0);
     w.set_turn(start + 1);
     advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_ne!(*w.gameplay_rng(), rng);
 }

@@ -122,7 +122,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
                 .contains(&site(minor))
         };
         assert!(allowed(&sim, builder));
-        sim.execute(A, build(builder, minor)).unwrap();
+        sim.trace_decision(A, build(builder, minor)).unwrap();
         assert!(allowed(&sim, other));
         let before = tile(sim.state(), plot(4));
         let mut state = sim.snapshot();
@@ -131,7 +131,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             .add_envoys(B, C, 3);
         let mut sim = Simulator::from_snapshot(state);
         assert!(!allowed(&sim, other));
-        assert!(sim.execute(A, build(other, minor)).is_err());
+        assert!(sim.trace_decision(A, build(other, minor)).is_err());
         assert_eq!(sim.state().board().improvement(plot(4)), Some(site(minor)));
         assert_eq!(tile(sim.state(), plot(4)), before);
     }
@@ -181,12 +181,11 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
         )
     });
     let before = sim.snapshot();
-    let report = sim.execute(A, build(first, Nalanda)).unwrap();
+    let report = sim.trace_decision(A, build(first, Nalanda)).unwrap();
     let techs: Vec<_> = report
-        .events
         .iter()
         .filter_map(|e| match e {
-            GameEvent::TechCompleted { player, tech } if *player == A => Some(*tech),
+            c6_sim::Observation::TechCompleted { player, tech } if *player == A => Some(*tech),
             _ => None,
         })
         .collect();
@@ -201,7 +200,7 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
     let save = serde_json::to_vec(sim.state()).unwrap();
     let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
         .with_runtime_verification(true);
-    sim.execute(A, build(second, Nalanda)).unwrap();
+    sim.trace_decision(A, build(second, Nalanda)).unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().techs, known);
 }
 
@@ -220,7 +219,7 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
         )
     });
     let step = |sim: &mut Simulator, unit, x| {
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) }),
         )
@@ -237,11 +236,11 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
     w.add_envoys(B, C, 4);
     w.set_improvement_pillaged(plot(4), false);
     let mut sim = Simulator::from_snapshot(s);
-    let events = step(&mut sim, next, 2).events;
+    let events = step(&mut sim, next, 2);
     assert!(
         events
             .iter()
-            .any(|e| matches!(e,GameEvent::TechCompleted{player,..} if *player==A))
+            .any(|e| matches!(e,c6_sim::Observation::TechCompleted{player,..} if *player==A))
     );
     assert_eq!(
         sim.state().players().get(A).unwrap().nalanda_reward,
@@ -326,7 +325,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
         (worker, guard, units)
     });
     let before = tile(sim.state(), plot(3));
-    sim.execute(A, build(builder, Granada)).unwrap();
+    sim.trace_decision(A, build(builder, Granada)).unwrap();
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
     assert_eq!(
         c6_sim::combat::terrain_defense_bonus(r, sim.state(), plot(3)),
@@ -338,7 +337,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
         tile(sim.state(), plot(3)) - before,
         Yields::whole(0, 0, 0, appeal / 2, 2, 0)
     );
-    sim.execute(A, Command::EndTurn).unwrap();
+    sim.trace_decision(A, Command::EndTurn).unwrap();
     crate::finish_recovery_round(&mut sim);
     assert_eq!(
         units.map(|id| sim.state().units().get(id).unwrap().hp),

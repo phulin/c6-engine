@@ -9,13 +9,12 @@ use c6_sim::state::{
 
 fn upgrade(sim: &mut Simulator, unit: UnitId) -> UnitId {
     let report = sim
-        .execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+        .trace_decision(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
     let new = report
-        .events
         .iter()
         .find_map(|e| match e {
-            GameEvent::UnitUpgraded {
+            c6_sim::Observation::UnitUpgraded {
                 previous,
                 replacement,
             } if *previous == unit => Some(*replacement),

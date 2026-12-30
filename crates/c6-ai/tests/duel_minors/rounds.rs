@@ -10,19 +10,19 @@ use c6_sim::state::{
     quests::Assignment,
 };
 use c6_sim::{
-    GameEvent, Obligation, ReligionOrder, progression::great_people::settle_great_people,
+    Obligation, Observation, ReligionOrder, progression::great_people::settle_great_people,
 };
 
-fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let actor = sim.state().active_player();
     let mut copy = restore(sim.state());
-    let report = sim.execute(actor, cmd.clone()).unwrap();
-    assert_eq!(copy.execute(actor, cmd).unwrap(), report);
+    let report = sim.trace_decision(actor, cmd.clone()).unwrap();
+    assert_eq!(copy.trace_decision(actor, cmd).unwrap(), report);
     assert_eq!(copy.state(), sim.state());
-    report.events
+    report
 }
 
-fn rollover(sim: &mut Simulator) -> Vec<GameEvent> {
+fn rollover(sim: &mut Simulator) -> Vec<Observation> {
     until(sim, ZANZIBAR);
     let before = sim.state().turn();
     for _ in 0..3 {
@@ -36,7 +36,7 @@ fn rollover(sim: &mut Simulator) -> Vec<GameEvent> {
     panic!("roster did not wrap")
 }
 
-fn vote(sim: &mut Simulator) -> Vec<GameEvent> {
+fn vote(sim: &mut Simulator) -> Vec<Observation> {
     let mut events = vec![];
     for _ in 0..8 {
         if sim.state().congress().agenda.is_empty() {
@@ -139,7 +139,7 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
     let events = rollover(&mut sim);
 
     for minor in [AYUTTHAYA, ZANZIBAR] {
-        assert!(events.contains(&GameEvent::WarDeclared {
+        assert!(events.contains(&c6_sim::Observation::WarDeclared {
             aggressor: minor,
             target: QIN
         }));
@@ -161,7 +161,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     let awards = events
         .iter()
         .filter_map(|e| match e {
-            GameEvent::EraScoreAwarded {
+            c6_sim::Observation::EraScoreAwarded {
                 player: ROME,
                 points,
                 ..
@@ -174,7 +174,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     assert!(
         events
             .iter()
-            .filter(|e| matches!(e, GameEvent::EraScoreAwarded { player: ROME, .. }))
+            .filter(|e| matches!(e, c6_sim::Observation::EraScoreAwarded { player: ROME, .. }))
             .count()
             == 3
     );

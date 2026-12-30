@@ -112,8 +112,8 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
             )
             .unwrap();
         let mut captured = 0;
-        for event in report.events {
-            if let GameEvent::CityPlot(row) = event {
+        for event in report {
+            if let Notice::CityPlot(row) = event {
                 assert_eq!((row.player, row.city), (A, home));
                 if row.plot == plot(5)
                     && row.change == c6_sim::state::reports::CityPlotChange::Acquired

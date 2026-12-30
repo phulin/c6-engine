@@ -169,7 +169,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
     }
 }
 
-pub(super) fn finish(sim: &mut Simulator) -> Vec<GameEvent> {
+pub(super) fn finish(sim: &mut Simulator) -> Vec<Notice> {
     let mut events = vec![];
     while !sim.state().congress().agenda.is_empty() {
         let actor = sim.state().active_player();
@@ -190,8 +190,7 @@ pub(super) fn finish(sim: &mut Simulator) -> Vec<GameEvent> {
                     votes: 1,
                 }),
             )
-            .unwrap()
-            .events,
+            .unwrap(),
         );
     }
     events

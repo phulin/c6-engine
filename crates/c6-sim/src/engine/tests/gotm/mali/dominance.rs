@@ -1,7 +1,7 @@
 //! Final location and visitor counters checked by observations_226.py.
 use super::*;
 use crate::{
-    GameEvent,
+    Notice,
     progression::{culture::*, parks},
 };
 
@@ -98,21 +98,21 @@ fn gotm_226_resort_rates_and_dominance() {
         p.tourism.from.resize(8, Default::default());
         p.tourism.from[seat].fraction_q8 = totals[seat] as u8;
         for recipient in [actor, rival] {
-            expected.push(GameEvent::CulturalDominanceNotice {
+            expected.push(Notice::CulturalDominanceNotice {
                 recipient,
                 dominant: actor,
                 rival,
             });
         }
     }
-    expected.extend((0..8).map(|i| GameEvent::CultureVictorySoon {
+    expected.extend((0..8).map(|i| Notice::CultureVictorySoon {
         recipient: PlayerId::new(i),
         contender: actor,
         turns: 0,
     }));
     let mut events = vec![];
     settle_with_notices(&mut w, actor);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_eq!(events, expected);
     let s = w.state();
     let p = s.players().get(actor).unwrap();
@@ -128,6 +128,6 @@ fn gotm_226_resort_rates_and_dominance() {
     assert_eq!(evaluate_culture_victory(s).unwrap().winner, actor);
     events.clear();
     settle_with_notices(&mut w, actor);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_eq!(events, expected[14..]);
 }

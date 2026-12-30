@@ -27,11 +27,11 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     issue(&mut direct, MoveUnit { unit, to: plot(6) });
     attack(&mut direct, unit, 7);
     let report = sim
-        .execute(A, Command::Movement(AttackMove { unit, destination }))
+        .trace_decision(A, Command::Movement(AttackMove { unit, destination }))
         .unwrap();
 
-    assert!(report.events.iter().any(
-        |e| matches!(e,GameEvent::CombatResolved{target_plot,..} if *target_plot==destination)
+    assert!(report.iter().any(
+        |e| matches!(e,c6_sim::Observation::CombatResolved{target_plot,..} if *target_plot==destination)
     ));
     assert_eq!(
         sim.state().units().get(enemy),
@@ -196,7 +196,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
             destination: plot(6),
         },
     );
-    sim.execute(A, Command::EndTurn).unwrap();
+    sim.trace_decision(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -206,7 +206,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut branch = restore(&sim);
     for sim in [&mut sim, &mut branch] {
-        sim.execute(B, Command::EndTurn).unwrap();
+        sim.trace_decision(B, Command::EndTurn).unwrap();
         let v = view(sim);
         assert!(v.ready_to_move(unit));
         assert_eq!(v.own_unit(unit).unwrap().attacks_remaining, 1);

@@ -1,7 +1,6 @@
 //! Fires and meteors each have a single-plot footprint. Fire propagation
 //! creates new events immediately, but only the old fires tick this round.
 use super::{damage, events::roll};
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{EntityId, PlotId};
@@ -77,7 +76,7 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
         d.history.push(record);
     };
     if p.is_some() {
-        w.notify(GameEvent::Disaster(record));
+        w.observe(crate::Observation::Disaster(record));
     }
 }
 
@@ -116,7 +115,7 @@ pub(super) fn resume_with_notices(w: &mut WorldMut<'_>, notices: &mut super::rep
             record.end_turn = original.end_turn;
             let from = w.state().climate().disasters.history.len();
             effects(w, &mut record);
-            w.notify(GameEvent::Disaster(record));
+            w.observe(crate::Observation::Disaster(record));
             notices.new_occurrences(w.state(), from);
             notices.add(w.state(), record);
         } else if age == 8 {

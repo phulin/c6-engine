@@ -10,11 +10,11 @@ use c6_sim::state::{
 
 use c6_sim::state::reports::GovernmentEvent::{self, *};
 
-fn government_events(events: &[c6_sim::GameEvent]) -> Vec<GovernmentEvent> {
+fn government_events(events: &[c6_sim::Notice]) -> Vec<GovernmentEvent> {
     events
         .iter()
         .filter_map(|e| match e {
-            c6_sim::GameEvent::Government { player, event } => {
+            c6_sim::Notice::Government { player, event } => {
                 assert_eq!(*player, A);
                 Some(*event)
             }
@@ -110,7 +110,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
     );
     let report = sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
     assert_eq!(
-        government_events(&report.events),
+        government_events(&report),
         [
             PolicyCleared(PolicyKind::Discipline),
             PolicyCleared(PolicyKind::GodKing),
@@ -168,7 +168,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         );
         let report = sim.execute(A, govern(GovernmentKind::Chiefdom)).unwrap();
         assert!(
-            government_events(&report.events)
+            government_events(&report)
                 .ends_with(&[AnarchyStarted, GovernmentChanged(GovernmentKind::NONE)])
         );
         let p = sim.state().players().get(A).unwrap();
@@ -195,7 +195,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             for id in [A, B] {
                 let report = sim.execute(id, Command::EndTurn).unwrap();
                 // Restoration during A's activation is private to A.
-                assert!(government_events(&report.events).is_empty());
+                assert!(government_events(&report).is_empty());
                 loaded.execute(id, Command::EndTurn).unwrap();
                 assert_eq!(sim.state(), loaded.state());
             }
@@ -540,7 +540,7 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
         (vec![PolicyKind::Discipline, PolicyKind::GodKing], -2),
     ] {
         let report = sim.execute(A, policies(&cards)).unwrap();
-        let events = government_events(&report.events);
+        let events = government_events(&report);
         assert_eq!(events.last(), Some(&PoliciesChanged));
         if cards == [card.kind] {
             assert_eq!(
@@ -645,7 +645,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         .unwrap();
     let p = sim.state().players().get(A).unwrap();
     assert!(p.has_policy_effects(ilkum.kind));
-    assert!(government_events(&result.events).contains(&PolicyEnacted(ilkum.kind)));
+    assert!(government_events(&result).contains(&PolicyEnacted(ilkum.kind)));
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     assert_eq!(
         economy::city_yields(r, sim.state(), city).production,

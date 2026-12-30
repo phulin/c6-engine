@@ -80,7 +80,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             .iter()
             .find(|&&id| sim.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        sim.execute(
+        sim.trace_decision(
             owner,
             Command::Unit(UnitOrder::FoundCity {
                 settler,
@@ -102,13 +102,13 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
             ] {
-                sim.execute(owner, order).unwrap();
+                sim.trace_decision(owner, order).unwrap();
             }
         }
-        sim.execute(owner, Command::EndTurn).unwrap();
+        sim.trace_decision(owner, Command::EndTurn).unwrap();
     }
     while sim.state().active_player() != A {
-        sim.execute(sim.state().active_player(), Command::EndTurn)
+        sim.trace_decision(sim.state().active_player(), Command::EndTurn)
             .unwrap();
     }
     // Stage one mounted attacker outside the border. All moves from here,
@@ -168,8 +168,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     let recorded: [Command; 4] = bincode::deserialize(&bytes).unwrap();
     let turn = direct.state().turn();
     for (i, (order, stored)) in commands.into_iter().zip(recorded).enumerate() {
-        let events = direct.execute(A, order).unwrap().events;
-        assert_eq!(replay.execute(A, stored).unwrap().events, events);
+        let events = direct.trace_decision(A, order).unwrap();
+        assert_eq!(replay.trace_decision(A, stored).unwrap(), events);
         assert_eq!(direct.state(), replay.state());
         let s = direct.state();
         assert_eq!(s.turn(), turn);
@@ -178,12 +178,12 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(s.pending_victory().is_none());
         } else if i == 2 {
             assert!(events.iter().any(
-                |e| matches!(e,GameEvent::CombatResolved{city_captured:Some(id),..} if *id==target)
+                |e| matches!(e,c6_sim::Observation::CombatResolved{city_captured:Some(id),..} if *id==target)
             ));
             assert!(
                 events
                     .iter()
-                    .all(|e| !matches!(e, GameEvent::VictoryAchieved { .. }))
+                    .all(|e| !matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
             );
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
             assert_eq!(s.pending_capture().unwrap().city, target);
@@ -215,13 +215,13 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     .collect::<Vec<_>>(),
                 [Choice::Keep]
             );
-            assert!(replay.execute(A, Command::EndTurn).is_err());
+            assert!(replay.trace_decision(A, Command::EndTurn).is_err());
             replay = restore(&replay);
         } else {
             assert_eq!(
                 events
                     .iter()
-                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                    .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
                     .count(),
                 1
             );
@@ -285,7 +285,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
     assert!(next.works.is_empty());
     assert!(s.cities().get(capital).unwrap().works.is_empty());
     let mut resumed = restore(&sim);
-    resumed.execute(A, keep(capital)).unwrap();
+    resumed.trace_decision(A, keep(capital)).unwrap();
     assert_eq!(
         resumed.state().victory().unwrap().kind,
         VictoryKind::Domination
@@ -310,7 +310,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
     assert_eq!(claim.kind, VictoryKind::Domination);
     let mut branch = restore(&sim);
     branch
-        .execute(
+        .trace_decision(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city: capital,
@@ -363,7 +363,7 @@ fn only_off_map_agents_resume_after_liberation() {
     attack(&mut sim, attacker, 8);
     let mut branch = restore(&sim);
     branch
-        .execute(
+        .trace_decision(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city: capital,

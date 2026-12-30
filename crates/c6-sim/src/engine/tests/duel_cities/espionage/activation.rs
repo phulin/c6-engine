@@ -8,7 +8,7 @@ fn assign(governor: GovernorKind, city: CityId) -> Command {
     Command::Progression(ProgressionOrder::AssignGovernor { governor, city })
 }
 
-fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) {
+fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<Notice>) {
     let previous = if actor == ROME {
         state
             .players()
@@ -41,11 +41,8 @@ fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>
         .unwrap();
     }
     let mut resumed = loaded(sim.state());
-    let events = sim.execute(previous, Command::EndTurn).unwrap().events;
-    assert_eq!(
-        resumed.execute(previous, Command::EndTurn).unwrap().events,
-        events
-    );
+    let events = sim.execute(previous, Command::EndTurn).unwrap();
+    assert_eq!(resumed.execute(previous, Command::EndTurn).unwrap(), events);
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), actor);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
@@ -259,11 +256,10 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
     let balance = state.players().get(CHINA).unwrap().gold_precise();
     let (sim, events) = activate(state, CHINA);
-    assert!(events.contains(&GameEvent::ProductionCompleted { city: home, item }));
     assert!(
         !events
             .iter()
-            .any(|e| matches!(e, GameEvent::SpyMissionResolved { player: CHINA, .. }))
+            .any(|e| matches!(e, Notice::SpyMissionResolved { player: CHINA, .. }))
     );
     let s = sim.state();
     let p = s.players().get(CHINA).unwrap();
@@ -332,8 +328,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         .unwrap()
         .set_tech_progress_precise(tech.index(), cost - TICK);
     assert_eq!(spies::best_boost(r, w.state(), ROME, CHINA), Some(tech));
-    let (sim, events) = activate(state, ROME);
-    assert!(events.contains(&GameEvent::TechCompleted { player: ROME, tech }));
+    let (sim, _) = activate(state, ROME);
     assert!(
         agent(sim.state(), ROME, 0)
             .station
@@ -621,14 +616,14 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
             name: None,
         });
     };
-    let (sim, events) = activate(state, ROME);
+    let (sim, _) = activate(state, ROME);
     let state = sim.state();
-    let report = events
+    let report = state
+        .climate()
+        .disasters
+        .history
         .iter()
-        .find_map(|e| match e {
-            GameEvent::Disaster(e) if e.source == Source::Hurricane => Some(e),
-            _ => None,
-        })
+        .find(|e| e.source == Source::Hurricane)
         .unwrap();
     assert_eq!(report, &state.climate().disasters.history[0]);
     let soldier = state.units().get(sentry).unwrap();

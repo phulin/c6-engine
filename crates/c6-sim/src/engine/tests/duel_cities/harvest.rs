@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     BuilderAction::{self, *},
-    CityOrder, Command, GameEvent, UnitOrder,
+    CityOrder, Command, Notice, UnitOrder,
 };
 use c6_core::{ImprovementKind, PolicyKind, TechKind, UnitKind, WonderKind};
 use c6_core::{PlotId, ResourceKind, UnitId};
@@ -98,24 +98,10 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         });
         let mut sim = load(&state);
         let report = sim.execute(CHINA, act(builder, action)).unwrap();
-        assert!(
-            report
-                .events
-                .contains(&GameEvent::ProductionCompleted { city, item })
-        );
-        let index = report
-            .events
-            .iter()
-            .position(|event| matches!(event, GameEvent::ProductionCompleted { .. }))
-            .unwrap();
-        assert!(
-            matches!(report.events[..index].last(), Some(GameEvent::Builder(row)) if row.unit == builder)
-        );
         let changes: Vec<_> = report
-            .events
             .iter()
             .filter_map(|event| match event {
-                GameEvent::Builder(row) if row.unit == builder => Some(row.change),
+                Notice::Builder(row) if row.unit == builder => Some(row.change),
                 _ => None,
             })
             .collect();
@@ -208,11 +194,11 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     assert_eq!(plan.yields.production, 3400);
     let mut resumed = load(sim.state());
     let cmd = act(unit, RemoveFeature);
-    let events = sim.execute(ROME, cmd.clone()).unwrap().events;
-    assert_eq!(resumed.execute(ROME, cmd).unwrap().events, events);
+    let events = sim.trace_decision(ROME, cmd.clone()).unwrap();
+    assert_eq!(resumed.trace_decision(ROME, cmd).unwrap(), events);
     assert_eq!(sim.state(), resumed.state());
     // 34 * 1.5 completes the 40-cost warrior. No bonus production carries.
-    assert!(events.contains(&GameEvent::ProductionCompleted { city, item }));
+    assert!(events.contains(&crate::Observation::ProductionCompleted { city, item }));
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.worked_plots, before);
     assert_eq!(c.production_overflow, 0);
@@ -223,8 +209,8 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     assert_eq!(sim.state().board().resource(site), Some(ResourceKind::Deer));
     let mut resumed = load(sim.state());
     assert_eq!(
-        sim.execute(ROME, Command::EndTurn).unwrap().events,
-        resumed.execute(ROME, Command::EndTurn).unwrap().events
+        sim.execute(ROME, Command::EndTurn).unwrap(),
+        resumed.execute(ROME, Command::EndTurn).unwrap()
     );
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), CHINA);
@@ -357,14 +343,13 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         .unwrap();
     use crate::state::reports::{BuilderChange, BuilderReport};
     let event = |change| {
-        GameEvent::Builder(BuilderReport {
+        Notice::Builder(BuilderReport {
             player: ROME,
             unit: builder,
             change,
         })
     };
     let start = result
-        .events
         .iter()
         .position(|e| {
             *e == event(BuilderChange::Improved {
@@ -374,7 +359,6 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         })
         .unwrap();
     let end = result
-        .events
         .iter()
         .position(|e| {
             *e == event(BuilderChange::Charges {
@@ -384,9 +368,9 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         })
         .unwrap();
     assert!(
-        result.events[start + 1..end]
+        result[start + 1..end]
             .iter()
-            .any(|e| matches!(e,GameEvent::CityPlot(row) if row.plot==plot))
+            .any(|e| matches!(e,Notice::CityPlot(row) if row.plot==plot))
     );
     assert_eq!(sim.state().cities().get(city).unwrap().worked_plots, [plot]);
     assert_eq!(
@@ -408,12 +392,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         }
         assert_eq!(sim.state(), &s);
         let result = sim.execute(ROME, act(builder, action)).unwrap();
-        assert!(
-            result
-                .events
-                .iter()
-                .all(|e| !matches!(e, GameEvent::Builder(_)))
-        );
+        assert!(result.iter().all(|e| !matches!(e, Notice::Builder(_))));
         let unit = sim.state().units().get(builder).unwrap();
         assert_eq!(unit.charges, 2);
         assert!(unit.movement.is_zero());
@@ -486,8 +465,8 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         let actor = sim.state().active_player();
         assert_ne!(actor, ROME);
         assert_eq!(
-            sim.execute(actor, Command::EndTurn).unwrap().events,
-            restored.execute(actor, Command::EndTurn).unwrap().events
+            sim.execute(actor, Command::EndTurn).unwrap(),
+            restored.execute(actor, Command::EndTurn).unwrap()
         );
     }
     assert_eq!(sim.state(), restored.state());

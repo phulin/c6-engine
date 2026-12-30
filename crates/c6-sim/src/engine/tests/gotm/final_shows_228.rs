@@ -177,7 +177,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
         let result = ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
         let visitors = culture::visiting_tourists(w.state(), USA);
         let event = concerts::resolve(&mut w, q, result);
-        let crate::GameEvent::ConcertPerformed {
+        let crate::Observation::ConcertPerformed {
             tourism, retired, ..
         } = event
         else {

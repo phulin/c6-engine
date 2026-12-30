@@ -153,7 +153,7 @@ fn gotm_222_strategic_balances() {
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
     w.runtime_mut().clear_reports();
     stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().events();
+    let events = w.runtime().notices();
     assert!(events.is_empty());
     let mut prior = w.state().climate().account(a).unwrap().clone();
     assert_eq!(prior.fuels.len(), 2);
@@ -299,11 +299,11 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
     w.runtime_mut().clear_reports();
     stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().events();
+    let events = w.runtime().notices();
     assert_eq!(
         events,
         [ResourceKind::Coal, ResourceKind::Oil].map(|resource| {
-            crate::GameEvent::NegativeResourceRate {
+            crate::Notice::NegativeResourceRate {
                 player: a,
                 resource,
             }
@@ -314,6 +314,6 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     p.extracted_resources[1].1 = 4;
     w.runtime_mut().clear_reports();
     stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().events();
+    let events = w.runtime().notices();
     assert!(events.is_empty());
 }

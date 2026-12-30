@@ -8,7 +8,7 @@ use crate::state::{
     works::{Slot, Work},
 };
 use crate::{
-    GameEvent,
+    Notice,
     diplomacy::intelligence::gossip::{self, Gossip},
 };
 use c6_core::{BuildingKind, EntityId, PlayerId, PlotId, ResourceKind, UnitId, UnitKind};
@@ -162,7 +162,7 @@ pub(crate) fn extract(
     w.set_resource(plot, ResourceKind::NONE);
     // ExtractArtifact::Start sends the owner a blocking notification
     // before assigning a Great Work or dispatching OnArtifactExtracted.
-    w.notify(GameEvent::ArtifactChoiceRequired { player: actor });
+    w.notify(actor, Notice::ArtifactChoiceRequired { player: actor });
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
     let created = w.state().archaeology().definition_counts();

@@ -19,7 +19,7 @@ fn preview(sim: &Simulator, plan: AttackPlan) -> combat::CombatForecast {
     combat::forecast_attack(sim.world(), plan)
 }
 fn execute(sim: &mut Simulator, plan: AttackPlan) {
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: plan.attacker,
@@ -266,7 +266,7 @@ fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
             .plot,
         plot(7)
     );
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: plane,
@@ -428,7 +428,7 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
     let plan = prepare(&sim, plane, AttackMode::Ranged);
     assert_eq!(plan.defense.interceptor, Some(ace));
     let result = sim
-        .execute(
+        .trace_decision(
             A,
             Command::Combat(CombatOrder::Attack {
                 attacker: plane,
@@ -438,10 +438,9 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
         )
         .unwrap();
     let damage = result
-        .events
         .iter()
         .find_map(|e| match e {
-            GameEvent::CombatResolved {
+            c6_sim::Observation::CombatResolved {
                 defender_damage, ..
             } => Some(*defender_damage),
             _ => None,
@@ -516,7 +515,7 @@ fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
     let placement = a.forecast_air_order(order).unwrap();
     assert_eq!(placement.base, Base::Center(city));
     assert_eq!(a.carrier_capacity(ship), Some((1, 2)));
-    sim.execute(A, Command::Air(order)).unwrap();
+    sim.trace_decision(A, Command::Air(order)).unwrap();
     let a = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(a.flight(ace).unwrap().base, placement.base);
     assert_eq!(a.own_unit(ace).unwrap().plot, placement.plot);

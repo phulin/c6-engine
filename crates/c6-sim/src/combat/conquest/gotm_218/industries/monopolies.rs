@@ -254,10 +254,10 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
         lifecycle::apply_found_city(&mut w, a, UnitId::NONE, PlotId::new(2057), String::new());
     let notices = |w: &mut WorldMut<'_>| {
         w.runtime_mut()
-            .take_events()
+            .take_notices()
             .into_iter()
             .filter_map(|d| match d {
-                crate::GameEvent::EnterpriseOpportunity {
+                crate::Notice::EnterpriseOpportunity {
                     player,
                     resource,
                     opportunity,

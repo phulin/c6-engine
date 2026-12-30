@@ -170,8 +170,7 @@ impl From<CombatError> for CommandError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GameEvent {
-    Disaster(crate::state::disasters::Occurrence),
+pub enum Notice {
     DisasterNotice(crate::DisasterNotice),
     FloodNotice {
         recipient: PlayerId,
@@ -200,38 +199,11 @@ pub enum GameEvent {
         lowland: crate::state::climate::Lowland,
         era_score: u32,
     },
-    ConcertPerformed {
-        unit: UnitId,
-        plot: PlotId,
-        stars: u8,
-        tourism: i32,
-        retired: bool,
-    },
     CityUnpowered {
         owner: PlayerId,
         city: CityId,
         required: u16,
         supplied: u16,
-    },
-    CityRebelled {
-        city: CityId,
-        previous_owner: PlayerId,
-        new_owner: PlayerId,
-    },
-    CombatResolved {
-        attacker: UnitId,
-        target_plot: PlotId,
-        defender_damage: i32,
-        /// Outer-defense roll, before clamping to the site's remaining HP.
-        wall_damage: i32,
-        attacker_damage: i32,
-        defender_killed: bool,
-        attacker_killed: bool,
-        city_captured: Option<CityId>,
-    },
-    ProductionCompleted {
-        city: CityId,
-        item: ProductionItem,
     },
     EnterpriseOpportunity {
         player: PlayerId,
@@ -254,14 +226,6 @@ pub enum GameEvent {
         reward: c6_rules::boosts::Reward,
         progress_before: i32,
     },
-    TechCompleted {
-        player: PlayerId,
-        tech: TechKind,
-    },
-    CivicCompleted {
-        player: PlayerId,
-        civic: CivicKind,
-    },
     Bankruptcy {
         player: PlayerId,
         deficit: i64,
@@ -280,14 +244,6 @@ pub enum GameEvent {
         city: CityId,
         mission: crate::state::espionage::Mission,
         outcome: crate::espionage::Outcome,
-    },
-    WarDeclared {
-        aggressor: PlayerId,
-        target: PlayerId,
-    },
-    PeaceMade {
-        a: PlayerId,
-        b: PlayerId,
     },
     /// Private notice for a living major who already revealed this plot.
     NewBarbarianCamp {
@@ -316,36 +272,10 @@ pub enum GameEvent {
         player: PlayerId,
         event: crate::state::reports::GovernmentEvent,
     },
-    VictoryAchieved {
-        winner: PlayerId,
-        kind: crate::state::VictoryKind,
-        turn: u32,
-    },
     /// Owner notification. The next attribution uses the current unit slots,
     /// independent of which extraction prompted the notification.
     ArtifactChoiceRequired {
         player: PlayerId,
-    },
-    UnitUpgraded {
-        previous: UnitId,
-        replacement: UnitId,
-    },
-    /// None denotes a historic moment. Total is cumulative after this award.
-    EraScoreAwarded {
-        player: PlayerId,
-        points: u32,
-        total: u32,
-        dedication: Option<c6_rules::Dedication>,
-    },
-    /// Activation credit including carried production and item multipliers.
-    /// Both amounts are in 1/6400 production. Progress includes this
-    /// credit before a completion clears the account and caps overflow.
-    ProductionCredited {
-        city: CityId,
-        item: ProductionItem,
-        added: i64,
-        progress: i64,
-        cost_hundredths: i32,
     },
     VolcanoActivityNotice {
         recipient: PlayerId,
@@ -372,7 +302,77 @@ pub enum GameEvent {
     },
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CommandReport {
-    pub events: Vec<GameEvent>,
+/// Unfiltered outcomes for opt-in replay diagnostics. Never returned by ordinary commands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Observation {
+    Disaster(crate::state::disasters::Occurrence),
+    ConcertPerformed {
+        unit: UnitId,
+        plot: PlotId,
+        stars: u8,
+        tourism: i32,
+        retired: bool,
+    },
+    CityRebelled {
+        city: CityId,
+        previous_owner: PlayerId,
+        new_owner: PlayerId,
+    },
+    CombatResolved {
+        attacker: UnitId,
+        target_plot: PlotId,
+        defender_damage: i32,
+        /// Outer-defense roll, before clamping to the site's remaining HP.
+        wall_damage: i32,
+        attacker_damage: i32,
+        defender_killed: bool,
+        attacker_killed: bool,
+        city_captured: Option<CityId>,
+    },
+    ProductionCompleted {
+        city: CityId,
+        item: ProductionItem,
+    },
+    TechCompleted {
+        player: PlayerId,
+        tech: TechKind,
+    },
+    CivicCompleted {
+        player: PlayerId,
+        civic: CivicKind,
+    },
+    WarDeclared {
+        aggressor: PlayerId,
+        target: PlayerId,
+    },
+    PeaceMade {
+        a: PlayerId,
+        b: PlayerId,
+    },
+    VictoryAchieved {
+        winner: PlayerId,
+        kind: crate::state::VictoryKind,
+        turn: u32,
+    },
+    UnitUpgraded {
+        previous: UnitId,
+        replacement: UnitId,
+    },
+    /// None denotes a historic moment. Total is cumulative after this award.
+    EraScoreAwarded {
+        player: PlayerId,
+        points: u32,
+        total: u32,
+        dedication: Option<c6_rules::Dedication>,
+    },
+    /// Activation credit including carried production and item multipliers.
+    /// Both amounts are in 1/6400 production. Progress includes this
+    /// credit before a completion clears the account and caps overflow.
+    ProductionCredited {
+        city: CityId,
+        item: ProductionItem,
+        added: i64,
+        progress: i64,
+        cost_hundredths: i32,
+    },
 }

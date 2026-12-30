@@ -119,17 +119,17 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     *w.gameplay_rng() = StockRng::from_seed(88);
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let before = score(w.state());
-    w.runtime_mut().take_events().into_iter().count();
+    w.runtime_mut().take_trace().into_iter().count();
     economy::complete_item(&mut w, capital, ProductionItem::Wonder { kind, plot });
     let events: Vec<_> = w
         .runtime_mut()
-        .take_events()
+        .take_trace()
         .into_iter()
         .filter_map(|d| match d {
-            crate::GameEvent::TechCompleted { player, tech } if player == owner => {
+            crate::Observation::TechCompleted { player, tech } if player == owner => {
                 Some((Some(r.tech(tech).collection_index), 0))
             }
-            crate::GameEvent::EraScoreAwarded { player, points, .. } if player == owner => {
+            crate::Observation::EraScoreAwarded { player, points, .. } if player == owner => {
                 Some((None, points))
             }
             _ => None,
@@ -274,14 +274,14 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     assert!((0..=2).contains(&economy::city_net_amenities(r, w.state(), city)));
     let gold = economy::city_yields(r, w.state(), city).gold;
     w.set_turn(215);
-    w.runtime_mut().take_events().into_iter().count();
+    w.runtime_mut().take_trace().into_iter().count();
     assert_eq!(economy::credit_production(&mut w, city, 92000), Some(item));
     let scores: Vec<_> = w
         .runtime_mut()
-        .take_events()
+        .take_trace()
         .into_iter()
         .filter_map(|delta| match delta {
-            crate::GameEvent::EraScoreAwarded { player, points, .. } if player == owner => {
+            crate::Observation::EraScoreAwarded { player, points, .. } if player == owner => {
                 Some(points)
             }
             _ => None,

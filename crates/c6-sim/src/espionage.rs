@@ -20,7 +20,7 @@ mod scandal;
 use crate::WorldMut;
 use crate::state::espionage::{Assignment, Mission, Spy, Station};
 use crate::state::{GameState, Player, PlayerKind};
-use crate::{GameEvent, economy, modifiers, progression};
+use crate::{Notice, economy, modifiers, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, TargetKind};
 use serde::{Deserialize, Serialize};
@@ -690,13 +690,16 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
         s.assignment = None;
         spy.station = Some(s);
         world.edit_spies(actor, |agents| agents[index] = Some(spy));
-        world.notify(GameEvent::SpyMissionResolved {
-            player: actor,
-            spy: index as u16,
-            city: s.city,
-            mission: Mission::Travel,
-            outcome: Outcome::Success,
-        });
+        world.notify(
+            actor,
+            Notice::SpyMissionResolved {
+                player: actor,
+                spy: index as u16,
+                city: s.city,
+                mission: Mission::Travel,
+                outcome: Outcome::Success,
+            },
+        );
     }
 }
 
@@ -817,13 +820,16 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         } else {
             escape::pending(rules, world.state(), actor, s, job, success)
         });
-        world.notify(GameEvent::SpyEscapeRequired {
-            player: actor,
-            spy: index as u16,
-            city: s.city,
-            mission,
-            success,
-        });
+        world.notify(
+            actor,
+            Notice::SpyEscapeRequired {
+                player: actor,
+                spy: index as u16,
+                city: s.city,
+                mission,
+                success,
+            },
+        );
     }
     if success
         && matches!(
@@ -859,13 +865,16 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     world.edit_spies(actor, |agents| {
         agents[index] = (outcome != Outcome::Killed).then_some(spy)
     });
-    world.notify(GameEvent::SpyMissionResolved {
-        player: actor,
-        spy: index as u16,
-        city: s.city,
-        mission,
-        outcome,
-    });
+    world.notify(
+        actor,
+        Notice::SpyMissionResolved {
+            player: actor,
+            spy: index as u16,
+            city: s.city,
+            mission,
+            outcome,
+        },
+    );
 }
 
 /// Undetected successes deliberately leave the agent's civilization unknown.

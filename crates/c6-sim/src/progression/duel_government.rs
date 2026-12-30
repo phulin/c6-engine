@@ -22,9 +22,9 @@ fn settle_qin(w: &mut WorldMut<'_>) -> CityId {
     w.state().players().get(QIN).unwrap().capital
 }
 
-fn activate_qin(state: GameState) -> (Simulator, Vec<GameEvent>) {
+fn activate_qin(state: GameState) -> (Simulator, Vec<crate::Observation>) {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let events = sim.execute(ROME, Command::EndTurn).unwrap().events;
+    let events = sim.trace_decision(ROME, Command::EndTurn).unwrap();
     (sim, events)
 }
 
@@ -98,26 +98,26 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     assert!(p.current_civic.is_none() && p.policy_unlocked_this_turn);
     assert!(events.windows(5).any(|pair| pair
         == [
-            GameEvent::EraScoreAwarded {
+            crate::Observation::EraScoreAwarded {
                 player: QIN,
                 points: 2,
                 total: before + 2,
                 dedication: None
             },
-            GameEvent::EraScoreAwarded {
+            crate::Observation::EraScoreAwarded {
                 player: QIN,
                 points: 1,
                 total: before + 3,
                 dedication: Some(dedication)
             },
-            GameEvent::EraScoreAwarded {
+            crate::Observation::EraScoreAwarded {
                 player: QIN,
                 points: 2,
                 total: before + 5,
                 dedication: None
             },
-            GameEvent::CivicCompleted { player: QIN, civic },
-            GameEvent::TechCompleted {
+            crate::Observation::CivicCompleted { player: QIN, civic },
+            crate::Observation::TechCompleted {
                 player: QIN,
                 tech: TechKind::Construction
             },
@@ -352,12 +352,12 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
         economy::stockpile::accumulation(r, w.state(), p)[ResourceKind::Iron.index()],
         0
     );
-    let (sim, events) = activate_qin(s);
-    // Rome's end turn resolves Qin's research, but cannot report Qin's deposits.
+    let mut sim = Simulator::from_snapshot(s);
+    let events = sim.execute(ROME, Command::EndTurn).unwrap();
     assert!(
         !events
             .iter()
-            .any(|e| matches!(e, GameEvent::ResourceDiscovered { player: QIN, .. }))
+            .any(|e| matches!(e, crate::Notice::ResourceDiscovered { player: QIN, .. }))
     );
     let p = sim.state().players().get(QIN).unwrap();
     // The completed center contributes one discovery copy before collection.
@@ -412,16 +412,12 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         .insert(TechKind::Masonry.index());
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let report = sim
-        .execute(
+        .trace_decision(
             QIN,
             Command::Unit(crate::UnitOrder::WonderProduction { unit }),
         )
         .unwrap();
-    assert!(
-        report
-            .events
-            .contains(&GameEvent::ProductionCompleted { city, item })
-    );
+    assert!(report.contains(&crate::Observation::ProductionCompleted { city, item }));
     let old = sim.state().units().get(unit).unwrap();
     assert!(old.movement.is_zero());
     assert_eq!(old.charges, 1);
@@ -480,7 +476,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
         Command::Progression(ProgressionOrder::ChooseDedication { dedication }),
     )
     .unwrap();
-    sim.execute(ROME, Command::EndTurn).unwrap();
+    sim.trace_decision(ROME, Command::EndTurn).unwrap();
     let s = sim.state();
     assert!(!s.players().get(QIN).unwrap().has_policy(card.kind));
     assert_eq!(xp(s), base);

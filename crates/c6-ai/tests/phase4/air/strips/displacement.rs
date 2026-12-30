@@ -296,10 +296,9 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
         assert_eq!(s.units().get(guard).unwrap().plot, plot(13));
         assert!(!s.board().has_camp(plot(13)) && !s.board().has_goody(plot(13)));
         let rewards: Vec<_> = report
-            .events
             .iter()
             .filter_map(|event| match event {
-                GameEvent::VillageReward(v) => Some(v),
+                Notice::VillageReward(v) => Some(v),
                 _ => None,
             })
             .collect();

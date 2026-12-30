@@ -7,8 +7,8 @@ use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_sim::{
-    CaptureDisposition as Choice, Command, CommandError, GameEvent, Obligation, SimRuntime,
-    Simulator, economy, lifecycle,
+    CaptureDisposition as Choice, Command, CommandError, Notice, Obligation, Observation,
+    SimRuntime, Simulator, economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_view::PlayerView;
@@ -127,14 +127,14 @@ fn finish_recovery_round(sim: &mut Simulator) {
                 }),
                 other => panic!("unexpected obligation {other:?}"),
             };
-            sim.execute(actor, command).unwrap();
+            sim.trace_decision(actor, command).unwrap();
         }
-        sim.execute(actor, Command::EndTurn).unwrap();
+        sim.trace_decision(actor, Command::EndTurn).unwrap();
     }
 }
 
 fn attack(sim: &mut Simulator, unit: UnitId, x: u32) {
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Combat(CombatOrder::Attack {
             attacker: unit,
@@ -169,14 +169,14 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
     );
     assert_eq!(view.obligations(), sim.obligations(A));
     assert_eq!(
-        sim.execute(A, Command::EndTurn),
+        sim.trace_decision(A, Command::EndTurn),
         Err(CommandError::PendingObligation(Obligation::ResolveCapture(
             city
         )))
     );
     for disposition in [Choice::Raze, Choice::Liberate] {
         assert!(
-            sim.execute(
+            sim.trace_decision(
                 A,
                 Command::City(CityOrder::ResolveCapture { city, disposition })
             )
@@ -184,7 +184,7 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
         );
     }
     assert_eq!(sim.state(), &saved);
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -213,7 +213,7 @@ fn raze_and_liberation_branch_from_one_capture() {
     });
     attack(&mut sim, unit, 8);
     let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::City(CityOrder::ResolveCapture {
             city,
@@ -228,7 +228,7 @@ fn raze_and_liberation_branch_from_one_capture() {
     assert_ne!(sim.state().units().get(unit).unwrap().plot, plot(8));
     let territory = sim.state().cities().get(city).unwrap().territory.clone();
     branch
-        .execute(
+        .trace_decision(
             A,
             Command::City(CityOrder::ResolveCapture {
                 city,
@@ -266,12 +266,11 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
             cities
         },
     );
-    let report = sim.execute(A, Command::EndTurn).unwrap();
+    let report = sim.trace_decision(A, Command::EndTurn).unwrap();
     assert_eq!(
         report
-            .events
             .iter()
-            .filter(|e| matches!(e, GameEvent::CityRebelled { .. }))
+            .filter(|e| matches!(e, c6_sim::Observation::CityRebelled { .. }))
             .count(),
         2
     );
@@ -342,7 +341,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
             .unwrap()
             .can_swap_units(first, second)
     );
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Movement(MovementOrder::SwapUnits { first, second }),
     )
@@ -353,7 +352,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     assert_eq!(sim.runtime().units_at(plot(4)).next(), Some(first));
     let saved = sim.snapshot();
     assert!(
-        sim.execute(
+        sim.trace_decision(
             A,
             Command::Movement(MovementOrder::SwapUnits {
                 first: second,
@@ -384,25 +383,26 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         )
     });
     let item = ProductionItem::Unit(UnitKind::Scout);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+    sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
-    assert!(sim.execute(A, command(chopper, HarvestResource)).is_err());
+    assert!(
+        sim.trace_decision(A, command(chopper, HarvestResource))
+            .is_err()
+    );
     assert_eq!(&saved, sim.state());
     let reward = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .builder_action_yields(chopper, RemoveFeature)
         .unwrap();
-    let report = sim.execute(A, command(chopper, RemoveFeature)).unwrap();
+    let report = sim
+        .trace_decision(A, command(chopper, RemoveFeature))
+        .unwrap();
     let cost = sim.rules().unit(UnitKind::Scout).cost * 100;
     let c = sim.state().cities().get(city).unwrap();
     if reward.production >= cost {
-        assert!(
-            report
-                .events
-                .contains(&GameEvent::ProductionCompleted { city, item })
-        );
+        assert!(report.contains(&c6_sim::Observation::ProductionCompleted { city, item }));
         assert_eq!(c.production_overflow, reward.production - cost);
     } else {
         assert_eq!(c.active_order().unwrap().progress, reward.production);
@@ -411,7 +411,8 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         sim.state().board().feature(plot(1)),
         c6_rules::Feature::None
     );
-    sim.execute(A, command(farmer, HarvestResource)).unwrap();
+    sim.trace_decision(A, command(farmer, HarvestResource))
+        .unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().population, 2);
     assert_eq!(sim.state().board().resource(plot(3)), None);
     for uid in [chopper, farmer] {
@@ -723,7 +724,7 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
     });
     let shared = plot(11);
     let command = |unit, x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
-    sim.execute(A, command(first, 8)).unwrap();
+    sim.trace_decision(A, command(first, 8)).unwrap();
     assert!(
         sim.state()
             .players()
@@ -732,11 +733,11 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
             .visible
             .contains(shared.index())
     );
-    sim.execute(A, command(second, 9)).unwrap();
+    sim.trace_decision(A, command(second, 9)).unwrap();
     let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut resumed] {
-        game.execute(A, command(first, 7)).unwrap();
-        game.execute(A, command(second, 8)).unwrap();
+        game.trace_decision(A, command(first, 7)).unwrap();
+        game.trace_decision(A, command(second, 8)).unwrap();
         let player = game.state().players().get(A).unwrap();
         assert!(!player.visible.contains(shared.index()));
         assert!(player.discovered.contains(shared.index()));
@@ -805,7 +806,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     );
     w.set_active_player(B);
     let mut resumed = Simulator::from_snapshot(state).with_runtime_verification(true);
-    resumed.execute(B, Command::EndTurn).unwrap();
+    resumed.trace_decision(B, Command::EndTurn).unwrap();
     let p = resumed.state().players().get(A).unwrap();
     assert_eq!(p.active_policies, [monasticism]);
     assert!(!progression::policy_available(
@@ -843,14 +844,14 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         policies: vec![PolicyKind::OligarchicLegacy],
     });
     assert!(sim.validate(A, &policy).is_err());
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Progression(ProgressionOrder::SetGovernment {
             government: GovernmentKind::ClassicalRepublic,
         }),
     )
     .unwrap();
-    sim.execute(A, policy).unwrap();
+    sim.trace_decision(A, policy).unwrap();
     assert!(
         sim.state()
             .players()
@@ -975,7 +976,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                 kind: DistrictKind::Campus,
                 plot: plot(4),
             };
-            sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            sim.trace_decision(A, Command::City(CityOrder::SetProduction { city, item }))
                 .unwrap();
         }
         let v = PlayerView::from_simulator(&sim, A).unwrap();

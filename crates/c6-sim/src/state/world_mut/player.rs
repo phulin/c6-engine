@@ -20,7 +20,7 @@ impl WorldMut<'_> {
         ) {
             self.runtime.output.policy_choices.insert(player.index());
         }
-        self.notify(crate::GameEvent::Government { player, event });
+        self.notify(player, crate::Notice::Government { player, event });
     }
 
     pub fn set_research(&mut self, tree: crate::state::research::Research) {

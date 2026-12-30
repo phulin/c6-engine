@@ -272,7 +272,8 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 100);
     let outgoing = sim.state().turn();
     // Owning both capitals ends this Duel before round-end recovery.
-    sim.execute(ROME, crate::Command::OneMoreTurn).unwrap();
+    sim.trace_decision(ROME, crate::Command::OneMoreTurn)
+        .unwrap();
     for _ in 0..sim.state().players().len() {
         if sim.state().turn() != outgoing {
             break;
@@ -380,19 +381,19 @@ fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
     let mut sim = Simulator::from_snapshot(s);
     let mut events = vec![];
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_trace());
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(BuildingKind::Monument));
     // The previous overflow is credited but cannot overflow a second time.
     let added = (i64::from(c.production_overflow) + 300) * 64 + i64::from(c.overflow_fraction);
-    let receipt = crate::GameEvent::ProductionCredited {
+    let receipt = crate::Observation::ProductionCredited {
         city,
         item,
         added,
         progress: 5900 * 64 + added,
         cost_hundredths: 6000,
     };
-    let done = crate::GameEvent::ProductionCompleted { city, item };
+    let done = crate::Observation::ProductionCompleted { city, item };
     let positions = [receipt, done].map(|event| events.iter().position(|e| *e == event).unwrap());
     assert!(positions[0] < positions[1]);
 }

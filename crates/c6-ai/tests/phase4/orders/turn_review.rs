@@ -180,8 +180,8 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
         let mut restored = restore(&s);
         let declare = Command::Diplomacy(c6_sim::DiplomacyOrder::DeclareWar { target: B });
         assert_eq!(
-            s.execute(A, declare.clone()).unwrap().events,
-            restored.execute(A, declare).unwrap().events
+            s.execute(A, declare.clone()).unwrap(),
+            restored.execute(A, declare).unwrap()
         );
         assert_eq!(s.state(), restored.state());
         let v = view(&s);

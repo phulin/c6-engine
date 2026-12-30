@@ -174,9 +174,9 @@ fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
         );
         let hp = inner(rng.below(12) as i32);
         let wall = raw(rng.below(12) as i32) * pct / 100;
-        let events = sim.execute(A, melee(unit, f.target)).unwrap().events;
+        let events = sim.trace_decision(A, melee(unit, f.target)).unwrap();
         let actual = events.iter().find_map(|e| match e {
-            GameEvent::CombatResolved {
+            c6_sim::Observation::CombatResolved {
                 defender_damage,
                 wall_damage,
                 attacker_damage,
@@ -218,7 +218,7 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
         assert!(hit.defender_damage > 0);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
-        sim.execute(B, cmd.clone()).unwrap();
+        sim.trace_decision(B, cmd.clone()).unwrap();
         assert_eq!(sim.state().rng().gameplay, rng);
         sim = checkpoint(sim.snapshot());
         assert!(sim.validate(B, &cmd).is_err());
@@ -252,9 +252,9 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
         .unwrap()
         .forecast;
     assert!(hit.pillaged && hit.wall_damage > 0);
-    let events = sim.execute(A, melee(unit, f.target)).unwrap().events;
+    let events = sim.trace_decision(A, melee(unit, f.target)).unwrap();
     assert!(events.iter().any(|e| matches!(e,
-        GameEvent::CombatResolved { wall_damage, city_captured: None, .. }
+        c6_sim::Observation::CombatResolved { wall_damage, city_captured: None, .. }
             if *wall_damage > 0
     )));
     let s = sim.state();
@@ -287,7 +287,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     );
     assert!(sim.validate(B, &order(walls)).is_err());
     for item in [repair, RepairBuilding(BuildingKind::Barracks), walls] {
-        sim.execute(B, order(item)).unwrap();
+        sim.trace_decision(B, order(item)).unwrap();
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         assert_eq!(

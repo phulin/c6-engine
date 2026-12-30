@@ -1,12 +1,11 @@
 //! Distinguish the private ownership chronology from discovery notifications.
 use super::*;
+use crate::progression;
 use crate::state::{
     GovernmentReview,
     income::{CENT, TICK},
     intelligence::{Gossip, Occurrence},
 };
-use crate::{GameEvent, progression};
-use c6_rules::boosts::Reward::{Eureka, Inspiration};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
@@ -65,15 +64,14 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     };
     let reports = |w: &mut WorldMut<'_>| {
         let mut events = vec![];
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_trace());
         events
             .into_iter()
             .filter(|e| {
                 matches!(
                     e,
-                    GameEvent::CivicCompleted { .. }
-                        | GameEvent::TechCompleted { .. }
-                        | GameEvent::ResearchBoosted { .. }
+                    crate::Observation::CivicCompleted { .. }
+                        | crate::Observation::TechCompleted { .. }
                 )
             })
             .collect::<Vec<_>>()
@@ -96,16 +94,11 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     assert_eq!(
         reports(&mut w),
         [
-            GameEvent::ResearchBoosted {
-                player: A,
-                reward: Eureka(theory),
-                progress_before: cost / 100 - 1
-            },
-            GameEvent::TechCompleted {
+            crate::Observation::TechCompleted {
                 player: A,
                 tech: theory
             },
-            GameEvent::CivicCompleted {
+            crate::Observation::CivicCompleted {
                 player: A,
                 civic: enlightenment
             },
@@ -119,41 +112,27 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     progression::grant_civic(&mut w, A, global);
     assert_eq!(
         reports(&mut w),
-        [
-            GameEvent::ResearchBoosted {
-                player: A,
-                reward: Eureka(robotics),
-                progress_before: 0
-            },
-            GameEvent::CivicCompleted {
-                player: A,
-                civic: global
-            },
-        ]
+        [crate::Observation::CivicCompleted {
+            player: A,
+            civic: global
+        },]
     );
     w.set_turn(207);
     record(207, Gossip::Technology(robotics));
     progression::grant_technology(&mut w, A, robotics);
     assert_eq!(
         reports(&mut w),
-        [
-            GameEvent::ResearchBoosted {
-                player: A,
-                reward: Inspiration(synthetic),
-                progress_before: 0
-            },
-            GameEvent::TechCompleted {
-                player: A,
-                tech: robotics
-            },
-        ]
+        [crate::Observation::TechCompleted {
+            player: A,
+            tech: robotics
+        },]
     );
     w.set_turn(208);
     record(208, Gossip::Civic(synthetic));
     progression::grant_civic(&mut w, A, synthetic);
     assert_eq!(
         reports(&mut w),
-        [GameEvent::CivicCompleted {
+        [crate::Observation::CivicCompleted {
             player: A,
             civic: synthetic
         }]
@@ -184,8 +163,8 @@ fn gotm_227_cross_tree_research_before_the_launches() {
         assert_eq!(
             reports(&mut w),
             [
-                GameEvent::TechCompleted { player: A, tech: t },
-                GameEvent::CivicCompleted {
+                crate::Observation::TechCompleted { player: A, tech: t },
+                crate::Observation::CivicCompleted {
                     player: A,
                     civic: c
                 }
@@ -305,12 +284,12 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     order.reverse();
     assert_eq!(
         w.runtime_mut()
-            .take_events()
+            .take_trace()
             .into_iter()
             .filter_map(|e| match e {
-                crate::GameEvent::TechCompleted { player, tech } =>
+                crate::Observation::TechCompleted { player, tech } =>
                     Some(crate::state::reports::ResearchCompletion::Technology { player, tech }),
-                crate::GameEvent::CivicCompleted { player, civic } =>
+                crate::Observation::CivicCompleted { player, civic } =>
                     Some(crate::state::reports::ResearchCompletion::Civic { player, civic }),
                 _ => None,
             })

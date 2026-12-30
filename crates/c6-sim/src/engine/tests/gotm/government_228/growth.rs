@@ -364,12 +364,12 @@ fn training_population_retries_idle_workers_before_food() {
     assert_eq!(step.food_change_q8, 256);
     assert_eq!(w.state().cities().get(city).unwrap().worked_plots.len(), 2);
     let reports: Vec<_> = context
-        .events()
+        .notices()
         .iter()
         .rev()
         .filter_map(|d| match d {
-            crate::GameEvent::CityPlot(row) => Some((row.city, None)),
-            crate::GameEvent::CityPopulation(row) => Some((row.city, Some(row.population))),
+            crate::Notice::CityPlot(row) => Some((row.city, None)),
+            crate::Notice::CityPopulation(row) => Some((row.city, Some(row.population))),
             _ => None,
         })
         .take(3)
@@ -864,12 +864,14 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     economy::apply_build_improvement(&mut w, unit, site, ImprovementKind::Pasture);
     assert_eq!(w.state().board().city_owner(claim), Some(city));
     assert!(w.state().units().get(unit).is_none());
-    let entries = &context.events();
-    let acquired=entries.iter().position(|d|matches!(d,crate::GameEvent::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
+    let entries = &context.notices();
+    let acquired=entries.iter().position(|d|matches!(d,crate::Notice::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
     let reported = |change| {
         entries
             .iter()
-            .position(|d| matches!(d,crate::GameEvent::Builder(row) if row.unit==unit && row.change==change))
+            .position(
+                |d| matches!(d,crate::Notice::Builder(row) if row.unit==unit && row.change==change),
+            )
             .unwrap()
     };
     let built = reported(BuilderChange::Improved {
@@ -910,10 +912,10 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     assert!(!government::expire_policies(&mut w, actor));
     let reports: Vec<_> = w
         .runtime_mut()
-        .take_events()
+        .take_notices()
         .into_iter()
         .filter_map(|v| match v {
-            crate::GameEvent::Government { event, .. } => Some(event),
+            crate::Notice::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();
@@ -955,10 +957,10 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     let reports: Vec<_> = w
         .runtime_mut()
-        .take_events()
+        .take_notices()
         .into_iter()
         .filter_map(|v| match v {
-            crate::GameEvent::Government { event, .. } => Some(event),
+            crate::Notice::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();

@@ -874,7 +874,7 @@ fn gotm_218_opening_through_foreign_trade() {
             artemis::step(&mut w, &pair, city, second, t);
         }
         events.clear();
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
 
         dark::posts(&events, t, city, second);
         if t == 39 || t == 50 {
@@ -883,7 +883,7 @@ fn gotm_218_opening_through_foreign_trade() {
             } else {
                 CivicKind::StateWorkforce
             };
-            assert!(events.contains(&GameEvent::CivicCompleted { player: a, civic }));
+            assert!(w.state().players().get(a).unwrap().has_civic(civic));
         }
     }
     dark::currency(r, w.state().clone(), &pair, towns[3]);
@@ -912,7 +912,7 @@ fn gotm_218_opening_through_foreign_trade() {
             economy::complete_item(&mut w, city, ProductionItem::Building(building));
         }
         events.clear();
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
     }
 }
 mod aquarium;

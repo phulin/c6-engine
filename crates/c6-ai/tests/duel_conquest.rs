@@ -7,8 +7,9 @@ use c6_rules::{AttackMode, Leader};
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_sim::{
-    CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent, MatchConfig,
-    MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder, combat::CombatTarget,
+    CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, MatchConfig,
+    MovementOrder, Obligation, Observation, ProgressionOrder, Simulator, UnitOrder,
+    combat::CombatTarget,
 };
 use c6_view::PlayerView;
 
@@ -18,14 +19,13 @@ mod finish;
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
-fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+fn issue(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let s = sim.state();
     let actor = s.active_player();
     let t = s.turn();
 
-    sim.execute(actor, cmd.clone())
+    sim.trace_decision(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"))
-        .events
 }
 
 fn view(sim: &Simulator) -> PlayerView<'_> {
@@ -184,7 +184,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
     let (damage, wall, captured) = events
         .iter()
         .find_map(|event| match event {
-            GameEvent::CombatResolved {
+            c6_sim::Observation::CombatResolved {
                 attacker,
                 target_plot,
                 defender_damage,
@@ -227,14 +227,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
                     disposition: CaptureDisposition::Keep,
                 }),
             );
-            finish::check(
-                sim,
-                &report.events,
-                ROME,
-                VictoryKind::Domination,
-                turn,
-                None,
-            );
+            finish::check(sim, &report, ROME, VictoryKind::Domination, turn, None);
         } else {
             assert_eq!(i32::from(c.hp), (i32::from(a.target_hp) - damage).max(0));
             assert_eq!(i32::from(c.outer_hp), (i32::from(outer) - wall).max(0));
@@ -440,7 +433,7 @@ impl Siege {
                 .get(target)
                 .map_or(0, |u| i32::from(u.hp));
             assert!(events.iter().any(|e| matches!(e,
-                GameEvent::CombatResolved { attacker, wall_damage: 0, defender_damage, .. }
+                c6_sim::Observation::CombatResolved { attacker, wall_damage: 0, defender_damage, .. }
                     if attacker.is_none() && (i32::from(hp) - defender_damage).max(0) == remaining
             )));
             assert!(view(sim).iter_legal_city_strikes(city).next().is_none());
@@ -478,7 +471,7 @@ fn campaign(fortified: bool) {
         let v = view(&sim);
         let actor = v.actor();
         if v.player().kind != PlayerKind::Major {
-            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
+            sim.trace_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         npc.observe_major(&v);

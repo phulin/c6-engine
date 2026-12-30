@@ -1,7 +1,7 @@
 //! War weariness through a negotiated peace on the default Duel map.
 use super::*;
 use crate::state::diplomacy::{CitySettlement, WarCause};
-use crate::{CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent};
+use crate::{CityOrder, CombatOrder, Command, DiplomacyOrder};
 use c6_core::{CivicKind, ResourceKind, TechKind, UnitKind};
 use c6_rules::Era;
 

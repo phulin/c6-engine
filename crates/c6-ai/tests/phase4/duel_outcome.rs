@@ -60,11 +60,11 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     w.set_turn(330);
     let mut events = vec![];
     congress::advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert!(events.is_empty());
     w.set_turn(331);
     congress::advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
 
     let c = w.state().congress();
     assert_eq!(c.next_session, 361);
@@ -78,7 +78,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
                 Issue::DiplomaticVictory => Target::Player(B),
                 _ => congress::choices(sim.rules(), sim.state(), actor, issue)[0],
             };
-            sim.execute(actor, ballot(target, true)).unwrap();
+            sim.trace_decision(actor, ballot(target, true)).unwrap();
             assert!(sim.state().victory().is_none());
         }
     }
@@ -86,7 +86,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     assert_eq!([points(&sim, A), points(&sim, B)], [3, 20]);
     assert_eq!(sim.state().active_player(), A);
     let mut sim = restore(sim.state());
-    let events = sim.execute(A, Command::EndTurn).unwrap().events;
+    let events = sim.trace_decision(A, Command::EndTurn).unwrap();
     let won = Victory {
         winner: B,
         kind: VictoryKind::Diplomacy,
@@ -97,7 +97,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     assert_eq!(
         events
             .iter()
-            .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+            .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
             .count(),
         1
     );
@@ -106,22 +106,22 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     for id in [A, B, C] {
         assert!(sim.obligations(id).is_empty());
         assert_eq!(
-            sim.execute(id, Command::EndTurn),
+            sim.trace_decision(id, Command::EndTurn),
             Err(CommandError::GameFinished)
         );
     }
     assert_eq!(
-        sim.execute(C, Command::OneMoreTurn),
+        sim.trace_decision(C, Command::OneMoreTurn),
         Err(CommandError::GameFinished)
     );
     assert_eq!(&before, sim.state());
-    sim.execute(A, Command::OneMoreTurn).unwrap();
-    let events = sim.execute(B, Command::EndTurn).unwrap().events;
+    sim.trace_decision(A, Command::OneMoreTurn).unwrap();
+    let events = sim.trace_decision(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().victory(), Some(won));
     assert!(
         !events
             .iter()
-            .any(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+            .any(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
     );
 }
 
@@ -138,7 +138,7 @@ fn negative_resolution_precedes_agreement_and_survives_recovery() {
         let mut sim = restore(&s);
         let baseline = sim.state().players().get(B).unwrap().ages.era_score;
         for actor in [A, B] {
-            sim.execute(actor, ballot(Target::Player(B), support))
+            sim.trace_decision(actor, ballot(Target::Player(B), support))
                 .unwrap();
         }
         s = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
@@ -164,7 +164,7 @@ fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     let mut sim = restore(&s);
     for actor in [A, B] {
         for target in targets {
-            sim.execute(actor, ballot(target, target != Target::Player(A)))
+            sim.trace_decision(actor, ballot(target, target != Target::Player(A)))
                 .unwrap();
         }
     }
@@ -210,7 +210,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         let mut sim = restore(&s);
         assert!(!sim.state().reached_turn_limit());
         assert_eq!(lifecycle::victory_score(sim.rules(), sim.state(), A), 0);
-        sim.execute(last, Command::EndTurn).unwrap();
+        sim.trace_decision(last, Command::EndTurn).unwrap();
         assert_eq!(
             sim.state().victory(),
             Some(Victory {
@@ -269,7 +269,7 @@ fn first_acquisition_counts_as_a_city_even_before_settling() {
     );
     let result = lifecycle::evaluate_victory(sim.state()).unwrap();
     assert_eq!((result.winner, result.kind), (A, VictoryKind::Domination));
-    sim.execute(last, Command::EndTurn).unwrap();
+    sim.trace_decision(last, Command::EndTurn).unwrap();
     assert_eq!(sim.state().victory(), Some(result));
     assert_eq!(
         sim.validate(B, &Command::OneMoreTurn),

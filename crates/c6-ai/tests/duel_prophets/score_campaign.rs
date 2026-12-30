@@ -7,7 +7,7 @@ use c6_sim::state::{
     Phase, Victory, VictoryKind,
     congress::{Issue, Resolution, Target, Vote},
 };
-use c6_sim::{CommandError, GameEvent, lifecycle::ScoreBreakdown};
+use c6_sim::{CommandError, Observation, lifecycle::ScoreBreakdown};
 
 struct Capital;
 
@@ -63,9 +63,9 @@ impl Policy for Capital {
 
 // Reconstruct the two empires from orders and completion events. Repairs
 // leave the count unchanged. Stonehenge adds a building and a free Prophet.
-fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &GameEvent) {
+fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &Observation) {
     match *event {
-        GameEvent::ProductionCompleted { city, item } => {
+        c6_sim::Observation::ProductionCompleted { city, item } => {
             let owner = sim.state().cities().get(city).unwrap().owner;
             let Some(s) = scores.get_mut(owner.index()) else {
                 return;
@@ -81,13 +81,15 @@ fn record(sim: &Simulator, scores: &mut [ScoreBreakdown; 2], event: &GameEvent) 
                 _ => {}
             }
         }
-        GameEvent::TechCompleted { player, .. } if player == ROME || player == QIN => {
+        c6_sim::Observation::TechCompleted { player, .. } if player == ROME || player == QIN => {
             scores[player.index()].technologies += 1
         }
-        GameEvent::CivicCompleted { player, .. } if player == ROME || player == QIN => {
+        c6_sim::Observation::CivicCompleted { player, .. } if player == ROME || player == QIN => {
             scores[player.index()].civics += 1
         }
-        GameEvent::EraScoreAwarded { player, points, .. } if player == ROME || player == QIN => {
+        c6_sim::Observation::EraScoreAwarded { player, points, .. }
+            if player == ROME || player == QIN =>
+        {
             scores[player.index()].era_score += points
         }
         _ => {}
@@ -167,7 +169,7 @@ fn support_rome(sim: &Simulator, mut vote: Vote) {
     );
     finish::check(
         &fork,
-        &report.events,
+        &report,
         ROME,
         VictoryKind::Diplomacy,
         turn,
@@ -250,7 +252,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
         };
         let cmd = decision.command().clone();
         let report = sim
-            .execute_decision(actor, decision)
+            .trace_decision(actor, decision)
             .unwrap_or_else(|e| panic!("{turn} {actor:?} {cmd:?} {e:?}"));
         if let Some(score) = scores.get_mut(actor.index())
             && score.cities == 0
@@ -263,19 +265,12 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             score.cities = 1;
             score.buildings += if actor == ROME { 2 } else { 1 };
         }
-        for e in &report.events {
+        for e in &report {
             record(&sim, &mut scores, e)
         }
         if sim.state().victory().is_some() {
             assert_eq!(turn, 500);
-            finish::check(
-                &sim,
-                &report.events,
-                QIN,
-                VictoryKind::Score,
-                501,
-                Some(ROME),
-            );
+            finish::check(&sim, &report, QIN, VictoryKind::Score, 501, Some(ROME));
             break;
         }
     }
@@ -301,10 +296,10 @@ fn qin_wins_on_score_after_500_complete_rounds() {
     }
     reload(&mut sim, &mut npc, &mut rng);
     assert_eq!(
-        sim.execute(ROME, Command::EndTurn),
+        sim.trace_decision(ROME, Command::EndTurn),
         Err(CommandError::GameFinished)
     );
-    sim.execute(QIN, Command::OneMoreTurn).unwrap();
+    sim.trace_decision(QIN, Command::OneMoreTurn).unwrap();
 
     assert_eq!(sim.state().active_player(), ROME);
     let mut runner = MatchRunner::from_snapshot(

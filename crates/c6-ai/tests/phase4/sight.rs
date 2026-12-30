@@ -447,10 +447,9 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
     // Contact triggers Writing for both sides. Only the issuer's
     // private notice belongs in the movement report.
     let boosts: Vec<_> = report
-        .events
         .iter()
         .filter_map(|event| match *event {
-            GameEvent::ResearchBoosted {
+            Notice::ResearchBoosted {
                 player,
                 reward,
                 progress_before,

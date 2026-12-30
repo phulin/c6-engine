@@ -631,7 +631,7 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
 
 #[test]
 fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() {
-    use crate::GameEvent;
+    use crate::Notice;
     use crate::state::RememberedPlot;
     let r = stock_rules();
     let mut s = setup();
@@ -675,13 +675,13 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     log.clear_reports();
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
-    let events = log.take_events();
+    let events = log.take_notices();
     log.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
     assert_eq!(
         events,
-        [GameEvent::NewBarbarianCamp {
+        [Notice::NewBarbarianCamp {
             player: major,
             plot
         }]

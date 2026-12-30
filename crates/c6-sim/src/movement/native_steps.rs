@@ -404,7 +404,7 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
         sim.state().units().get(unit).map(|u| u.plot),
         Some(destination),
         "{:?}",
-        report.events
+        report
     );
     assert!(
         sim.state()

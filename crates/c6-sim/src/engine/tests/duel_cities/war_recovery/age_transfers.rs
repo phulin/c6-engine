@@ -7,10 +7,10 @@ use c6_rules::{Age, Dedication, Dedication::*};
 
 fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
     context
-        .events()
+        .trace()
         .iter()
         .filter_map(|entry| match *entry {
-            crate::GameEvent::EraScoreAwarded {
+            crate::Observation::EraScoreAwarded {
                 player,
                 points,
                 dedication,
@@ -189,8 +189,8 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
         let order = Command::Progression(ProgressionOrder::ChooseDedication { dedication: d });
         let mut replay = resume(sim.state(), ROME, 1);
         assert_eq!(
-            sim.execute(ROME, order.clone()).unwrap(),
-            replay.execute(ROME, order).unwrap()
+            sim.trace_decision(ROME, order.clone()).unwrap(),
+            replay.trace_decision(ROME, order).unwrap()
         );
         assert_eq!(sim.state(), replay.state());
         assert!(

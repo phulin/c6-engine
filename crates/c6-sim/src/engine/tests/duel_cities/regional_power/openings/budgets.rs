@@ -14,11 +14,11 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     let mut restored =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
-    sim.runtime_mut().take_events();
+    sim.runtime_mut().take_notices();
     sim.finish_activation(ROME);
-    let actual_events = sim.runtime_mut().take_events();
+    let actual_events = sim.runtime_mut().take_notices();
     restored.finish_activation(ROME);
-    let replay_events = restored.runtime_mut().take_events();
+    let replay_events = restored.runtime_mut().take_notices();
     assert_eq!(actual_events, replay_events);
     assert_eq!(sim.state(), restored.state());
     let after = sim.state();
@@ -218,7 +218,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     assert!(preview.opening_income_q8.research().culture < initial.culture);
     let mut events = vec![];
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
 
     assert_eq!(sim.state().diplomacy().deals().len(), 1);
     assert_eq!(sim.state().cities().get(city).unwrap().luxury_amenities, 0);

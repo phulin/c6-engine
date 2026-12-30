@@ -88,22 +88,22 @@ fn gotm_218_opening_person_actions() {
         .unwrap();
         let before = w.state().players().get(a).unwrap().gold_precise();
         let mut events = Vec::new();
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         events.clear();
         plan.apply(&mut w, a);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
             let mut reports = events.iter().filter(|e| {
                 matches!(
                     e,
-                    GameEvent::ResearchBoosted { .. } | GameEvent::ResourceDiscovered { .. }
+                    Notice::ResearchBoosted { .. } | Notice::ResourceDiscovered { .. }
                 )
             });
             for _ in 0..2 {
                 assert!(matches!(
                     reports.next(),
-                    Some(GameEvent::ResearchBoosted {
+                    Some(Notice::ResearchBoosted {
                         reward: c6_rules::boosts::Reward::Eureka(_),
                         ..
                     })
@@ -111,7 +111,7 @@ fn gotm_218_opening_person_actions() {
             }
             assert_eq!(
                 reports.next(),
-                Some(&GameEvent::ResourceDiscovered {
+                Some(&Notice::ResourceDiscovered {
                     player: a,
                     plot: p(2877),
                     resource: ResourceKind::Oil

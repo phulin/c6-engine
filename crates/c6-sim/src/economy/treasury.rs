@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers::EvalContext;
 use crate::state::{GameState, income::CENT};
 use crate::state::{Unit, UnitInstance};
-use crate::{GameEvent, diplomacy, economy, modifiers};
+use crate::{Notice, diplomacy, economy, modifiers};
 use c6_core::PlayerId;
 use c6_core::Q8;
 use c6_rules::CompiledRules;
@@ -66,11 +66,14 @@ pub(crate) fn settle_precise(world: &mut WorldMut<'_>, actor: PlayerId, net: i64
     if deficit == 0 {
         return;
     }
-    world.notify(GameEvent::Bankruptcy {
-        player: actor,
-        deficit,
-        amenity_loss: penalty,
-    });
+    world.notify(
+        actor,
+        Notice::Bankruptcy {
+            player: actor,
+            deficit,
+            amenity_loss: penalty,
+        },
+    );
     if disbands == 0 {
         return;
     }

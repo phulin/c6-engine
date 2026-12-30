@@ -133,7 +133,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         let retired = stars == 2;
         assert_eq!(
             concerts::apply(&mut w, q),
-            GameEvent::ConcertPerformed {
+            crate::Observation::ConcertPerformed {
                 unit,
                 plot,
                 stars,
@@ -346,7 +346,7 @@ fn gotm_226_concert_political_hippos_tour() {
             w.set_turn(turn - 1);
             w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
             let mut sim = Simulator::from_snapshot(state);
-            sim.execute(
+            sim.trace_decision(
                 mali,
                 Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
             )
@@ -371,7 +371,7 @@ fn gotm_226_concert_political_hippos_tour() {
             .unwrap();
         assert_eq!(
             concerts::apply(&mut w, q),
-            GameEvent::ConcertPerformed {
+            crate::Observation::ConcertPerformed {
                 unit,
                 plot,
                 stars,
@@ -470,7 +470,7 @@ fn gotm_226_concert_moments_belong_to_performers() {
             .first_concert
             .clone();
         assert!(
-            matches!(concerts::apply(&mut w, plan), GameEvent::ConcertPerformed {stars: n, ..} if n == stars)
+            matches!(concerts::apply(&mut w, plan), crate::Observation::ConcertPerformed {stars: n, ..} if n == stars)
         );
         assert_eq!(player(w.state(), owner), before + score);
         w.remove_unit(unit);
@@ -568,7 +568,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     assert_eq!(result.stars, 3);
     assert!(matches!(
         concerts::resolve(&mut w, plan, result),
-        GameEvent::ConcertPerformed { tourism: 11750, .. }
+        crate::Observation::ConcertPerformed { tourism: 11750, .. }
     ));
     let live = international_tourism(r, w.state(), babylon);
     assert_eq!(live[0].cumulative_q8, influence[0]);

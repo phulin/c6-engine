@@ -365,10 +365,10 @@ impl Report {
             println!("  {cmd:?} native draws {:?}", &c.draws[o.before..o.after]);
             let exchange = combat::Exchange::before(&sim, &cmd);
             let result = sim
-                .execute(actor, cmd)
+                .trace_decision(actor, cmd)
                 .map_err(|e| format!("rejected {e:?}, obligations {:?}", sim.obligations(actor)))?;
-            exchange.after(&result.events);
-            builds::credits(&sim, &result.events);
+            exchange.after(&result);
+            builds::credits(&sim, &result);
             self.major += 1;
             if let Some(unit) = moved {
                 let pos = sim.state().units().get(unit).map(|u| xy(&sim, u.plot));
@@ -410,10 +410,10 @@ impl Report {
                 }
                 let exchange = combat::Exchange::before(&sim, d.command());
                 let result = sim
-                    .execute_decision(actor, d)
+                    .trace_decision(actor, d)
                     .map_err(|e| format!("NPC rejected {e:?}"))?;
-                exchange.after(&result.events);
-                builds::credits(&sim, &result.events);
+                exchange.after(&result);
+                builds::credits(&sim, &result);
                 self.npc += 1;
             }
             let boundary = c.boundaries[o.half];

@@ -25,7 +25,7 @@ fn step(sim: &mut Simulator, command: Command) {
     let mut replay = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
         .with_runtime_verification(true);
     let live = sim.execute(actor, command.clone()).unwrap();
-    assert_eq!(live.events, replay.execute(actor, command).unwrap().events);
+    assert_eq!(live, replay.execute(actor, command).unwrap());
     assert_eq!(sim.state(), replay.state());
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     sim.runtime()

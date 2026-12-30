@@ -557,22 +557,22 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         y.food_q8 = food * 256;
         economy::settle_opening(&mut w, id, y).unwrap();
         let mut events = Vec::new();
-        events.extend_from_slice(context.events());
+        events.extend_from_slice(context.notices());
         if t == 19 {
             // Reassigning jobs can itself send plot reports before the
             // population signal. Border expansion follows all warnings.
             let population = events
                 .iter()
-                .position(|e| matches!(e, GameEvent::CityPopulation(p) if p.population == 7))
+                .position(|e| matches!(e, Notice::CityPopulation(p) if p.population == 7))
                 .unwrap();
             let warning = events
                 .iter()
-                .position(|e| matches!(e, GameEvent::CityGrowth(_)))
+                .position(|e| matches!(e, Notice::CityGrowth(_)))
                 .unwrap();
             assert!(population < warning, "{events:?}");
             assert!(
                 events[warning + 3..].iter().any(|e| {
-                    matches!(e, GameEvent::CityPlot(row)
+                    matches!(e, Notice::CityPlot(row)
                     if row.change == crate::state::reports::CityPlotChange::Acquired)
                 }),
                 "{events:?}"
@@ -582,7 +582,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
             events
                 .iter()
                 .filter_map(|e| match e {
-                    GameEvent::CityGrowth(row) if row.player == A && row.city == id =>
+                    Notice::CityGrowth(row) if row.player == A && row.city == id =>
                         Some(row.warning),
                     _ => None,
                 })

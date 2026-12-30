@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::espionage::{Mission, Spy};
 use crate::{
-    CityOrder, Command, GameEvent, ProgressionOrder,
+    CityOrder, Command, Notice, ProgressionOrder,
     espionage::{self as spies, Order, Outcome},
 };
 use c6_core::StockRng;
@@ -72,7 +72,7 @@ fn seed(draw: u32, prior_draws: usize) -> StockRng {
         .unwrap()
 }
 
-fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
+fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<Notice>) {
     let settle = |mut state: GameState| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -81,7 +81,7 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
         *w.gameplay_rng() = seed(draw, 0);
         let mut events = vec![];
         spies::settle(&mut w, ROME);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         visibility::refresh_all(&mut w);
         (state, events)
     };
@@ -203,7 +203,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     let (exposed, events) = resolve(sim.state(), end(sim.state(), 0), 35);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyEscapeRequired { success: true, .. }]
+        [Notice::SpyEscapeRequired { success: true, .. }]
     ));
     assert_eq!(exposed.state().cities().get(city).unwrap().loyalty_q8(), 71);
     let mut state = exposed.snapshot();
@@ -215,11 +215,11 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     let mut live = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
     let mut replay = loaded(&state);
     let report = live.execute(ROME, escape.clone()).unwrap();
-    assert_eq!(report.events, replay.execute(ROME, escape).unwrap().events);
+    assert_eq!(report, replay.execute(ROME, escape).unwrap());
     assert_eq!(live.state(), replay.state());
-    assert!(report.events.iter().any(|e| matches!(
+    assert!(report.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
+        Notice::SpyMissionResolved {
             outcome: Outcome::SuccessCaptured,
             ..
         }
@@ -315,7 +315,7 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
     assert_eq!(events.len(), 2);
     assert!(matches!(
         events.last(),
-        Some(GameEvent::SpyMissionResolved {
+        Some(Notice::SpyMissionResolved {
             mission: Mission::ListeningPost,
             outcome: Outcome::Success,
             ..
@@ -434,7 +434,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     let (caught, events) = resolve(sim.state(), turn, 108);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Captured,
             ..
         }]
@@ -478,7 +478,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     let (after, events) = resolve(sim.state(), turn, 215);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
@@ -647,7 +647,7 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     let (_, events) = resolve(&state, state.turn() + 1, 215);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Aborted,
             ..
         }]
@@ -713,17 +713,14 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     )
     .unwrap();
     let mut resumed = loaded(sim.state());
-    let events = sim.execute(ROME, Command::EndTurn).unwrap().events;
-    assert_eq!(
-        resumed.execute(ROME, Command::EndTurn).unwrap().events,
-        events
-    );
+    let events = sim.execute(ROME, Command::EndTurn).unwrap();
+    assert_eq!(resumed.execute(ROME, Command::EndTurn).unwrap(), events);
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), CHINA);
     assert!(!events.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved { player: CHINA, .. }
-            | GameEvent::SpyEscapeRequired { player: CHINA, .. }
+        Notice::SpyMissionResolved { player: CHINA, .. }
+            | Notice::SpyEscapeRequired { player: CHINA, .. }
     )));
     assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 80);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();

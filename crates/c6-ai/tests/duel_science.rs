@@ -4,7 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ProjectKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, Leader};
-use c6_sim::GameEvent;
+use c6_sim::Observation;
 use c6_sim::state::ProductionItem::*;
 use c6_sim::state::{Phase, VictoryKind};
 use c6_sim::{
@@ -98,7 +98,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         {
             finish::replay(&mut sim, decision)
         } else {
-            sim.execute_decision(a, decision)
+            sim.trace_decision(a, decision)
                 .unwrap_or_else(|e| panic!("{turn} {a:?} {cmd:?} {e:?}"))
         };
         let state = sim.state();
@@ -111,9 +111,9 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         {
             zanzibar_imports |= state.has_city_state_bonus(ROME, CityState::Zanzibar);
         }
-        for event in result.events.iter().cloned() {
+        for event in result.iter().cloned() {
             match event {
-                GameEvent::ProductionCompleted {
+                c6_sim::Observation::ProductionCompleted {
                     city,
                     item: District { kind, .. },
                 } if kind == DistrictKind::Spaceport => {
@@ -121,7 +121,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                     assert!(port.replace(city).is_none());
                     println!("Spaceport on turn {}", state.turn());
                 }
-                GameEvent::ProductionCompleted {
+                c6_sim::Observation::ProductionCompleted {
                     city,
                     item: Project(k),
                 } if sim.rules().project(k).space.is_some() => {
@@ -159,7 +159,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
             if distance >= 50 {
                 finish::check(
                     &sim,
-                    &result.events,
+                    &result,
                     ROME,
                     VictoryKind::Science,
                     turn + u32::from(!voting),

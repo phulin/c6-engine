@@ -1,7 +1,7 @@
 //! XP2 separates the regular event's live affected cities from the
 //! casualties and nearby place names in historical records.
 use super::{events, weather};
-use crate::GameEvent;
+use crate::Notice;
 use crate::state::{
     GameState, PlayerKind,
     disasters::{EventLocation, Occurrence},
@@ -92,37 +92,41 @@ fn revealed_majors(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlayerId
 
 pub(super) fn activity(w: &mut crate::WorldMut<'_>, plot: PlotId, active: bool) {
     let (s, rt) = w.split();
-    let events = &mut rt.output.events;
-    events.extend(
-        revealed_majors(s, plot).map(|recipient| GameEvent::VolcanoActivityNotice {
+    for recipient in revealed_majors(s, plot) {
+        rt.output.notify(
             recipient,
-            plot,
-            active,
-        }),
-    );
+            Notice::VolcanoActivityNotice {
+                recipient,
+                plot,
+                active,
+            },
+        );
+    }
 }
 
 pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
     let (s, rt) = w.split();
-    let events = &mut rt.output.events;
-    // The wonder's notification loop stops after the first rim with
-    // any recipients, even when other players know only its second rim.
+    // Stop on the first rim revealed to anyone, even if the issuer only knows another rim.
     for anchor in std::iter::once(event.plot).chain(events::other_rims(s.board(), event.plot)) {
-        let before = events.len();
-        events.extend(
-            revealed_majors(s, anchor).map(|recipient| GameEvent::EruptionNotice {
-                recipient,
-                anchor,
-                event: Occurrence {
-                    plot: anchor,
-                    current: anchor,
-                    ..event
-                },
-            }),
-        );
-        if events.len() != before {
-            break;
+        let mut recipients = revealed_majors(s, anchor).peekable();
+        if recipients.peek().is_none() {
+            continue;
         }
+        for recipient in recipients {
+            rt.output.notify(
+                recipient,
+                Notice::EruptionNotice {
+                    recipient,
+                    anchor,
+                    event: Occurrence {
+                        plot: anchor,
+                        current: anchor,
+                        ..event
+                    },
+                },
+            );
+        }
+        break;
     }
 }
 
@@ -135,17 +139,20 @@ pub(super) fn flood(
     prevention: Option<PlotId>,
 ) {
     let (s, rt) = w.split();
-    let events = &mut rt.output.events;
+
     for (recipient, player) in s.players().iter() {
         if player.alive
             && player.kind == PlayerKind::Major
             && banks.iter().any(|p| player.discovered.contains(p.index()))
         {
-            events.push(GameEvent::FloodNotice {
+            rt.output.notify(
                 recipient,
-                event,
-                prevention,
-            });
+                Notice::FloodNotice {
+                    recipient,
+                    event,
+                    prevention,
+                },
+            );
         }
     }
 }
@@ -158,18 +165,21 @@ pub(super) fn avoidance(
     severity: c6_rules::disasters::Severity,
 ) {
     let (s, rt) = w.split();
-    let events = &mut rt.output.events;
+
     for (recipient, player) in s.players().iter() {
         if player.alive
             && player.kind == PlayerKind::Major
             && player.discovered.contains(plot.index())
         {
-            events.push(GameEvent::FloodAvoided {
+            rt.output.notify(
                 recipient,
-                plot,
-                owner,
-                severity,
-            });
+                Notice::FloodAvoided {
+                    recipient,
+                    plot,
+                    owner,
+                    severity,
+                },
+            );
         }
     }
 }
@@ -224,22 +234,25 @@ impl Notices {
 
     pub(super) fn send(self, w: &mut crate::WorldMut<'_>) {
         let (s, rt) = w.split();
-        let events = &mut rt.output.events;
+
         for e in self.0 {
             let location = s.disaster_location(e.plot);
             for (recipient, p) in s.players().iter() {
                 if p.alive && p.kind == PlayerKind::Major && p.discovered.contains(e.plot.index()) {
-                    events.push(GameEvent::DisasterNotice(DisasterNotice {
+                    rt.output.notify(
                         recipient,
-                        source: e.source,
-                        plot: e.plot,
-                        location: location.clone(),
-                        age: s.turn() - e.turn,
-                        tiles_damaged: e.tiles_damaged,
-                        population_lost: e.population_lost,
-                        units_lost: e.units_lost,
-                        fertility_added: e.fertility_added,
-                    }));
+                        Notice::DisasterNotice(DisasterNotice {
+                            recipient,
+                            source: e.source,
+                            plot: e.plot,
+                            location: location.clone(),
+                            age: s.turn() - e.turn,
+                            tiles_damaged: e.tiles_damaged,
+                            population_lost: e.population_lost,
+                            units_lost: e.units_lost,
+                            fertility_added: e.fertility_added,
+                        }),
+                    );
                 }
             }
         }
@@ -306,11 +319,11 @@ mod tests {
             pending.add(w.state(), e);
         }
         pending.send(&mut w);
-        let reports = w.runtime_mut().take_events();
+        let reports = w.runtime_mut().take_notices();
         let summary: Vec<_> = reports
             .iter()
             .map(|msg| {
-                let GameEvent::DisasterNotice(n) = msg else {
+                let Notice::DisasterNotice(n) = msg else {
                     panic!()
                 };
                 assert_eq!(n.location, EventLocation::Continent(0));

@@ -179,14 +179,17 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
             w.check_promotion_notification(u.id);
         }
         if let Some(trigger) = trigger {
-            w.notify(crate::GameEvent::VillageReward(VillageReward {
-                player: owner,
-                plot,
-                trigger,
-                category: *category,
-                reward,
-                nearest_city,
-            }));
+            w.notify(
+                owner,
+                crate::Notice::VillageReward(VillageReward {
+                    player: owner,
+                    plot,
+                    trigger,
+                    category: *category,
+                    reward,
+                    nearest_city,
+                }),
+            );
         }
     }
     w.take_goody(plot)

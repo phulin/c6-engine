@@ -5,7 +5,7 @@ use c6_sim::state::{
     quests::{Assignment, Quest},
     reports::ResearchCompletion,
 };
-use c6_sim::{CityOrder, GameEvent, ProgressionOrder, UnitOrder, progression};
+use c6_sim::{CityOrder, ProgressionOrder, UnitOrder, progression};
 
 const A: PlayerId = PlayerId::new(2);
 const B: PlayerId = PlayerId::new(3);
@@ -122,19 +122,19 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         let (mut sim, mut npc, slingers) = copied(&start, actor, reverse);
         let previous = if actor == A { QIN } else { A };
         if previous == A {
-            sim.execute(QIN, Command::ForceEndTurn).unwrap();
+            sim.trace_decision(QIN, Command::ForceEndTurn).unwrap();
         }
-        let events = sim.execute(previous, Command::ForceEndTurn).unwrap().events;
+        let events = sim.trace_decision(previous, Command::ForceEndTurn).unwrap();
         let reports: Vec<_> = events.into_iter().filter(|e| matches!(e,
-            GameEvent::TechCompleted {player,..} | GameEvent::CivicCompleted {player,..} if *player==actor)).collect();
+            c6_sim::Observation::TechCompleted {player,..} | c6_sim::Observation::CivicCompleted {player,..} if *player==actor)).collect();
         assert_eq!(
             reports,
             [
-                GameEvent::TechCompleted {
+                c6_sim::Observation::TechCompleted {
                     player: actor,
                     tech: TechKind::Archery
                 },
-                GameEvent::CivicCompleted {
+                c6_sim::Observation::CivicCompleted {
                     player: actor,
                     civic: CivicKind::Craftsmanship
                 }
@@ -151,7 +151,7 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         ));
         let slots = npc.state.seat_mut(actor).controllers.refits.clone();
         assert_eq!(slots.len(), 2);
-        sim.execute_decision(actor, decision).unwrap();
+        sim.trace_decision(actor, decision).unwrap();
         assert_eq!(
             sim.state()
                 .players()
@@ -189,11 +189,8 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                 assert!(assault.units.is_empty());
                 upgrades.push(unit);
             }
-            let live = sim.execute_decision(actor, decision.clone()).unwrap();
-            assert_eq!(
-                live.events,
-                replay.sim.execute_decision(actor, decision).unwrap().events
-            );
+            let live = sim.trace_decision(actor, decision.clone()).unwrap();
+            assert_eq!(live, replay.sim.trace_decision(actor, decision).unwrap());
             assert_eq!(sim.state(), replay.sim.state());
             if log.is_empty() {
                 assert!(matches!(
@@ -265,14 +262,14 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
             cmd,
             Command::Progression(ProgressionOrder::QueueCivic { .. })
         ));
-        sim.execute_decision(actor, decision).unwrap();
+        sim.trace_decision(actor, decision).unwrap();
         let decision = npc.decide(&sim);
         let cmd = decision.command().clone();
         assert!(matches!(
             cmd,
             Command::Progression(ProgressionOrder::ChooseTech { .. })
         ));
-        sim.execute_decision(actor, decision).unwrap();
+        sim.trace_decision(actor, decision).unwrap();
         assert_eq!(npc.state.seat_mut(actor).controllers.refits.len(), 2);
     }
 }

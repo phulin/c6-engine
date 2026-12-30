@@ -29,14 +29,14 @@ fn restored(s: GameState) -> Simulator {
         .with_runtime_verification(true)
 }
 
-fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<GameEvent>) {
+fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<Notice>) {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.set_active_player(B);
     let mut sim = restored(state);
-    let events = sim.execute(B, Command::EndTurn).unwrap().events;
+    let events = sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);
     (sim, events)
 }

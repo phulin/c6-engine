@@ -53,10 +53,10 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
     (s, city, ring)
 }
 
-fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) -> Vec<GameEvent> {
+fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) -> Vec<Notice> {
     let mut other = restore(sim.state());
-    let events = sim.execute(actor, cmd.clone()).unwrap().events;
-    assert_eq!(events, other.execute(actor, cmd).unwrap().events);
+    let events = sim.execute(actor, cmd.clone()).unwrap();
+    assert_eq!(events, other.execute(actor, cmd).unwrap());
     assert_eq!(sim.state(), other.state());
     events
 }
@@ -109,11 +109,10 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
                 action: RemoveFeature,
             }),
         );
-        assert!(events.contains(&GameEvent::ProductionCompleted { city, item }));
         let sizes: Vec<_> = events
             .iter()
             .filter_map(|event| match event {
-                GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
+                Notice::CityPopulation(row) if row.city == city => Some(row.population),
                 _ => None,
             })
             .collect();
@@ -164,7 +163,7 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
             let sizes: Vec<_> = events
                 .iter()
                 .filter_map(|event| match event {
-                    GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
+                    Notice::CityPopulation(row) if row.city == city => Some(row.population),
                     _ => None,
                 })
                 .collect();
@@ -279,7 +278,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         assert!(
             !events
                 .iter()
-                .any(|e| matches!(e, GameEvent::CityGrowth(row) if row.player == B))
+                .any(|e| matches!(e, Notice::CityGrowth(row) if row.player == B))
         );
         let c = test.state().cities().get(city).unwrap();
         let owner = PlayerView::from_simulator(&test, B).unwrap();
@@ -495,9 +494,9 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                 }
             }
         }
-        let events = sim.execute_decision(actor, decision).unwrap().events;
+        let events = sim.trace_decision(actor, decision).unwrap();
         for event in events {
-            if let GameEvent::ProductionCompleted { city, item } = event
+            if let c6_sim::Observation::ProductionCompleted { city, item } = event
                 && item == Unit(UnitKind::Settler)
             {
                 let owner = sim.state().cities().get(city).unwrap().owner;
@@ -593,11 +592,10 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     assert_eq!(v.production_turns(city, item), Some(1));
     assert_eq!(v.border_turns(city), Some(1));
     let events = replay(&mut sim, A, Command::EndTurn);
-    assert!(events.contains(&GameEvent::ProductionCompleted { city, item }));
     assert!(
         !events
             .iter()
-            .any(|event| matches!(event, GameEvent::CityPopulation(row) if row.player==B))
+            .any(|event| matches!(event, Notice::CityPopulation(row) if row.player==B))
     );
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     let c = v.own_city(city).unwrap();

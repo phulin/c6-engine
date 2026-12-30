@@ -76,7 +76,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
         ]
     );
     let mut events = Vec::new();
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
 
     for (city, site, workers, free, temporary, demand) in [
         (capital, 2947, 0, 2, 4, 8),

@@ -6,7 +6,7 @@ pub(super) mod income;
 mod roster;
 mod round;
 mod units;
-use super::{GameEvent, Simulator};
+use super::Simulator;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
@@ -37,7 +37,7 @@ fn declare_victory(w: &mut crate::WorldMut<'_>, v: crate::state::Victory) {
         progression::ages::on_victory(w);
     }
     w.set_victory(v);
-    w.notify(GameEvent::VictoryAchieved {
+    w.observe(crate::Observation::VictoryAchieved {
         winner: v.winner,
         kind: v.kind,
         turn: v.turn,
@@ -543,7 +543,7 @@ impl Simulator {
             let mut w = self.world_mut();
             for (cid, target) in rebellions {
                 if let Some(new_owner) = lifecycle::ownership::rebel(&mut w, cid, target) {
-                    w.notify(GameEvent::CityRebelled {
+                    w.observe(crate::Observation::CityRebelled {
                         city: cid,
                         previous_owner: actor,
                         new_owner,
@@ -652,7 +652,7 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
     }
     let mut events = vec![];
     sim.settle_round_boundary();
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
 
     assert_eq!(
         sim.state

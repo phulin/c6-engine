@@ -40,7 +40,7 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
 // Select a deterministic stream for a weighted interval. Only the round
 // hook gets to choose and apply the event, including after reload.
 fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Option<Occurrence> {
-    sim.execute(A, Command::EndTurn).unwrap();
+    sim.trace_decision(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     *state.world_mut(&mut context).gameplay_rng() = (1..100000)
@@ -50,12 +50,12 @@ fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Op
     let before = serde_json::to_vec(&state).unwrap();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&before).unwrap())
         .with_runtime_verification(true);
-    let report = sim.execute(B, Command::EndTurn).unwrap();
+    let report = sim.trace_decision(B, Command::EndTurn).unwrap();
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let restored: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(restored.climate(), sim.state().climate());
-    report.events.into_iter().find_map(|v| {
-        if let GameEvent::Disaster(d) = v {
+    report.into_iter().find_map(|v| {
+        if let c6_sim::Observation::Disaster(d) = v {
             Some(d)
         } else {
             None
@@ -482,7 +482,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
             .unwrap()
             .is_visible_meteor(target)
     );
-    sim.execute(
+    sim.trace_decision(
         A,
         Command::Movement(MovementOrder::MoveUnit { unit, to: target }),
     )

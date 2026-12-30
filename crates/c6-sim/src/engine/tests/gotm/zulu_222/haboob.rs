@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    GameEvent,
+    Notice,
     disasters::{resume_with_wind, start_weather_at, wind_options},
 };
 use c6_core::BuildingKind;
@@ -40,7 +40,7 @@ fn gotm_222_haboob_notices() {
         let center = PlotId::new(num(&dust["centers"][j]));
         if j == 0 {
             start_weather_at(&mut w, c6_rules::weather::STORMS[3], center);
-            events.extend(w.runtime_mut().take_events());
+            events.extend(w.runtime_mut().take_notices());
         } else {
             // Supply a legal route consistent with the saved first-hit order.
             // The save does not carry individual wind draws.
@@ -59,7 +59,7 @@ fn gotm_222_haboob_notices() {
                         .0,
                 )
             });
-            events.extend(w.runtime_mut().take_events());
+            events.extend(w.runtime_mut().take_notices());
             assert!(path.next().is_none());
         }
         let history = w.state().climate().disasters.history[0];
@@ -68,7 +68,7 @@ fn gotm_222_haboob_notices() {
         let notices: Vec<_> = events
             .iter()
             .filter_map(|e| match e {
-                GameEvent::WeatherNotice {
+                Notice::WeatherNotice {
                     recipient,
                     history: 0,
                     event,

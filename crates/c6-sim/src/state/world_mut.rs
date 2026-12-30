@@ -58,7 +58,9 @@ pub struct SightEdit<'a> {
 /// Command reports and domain-specific bookkeeping, independent of saved state.
 #[derive(Default, Debug, Clone)]
 pub struct Output {
-    pub events: Vec<crate::GameEvent>,
+    pub(crate) recipient: Option<PlayerId>,
+    pub(crate) notices: Vec<crate::Notice>,
+    pub(crate) trace: Option<Vec<crate::Observation>>,
     #[cfg(feature = "native-replay")]
     pub(crate) tech_choices: c6_core::BitMask64,
     #[cfg(feature = "native-replay")]
@@ -77,7 +79,10 @@ pub struct Output {
 
 impl Output {
     pub fn clear(&mut self) {
-        self.events.clear();
+        self.notices.clear();
+        if let Some(v) = &mut self.trace {
+            v.clear();
+        }
         #[cfg(feature = "native-replay")]
         {
             self.tech_choices = c6_core::BitMask64::EMPTY;
@@ -120,10 +125,13 @@ impl<'a> WorldMut<'a> {
     pub fn rules(&self) -> &'a c6_rules::CompiledRules {
         self.rules
     }
-    pub(crate) fn notify(&mut self, event: crate::GameEvent) {
-        self.runtime.output.events.push(event);
-    }
 
+    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
+        self.runtime.output.notify(player, notice);
+    }
+    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
+        self.runtime.output.observe(outcome);
+    }
     pub fn as_world(&self) -> crate::World<'_> {
         crate::World::from_parts(self.rules, self.state, self.runtime)
     }
@@ -338,8 +346,7 @@ impl<'a> WorldMut<'a> {
             }
             self.runtime
                 .output
-                .events
-                .push(crate::GameEvent::EraScoreAwarded {
+                .observe(crate::Observation::EraScoreAwarded {
                     player,
                     points,
                     total,
@@ -1115,6 +1122,20 @@ impl<'a> WorldMut<'a> {
 }
 
 impl Output {
+    pub(crate) fn notify(&mut self, player: PlayerId, notice: crate::Notice) {
+        if self.recipient == Some(player) || (cfg!(test) && self.recipient.is_none()) {
+            self.notices.push(notice);
+        }
+    }
+    pub(crate) fn observe(&mut self, outcome: crate::Observation) {
+        #[cfg(test)]
+        if self.recipient.is_none() {
+            self.trace.get_or_insert_default();
+        }
+        if let Some(trace) = &mut self.trace {
+            trace.push(outcome);
+        }
+    }
     fn diplomacy_changed(&mut self, a: PlayerId, b: PlayerId) {
         let out = self;
         out.supply_changed = true;

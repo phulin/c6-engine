@@ -46,9 +46,9 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             .unwrap();
         assert!(
             report
-                .events
+                
                 .iter()
-                .any(|e| matches!(e, c6_sim::GameEvent::CityReligion(row)
+                .any(|e| matches!(e, c6_sim::Notice::CityReligion(row)
             if row.city == home && row.change == c6_sim::state::reports::CityReligionChange::Pantheon))
         );
         assert_eq!(sim.state().cities().get(home).unwrap().population, 3);
@@ -106,10 +106,9 @@ fn evangelization_controls_worship_and_faith_purchases() {
     use c6_sim::state::reports::CityReligionChange::{Followers, Religion};
     let faith = sim.state().players().get(A).unwrap().religion;
     let updates = report
-        .events
         .iter()
         .filter_map(|event| match event {
-            c6_sim::GameEvent::CityReligion(row) => {
+            c6_sim::Notice::CityReligion(row) => {
                 assert_eq!(row.city, home);
                 Some(row.change)
             }

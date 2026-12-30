@@ -501,8 +501,8 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
         let (_, events) = advance(state, completion(&s));
         assert!(
             events.iter().any(|e| match e {
-                GameEvent::SpyMissionResolved { outcome, .. } => *outcome == expected,
-                GameEvent::SpyEscapeRequired { success: true, .. } =>
+                Notice::SpyMissionResolved { outcome, .. } => *outcome == expected,
+                Notice::SpyEscapeRequired { success: true, .. } =>
                     expected == Outcome::SuccessMustEscape,
                 _ => false,
             }),

@@ -760,10 +760,9 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     add.push(card(1, serfdom));
     let report = sim.execute(actor, edit(add)).unwrap();
     let events: Vec<_> = report
-        .events
         .into_iter()
         .filter_map(|e| match e {
-            crate::GameEvent::Government { event, .. } => Some(event),
+            crate::Notice::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();

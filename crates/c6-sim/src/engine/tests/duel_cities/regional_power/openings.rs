@@ -2,7 +2,7 @@
 //! credit on each front and activate the player from a JSON checkpoint.
 use super::*;
 use crate::state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
-use crate::{CityOrder, Command, GameEvent};
+use crate::{CityOrder, Command};
 use c6_core::{BuildingKind, DistrictKind, ResourceKind, TechKind, UnitKind};
 
 fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
@@ -13,7 +13,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for &(city, item) in items {
-        sim.execute(
+        sim.trace_decision(
             CHINA,
             Command::City(CityOrder::SetProduction { city, item }),
         )
@@ -41,7 +41,7 @@ fn replay(s: &GameState) -> PowerForecast {
     let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
     let mut events = Vec::new();
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_trace());
     let after = sim.state();
     sim.runtime().verify_matches_rebuild(after).unwrap();
     let p = after.players().get(CHINA).unwrap();
@@ -50,7 +50,7 @@ fn replay(s: &GameState) -> PowerForecast {
     let completions: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
-            GameEvent::ProductionCompleted { city, item } => Some((*city, *item)),
+            crate::Observation::ProductionCompleted { city, item } => Some((*city, *item)),
             _ => None,
         })
         .collect();

@@ -46,13 +46,13 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
     })
 }
 
-pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
+pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<Notice>) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut events = vec![];
     w.set_turn(turn);
     espionage::settle(&mut w, A);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
@@ -148,7 +148,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let (after, events) = advance(interrupted, 9);
     assert!(matches!(
         &events[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Aborted,
             ..
         }]
@@ -231,7 +231,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
                 let (result, events) = advance(s, 16);
                 matches!(
                     events.first(),
-                    Some(GameEvent::SpyMissionResolved {
+                    Some(Notice::SpyMissionResolved {
                         outcome: Outcome::Success,
                         ..
                     })
@@ -358,7 +358,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     let (aborted, events) = advance(departed, 9);
     assert!(matches!(
         &events[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Aborted,
             ..
         }]
@@ -368,10 +368,10 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     assert!(matches!(
         events
             .iter()
-            .filter(|e| matches!(e, GameEvent::SpyMissionResolved { .. }))
+            .filter(|e| matches!(e, Notice::SpyMissionResolved { .. }))
             .collect::<Vec<_>>()
             .as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
@@ -423,14 +423,14 @@ fn guard_district_changes_the_weighted_result_for_the_same_draw() {
     let (_, guarded) = advance(defense.snapshot(), 16);
     assert!(matches!(
         &plain[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
     ));
     assert!(matches!(
         &guarded[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Failure,
             ..
         }]
@@ -475,7 +475,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     let (_, events) = advance(interrupted, 9);
     assert!(matches!(
         &events[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Aborted,
             ..
         }]
@@ -483,7 +483,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     let (sim, events) = advance(state, 24);
     assert!(matches!(
         &events[..],
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
@@ -553,7 +553,7 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        [Notice::SpyMissionResolved {
             outcome: Outcome::Success,
             ..
         }]
@@ -606,7 +606,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let (mut after, events) = advance(state, 9);
         assert!(matches!(
             events.as_slice(),
-            [GameEvent::SpyMissionResolved {
+            [Notice::SpyMissionResolved {
                 outcome: Outcome::Aborted,
                 ..
             }]
@@ -861,7 +861,7 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
         assert!(
             events.iter().any(|e| matches!(
                 e,
-                GameEvent::SpyMissionResolved {
+                Notice::SpyMissionResolved {
                     outcome: Outcome::Success,
                     ..
                 }
@@ -902,7 +902,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e,GameEvent::SpyMissionResolved{outcome,..} if *outcome==result))
+                .any(|e| matches!(e,Notice::SpyMissionResolved{outcome,..} if *outcome==result))
         );
         assert_eq!(
             after.state().diplomacy().promise(B, A, Espionage).incursion,

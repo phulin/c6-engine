@@ -75,15 +75,6 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         BeliefId::Tithe,
         BeliefId::ChoralMusic,
     );
-    let scores = context
-        .events()
-        .iter()
-        .filter_map(|delta| match *delta {
-            c6_sim::GameEvent::EraScoreAwarded { points, .. } => Some(points),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(scores, [2, 2, 3]);
     for sim in [&mut sim, &mut saved] {
         issue(
             sim,

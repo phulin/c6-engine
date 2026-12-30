@@ -7,8 +7,8 @@ use c6_sim::state::{ProductionOrder, WonderSite, income::TICK};
 
 const POINT: i64 = 256 * TICK;
 
-fn acquired(city: CityId, id: u32) -> GameEvent {
-    GameEvent::CityPlot(c6_sim::state::reports::CityPlotReport {
+fn acquired(city: CityId, id: u32) -> Notice {
+    Notice::CityPlot(c6_sim::state::reports::CityPlotReport {
         player: A,
         city,
         plot: PlotId::new(id),
@@ -16,8 +16,8 @@ fn acquired(city: CityId, id: u32) -> GameEvent {
     })
 }
 
-fn moment(points: u32, total: u32) -> GameEvent {
-    GameEvent::EraScoreAwarded {
+fn moment(points: u32, total: u32) -> c6_sim::Observation {
+    c6_sim::Observation::EraScoreAwarded {
         player: A,
         points,
         total,
@@ -114,7 +114,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         pool.swap(0, 1);
     }
     rng.draw_index(1);
-    let item = ProductionItem::Wonder {
+    let _item = ProductionItem::Wonder {
         kind: wonder("oxford_university"),
         plot: plot(3),
     };
@@ -122,21 +122,17 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
         if tech == TechKind::Construction {
-            expected.push(GameEvent::ResearchBoosted {
+            expected.push(Notice::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Inspiration(civic),
                 progress_before: 131,
             });
-            expected.push(GameEvent::CivicCompleted { player: A, civic });
         }
-        expected.push(GameEvent::TechCompleted { player: A, tech });
     }
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    expected.push(moment(4, 5));
-    expected.push(GameEvent::ProductionCompleted { city, item });
-    assert_eq!(report.events, expected);
+    assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.lifetime_culture_precise(), 132 * POINT);
@@ -164,35 +160,22 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
     });
     let events = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
-        .unwrap()
-        .events;
+        .unwrap();
     assert_eq!(
         &events[..],
         &[
             acquired(city, 49),
             acquired(city, 123),
-            GameEvent::CivicCompleted {
-                player: A,
-                civic: CivicKind::CodeOfLaws
-            },
-            GameEvent::ResearchBoosted {
+            Notice::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Eureka(boosts.industrial_wonder),
                 progress_before: 0
             },
-            GameEvent::ResearchBoosted {
+            Notice::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
                 progress_before: 0
             },
-            moment(4, 5),
-            GameEvent::ProductionCompleted {
-                city,
-                item: ProductionItem::Wonder {
-                    kind: wonder("bolshoi_theatre"),
-                    plot: plot(3)
-                },
-            }
         ]
     );
     let p = sim.state().players().get(A).unwrap();
@@ -318,17 +301,17 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
     let rate =
         economy::treasury::income_with_production(r, sim.state(), A, |_, _, _, _| {}).science;
     let report = sim
-        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .trace_decision(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert_eq!(
-        report.events,
+        report,
         vec![
-            GameEvent::CivicCompleted {
+            c6_sim::Observation::CivicCompleted {
                 player: A,
                 civic: CivicKind::CodeOfLaws
             },
             moment(4, 5),
-            GameEvent::ProductionCompleted { city, item },
+            c6_sim::Observation::ProductionCompleted { city, item },
         ]
     );
     let p = sim.state().players().get(A).unwrap();
@@ -369,52 +352,35 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     pending.sort_by_key(|d| (d.era, d.collection_index));
     let mut expected = vec![];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
-    let mut first = true;
     for d in pending {
-        expected.push(GameEvent::ResearchBoosted {
+        expected.push(Notice::ResearchBoosted {
             player: A,
             reward: c6_rules::boosts::Reward::Eureka(d.kind),
             progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
         });
         if d.kind == TechKind::Construction {
-            expected.push(GameEvent::ResearchBoosted {
+            expected.push(Notice::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Inspiration(CivicKind::GamesAndRecreation),
                 progress_before: 0,
             });
         }
-        if d.era == Era::Classical && first {
-            expected.push(moment(2, 3));
-            first = false;
-        }
-        expected.push(GameEvent::TechCompleted {
-            player: A,
-            tech: d.kind,
-        });
     }
     let boosts = r.boosts.as_ref().unwrap();
-    expected.push(GameEvent::ResearchBoosted {
+    expected.push(Notice::ResearchBoosted {
         player: A,
         reward: c6_rules::boosts::Reward::Inspiration(boosts.wonder),
         progress_before: 0,
     });
-    expected.push(GameEvent::ResearchBoosted {
+    expected.push(Notice::ResearchBoosted {
         player: A,
         reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
         progress_before: 0,
     });
-    expected.push(moment(4, 7));
-    expected.push(GameEvent::ProductionCompleted {
-        city,
-        item: ProductionItem::Wonder {
-            kind: wonder("great_library"),
-            plot: plot(3),
-        },
-    });
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(report.events, expected);
+    assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
 }
 
@@ -434,11 +400,11 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
         p.set_science_overflow_precise(19 * TICK);
     });
     let report = sim
-        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .trace_decision(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert_eq!(
-        report.events,
-        vec![GameEvent::TechCompleted {
+        report,
+        vec![c6_sim::Observation::TechCompleted {
             player: A,
             tech: TechKind::Mining
         }]

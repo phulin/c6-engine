@@ -173,22 +173,22 @@ fn gotm_228_government_moments_and_closing_score() {
         crate::progression::culture::domestic_tourists(w.state(), US),
         516
     );
-    w.runtime_mut().take_events();
+    w.runtime_mut().take_notices();
     government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
     government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
     let events = w
         .runtime_mut()
-        .take_events()
+        .take_notices()
         .into_iter()
         .collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[
-        crate::GameEvent::EraScoreAwarded{points:3,total:246,..},
-        crate::GameEvent::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
-        crate::GameEvent::Government{event:GovernmentEvent::GovernmentChanged(g),..}
+        crate::Notice::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
+        crate::Notice::Government{event:GovernmentEvent::GovernmentChanged(g),..}
     ] if *k==future && *g==GovernmentKind::DigitalDemocracy),
         "{events:?}"
     );
+    assert_eq!(w.state().players().get(US).unwrap().ages.era_score, 246);
     let p = w.state().players().get(US).unwrap();
     assert_eq!(
         p.civic_progress_precise(future.index()),

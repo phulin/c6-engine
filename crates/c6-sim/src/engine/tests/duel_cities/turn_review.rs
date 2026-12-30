@@ -43,8 +43,8 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
         for _ in 0..2 {
             let actor = sim.state().active_player();
             assert_eq!(
-                sim.execute(actor, Command::ForceEndTurn).unwrap().events,
-                saved.execute(actor, Command::ForceEndTurn).unwrap().events
+                sim.execute(actor, Command::ForceEndTurn).unwrap(),
+                saved.execute(actor, Command::ForceEndTurn).unwrap()
             );
             assert_eq!(sim.state(), saved.state());
         }
@@ -102,8 +102,8 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
         while sim.state().turn() == turn {
             let actor = sim.state().active_player();
             assert_eq!(
-                sim.execute(actor, Command::ForceEndTurn).unwrap().events,
-                saved.execute(actor, Command::ForceEndTurn).unwrap().events
+                sim.execute(actor, Command::ForceEndTurn).unwrap(),
+                saved.execute(actor, Command::ForceEndTurn).unwrap()
             );
         }
         assert_eq!(sim.state(), saved.state());

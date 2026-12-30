@@ -1,5 +1,5 @@
 use super::*;
-use crate::GameEvent;
+use crate::Notice;
 use c6_core::ImprovementKind;
 use c6_core::StockRng;
 use c6_rules::disasters::{EVENTS, Event};
@@ -41,24 +41,24 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     let mut events = Vec::new();
     *w.gameplay_rng() = StockRng::from_seed(7);
     let e = crate::disasters::resolve_at(&mut w, flood(Severity::Major), 0);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert!(!e.mitigated);
     assert_eq!(w.state().rng().gameplay.call_count(), 12);
     assert_eq!(
         events,
         [
-            GameEvent::FloodAvoided {
+            Notice::FloodAvoided {
                 recipient: actor,
                 plot: a,
                 owner: actor,
                 severity: Severity::Major
             },
-            GameEvent::FloodNotice {
+            Notice::FloodNotice {
                 recipient: actor,
                 event: e,
                 prevention: None
             },
-            GameEvent::FloodNotice {
+            Notice::FloodNotice {
                 recipient: other,
                 event: e,
                 prevention: None
@@ -145,10 +145,10 @@ fn gotm_228_lena_protection_and_wadi_population() {
         v.discovered.insert(3356);
     });
     let hit = crate::disasters::resolve_at(&mut w, event, 1);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_eq!(hit.population_lost, row["pop"]);
     assert_eq!(w.state().cities().get(city).unwrap().population, 9);
-    assert!(events.contains(&GameEvent::FloodNotice {
+    assert!(events.contains(&Notice::FloodNotice {
         recipient: wadi,
         event: hit,
         prevention: None
@@ -189,13 +189,13 @@ fn gotm_228_lena_protection_and_wadi_population() {
             .unwrap();
         events.clear();
         let e = crate::disasters::resolve_at(&mut w, flood(severity), 0);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(e.mitigated, row["protected"]);
         assert_eq!(e.fertility_added, row["gains"]);
         assert_eq!(e.tiles_damaged, row["tiles"]);
         assert_eq!(e.population_lost, row["pop"]);
         assert_eq!(w.state().rng().gameplay.call_count(), 30);
-        assert!(events.contains(&GameEvent::FloodNotice {
+        assert!(events.contains(&Notice::FloodNotice {
             recipient: lena,
             event: e,
             prevention: Some(bath)

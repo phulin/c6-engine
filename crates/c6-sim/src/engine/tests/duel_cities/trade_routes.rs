@@ -2,7 +2,7 @@
 //! Stage settlements, exploration and unlocks without replacing the terrain.
 use super::*;
 use crate::state::diplomacy::{Deal, Terms};
-use crate::{CombatOrder, Command, DiplomacyOrder, GameEvent, UnitOrder, economy::trade};
+use crate::{CombatOrder, Command, DiplomacyOrder, UnitOrder, economy::trade};
 use c6_core::UnitKind;
 use c6_core::{PlotId, RouteTier, UnitId, Yields};
 use c6_rules::{Alliance, Era};
@@ -432,8 +432,8 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     for _ in 0..8 {
         let actor = sim.state().active_player();
         assert_eq!(
-            sim.execute(actor, Command::EndTurn).unwrap().events,
-            restored.execute(actor, Command::EndTurn).unwrap().events
+            sim.execute(actor, Command::EndTurn).unwrap(),
+            restored.execute(actor, Command::EndTurn).unwrap()
         );
         assert_eq!(sim.state(), restored.state());
     }

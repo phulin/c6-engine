@@ -100,12 +100,20 @@ impl SimRuntime {
         found.then_some(&self.scratch.paths.results)
     }
 
-    pub fn events(&self) -> &[crate::GameEvent] {
-        &self.output.events
+    #[cfg(test)]
+    pub(crate) fn trace(&self) -> &[crate::Observation] {
+        self.output.trace.as_deref().unwrap_or_default()
+    }
+    #[cfg(test)]
+    pub(crate) fn take_trace(&mut self) -> Vec<crate::Observation> {
+        self.output.trace.take().unwrap_or_default()
+    }
+    pub fn notices(&self) -> &[crate::Notice] {
+        &self.output.notices
     }
 
-    pub fn take_events(&mut self) -> Vec<crate::GameEvent> {
-        std::mem::take(&mut self.output.events)
+    pub fn take_notices(&mut self) -> Vec<crate::Notice> {
+        std::mem::take(&mut self.output.notices)
     }
 
     pub fn clear_reports(&mut self) {

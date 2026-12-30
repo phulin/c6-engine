@@ -3,17 +3,17 @@
 //! from the published victory or a particular run's calendar date.
 use c6_core::PlayerId;
 use c6_sim::state::{Phase, Victory, VictoryKind};
-use c6_sim::{CommandReport, Decision, GameEvent, Simulator};
+use c6_sim::{Decision, Observation, Simulator};
 
-pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> CommandReport {
+pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> Vec<Observation> {
     let actor = sim.state().active_player();
     let decision = decision.into();
     assert!(sim.state().victory().is_none());
     let bytes = bincode::serialize(sim.state()).unwrap();
     let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
         .with_runtime_verification(true);
-    let report = sim.execute_decision(actor, decision.clone()).unwrap();
-    assert_eq!(resumed.execute_decision(actor, decision).unwrap(), report);
+    let report = sim.trace_decision(actor, decision.clone()).unwrap();
+    assert_eq!(resumed.trace_decision(actor, decision).unwrap(), report);
     assert_eq!(sim.state().rng(), resumed.state().rng());
     assert!(sim.state() == resumed.state());
     report
@@ -21,7 +21,7 @@ pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> CommandRepo
 
 pub fn check(
     sim: &Simulator,
-    events: &[GameEvent],
+    events: &[Observation],
     winner: PlayerId,
     kind: VictoryKind,
     turn: u32,
@@ -33,5 +33,5 @@ pub fn check(
     assert_eq!(state.victory(), Some(Victory { winner, kind, turn }));
     assert!(state.pending_victory().is_none());
     assert_eq!(state.active_player(), activation.unwrap_or(winner));
-    assert!(events.contains(&GameEvent::VictoryAchieved { winner, kind, turn }));
+    assert!(events.contains(&c6_sim::Observation::VictoryAchieved { winner, kind, turn }));
 }

@@ -67,17 +67,17 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     assert!(w.state().diplomacy().has_open_borders(b, a));
     let mut events = vec![];
     war::declare_with_cause(&mut w, a, b, WarCause::Surprise);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_trace());
     assert!(!w.state().diplomacy().has_open_borders(b, a));
     w.set_active_player(b);
     assert!(deals::after_tax(&mut w));
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_trace());
     assert!(w.state().diplomacy().deals().is_empty());
     assert!(!w.state().diplomacy().has_met(c, bol));
     w.set_turn(97);
     w.set_active_player(a);
     war::declare_with_cause(&mut w, a, c, WarCause::Surprise);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_trace());
     assert_eq!(w.state().diplomacy().war_starts(bol), 2);
     assert!(
         w.state()
@@ -250,10 +250,10 @@ fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last(
     assert_eq!(serde_json::json!(blocks), pair["withdrawal_blocks"]);
     let peace: Vec<_> = w
         .runtime_mut()
-        .take_events()
+        .take_trace()
         .into_iter()
         .filter_map(|delta| match delta {
-            crate::GameEvent::PeaceMade { a, b } => Some((a, b)),
+            crate::Observation::PeaceMade { a, b } => Some((a, b)),
             _ => None,
         })
         .collect();

@@ -92,7 +92,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     let (mut lost, events) = resolve(sim.state(), turn, 0);
     assert!(events.iter().any(|e| matches!(
         e,
-        GameEvent::SpyMissionResolved {
+        Notice::SpyMissionResolved {
             outcome: Outcome::Killed,
             ..
         }

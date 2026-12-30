@@ -514,7 +514,7 @@ fn set_science(
         .output
         .tech_choices
         .insert(actor.index());
-    world.notify(crate::GameEvent::TechCompleted {
+    world.observe(crate::Observation::TechCompleted {
         player: actor,
         tech,
     });
@@ -642,7 +642,7 @@ fn set_culture(
         .output
         .civic_choices
         .push((actor, civic));
-    world.notify(crate::GameEvent::CivicCompleted {
+    world.observe(crate::Observation::CivicCompleted {
         player: actor,
         civic,
     });

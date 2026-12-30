@@ -704,12 +704,15 @@ pub(crate) fn dispatch_with_notices(
             }
         });
         if shortage {
-            world.notify(crate::GameEvent::CityUnpowered {
-                owner: actor,
-                city: load.city,
-                required: load.demand,
-                supplied: load.supplied,
-            });
+            world.notify(
+                actor,
+                crate::Notice::CityUnpowered {
+                    owner: actor,
+                    city: load.city,
+                    required: load.demand,
+                    supplied: load.supplied,
+                },
+            );
         }
     }
     deliveries

@@ -1,7 +1,7 @@
 use super::*;
 use crate::state::Board;
 use crate::{CombatOrder, MovementOrder};
-use crate::{Command, GameEvent, Simulator, world::spawn_unit};
+use crate::{Command, Notice, Simulator, world::spawn_unit};
 use c6_core::{CivicKind, ResourceKind, TechKind};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
@@ -202,9 +202,8 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     };
     assert_eq!(
         report
-            .events
             .iter()
-            .filter(|e| **e == GameEvent::VillageReward(reward))
+            .filter(|e| **e == Notice::VillageReward(reward))
             .count(),
         1
     );
@@ -300,8 +299,8 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             rng.below(5600);
             rng.below(100);
             assert!(enter(&mut w, HUT, id));
-            assert!(context.events().iter().any(|entry| matches!(entry,
-                crate::GameEvent::VillageReward(v)
+            assert!(context.notices().iter().any(|entry| matches!(entry,
+                crate::Notice::VillageReward(v)
                 if v.category == Category::TRIBAL[group]
                     && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
                     && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
@@ -552,8 +551,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
-        assert!(context.events().iter().any(|e| matches!(e,
-            crate::GameEvent::VillageReward(v) if v.category == category
+        assert!(context.notices().iter().any(|e| matches!(e,
+            crate::Notice::VillageReward(v) if v.category == category
             && v.trigger == crate::state::reports::VillageTrigger::City(p.capital)
         )));
         assert_eq!(after.strategic_stock, p.strategic_stock);

@@ -343,7 +343,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, {neighbor:?} {suzerain}, points {last:?}"
         );
         if v.player().kind != PlayerKind::Major {
-            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
+            sim.trace_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         let p = v.player();
@@ -478,7 +478,9 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                 Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
             let individual = branch.state().great_people().individual(prophet).unwrap();
             let mut commit = |order| {
-                branch.execute(actor, Command::Religion(order)).unwrap();
+                branch
+                    .trace_decision(actor, Command::Religion(order))
+                    .unwrap();
                 let bytes = bincode::serialize(branch.state()).unwrap();
                 branch = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
                     .with_runtime_verification(true);
@@ -516,7 +518,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                 assert_eq!((y.food, y.culture), (300, 0));
             }
         }
-        sim.execute(actor, cmd.clone()).unwrap();
+        sim.trace_decision(actor, cmd.clone()).unwrap();
         if second.is_none() && sim.state().great_people().received(QIN, Prophet) {
             reload(&mut sim, &mut npc, &mut rng);
             let offer = sim.state().great_people().offer(Prophet).unwrap();
@@ -745,14 +747,13 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     );
     assert_eq!(
         report
-            .events
             .iter()
-            .filter(|e| matches!(e, c6_sim::GameEvent::VictoryAchieved { .. }))
+            .filter(|e| matches!(e, c6_sim::Observation::VictoryAchieved { .. }))
             .count(),
         usize::from(won)
     );
     if won {
-        finish::check(sim, &report.events, QIN, VictoryKind::Religion, turn, None);
+        finish::check(sim, &report, QIN, VictoryKind::Religion, turn, None);
         assert_eq!(
             s.diplomacy().get(ROME, QIN).history.converted_on,
             Some(turn)
@@ -790,7 +791,7 @@ fn qin_converts_rome() {
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let p = v.player();
         if p.kind != PlayerKind::Major {
-            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
+            sim.trace_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         let rome = s.players().get(ROME).unwrap();
@@ -827,7 +828,7 @@ fn qin_converts_rome() {
                     .find(|d| d.kind == DistrictKind::HolySite)
                     .unwrap()
                     .plot;
-                sim.execute(QIN, cmd).unwrap();
+                sim.trace_decision(QIN, cmd).unwrap();
                 reload(&mut sim, &mut npc, &mut rng);
                 let v = PlayerView::from_simulator(&sim, QIN).unwrap();
                 let (id, u) = v.owned_units().find(|(_, u)| u.kind == unit).unwrap();
@@ -848,7 +849,7 @@ fn qin_converts_rome() {
                     let mut branch =
                         Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
                     branch
-                        .execute(
+                        .trace_decision(
                             QIN,
                             Command::Diplomacy(DiplomacyOrder::DeclareWar { target: ROME }),
                         )
@@ -870,7 +871,7 @@ fn qin_converts_rome() {
                 let city = s.players().get(qin_neighbor(&q).unwrap()).unwrap().capital;
                 let faith = qin.religion.unwrap();
                 let before = s.cities().get(city).unwrap().pressure_q8(faith);
-                sim.execute(ROME, cmd).unwrap();
+                sim.trace_decision(ROME, cmd).unwrap();
                 assert_eq!(
                     sim.state().cities().get(city).unwrap().pressure_q8(faith),
                     before + 5 * 256
@@ -881,7 +882,7 @@ fn qin_converts_rome() {
                 if matches!(cmd, Command::EndTurn) {
                     tried.clear();
                 }
-                sim.execute(actor, cmd.clone())
+                sim.trace_decision(actor, cmd.clone())
                     .unwrap_or_else(|e| panic!("{actor:?} {cmd:?} {e:?}"));
             }
         }

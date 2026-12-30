@@ -50,14 +50,14 @@ fn allocations(s: &GameState, owner: PlayerId, n: usize) -> Vec<usize> {
         .collect()
 }
 
-fn issue(sim: &mut Simulator, command: Command) -> Vec<GameEvent> {
+fn issue(sim: &mut Simulator, command: Command) -> Vec<crate::Observation> {
     let owner = sim.state().active_player();
     let mut other = loaded(sim.state());
-    let report = sim.execute(owner, command.clone()).unwrap();
-    assert_eq!(other.execute(owner, command).unwrap(), report);
+    let report = sim.trace_decision(owner, command.clone()).unwrap();
+    assert_eq!(other.trace_decision(owner, command).unwrap(), report);
     assert_eq!(sim.state(), other.state());
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
-    report.events
+    report
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
             let new = events
                 .iter()
                 .find_map(|e| match *e {
-                    GameEvent::UnitUpgraded {
+                    crate::Observation::UnitUpgraded {
                         previous,
                         replacement,
                     } if previous == unit => Some(replacement),

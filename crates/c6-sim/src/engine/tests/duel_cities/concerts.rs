@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::VictoryKind;
 use crate::{
-    CityOrder, Command, CultureOrder, GameEvent, MovementOrder, UnitOrder,
+    CityOrder, Command, CultureOrder, MovementOrder, Observation, UnitOrder,
     progression::{concerts::*, culture::*, parks},
 };
 use c6_core::{BeliefId, BuildingKind, DistrictKind};
@@ -56,12 +56,12 @@ fn ready(mut s: GameState) -> Simulator {
     visibility::refresh_all(&mut w);
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
-fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let bytes = serde_json::to_vec(sim.state()).unwrap();
     let mut copy = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
         .with_runtime_verification(true);
-    let events = sim.execute(ROME, cmd.clone()).unwrap().events;
-    assert_eq!(events, copy.execute(ROME, cmd).unwrap().events);
+    let events = sim.trace_decision(ROME, cmd.clone()).unwrap();
+    assert_eq!(events, copy.trace_decision(ROME, cmd).unwrap());
     assert_eq!(sim.state(), copy.state());
     events
 }
@@ -219,7 +219,7 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         seed(&mut s.world_mut(&mut context), 196, draw);
         let mut branch = ready(s);
         let events = replay(&mut branch, play(unit));
-        assert!(events.contains(&GameEvent::ConcertPerformed {
+        assert!(events.contains(&crate::Observation::ConcertPerformed {
             unit,
             plot,
             stars: 6 - i as u8,
@@ -418,7 +418,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
                 .is_none()
         );
         let before = branch.snapshot();
-        assert!(branch.execute(ROME, play(unit)).is_err());
+        assert!(branch.trace_decision(ROME, play(unit)).is_err());
         assert_eq!(branch.state(), &before);
     }
 }

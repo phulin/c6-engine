@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip;
 use crate::state::{GameState, PlayerKind, Unit};
-use crate::{GameEvent, modifiers};
+use crate::{Observation, modifiers};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
 
@@ -354,7 +354,7 @@ fn details(
     }
 }
 
-pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
+pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> Observation {
     let weights = plan.weights;
     let mut roll = w.gameplay_rng().below(weights.iter().sum());
     let mut index = 0;
@@ -367,7 +367,7 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
 
 // Keep the recorded result independent of the random draw. Replay
 // controls can verify the consequences without reconstructing a seed.
-pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) -> GameEvent {
+pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) -> Observation {
     let r = w.rules();
     let Concert {
         unit,
@@ -475,7 +475,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     } else {
         crate::movement::finish_preserving_activity(w, unit);
     }
-    GameEvent::ConcertPerformed {
+    crate::Observation::ConcertPerformed {
         unit,
         plot,
         stars: result.stars,

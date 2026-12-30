@@ -222,10 +222,9 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
     );
     assert!(!p.tech_boosts.contains(TechKind::Sailing.index()));
     let eurekas: Vec<_> = report
-        .events
         .iter()
         .filter_map(|e| match *e {
-            GameEvent::ResearchBoosted {
+            Notice::ResearchBoosted {
                 player: A,
                 reward: c6_rules::boosts::Reward::Eureka(tech),
                 progress_before: 0,
@@ -431,7 +430,7 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
     let report = sim
         .execute(A, Command::Combat(CombatOrder::DisperseClan { unit }))
         .unwrap();
-    assert!(!report.events.iter().any(|e|matches!(e,GameEvent::ResearchBoosted{reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==TechKind::Mining)));
+    assert!(!report.iter().any(|e|matches!(e,Notice::ResearchBoosted{reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==TechKind::Mining)));
     let p = sim.state().players().get(A).unwrap();
     assert!(p.tech_boosts.contains(TechKind::Mining.index()));
     assert_eq!(p.tech_progress_precise(TechKind::Mining.index()), 0);

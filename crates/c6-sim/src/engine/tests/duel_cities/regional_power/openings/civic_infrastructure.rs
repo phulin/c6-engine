@@ -4,12 +4,12 @@ use crate::ProgressionOrder::{AppointGovernor, AssignGovernor};
 use c6_core::{DistrictKind, UnitKind};
 use c6_rules::GovernorKind::{Magnus, Pingala, Reyna};
 
-fn activate(s: &GameState) -> (Simulator, Vec<GameEvent>) {
+fn activate(s: &GameState) -> (Simulator, Vec<crate::Notice>) {
     let run = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let mut events = vec![];
         sim.finish_activation(ROME);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_notices());
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         (sim, events)
     };

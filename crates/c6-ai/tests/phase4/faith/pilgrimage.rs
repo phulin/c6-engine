@@ -69,7 +69,7 @@ fn reload(sim: &Simulator) -> Simulator {
 }
 fn issue(sim: &mut Simulator, command: Command) {
     let actor = sim.state().active_player();
-    sim.execute(actor, command.clone())
+    sim.trace_decision(actor, command.clone())
         .unwrap_or_else(|e| panic!("turn {} {actor:?} {command:?} {e:?}", sim.state().turn()));
 }
 pub(super) fn next(sim: &mut Simulator, player: PlayerId) {
@@ -350,7 +350,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     for _ in 0..charges {
         let mut restored = reload(&sim);
         let turn = sim.state().turn();
-        let report = sim.execute(A, spread(apostle)).unwrap();
+        let report = sim.trace_decision(A, spread(apostle)).unwrap();
         issue(&mut restored, spread(apostle));
         assert_eq!(sim.state(), restored.state());
         if let Some(v) = sim.state().victory() {
@@ -360,9 +360,9 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
                 sim.state().cities().get(china).unwrap().majority_religion(),
                 Some(roman)
             );
-            assert!(report.events.iter().any(|e| matches!(
+            assert!(report.iter().any(|e| matches!(
                 e,
-                GameEvent::VictoryAchieved {
+                c6_sim::Observation::VictoryAchieved {
                     winner: A,
                     kind: VictoryKind::Religion,
                     ..

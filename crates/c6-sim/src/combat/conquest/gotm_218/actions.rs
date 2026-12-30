@@ -5,7 +5,7 @@ use crate::state::{
     intelligence::{Contact, Gossip, Source},
     reports::GovernmentEvent::*,
 };
-use crate::{Command, GameEvent, ProgressionOrder, Simulator};
+use crate::{Command, Notice, ProgressionOrder, Simulator};
 use c6_core::{PolicyKind, UnitKind};
 use c6_rules::{Era, PolicySlotKind::Wildcard};
 
@@ -199,10 +199,9 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     assert_eq!(sim.state(), &before);
     let report = sim.execute(OWNER, edit(vec![pos])).unwrap();
     let events: Vec<_> = report
-        .events
         .into_iter()
         .filter_map(|e| match e {
-            GameEvent::Government { event, .. } => Some(event),
+            Notice::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();
@@ -249,10 +248,9 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let result = sim.execute(OWNER, command.clone()).unwrap();
     let events: Vec<_> = result
-        .events
         .into_iter()
         .filter_map(|e| match e {
-            GameEvent::Government { event, .. } => Some(event),
+            Notice::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();

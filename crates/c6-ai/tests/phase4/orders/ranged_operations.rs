@@ -31,12 +31,11 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
             .unwrap()
             .can_queue_range_attack(unit, plot(7))
     );
-    let report = sim.execute(A, fire(unit)).unwrap();
+    let report = sim.trace_decision(A, fire(unit)).unwrap();
     assert!(
         !report
-            .events
             .iter()
-            .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
+            .any(|e| matches!(e, c6_sim::Observation::CombatResolved { .. }))
     );
     assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
     assert_eq!(
@@ -62,9 +61,9 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
 fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
     for replace in [false, true] {
         let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
-        sim.execute(A, fire(unit)).unwrap();
-        sim.execute(A, Command::EndTurn).unwrap();
-        sim.execute(
+        sim.trace_decision(A, fire(unit)).unwrap();
+        sim.trace_decision(A, Command::EndTurn).unwrap();
+        sim.trace_decision(
             B,
             Command::Movement(MoveUnit {
                 unit: target,
@@ -82,7 +81,7 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
             )
         });
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-        sim.execute(B, Command::EndTurn).unwrap();
+        sim.trace_decision(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
         assert!(!view(&sim).can_cancel(unit));
         assert_eq!(view(&sim).ready_to_move(unit), !replace);
@@ -140,8 +139,8 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
         plot: plot(7),
     });
     assert_eq!(
-        sim.execute(A, fire(unit)).unwrap(),
-        other.execute(A, direct).unwrap()
+        sim.trace_decision(A, fire(unit)).unwrap(),
+        other.trace_decision(A, direct).unwrap()
     );
     assert_eq!(sim.state(), other.state());
 }
@@ -178,8 +177,8 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
             unit,
             destination: plot(11),
         });
-        let report = sim.execute(A, order.clone()).unwrap();
-        assert_eq!(report, replay.execute(A, order).unwrap());
+        let report = sim.trace_decision(A, order.clone()).unwrap();
+        assert_eq!(report, replay.trace_decision(A, order).unwrap());
         assert_eq!(sim.state(), replay.state());
         assert!(view(&sim).is_discovered(plot(6)));
     }

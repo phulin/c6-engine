@@ -359,18 +359,16 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
     assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
     use c6_sim::state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
-    let changes = |events: Vec<GameEvent>| {
+    let changes = |events: Vec<Notice>| {
         events
             .into_iter()
             .filter_map(|event| match event {
-                GameEvent::CityPlot(report) if report.plot == p => {
-                    Some((report.city, report.change))
-                }
+                Notice::CityPlot(report) if report.plot == p => Some((report.city, report.change)),
                 _ => None,
             })
             .collect::<Vec<_>>()
     };
-    let events = sim.execute(A, swap(b, p)).unwrap().events;
+    let events = sim.execute(A, swap(b, p)).unwrap();
     // The old city's only worker here was locked. Its ordinary worker
     // snapshot was zero, so no separate stop signal follows the swap.
     assert_eq!(
@@ -394,7 +392,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let new = s.cities().get(b).unwrap();
     assert!(new.territory.contains(&p));
     assert_eq!(new.worked_plots, [p]);
-    let events = sim.execute(A, swap(a, p)).unwrap().events;
+    let events = sim.execute(A, swap(a, p)).unwrap();
     // The returning tile now has an ordinary worker in the former city.
     assert_eq!(
         changes(events),

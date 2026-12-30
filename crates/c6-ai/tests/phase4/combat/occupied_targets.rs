@@ -250,11 +250,8 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         if cmd == Command::EndTurn {
             break;
         }
-        let events = sim.execute_decision(actor, decision).unwrap().events;
-        assert_eq!(
-            events,
-            other.execute_decision(actor, replay).unwrap().events
-        );
+        let events = sim.execute_decision(actor, decision).unwrap();
+        assert_eq!(events, other.execute_decision(actor, replay).unwrap());
         assert_eq!(sim.state(), other.state());
         if killed {
             continued = true;

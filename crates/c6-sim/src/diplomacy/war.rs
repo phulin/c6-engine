@@ -1,8 +1,8 @@
 //! XP2 team declarations expand into directed pairs. Defensive pacts respond only to a primary
 //! declaration. City-states follow their suzerain on either side of every war.
 use crate::WorldMut;
+use crate::progression;
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
-use crate::{GameEvent, progression};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::CompiledRules;
 
@@ -210,7 +210,7 @@ fn begin(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     }
     crate::movement::borders::war_change(w, a, b);
     crate::economy::trade::cancel_routes_between(w, a, b);
-    w.notify(GameEvent::WarDeclared {
+    w.observe(crate::Observation::WarDeclared {
         aggressor: a,
         target: b,
     });
@@ -268,7 +268,7 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         w.change_weariness(owner, other, -2000);
         crate::lifecycle::ownership::reset_occupation(w, owner, Some(other));
     }
-    w.notify(GameEvent::PeaceMade { a, b });
+    w.observe(crate::Observation::PeaceMade { a, b });
 }
 
 pub(crate) fn declare_with_cause(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {

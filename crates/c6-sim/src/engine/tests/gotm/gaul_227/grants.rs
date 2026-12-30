@@ -558,11 +558,11 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         );
         assert!(trial.state().board().wonder_site(lost).is_none());
         let mut events = Vec::new();
-        events.extend_from_slice(context.events());
+        events.extend_from_slice(context.notices());
         let notices: Vec<_> = events
             .into_iter()
             .filter_map(|e| match e {
-                crate::GameEvent::WonderNotice(row) => Some(row),
+                crate::Notice::WonderNotice(row) => Some(row),
                 _ => None,
             })
             .collect();

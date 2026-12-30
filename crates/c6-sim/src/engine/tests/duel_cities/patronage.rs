@@ -4,19 +4,19 @@ use crate::state::{
     congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
     quests::{Assignment, Quest},
 };
-use crate::{Command, GameEvent, ProgressionOrder, modifiers};
+use crate::{Command, Observation, ProgressionOrder, modifiers};
 use c6_core::{ResourceKind, UnitKind};
 use c6_rules::{Channel, GovernorKind::Amani, GovernorPromotion::*, TargetKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
-fn activate(state: &GameState) -> (Simulator, Vec<GameEvent>) {
+fn activate(state: &GameState) -> (Simulator, Vec<Observation>) {
     let run = |snapshot| {
         let mut sim = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
         let mut events = vec![];
         sim.finish_activation(ROME);
-        events.extend(sim.runtime_mut().take_events());
+        events.extend(sim.runtime_mut().take_trace());
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         sim.runtime()
             .verify_navigation(sim.rules(), sim.state())
@@ -149,11 +149,11 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
                 city,
             })
         };
-        sim.execute(CHINA, assign(home)).unwrap();
+        sim.trace_decision(CHINA, assign(home)).unwrap();
         assert_eq!(sim.state().suzerain(minor), Some(ROME));
         assert_eq!(gold(sim.state()), 100);
         assert_eq!(sim.state().cities().get(home).unwrap().luxury_amenities, 0);
-        sim.execute(CHINA, assign(city)).unwrap();
+        sim.trace_decision(CHINA, assign(city)).unwrap();
         assert_eq!(gold(sim.state()), 600);
         assert_eq!(sim.state().suzerain(minor), Some(CHINA));
         assert!(sim.state().diplomacy().levies().is_empty());
@@ -273,24 +273,23 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for expected in [
-        GameEvent::PeaceMade {
+        crate::Observation::PeaceMade {
             a: BOLOGNA,
             b: CHINA,
         },
-        GameEvent::WarDeclared {
+        crate::Observation::WarDeclared {
             aggressor: BOLOGNA,
             target: ROME,
         },
     ] {
         let send = |sim: &mut Simulator| {
-            sim.execute(
+            sim.trace_decision(
                 CHINA,
                 Command::Diplomacy(DiplomacyOrder::SendEnvoy {
                     city_state: BOLOGNA,
                 }),
             )
             .unwrap()
-            .events
         };
         let mut replay = Simulator::from_snapshot(
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),

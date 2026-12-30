@@ -104,27 +104,27 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     let mut sim = checkpoint(&s);
     let mut events = vec![];
     sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_events());
+    events.extend(sim.runtime_mut().take_notices());
     let notices = events
         .into_iter()
         .filter(|e| {
             matches!(
                 e,
-                crate::GameEvent::CulturalDominanceNotice { .. }
-                    | crate::GameEvent::CultureVictorySoon { .. }
+                crate::Notice::CulturalDominanceNotice { .. }
+                    | crate::Notice::CultureVictorySoon { .. }
             )
         })
         .collect::<Vec<_>>();
     let mut expected = vec![];
     for recipient in [CHINA, ROME] {
-        expected.push(crate::GameEvent::CulturalDominanceNotice {
+        expected.push(crate::Notice::CulturalDominanceNotice {
             recipient,
             dominant: CHINA,
             rival: ROME,
         });
     }
     for recipient in [CHINA, ROME] {
-        expected.push(crate::GameEvent::CultureVictorySoon {
+        expected.push(crate::Notice::CultureVictorySoon {
             recipient,
             contender: CHINA,
             turns: 0,
@@ -488,7 +488,7 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
 
 #[test]
 fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
-    use crate::GameEvent;
+    use crate::Notice;
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -504,7 +504,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         w.player_mut(CHINA).unwrap().tourism.last_visitors = 1;
         let mut events = vec![];
         settle_with_notices(&mut w, CHINA);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         assert_eq!(
             turns_until_culture_victory(w.state(), CHINA),
             Some(estimate)
@@ -514,7 +514,7 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
         } else {
             assert_eq!(
                 events,
-                [CHINA, ROME].map(|recipient| GameEvent::CultureVictorySoon {
+                [CHINA, ROME].map(|recipient| Notice::CultureVictorySoon {
                     recipient,
                     contender: CHINA,
                     turns: 10
@@ -530,10 +530,10 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.player_mut(ROME).unwrap().set_lifetime_culture(30_000);
     let mut events = vec![];
     settle_with_notices(&mut w, CHINA);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert_eq!(
         events,
-        [CHINA, ROME].map(|recipient| GameEvent::CulturalDominanceNotice {
+        [CHINA, ROME].map(|recipient| Notice::CulturalDominanceNotice {
             recipient,
             dominant: CHINA,
             rival: ROME
@@ -543,6 +543,6 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_victory(evaluate_culture_victory(w.state()).unwrap());
     events.clear();
     settle_with_notices(&mut w, CHINA);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     assert!(events.is_empty());
 }

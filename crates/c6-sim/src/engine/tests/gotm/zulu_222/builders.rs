@@ -94,10 +94,9 @@ fn gotm_222_final_builder_operations() {
         });
         let report = sim.execute(actor, cmd.clone()).unwrap();
         let changes: Vec<_> = report
-            .events
             .iter()
             .filter_map(|event| match event {
-                GameEvent::Builder(row) if row.unit == builder => Some(row.change),
+                Notice::Builder(row) if row.unit == builder => Some(row.change),
                 _ => None,
             })
             .collect();

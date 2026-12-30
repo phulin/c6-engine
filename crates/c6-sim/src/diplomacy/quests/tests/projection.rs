@@ -164,15 +164,15 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     assert!(!w.state().is_at_war(A, M));
     assert_eq!(
         w.runtime_mut()
-            .take_events()
+            .take_trace()
             .into_iter()
-            .filter(|d| matches!(d, crate::GameEvent::PeaceMade { a: M, b: A }))
+            .filter(|d| matches!(d, crate::Observation::PeaceMade { a: M, b: A }))
             .count(),
         1
     );
     let mut events = vec![];
     diplomacy::war::align_minors(&mut w);
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_trace());
     assert!(events.is_empty());
 }
 

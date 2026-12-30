@@ -56,7 +56,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             (30, 23)
         );
         let result = sim
-            .execute(
+            .trace_decision(
                 barb,
                 Command::Combat(CombatOrder::Attack {
                     attacker,
@@ -66,16 +66,16 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             )
             .unwrap();
         assert!(
-            result.events.iter().any(|e| matches!(
+            result.iter().any(|e| matches!(
                 e,
-                GameEvent::CombatResolved {
+                crate::Observation::CombatResolved {
                     attacker_damage,
                     defender_damage,
                     ..
                 } if (*attacker_damage, *defender_damage) == (retaliation, hit)
             )),
             "{:?}",
-            result.events
+            result
         );
         assert_eq!(sim.state().rng().gameplay.call_count(), calls + 3);
         let damage = |s: &GameState| {
@@ -87,7 +87,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             )
         };
         assert_eq!(damage(sim.state()), (hit, 0, Some(turn)));
-        sim.execute(barb, Command::EndTurn).unwrap();
+        sim.trace_decision(barb, Command::EndTurn).unwrap();
         assert_eq!(damage(sim.state()), (hit - 20, 0, Some(turn)));
     }
 }

@@ -1,6 +1,6 @@
 //! End-to-end simulator tests.
 
-use super::{Command, CommandError, GameEvent, Simulator};
+use super::{Command, CommandError, Notice, Simulator};
 use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use crate::world::{MapProfile, MatchConfig};
 use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
@@ -43,7 +43,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         .find(|&uid| sim.state().units().get(uid).unwrap().kind == UnitKind::Settler)
         .unwrap();
 
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Unit(UnitOrder::FoundCity {
             settler,
@@ -54,12 +54,12 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
 
     // EndTurn must reject until obligations (tech, production) are resolved!
     assert!(matches!(
-        sim.execute(p0, Command::EndTurn),
+        sim.trace_decision(p0, Command::EndTurn),
         Err(CommandError::PendingObligation(_))
     ));
 
     let city = sim.state().players().get(p0).unwrap().cities[0];
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::Progression(ProgressionOrder::ChooseTech {
             tech: c6_core::TechKind::Mining,
@@ -70,7 +70,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         sim.state().players().get(p0).unwrap().current_civic,
         Some(c6_core::CivicKind::CodeOfLaws)
     );
-    sim.execute(
+    sim.trace_decision(
         p0,
         Command::City(CityOrder::SetProduction {
             city,
@@ -86,7 +86,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     assert_eq!(snap, restored);
 
     // Now EndTurn succeeds and advances to Player 1.
-    sim.execute(p0, Command::EndTurn).unwrap();
+    sim.trace_decision(p0, Command::EndTurn).unwrap();
     assert_eq!(sim.state().active_player(), PlayerId::new(1));
 }
 
@@ -182,7 +182,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     let _ = (p1, u1, p_atk);
 
     let report = sim
-        .execute(
+        .trace_decision(
             p0,
             Command::Combat(CombatOrder::Attack {
                 attacker: u0,
@@ -193,9 +193,8 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         .unwrap();
     assert!(
         report
-            .events
             .iter()
-            .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
+            .any(|e| matches!(e, crate::Observation::CombatResolved { .. }))
     );
 }
 

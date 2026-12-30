@@ -1,5 +1,5 @@
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, GameEvent};
+use crate::engine::{CommandError, Notice};
 use crate::state::Unit;
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, PlotId, PromotionKind, UnitId};
@@ -82,7 +82,7 @@ impl Dispatch<'_> {
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
             dispatch.edit(|w| {
                 if let Some(item) = plan.apply(w) {
-                    w.notify(GameEvent::ProductionCompleted {
+                    w.observe(crate::Observation::ProductionCompleted {
                         city: plan.city,
                         item,
                     });
@@ -194,16 +194,19 @@ impl Dispatch<'_> {
                         _ => None,
                     };
                     if let Some(change) = operation {
-                        w.notify(GameEvent::Builder(BuilderReport {
-                            player: actor,
-                            unit: plan.builder,
-                            change,
-                        }));
+                        w.notify(
+                            actor,
+                            Notice::Builder(BuilderReport {
+                                player: actor,
+                                unit: plan.builder,
+                                change,
+                            }),
+                        );
                     }
 
                     let city = plan.city;
                     if let Some(item) = economy::actions::apply_builder_action(w, actor, plan) {
-                        w.notify(GameEvent::ProductionCompleted { city, item });
+                        w.observe(crate::Observation::ProductionCompleted { city, item });
                     }
                 })
             }
@@ -302,7 +305,7 @@ impl Dispatch<'_> {
                 let up = economy::actions::prepare_upgrade(r, s, actor, unit)?;
                 self.edit(|w| {
                     let replacement = economy::actions::apply_upgrade(w, actor, up);
-                    w.notify(GameEvent::UnitUpgraded {
+                    w.observe(crate::Observation::UnitUpgraded {
                         previous: up.unit,
                         replacement,
                     });

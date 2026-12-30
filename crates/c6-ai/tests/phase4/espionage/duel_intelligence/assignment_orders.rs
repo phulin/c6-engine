@@ -27,8 +27,8 @@ fn run(sim: &mut Simulator, actor: PlayerId, order: Order) {
     let mut replay = restore(sim.state());
     let cmd = Command::Espionage(order);
     assert_eq!(
-        sim.execute(actor, cmd.clone()).unwrap().events,
-        replay.execute(actor, cmd).unwrap().events
+        sim.execute(actor, cmd.clone()).unwrap(),
+        replay.execute(actor, cmd).unwrap()
     );
     assert_eq!(sim.state(), replay.state());
 }

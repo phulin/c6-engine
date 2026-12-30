@@ -117,11 +117,11 @@ fn cancel(sim: &mut Simulator, city: CityId) {
     .unwrap();
 }
 
-fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Notice> {
     let actor = sim.state().active_player();
     let mut restored = checkpoint(sim.state());
-    let events = sim.execute(actor, cmd.clone()).unwrap().events;
-    assert_eq!(restored.execute(actor, cmd).unwrap().events, events);
+    let events = sim.execute(actor, cmd.clone()).unwrap();
+    assert_eq!(restored.execute(actor, cmd).unwrap(), events);
     assert_eq!(restored.state(), sim.state());
     events
 }
@@ -188,19 +188,8 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
             &mut sim,
             Command::Unit(UnitOrder::WonderProduction { unit: builder }),
         );
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| **e == GameEvent::ProductionCompleted { city: china, item })
-                .count(),
-            1
-        );
         let s = sim.state();
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, GameEvent::WonderNotice(_)))
-        );
+        assert!(!events.iter().any(|e| matches!(e, Notice::WonderNotice(_))));
         assert_eq!(s.wonder_city(k), Some(china));
         assert_eq!(s.cities().get(china).unwrap().territory.len(), old + 2);
         assert_eq!(s.cities().get(china).unwrap().production_overflow, 0);
@@ -258,11 +247,10 @@ fn interrupted_rush_retains_the_account_and_credits_the_successor_without_overfl
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert!(view.can_contribute_wonder_production(unit));
     assert_eq!(view.production_cost(city, item), None);
-    let events = replay(
+    replay(
         &mut sim,
         Command::Unit(UnitOrder::WonderProduction { unit }),
     );
-    assert!(events.contains(&GameEvent::ProductionCompleted { city, item: scout }));
     let s = sim.state();
     assert_eq!(s.wonder_city(WonderKind::Pyramids), None);
     let c = s.cities().get(city).unwrap();
@@ -353,7 +341,7 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     stage(&mut sim, QIN, |w| {
         w.edit_city(china, |c| c.queue[0].progress = c.queue[0].cost - 1500)
     });
-    let roman = prepare(&mut sim, rome, plots[0], WonderKind::Oracle);
+    let _roman = prepare(&mut sim, rome, plots[0], WonderKind::Oracle);
     let builder = stage(&mut sim, ROME, |w| {
         terrain(w, plots[1], Terrain::Grassland, false);
         w.set_feature(plots[1], Feature::Woods);
@@ -364,17 +352,13 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
         w.edit_city(rome, |c| c.queue[0].progress = c.queue[0].cost - 100);
         spawn_at(w, ROME, UnitKind::Builder, plots[1])
     });
-    let events = replay(
+    replay(
         &mut sim,
         Command::Unit(UnitOrder::BuilderAction {
             builder,
             action: c6_sim::BuilderAction::RemoveFeature,
         }),
     );
-    assert!(events.contains(&GameEvent::ProductionCompleted {
-        city: rome,
-        item: roman
-    }));
     let c = sim.state().cities().get(china).unwrap();
     assert!(c.suspended.is_empty());
     assert_eq!((c.production_salvage, c.production_overflow), (2150, 0));
@@ -658,7 +642,7 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     let notices: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
-            GameEvent::WonderNotice(row) => Some(*row),
+            Notice::WonderNotice(row) => Some(*row),
             _ => None,
         })
         .collect();

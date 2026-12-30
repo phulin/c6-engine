@@ -159,7 +159,7 @@ fn production_and_growth(
 
     if let Some(item) = completed_item {
         if turn == Activation::Live {
-            world.notify(crate::GameEvent::ProductionCompleted {
+            world.observe(crate::Observation::ProductionCompleted {
                 city: city_id,
                 item,
             });

@@ -1,5 +1,5 @@
+use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, GameEvent};
 use crate::state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use crate::{
     CaptureDisposition,
@@ -310,7 +310,7 @@ impl Dispatch<'_> {
                     Currency::Gold => player.change_gold(-cost),
                 }
             });
-            w.notify(GameEvent::ProductionCompleted { city, item });
+            w.observe(crate::Observation::ProductionCompleted { city, item });
         })
     }
 }

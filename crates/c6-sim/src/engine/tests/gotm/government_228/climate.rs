@@ -239,7 +239,7 @@ fn gotm_228_jungle_fire() {
     // Use the recorded spread, without choosing a seed for the missing roll.
     let mut events = Vec::new();
     crate::disasters::spread_fire(&mut w, source, plot(4));
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
@@ -275,7 +275,7 @@ fn gotm_228_jungle_fire() {
     for turn in 204..=212 {
         w.set_turn(turn);
         crate::disasters::resume_fires(&mut w);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         for i in [4, 5] {
             let age = turn - num(&rows[i]["turn"]);
             let feature = match age {
@@ -332,14 +332,14 @@ fn gotm_228_drought_traversal_and_expiry() {
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
         w.set_turn(turn);
         crate::disasters::resume_weather(&mut w);
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
         for row in rows.iter().filter(|row| row["turn"] == turn) {
             // Condition on the recorded start. Intervening clearing and
             // farm builds outside America are missing from the graph.
             let center = PlotId::new(num(&row["plots"][0]));
             let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
             crate::disasters::start_weather_at(&mut w, event, center);
-            events.extend(w.runtime_mut().take_events());
+            events.extend(w.runtime_mut().take_notices());
             let ds = &w.state().climate().disasters;
             let last = ds.droughts.last().unwrap();
             assert_eq!(ds.history[last.history].end_turn, row["end"]);
@@ -388,7 +388,7 @@ fn gotm_228_first_jungle_fire_spread() {
             w.set_feature(plot(2), Feature::BurntRainforest);
         }
         crate::disasters::spread_fire(&mut w, Source::RainforestFire, plot(from));
-        events.extend(w.runtime_mut().take_events());
+        events.extend(w.runtime_mut().take_notices());
     }
     let ds = &w.state().climate().disasters;
     assert_eq!(ds.history.len(), 3);

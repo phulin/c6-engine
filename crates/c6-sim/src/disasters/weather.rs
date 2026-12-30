@@ -2,7 +2,7 @@
 //! draw and use the climate phase in effect on entering the round.
 mod placement;
 use super::{damage, events::roll};
-use crate::GameEvent;
+use crate::Notice;
 use crate::WorldMut;
 use crate::state::{
     GameState,
@@ -131,7 +131,7 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         );
     }
     w.climate_mut().disasters.history.push(record);
-    w.notify(GameEvent::Disaster(record));
+    w.observe(crate::Observation::Disaster(record));
 }
 
 pub(crate) fn resume(w: &mut WorldMut<'_>) {
@@ -216,7 +216,7 @@ pub(crate) fn resume_with_wind(
             c.disasters.storms[i].active = !last;
             c.disasters.storms[i].affected = affected;
         };
-        w.notify(GameEvent::Disaster(record));
+        w.observe(crate::Observation::Disaster(record));
     }
 }
 
@@ -224,17 +224,20 @@ pub(crate) fn resume_with_wind(
 // the current footprint. Neither requires live visibility of the center.
 fn notice(w: &mut crate::WorldMut<'_>, history: usize, event: Occurrence, plots: &[PlotId]) {
     let (s, rt) = w.split();
-    let events = &mut rt.output.events;
+
     for (recipient, p) in s.players().iter() {
         if p.alive
             && p.kind == crate::state::PlayerKind::Major
             && plots.iter().any(|q| p.discovered.contains(q.index()))
         {
-            events.push(GameEvent::WeatherNotice {
+            rt.output.notify(
                 recipient,
-                history,
-                event,
-            });
+                Notice::WeatherNotice {
+                    recipient,
+                    history,
+                    event,
+                },
+            );
         }
     }
 }
@@ -339,20 +342,20 @@ mod tests {
             w.set_turn(20);
             let mut messages = Vec::new();
             start(&mut w, DROUGHTS[0]);
-            messages.extend(w.runtime_mut().take_events());
+            messages.extend(w.runtime_mut().take_notices());
             let d = &w.state().climate().disasters;
             assert_eq!(d.history[0].end_turn, 20 + days);
             assert!(d.droughts[0].active);
             w.set_turn(19 + days);
             resume(&mut w);
-            messages.extend(w.runtime_mut().take_events());
+            messages.extend(w.runtime_mut().take_notices());
             assert!(w.state().climate().disasters.droughts[0].active);
             w.set_turn(20 + days);
             resume(&mut w);
-            messages.extend(w.runtime_mut().take_events());
+            messages.extend(w.runtime_mut().take_notices());
             assert!(!w.state().climate().disasters.droughts[0].active);
             start(&mut w, STORMS[0]);
-            messages.extend(w.runtime_mut().take_events());
+            messages.extend(w.runtime_mut().take_notices());
             let record = w.state().climate().disasters.history[1];
             assert_eq!(record.end_turn, record.turn + 3);
             for (severity, threshold) in [Severity::Minor, Severity::Major, Severity::Extreme]

@@ -654,7 +654,7 @@ fn both_publication_commands_report_one_activation_before_creation() {
             }),
         )
         .unwrap();
-    assert_eq!(direct.events, selected.events);
+    assert_eq!(direct, selected);
 
     assert_eq!(sim.state(), alias.state());
 }

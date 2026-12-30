@@ -1,7 +1,7 @@
 //! Shared execution, turn barriers and runtime settlement.
-use super::{Command, CommandReport};
+use super::Command;
 use crate::combat;
-use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::engine::{CommandError, Simulator};
 use c6_core::PlayerId;
 
 // Cities::DoSetTurnComplete clears unassigned overflow on forced human
@@ -76,7 +76,7 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         command: Command,
-    ) -> Result<CommandReport, CommandError> {
+    ) -> Result<Vec<crate::Notice>, CommandError> {
         self.execute_with_draws(actor, command, None)
     }
     pub(super) fn execute_with_draws(
@@ -84,62 +84,15 @@ impl Simulator {
         actor: PlayerId,
         command: Command,
         cursor: Option<c6_core::StockRng>,
-    ) -> Result<CommandReport, CommandError> {
+    ) -> Result<Vec<crate::Notice>, CommandError> {
         Dispatch {
             actor,
             command: &command,
             access: Access::Run(self, cursor),
         }
         .order()?;
-        let mut events = self.runtime.take_events();
-        // A transfer or turn advance can update cities and villages of other seats.
-        events.retain(|event| match event {
-            GameEvent::DisasterNotice(notice) => notice.recipient == actor,
-            GameEvent::VolcanoActivityNotice { recipient, .. }
-            | GameEvent::EruptionNotice { recipient, .. }
-            | GameEvent::WeatherNotice { recipient, .. }
-            | GameEvent::FloodNotice { recipient, .. }
-            | GameEvent::FloodAvoided { recipient, .. }
-            | GameEvent::CulturalDominanceNotice { recipient, .. }
-            | GameEvent::CultureVictorySoon { recipient, .. } => *recipient == actor,
-            GameEvent::VillageReward(reward) => reward.player == actor,
-            GameEvent::CityPlot(report) => report.player == actor,
-            GameEvent::CityUnpowered { owner, .. } => *owner == actor,
-            GameEvent::Bankruptcy { player, .. }
-            | GameEvent::CoastalFloodMitigated { player, .. }
-            | GameEvent::NewBarbarianCamp { player, .. }
-            | GameEvent::SpyEscapeRequired { player, .. }
-            | GameEvent::SpyMissionResolved { player, .. }
-            | GameEvent::ResearchBoosted { player, .. }
-            | GameEvent::CityLosingLoyalty { player, .. }
-            | GameEvent::ArtifactChoiceRequired { player }
-            | GameEvent::EnterpriseOpportunity { player, .. }
-            | GameEvent::TradeRouteAvailable { player }
-            | GameEvent::NegativeResourceRate { player, .. }
-            | GameEvent::ResourceDiscovered { player, .. }
-            | GameEvent::Government { player, .. } => *player == actor,
-            GameEvent::Builder(report) => report.player == actor,
-            GameEvent::CityPopulation(report) => report.player == actor,
-            GameEvent::TradingPostCreated(report) => report.player == actor,
-            GameEvent::CityReligion(report) => report.player == actor,
-            GameEvent::CityGrowth(report) => report.player == actor,
-            GameEvent::WonderNotice(report) => report.player == actor,
-            // Outcomes used to reconcile simulations, including off-turn actions.
-            GameEvent::Disaster(_)
-            | GameEvent::ConcertPerformed { .. }
-            | GameEvent::CityRebelled { .. }
-            | GameEvent::CombatResolved { .. }
-            | GameEvent::ProductionCompleted { .. }
-            | GameEvent::TechCompleted { .. }
-            | GameEvent::CivicCompleted { .. }
-            | GameEvent::WarDeclared { .. }
-            | GameEvent::PeaceMade { .. }
-            | GameEvent::VictoryAchieved { .. }
-            | GameEvent::UnitUpgraded { .. }
-            | GameEvent::EraScoreAwarded { .. }
-            | GameEvent::ProductionCredited { .. } => true,
-        });
-        Ok(CommandReport { events })
+        self.runtime.output.recipient = None;
+        Ok(self.runtime.take_notices())
     }
 
     pub(super) fn settle_order(&mut self, unit_order: bool) {
@@ -219,6 +172,7 @@ impl Simulator {
         pending: bool,
     ) {
         self.runtime.output.clear();
+        self.runtime.output.recipient = Some(actor);
         #[cfg(feature = "native-replay")]
         self.runtime.scratch.spawn_draws.clear();
         if let Some(cursor) = cursor {

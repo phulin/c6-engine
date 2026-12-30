@@ -593,15 +593,15 @@ impl Game {
             if self.mission_without_order.contains(&unit)
                 || self.sim.state().units().get(unit).is_some_and(|u|
                     matches!(u.standing_order, c6_sim::state::StandingOrder::MoveTo { .. })));
-        let report = self.sim.execute(actor, cmd.clone()).map_err(|e| {
+        let report = self.sim.trace_decision(actor, cmd.clone()).map_err(|e| {
             format!(
                 "{actor:?} {cmd:?}: {e:?}, obligations {:?}",
                 self.sim.obligations(actor)
             )
         })?;
-        for event in &report.events {
+        for event in &report {
             match event {
-                c6_sim::GameEvent::UnitUpgraded {
+                c6_sim::Observation::UnitUpgraded {
                     previous,
                     replacement,
                 } if moving_upgrade => {
@@ -611,7 +611,7 @@ impl Game {
                 // Loyalty transfers preserve CityId but replace the Windows
                 // owner-local key. Standard 43, 219237 orders walls for a
                 // Free City before its first save under the new owner.
-                c6_sim::GameEvent::CityRebelled {
+                c6_sim::Observation::CityRebelled {
                     city,
                     previous_owner,
                     ..
@@ -622,10 +622,10 @@ impl Game {
                 _ => {}
             }
         }
-        if report.events.iter().any(|e| {
+        if report.iter().any(|e| {
             matches!(
                 e,
-                c6_sim::GameEvent::CombatResolved { .. } | c6_sim::GameEvent::Disaster(_)
+                c6_sim::Observation::CombatResolved { .. } | c6_sim::Observation::Disaster(_)
             )
         }) {
             for (id, hp) in pending {
@@ -635,25 +635,25 @@ impl Game {
             }
         }
         if std::env::var_os("C6_EVENTS").is_some() {
-            println!("{:?}", report.events);
+            println!("{:?}", report);
         }
         self.orders += 1;
         self.minor_peace.clear();
         self.minor_wars.clear();
-        for event in &report.events {
-            if let c6_sim::GameEvent::WarDeclared { aggressor, target } = *event
+        for event in &report {
+            if let c6_sim::Observation::WarDeclared { aggressor, target } = *event
                 && self.sim.state().players().get(aggressor).unwrap().kind
                     == c6_sim::state::PlayerKind::CityState
             {
                 self.minor_wars.push((aggressor, target));
             }
-            if let c6_sim::GameEvent::PeaceMade { a, b } = *event
+            if let c6_sim::Observation::PeaceMade { a, b } = *event
                 && self.sim.state().players().get(a).unwrap().kind
                     == c6_sim::state::PlayerKind::CityState
             {
                 self.minor_peace.insert((a, b));
             }
-            if let c6_sim::GameEvent::CivicCompleted { player, civic } = *event
+            if let c6_sim::Observation::CivicCompleted { player, civic } = *event
                 && let Some(choice) = self.late_votes.remove(&player)
             {
                 let report = self

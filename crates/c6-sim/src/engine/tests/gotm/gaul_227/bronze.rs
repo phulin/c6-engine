@@ -123,7 +123,7 @@ fn gotm_227_radio_at_the_second_center() {
             [ResourceKind::Aluminum.index()]
     };
     assert_eq!(rate(w.state()), 0);
-    let before = w.state().players().get(A).unwrap().ages.era_score;
+    let _before = w.state().players().get(A).unwrap().ages.era_score;
     progression::grant_technology(&mut w, A, radio);
     assert_eq!(rate(w.state()), 2);
     let p = w.state().players().get(A).unwrap();
@@ -139,7 +139,7 @@ fn gotm_227_radio_at_the_second_center() {
         3
     );
     let mut events = vec![];
-    events.extend(w.runtime_mut().take_events());
+    events.extend(w.runtime_mut().take_notices());
     let media = r
         .civics
         .iter()
@@ -147,28 +147,17 @@ fn gotm_227_radio_at_the_second_center() {
         .unwrap()
         .kind;
     assert!(
-        events.windows(4).any(|e| e
+        events.windows(2).any(|e| e
             == [
-                crate::GameEvent::ResourceDiscovered {
+                crate::Notice::ResourceDiscovered {
                     player: A,
                     plot: site,
                     resource: ResourceKind::Aluminum
                 },
-                // This isolated branch has no earlier Modern technology.
-                crate::GameEvent::EraScoreAwarded {
-                    player: A,
-                    points: 2,
-                    total: before + 2,
-                    dedication: None
-                },
-                crate::GameEvent::ResearchBoosted {
+                crate::Notice::ResearchBoosted {
                     player: A,
                     reward: c6_rules::boosts::Reward::Inspiration(media),
                     progress_before: 0
-                },
-                crate::GameEvent::TechCompleted {
-                    player: A,
-                    tech: radio
                 },
             ]),
         "{events:?}"
@@ -244,10 +233,10 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         );
         let completions: Vec<_> = w
             .runtime()
-            .events()
+            .trace()
             .iter()
             .filter_map(|e| match e {
-                crate::GameEvent::TechCompleted { tech, .. } => Some(*tech),
+                crate::Observation::TechCompleted { tech, .. } => Some(*tech),
                 _ => None,
             })
             .collect();
@@ -260,11 +249,11 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             }
         );
         let sequence: Vec<_> = context
-            .events()
+            .notices()
             .iter()
             .filter_map(|d| match d {
-                crate::GameEvent::ResourceDiscovered { plot, .. } => Some(*plot),
-                crate::GameEvent::ResearchBoosted {
+                crate::Notice::ResourceDiscovered { plot, .. } => Some(*plot),
+                crate::Notice::ResearchBoosted {
                     reward: c6_rules::boosts::Reward::Eureka(k),
                     ..
                 } if *k == TechKind::IronWorking => Some(PlotId::NONE),

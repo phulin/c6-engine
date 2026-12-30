@@ -619,10 +619,10 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
         context.clear_reports();
         assert!(!settle_city_loyalty(&mut s.world_mut(context), city));
         context
-            .events()
+            .notices()
             .iter()
             .filter(
-                |d| matches!(d,c6_sim::GameEvent::CityLosingLoyalty{player:A,city:id} if *id==city),
+                |d| matches!(d,c6_sim::Notice::CityLosingLoyalty{player:A,city:id} if *id==city),
             )
             .count()
     };
@@ -663,9 +663,9 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert_eq!(
         context
-            .events()
+            .notices()
             .iter()
-            .filter(|d| matches!(d, c6_sim::GameEvent::CityLosingLoyalty { .. }))
+            .filter(|d| matches!(d, c6_sim::Notice::CityLosingLoyalty { .. }))
             .count(),
         1
     );

@@ -1,7 +1,7 @@
 use crate::combat::strikes;
 use crate::combat::strikes::Site;
+use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, GameEvent};
 use crate::state::StandingOrder;
 use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
@@ -137,7 +137,7 @@ impl Dispatch<'_> {
             let target_plot = w.state().units().get(plan.target).unwrap().plot;
 
             let outcome = strikes::apply(w, plan);
-            w.notify(GameEvent::CombatResolved {
+            w.observe(crate::Observation::CombatResolved {
                 attacker: UnitId::NONE,
                 target_plot,
                 defender_damage: outcome.defender_damage,
@@ -176,7 +176,7 @@ impl crate::WorldMut<'_> {
 impl combat::AttackPlan {
     pub(in crate::engine) fn resolve(self, w: &mut crate::WorldMut<'_>) {
         let outcome = combat::apply_unit_attack(w, self);
-        w.notify(GameEvent::CombatResolved {
+        w.observe(crate::Observation::CombatResolved {
             attacker: self.attacker,
             target_plot: self.target_plot,
             defender_damage: outcome.defender_damage,
