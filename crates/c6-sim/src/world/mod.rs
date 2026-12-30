@@ -110,6 +110,7 @@ pub(crate) fn activate_site(
 
 #[derive(Clone, Copy, Debug)]
 pub struct MatchConfig {
+    pub content: c6_rules::Content,
     pub seed: u64,
     pub map_seed: u64,
     pub profile: MapProfile,
@@ -131,6 +132,7 @@ impl MatchConfig {
 impl Default for MatchConfig {
     fn default() -> Self {
         Self {
+            content: c6_rules::Content::INSTALLED,
             seed: 1,
             map_seed: 1,
             profile: MapProfile::DuelPangaea,
@@ -141,59 +143,6 @@ impl Default for MatchConfig {
             turn_limit: 500,
         }
     }
-}
-
-pub fn generate_game(rules: &CompiledRules, cfg: MatchConfig) -> GameState {
-    generate_with_leaders(rules, cfg, &[])
-}
-
-pub fn generate_with_leaders(
-    rules: &CompiledRules,
-    cfg: MatchConfig,
-    leaders: &[c6_rules::Leader],
-) -> GameState {
-    generate_with_roster(rules, cfg, leaders, CityStateSelection::default())
-        .expect("default city-state selection")
-}
-
-pub fn generate_with_roster(
-    rules: &CompiledRules,
-    cfg: MatchConfig,
-    leaders: &[c6_rules::Leader],
-    minors: CityStateSelection<'_>,
-) -> Result<GameState, CityStateSelectionError> {
-    generate_with_options(rules, cfg, leaders, minors, MapOptions::default())
-}
-
-pub fn generate_with_options(
-    rules: &CompiledRules,
-    cfg: MatchConfig,
-    leaders: &[c6_rules::Leader],
-    minors: CityStateSelection<'_>,
-    options: MapOptions,
-) -> Result<GameState, CityStateSelectionError> {
-    generate_at_speed(rules, cfg, leaders, minors, options, Default::default())
-}
-
-pub fn generate_at_speed(
-    rules: &CompiledRules,
-    cfg: MatchConfig,
-    leaders: &[c6_rules::Leader],
-    minors: CityStateSelection<'_>,
-    options: MapOptions,
-    speed: c6_rules::GameSpeed,
-) -> Result<GameState, CityStateSelectionError> {
-    generate_seats(
-        rules,
-        cfg,
-        StockSetup {
-            leaders,
-            minors,
-            options,
-            speed,
-            ..Default::default()
-        },
-    )
 }
 
 pub(crate) fn resolve_minors(
@@ -220,11 +169,11 @@ pub(crate) fn resolve_minors(
     Ok(roster)
 }
 
-pub(crate) fn generate_seats(
-    rules: &CompiledRules,
+pub fn generate(
     cfg: MatchConfig,
     setup: StockSetup<'_>,
-) -> Result<GameState, CityStateSelectionError> {
+) -> Result<GameState, crate::TeamMatchError> {
+    let rules = cfg.content.compiled();
     let StockSetup {
         leaders,
         options,
@@ -244,15 +193,17 @@ pub(crate) fn generate_seats(
         setup.start_era,
         setup.custom_turn_limit,
     );
+    state.content = cfg.content;
     let mut context = crate::SimRuntime::setup();
-    let mut world = state.world_with_rules(rules, &mut context);
+    let mut world = state.world_mut(&mut context);
     let roster = resolve_minors(
         &mut world,
         setup,
         cfg.major_players,
         cfg.city_states,
         cfg.barbarians,
-    )?;
+    )
+    .map_err(crate::TeamMatchError::CityStates)?;
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
     crate::progression::research::initialize(&mut world);
@@ -469,7 +420,21 @@ pub(crate) fn generate_seats(
         }
     }
 
+    configure_seats(&mut world, setup)?;
     Ok(state)
+}
+
+fn configure_seats(
+    world: &mut crate::WorldMut<'_>,
+    setup: StockSetup<'_>,
+) -> Result<(), crate::TeamMatchError> {
+    if let Some(teams) = setup.teams {
+        world
+            .initialize_teams(teams)
+            .map_err(crate::TeamMatchError::Teams)?;
+    }
+    world.set_victory_options(setup.victories);
+    Ok(())
 }
 
 fn populate(
@@ -515,29 +480,27 @@ fn populate(
 
 #[cfg(feature = "native-replay")]
 pub(crate) fn populate_recording(
-    rules: &CompiledRules,
-    state: &mut GameState,
+    world: &mut crate::WorldMut<'_>,
     cfg: MatchConfig,
     setup: StockSetup<'_>,
     starts: &[PlotId],
-) -> Result<(), CityStateSelectionError> {
-    let mut context = crate::SimRuntime::setup();
-    let mut world = state.world_with_rules(rules, &mut context);
+) -> Result<(), crate::TeamMatchError> {
     let roster = resolve_minors(
-        &mut world,
+        world,
         setup,
         cfg.major_players,
         cfg.city_states,
         cfg.barbarians,
-    )?;
+    )
+    .map_err(crate::TeamMatchError::CityStates)?;
     assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
-    crate::progression::research::initialize(&mut world);
+    crate::progression::research::initialize(world);
     world.initialize_first_impressions(starts.len());
     world.climate_mut().map_size = cfg.profile.stock_selection().map(|(size, _)| size);
     world.recompute_fresh_water();
-    coast::mark_lowlands(&mut world);
-    populate(&mut world, cfg, setup, &roster, starts);
-    Ok(())
+    coast::mark_lowlands(world);
+    populate(world, cfg, setup, &roster, starts);
+    configure_seats(world, setup)
 }
 
 pub(crate) fn spawn_unit(

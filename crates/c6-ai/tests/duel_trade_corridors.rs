@@ -40,10 +40,14 @@ fn reveal(w: &mut WorldMut<'_>, actor: PlayerId) {
 }
 
 fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) {
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();

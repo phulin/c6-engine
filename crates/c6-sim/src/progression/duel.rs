@@ -8,10 +8,14 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn duel() -> GameState {
-    let s = Simulator::new_stock_with_leaders(
+    let s = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let minors: Vec<_> = s
         .players()

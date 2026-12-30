@@ -5,7 +5,14 @@ use c6_rules::{Leader, MilitaryFormation};
 use c6_sim::{MatchConfig, StockSetup};
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];
 fn start() -> Simulator {
-    Simulator::new_stock_with_leaders(MatchConfig::default(), &LEADERS)
+    Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        c6_sim::StockSetup {
+            leaders: &LEADERS,
+            ..Default::default()
+        },
+    )
+    .unwrap()
 }
 fn reload(s: &GameState) -> Simulator {
     Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())

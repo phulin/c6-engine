@@ -451,10 +451,14 @@ fn fortified_capital() {
     campaign(true)
 }
 fn campaign(fortified: bool) {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut npc = NpcDriver::new();
     let mut rng = sim.state().rng().policy;
     let target = sim

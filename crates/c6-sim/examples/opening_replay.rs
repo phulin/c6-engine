@@ -109,7 +109,6 @@ fn main() {
     let draws = trace(&runtime.stderr);
     let cfg = MatchConfig::default();
     let leaders = [Leader::Trajan, Leader::QinShiHuang];
-    let rules = stock_rules();
     let mut rng = StockRng::from_seed(cfg.seed);
     for _ in 0..2 {
         replay(&draws, &mut rng, (1..=48).rev());
@@ -131,7 +130,7 @@ fn main() {
     );
     let impressions = rng.call_count() as usize;
     replay(&draws, &mut rng, [100; 768]);
-    let neutral = world::generate_game(rules, cfg);
+    let neutral = world::generate(cfg, Default::default()).unwrap();
     checkpoint("neutral world", rng, neutral.rng().gameplay);
     // Each native participant initializes then resets 64 slots. Compare the
     // retained reset results for the two major and two minor player slots.
@@ -146,10 +145,24 @@ fn main() {
         }
     }
     replay(&draws, &mut rng, [20, 20, 9, 9, 1]);
-    let world = world::generate_with_leaders(rules, cfg, &leaders);
+    let world = world::generate(
+        cfg,
+        c6_sim::StockSetup {
+            leaders: &leaders,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     checkpoint("world with leaders", rng, world.rng().gameplay);
     replay(&draws, &mut rng, [4, 4, 4, 3, 6, 4, 5, 5, 6]);
-    let sim = Simulator::new_stock_with_leaders(cfg, &leaders);
+    let sim = Simulator::new_stock_with_setup(
+        cfg,
+        c6_sim::StockSetup {
+            leaders: &leaders,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     checkpoint("simulator", rng, sim.state().rng().gameplay);
     println!(
         "{} subsequent draws outside comparison",

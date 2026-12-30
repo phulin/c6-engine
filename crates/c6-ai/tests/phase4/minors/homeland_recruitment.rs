@@ -32,10 +32,14 @@ pub(super) fn replay(sim: &mut Simulator, ai: &mut NpcDriver, actor: PlayerId) -
 
 #[test]
 fn duel_opening_replays_both_city_states_after_founding() {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut ai = NpcDriver::new();
 
     let mut seen = vec![];

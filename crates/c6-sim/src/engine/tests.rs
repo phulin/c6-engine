@@ -13,6 +13,7 @@ use std::sync::Arc;
 #[test]
 fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     let mut sim = Simulator::new_stock(MatchConfig {
+        content: c6_rules::Content::INSTALLED,
         seed: 42,
         map_seed: 42,
         profile: MapProfile::Custom {
@@ -202,6 +203,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
 fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     use c6_core::{EntityId, PlotId, RouteTier};
     let mut sim = Simulator::new_stock(MatchConfig {
+        content: c6_rules::Content::INSTALLED,
         seed: 42,
         map_seed: 42,
         profile: MapProfile::DuelPangaea,
@@ -246,6 +248,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
 #[test]
 fn each_move_updates_occupancy_and_sight_immediately() {
     let mut sim = Simulator::new_stock(MatchConfig {
+        content: c6_rules::Content::INSTALLED,
         seed: 42,
         map_seed: 42,
         profile: MapProfile::DuelPangaea,
@@ -315,3 +318,28 @@ mod duel_cities;
 mod gotm;
 
 mod clan_observers;
+
+#[test]
+fn snapshot_restores_pack_selection_without_replaying_setup() {
+    let content = c6_rules::Content {
+        monopolies: true,
+        ..Default::default()
+    };
+    let sim = Simulator::new_stock(MatchConfig {
+        content,
+        ..Default::default()
+    });
+    let bytes = serde_json::to_vec(sim.state()).unwrap();
+    let restored = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
+    assert_eq!(sim.state(), restored.state());
+    assert_eq!(restored.rules().content, content);
+    assert!(restored.rules().industry.is_some());
+    let mut state = restored.snapshot();
+    assert_eq!(
+        state
+            .world_mut(&mut crate::SimRuntime::setup())
+            .rules()
+            .content,
+        content
+    );
+}

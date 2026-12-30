@@ -8,10 +8,14 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn duel() -> Simulator {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let turn = sim.state().turn();
     let mut run = crate::stock_heuristic_runner(sim);
     run.run_until(turn).unwrap();

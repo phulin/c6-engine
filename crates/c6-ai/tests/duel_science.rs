@@ -4,7 +4,6 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ProjectKind, TechKind, UnitKind};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{CityState, Leader};
-use c6_sim::Observation;
 use c6_sim::state::ProductionItem::*;
 use c6_sim::state::{Phase, VictoryKind};
 use c6_sim::{
@@ -19,10 +18,14 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 #[test]
 fn trajan_reaches_another_star_from_the_ancient_start() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut policy = [HeuristicPolicy::new(), HeuristicPolicy::new()];

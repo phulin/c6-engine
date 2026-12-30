@@ -11,8 +11,15 @@ const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);
 
 fn duel() -> GameState {
-    Simulator::new_stock_with_leaders(Default::default(), &[Leader::Trajan, Leader::QinShiHuang])
-        .snapshot()
+    Simulator::new_stock_with_setup(
+        Default::default(),
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .snapshot()
 }
 fn view(sim: &Simulator, actor: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, actor).unwrap()

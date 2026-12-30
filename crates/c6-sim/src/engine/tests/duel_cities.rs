@@ -15,11 +15,14 @@ const CHINA: PlayerId = PlayerId::new(1);
 pub(super) fn duel() -> GameState {
     // These scenarios exercise Mohenjo-Daro and Bologna bonuses. Resolve
     // two random seats explicitly, using the first city-state shuffle.
-    let mut s = Simulator::new_stock_with_roster(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        crate::CityStateSelection {
-            seats: &[None, None],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            minors: crate::CityStateSelection {
+                seats: &[None, None],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -667,10 +670,14 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
 fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
     use c6_rules::Feature;
     let r = stock_rules();
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

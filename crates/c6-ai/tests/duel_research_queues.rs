@@ -14,8 +14,15 @@ use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);
 fn duel() -> Simulator {
-    Simulator::new_stock_with_leaders(Default::default(), &[Leader::Trajan, Leader::QinShiHuang])
-        .with_runtime_verification(true)
+    Simulator::new_stock_with_setup(
+        Default::default(),
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true)
 }
 fn tech(mode: ResearchMode, selection: ResearchSelection<TechKind>) -> Command {
     Command::Progression(QueueTech { selection, mode })

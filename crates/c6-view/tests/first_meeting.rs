@@ -8,10 +8,14 @@ use c6_view::PlayerView;
 fn only_the_human_sees_choices_and_the_city_stays_hidden_until_the_visit() {
     let human = PlayerId::new(1);
     let computer = PlayerId::new(0);
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let at = s.players().get(computer).unwrap().start_plot.unwrap();
     assert!(

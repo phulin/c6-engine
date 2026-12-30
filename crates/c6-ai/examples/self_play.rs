@@ -90,6 +90,7 @@ fn main() {
     bench_profile(
         "Duel Pangaea (2M+2CS+Barbs, oracle=ON)",
         MatchConfig {
+            content: c6_rules::Content::INSTALLED,
             seed: 1,
             map_seed: 1,
             profile: MapProfile::DuelPangaea,
@@ -105,6 +106,7 @@ fn main() {
     bench_profile(
         "Duel Pangaea (2M+2CS+Barbs, fast)",
         MatchConfig {
+            content: c6_rules::Content::INSTALLED,
             seed: 1,
             map_seed: 1,
             profile: MapProfile::DuelPangaea,
@@ -120,6 +122,7 @@ fn main() {
     bench_profile(
         "Standard Continents (6M+6CS+Barbs, fast)",
         MatchConfig {
+            content: c6_rules::Content::INSTALLED,
             seed: 7,
             map_seed: 7,
             profile: MapProfile::StandardContinents,

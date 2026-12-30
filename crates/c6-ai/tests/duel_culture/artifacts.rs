@@ -166,10 +166,14 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
 
 #[test]
 fn natural_history_excavation_and_attribution_survive_reload() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut npc = NpcDriver::new();
     let mut rng = sim.state().rng().policy;
     let center = sim.state().board().geometry().plot_at(22, 12).unwrap();

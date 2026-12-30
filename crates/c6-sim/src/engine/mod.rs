@@ -22,8 +22,7 @@ use crate::runtime::SimRuntime;
 use crate::state::{GameState, PlayerKind};
 use crate::world::MatchConfig;
 use c6_core::PlayerId;
-use c6_rules::GameSpeed;
-use c6_rules::{CompiledRules, stock_rules};
+use c6_rules::CompiledRules;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,133 +105,15 @@ impl Simulator {
     }
 
     pub fn new_stock(cfg: MatchConfig) -> Self {
-        Self::new_stock_at_speed(cfg, GameSpeed::Standard)
+        Self::new_stock_with_setup(cfg, Default::default()).expect("default roster")
     }
 
-    /// Use the standard roster and speed with an explicit set of win conditions.
-    pub fn new_stock_with_victories(
-        cfg: MatchConfig,
-        victories: crate::state::VictoryOptions,
-    ) -> Self {
-        Self::new_stock_with_setup(
-            cfg,
-            crate::StockSetup {
-                victories,
-                ..Default::default()
-            },
-        )
-        .expect("default roster and city-state selection")
-    }
-
-    /// Game speed never overwrites cfg.turn_limit. Use MatchConfig::with_stock_turn_limit
-    /// to select the normal duration for the selected speed.
-    pub fn new_stock_at_speed(cfg: MatchConfig, speed: GameSpeed) -> Self {
-        Self::new_stock_with_options_at_speed(
-            cfg,
-            &[],
-            Default::default(),
-            Default::default(),
-            speed,
-        )
-        .expect("default city-state selection")
-    }
-
-    /// Assign leaders in major-player order. Unspecified slots use neutral rules.
-    pub fn new_stock_with_leaders(cfg: MatchConfig, leaders: &[c6_rules::Leader]) -> Self {
-        Self::new_stock_with_roster(cfg, leaders, Default::default())
-            .expect("default city-state selection")
-    }
-
-    /// Set major leaders and fixed or excluded city-states in player order.
-    pub fn new_stock_with_roster(
-        cfg: MatchConfig,
-        leaders: &[c6_rules::Leader],
-        minors: crate::CityStateSelection<'_>,
-    ) -> Result<Self, crate::CityStateSelectionError> {
-        Self::new_stock_with_options(cfg, leaders, minors, Default::default())
-    }
-
-    /// Choose map-generation options without overriding the caller's roster.
-    pub fn new_stock_with_options(
-        cfg: MatchConfig,
-        leaders: &[c6_rules::Leader],
-        minors: crate::CityStateSelection<'_>,
-        options: crate::MapOptions,
-    ) -> Result<Self, crate::CityStateSelectionError> {
-        Self::new_stock_with_options_at_speed(cfg, leaders, minors, options, GameSpeed::Standard)
-    }
-    pub fn new_stock_with_options_at_speed(
-        cfg: MatchConfig,
-        leaders: &[c6_rules::Leader],
-        minors: crate::CityStateSelection<'_>,
-        options: crate::MapOptions,
-        speed: GameSpeed,
-    ) -> Result<Self, crate::CityStateSelectionError> {
-        let rules = stock_rules();
-        let state = crate::world::generate_at_speed(rules, cfg, leaders, minors, options, speed)?;
-        let mut sim = Self::from_parts(Arc::clone(rules), state);
-        sim.initialize_match();
-        Ok(sim)
-    }
-
-    /// Assign one explicit team ID per major, in seat order. The stock
-    /// setup phase pairs teammates after placing all starting positions.
-    pub fn new_stock_with_teams(
-        cfg: MatchConfig,
-        leaders: &[c6_rules::Leader],
-        minors: crate::CityStateSelection<'_>,
-        options: crate::MapOptions,
-        teams: &[c6_core::TeamId],
-    ) -> Result<Self, TeamMatchError> {
-        Self::new_stock_with_teams_at_speed(
-            cfg,
-            leaders,
-            minors,
-            options,
-            teams,
-            GameSpeed::Standard,
-        )
-    }
-    pub fn new_stock_with_teams_at_speed(
-        cfg: MatchConfig,
-        leaders: &[c6_rules::Leader],
-        minors: crate::CityStateSelection<'_>,
-        options: crate::MapOptions,
-        teams: &[c6_core::TeamId],
-        speed: GameSpeed,
-    ) -> Result<Self, TeamMatchError> {
-        Self::new_stock_with_setup(
-            cfg,
-            crate::StockSetup {
-                leaders,
-                minors,
-                options,
-                teams: Some(teams),
-                speed,
-                ..Default::default()
-            },
-        )
-    }
-
-    /// Configure speed, team membership and each participant's handicap
-    /// before placing starting units and initializing their sight.
     pub fn new_stock_with_setup(
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
     ) -> Result<Self, TeamMatchError> {
-        let rules = stock_rules();
-        let mut state =
-            crate::world::generate_seats(rules, cfg, setup).map_err(TeamMatchError::CityStates)?;
-        if let Some(teams) = setup.teams {
-            state
-                .world_mut(&mut crate::SimRuntime::setup())
-                .initialize_teams(teams)
-                .map_err(TeamMatchError::Teams)?;
-        }
-        state
-            .world_mut(&mut crate::SimRuntime::setup())
-            .set_victory_options(setup.victories);
-        let mut sim = Self::from_parts(Arc::clone(rules), state);
+        let state = crate::world::generate(cfg, setup)?;
+        let mut sim = Self::from_parts(cfg.content.compiled().clone(), state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -241,23 +122,17 @@ impl Simulator {
     /// pre-activation opening can set the synchronized random stream.
     #[cfg(feature = "native-replay")]
     pub fn from_recorded_map(
-        rules: Arc<CompiledRules>,
         mut state: GameState,
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
         starts: &[c6_core::PlotId],
         opening_rng: c6_core::StockRng,
     ) -> Result<Self, TeamMatchError> {
-        crate::world::populate_recording(&rules, &mut state, cfg, setup, starts)
-            .map_err(TeamMatchError::CityStates)?;
-        let mut context = crate::SimRuntime::setup();
-        let mut world = state.world_with_rules(&rules, &mut context);
-        if let Some(teams) = setup.teams {
-            world
-                .initialize_teams(teams)
-                .map_err(TeamMatchError::Teams)?;
-        }
-        world.set_victory_options(setup.victories);
+        let rules = cfg.content.compiled().clone();
+        state.content = cfg.content;
+        let mut context = SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
+        crate::world::populate_recording(&mut world, cfg, setup, starts)?;
         if world.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut world);
         }
@@ -340,7 +215,9 @@ impl Simulator {
         Ok(())
     }
 
+    /// Initialize a new scenario. Resuming a snapshot must never repeat setup draws.
     pub fn from_parts(rules: Arc<CompiledRules>, mut state: GameState) -> Self {
+        state.content = rules.content;
         let mut context = SimRuntime::setup();
         let mut w = state.world_with_rules(&rules, &mut context);
         if w.state().pantheon_founder().is_none() {
@@ -348,6 +225,14 @@ impl Simulator {
         }
         progression::research::initialize(&mut w);
         progression::great_people::initialize(&mut w);
+        Self::attach(rules, state)
+    }
+
+    pub fn from_snapshot(state: GameState) -> Self {
+        Self::attach(state.content.compiled().clone(), state)
+    }
+
+    fn attach(rules: Arc<CompiledRules>, state: GameState) -> Self {
         let runtime = SimRuntime::live(&state, &rules);
         Self {
             rules,
@@ -366,15 +251,6 @@ impl Simulator {
             #[cfg(feature = "native-replay")]
             initial_danger: None,
         }
-    }
-
-    pub fn from_snapshot(mut state: GameState) -> Self {
-        let rules = stock_rules();
-        let mut context = SimRuntime::setup();
-        let mut w = state.world_with_rules(rules, &mut context);
-        w.extend_catalog();
-        crate::world::barbarians::refresh_conversion(&mut w);
-        Self::from_parts(Arc::clone(rules), state)
     }
 
     pub fn with_runtime_verification(mut self, enabled: bool) -> Self {

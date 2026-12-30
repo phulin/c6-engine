@@ -8,10 +8,16 @@ use std::cmp::Reverse;
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];
 
 fn start() -> MatchRunner {
-    stock_heuristic_runner(Simulator::new_stock_with_leaders(
-        MatchConfig::default(),
-        &LEADERS,
-    ))
+    stock_heuristic_runner(
+        Simulator::new_stock_with_setup(
+            MatchConfig::default(),
+            c6_sim::StockSetup {
+                leaders: &LEADERS,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    )
 }
 
 fn check_result(sim: &Simulator) {

@@ -16,8 +16,15 @@ fn next_round(sim: &mut Simulator) {
 }
 
 fn open(leader: Leader) -> (Simulator, CityId) {
-    let mut sim = Simulator::new_stock_with_leaders(MatchConfig::default(), &[leader])
-        .with_runtime_verification(true);
+    let mut sim = Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        c6_sim::StockSetup {
+            leaders: &[leader],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true);
     let settler = sim.state().players().get(A).unwrap().units[0];
     if leader == Leader::Kupe {
         let start = sim.state().units().get(settler).unwrap();
@@ -225,8 +232,15 @@ fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
             ..Default::default()
         };
         let run = |verify| {
-            let sim =
-                Simulator::new_stock_with_leaders(cfg, pair).with_runtime_verification(verify);
+            let sim = Simulator::new_stock_with_setup(
+                cfg,
+                c6_sim::StockSetup {
+                    leaders: pair,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .with_runtime_verification(verify);
             let mut runner = c6_ai::stock_heuristic_runner(sim);
             let stats = runner.run_until(60).unwrap_or_else(|e| {
                 panic!("{pair:?} at turn {}: {e:?}", runner.sim.state().turn())

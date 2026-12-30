@@ -11,7 +11,14 @@ fn main() {
         "{leaders:?} on {:?}, seed {}, map seed {}",
         cfg.profile, cfg.seed, cfg.map_seed
     );
-    let sim = Simulator::new_stock_with_leaders(cfg, &leaders);
+    let sim = Simulator::new_stock_with_setup(
+        cfg,
+        c6_sim::StockSetup {
+            leaders: &leaders,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     for (_, player) in sim.state().players().iter() {
         if let Some(identity) = player.city_state {
             println!("City-state: {identity:?}");

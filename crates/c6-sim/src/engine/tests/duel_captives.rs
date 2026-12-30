@@ -70,10 +70,14 @@ fn refresh(w: &mut WorldMut<'_>) -> SimRuntime {
 #[test]
 fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
     let r = stock_rules();
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let founder = |s: &GameState, owner| {
         s.units()

@@ -27,7 +27,14 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
         ..Default::default()
     };
     let sim = Simulator::new_stock_with_setup(cfg, setup).unwrap();
-    let default = Simulator::new_stock_with_leaders(cfg, setup.leaders);
+    let default = Simulator::new_stock_with_setup(
+        cfg,
+        c6_sim::StockSetup {
+            leaders: setup.leaders,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let s = sim.state();
     assert_eq!(s.rng().map, default.state().rng().map);
     let unique = sim

@@ -147,10 +147,14 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     use c6_sim::state::climate::Fuel;
     use c6_view::climate::{FloodProtection, FuelFootprint};
     let r = stock_rules();
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

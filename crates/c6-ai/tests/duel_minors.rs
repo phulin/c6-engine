@@ -120,10 +120,14 @@ fn settle_and_approach(sim: &mut Simulator, first_minor: PlayerId) {
 }
 
 fn opening() -> Simulator {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .with_runtime_verification(true);
     settle_and_approach(&mut sim, AYUTTHAYA);
     contact(
@@ -254,11 +258,14 @@ fn first_contacts_quests_influence_and_city_bonuses() {
 #[test]
 fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
     let bologna = PlayerId::new(3);
-    let mut sim = Simulator::new_stock_with_roster(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        c6_sim::CityStateSelection {
-            seats: &[Some(CityState::Ayutthaya), Some(CityState::Bologna)],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            minors: c6_sim::CityStateSelection {
+                seats: &[Some(CityState::Ayutthaya), Some(CityState::Bologna)],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -294,11 +301,14 @@ fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
 #[test]
 fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
     let mohenjo = PlayerId::new(2);
-    let mut sim = Simulator::new_stock_with_roster(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        c6_sim::CityStateSelection {
-            seats: &[Some(CityState::MohenjoDaro), Some(CityState::Zanzibar)],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            minors: c6_sim::CityStateSelection {
+                seats: &[Some(CityState::MohenjoDaro), Some(CityState::Zanzibar)],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -459,10 +469,14 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
 
 #[test]
 fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

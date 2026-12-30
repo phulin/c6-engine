@@ -179,10 +179,14 @@ fn support_rome(sim: &Simulator, mut vote: Vote) {
 
 #[test]
 fn qin_wins_on_score_after_500_complete_rounds() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(sim.state().game_speed(), GameSpeed::Standard);
     assert_eq!(sim.state().end_turn(), Some(501));
     assert_eq!(sim.state().victory_options(), Default::default());

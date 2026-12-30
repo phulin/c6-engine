@@ -46,7 +46,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             .unwrap();
         assert!(
             report
-                
+
                 .iter()
                 .any(|e| matches!(e, c6_sim::Notice::CityReligion(row)
             if row.city == home && row.change == c6_sim::state::reports::CityReligionChange::Pantheon))

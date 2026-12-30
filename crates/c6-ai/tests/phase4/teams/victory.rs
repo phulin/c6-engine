@@ -209,7 +209,14 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
         turn_limit: 0,
         ..Default::default()
     };
-    let sim = Simulator::new_stock_with_victories(cfg, opts);
+    let sim = Simulator::new_stock_with_setup(
+        cfg,
+        c6_sim::StockSetup {
+            victories: opts,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

@@ -351,10 +351,14 @@ fn check_sources(sim: &Simulator) {
 
 #[test]
 fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut npc = NpcDriver::new();
     let mut rng = sim.state().rng().policy;
     let center = sim.state().board().geometry().plot_at(22, 12).unwrap();

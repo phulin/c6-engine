@@ -26,10 +26,14 @@ fn stage<T>(sim: &mut Simulator, actor: PlayerId, f: impl FnOnce(&mut WorldMut<'
 }
 
 fn duel() -> (Simulator, CityId, CityId) {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let r = stock_rules();
     let [rome, china] = stage(&mut sim, ROME, |w| {
         [ROME, QIN].map(|owner| {

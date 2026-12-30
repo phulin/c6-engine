@@ -22,10 +22,14 @@ pub(super) fn change(
 }
 
 fn duel() -> Simulator {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert!(view(&sim, A).deal_assets(B, A).is_none());
     change(&sim, A, |w| {
         w.set_met(A, B);

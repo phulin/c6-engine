@@ -16,6 +16,7 @@ mod duel;
 
 fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
     let cfg = MatchConfig {
+        content: c6_rules::Content::INSTALLED,
         seed,
         map_seed: seed,
         profile: MapProfile::DuelPangaea,
@@ -105,6 +106,7 @@ fn mid_match_binary_and_json_snapshot_resume_matches_uninterrupted_run() {
 #[test]
 fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
     let mut sim = Simulator::new_stock(MatchConfig {
+        content: c6_rules::Content::INSTALLED,
         seed: 5,
         map_seed: 5,
         profile: MapProfile::DuelPangaea,

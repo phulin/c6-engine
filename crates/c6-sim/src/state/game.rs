@@ -33,7 +33,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 401;
+pub const SNAPSHOT_VERSION: u32 = 402;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +225,7 @@ impl Placements {
 pub struct GameState {
     #[serde(deserialize_with = "read_version")]
     pub(in crate::state) schema_version: u32,
+    pub(crate) content: c6_rules::Content,
     pub(in crate::state) seed: u64,
     pub(in crate::state) map_seed: u64,
     pub(in crate::state) turn: u32,
@@ -377,6 +378,7 @@ impl GameState {
             start_turn,
             custom_turn_limit,
             schema_version: SNAPSHOT_VERSION,
+            content: c6_rules::Content::INSTALLED,
             seed,
             map_seed,
             turn: start_turn,
@@ -984,7 +986,7 @@ impl GameState {
 
     /// Borrow this state with the stock rules. The runtime selects live or detached edits.
     pub fn world_mut<'a>(&'a mut self, runtime: &'a mut crate::SimRuntime) -> WorldMut<'a> {
-        self.world_with_rules(c6_rules::stock_rules(), runtime)
+        self.world_with_rules(self.content.compiled(), runtime)
     }
 
     /// Use the same catalog that was used to create the simulation or forecast.

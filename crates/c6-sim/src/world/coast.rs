@@ -133,7 +133,7 @@ pub(super) fn mark_lowlands(w: &mut WorldMut<'_>) {
 mod tests {
     use super::*;
     use crate::state::GameState;
-    use crate::{MapProfile, MatchConfig, world::generate_game};
+    use crate::{MapProfile, MatchConfig, world::generate};
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
         let mut state = GameState::new(1, 1, 500, Board::new(5, 5, false, Terrain::Grassland), 0);
@@ -159,14 +159,13 @@ mod tests {
     }
     #[test]
     fn coastal_generation_is_deterministic_and_groups_the_highest_scoring_45_percent() {
-        let r = c6_rules::stock_rules();
         for profile in [MapProfile::DuelPangaea, MapProfile::StandardContinents] {
             let cfg = MatchConfig {
                 profile,
                 ..Default::default()
             };
-            let state = generate_game(r, cfg);
-            let second = generate_game(r, cfg);
+            let state = generate(cfg, Default::default()).unwrap();
+            let second = generate(cfg, Default::default()).unwrap();
             assert_eq!(state.board(), second.board());
             assert_eq!(state.climate(), second.climate());
             assert!(!state.climate().melting_ice.is_empty());

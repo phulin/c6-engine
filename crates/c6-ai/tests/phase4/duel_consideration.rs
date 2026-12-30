@@ -6,10 +6,14 @@ use c6_rules::{Alliance::Research, Leader};
 use c6_sim::state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
 
 pub(super) fn duel() -> Simulator {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let r = stock_rules();
     change(&sim, A, |w| {
         w.set_met(A, B);

@@ -299,20 +299,27 @@ fn reload(sim: &mut Simulator, npc: &mut NpcDriver, rng: &mut Rng) {
 
 #[test]
 fn stonehenge_and_prayers_share_the_two_prophet_offers() {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     check_opening(sim, Zanzibar);
 }
 
 #[test]
 fn bologna_adds_a_prophet_point_for_the_shrine() {
-    let sim = Simulator::new_stock_with_roster(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        c6_sim::CityStateSelection {
-            seats: &[Some(CityState::MohenjoDaro), Some(Bologna)],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            minors: c6_sim::CityStateSelection {
+                seats: &[Some(CityState::MohenjoDaro), Some(Bologna)],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -775,10 +782,14 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
 
 #[test]
 fn qin_converts_rome() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut tried = Vec::new();

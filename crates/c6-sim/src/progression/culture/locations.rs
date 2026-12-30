@@ -242,10 +242,14 @@ fn distribution_rounds_clamps_and_clears_stale_visitors() {
 
 #[test]
 fn negative_alliance_share_borrows_from_whole_tourism() {
-    let mut s = crate::Simulator::new_stock_with_leaders(
+    let mut s = crate::Simulator::new_stock_with_setup(
         Default::default(),
-        &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -287,10 +291,14 @@ fn a_large_ledger_repartitions_tied_places_on_each_distribution() {
 
 #[test]
 fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
-    let mut s = crate::Simulator::new_stock_with_leaders(
+    let mut s = crate::Simulator::new_stock_with_setup(
         Default::default(),
-        &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

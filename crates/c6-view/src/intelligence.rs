@@ -289,10 +289,14 @@ fn opening_agenda_requires_contact_and_open_visibility() {
     use c6_rules::{Leader, OpeningAgenda};
     use c6_sim::Simulator;
     use c6_sim::state::diplomacy::{DiplomaticMission, Representation};
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let [a, b] = [0, 1].map(PlayerId::new);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -353,10 +357,14 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     use c6_rules::{Leader, RandomAgenda::*, modifier::opinion::Opinion::*};
     use c6_sim::Simulator;
     use c6_sim::state::diplomacy::{Deal, DiplomaticMission, Representation, Terms};
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let [a, b] = [0, 1].map(PlayerId::new);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

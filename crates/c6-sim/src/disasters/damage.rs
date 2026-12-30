@@ -429,10 +429,14 @@ pub(super) fn weather(
 fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target() {
     use crate::{Simulator, world::spawn_unit};
 
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -473,10 +477,14 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
         .into_iter()
         .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)
         .unwrap();
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let b = s.board();
     let port = (0..b.plot_count())

@@ -418,10 +418,14 @@ fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
 
 #[test]
 fn duel_desert_floodplain_has_two_food_and_seven_start_fertility() {
-    let sim = crate::Simulator::new_stock_with_leaders(
+    let sim = crate::Simulator::new_stock_with_setup(
         crate::MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let (s, r) = (sim.state(), sim.rules());
     let p = PlotId::new(762);
     assert_eq!(s.board().terrain(p), Terrain::Desert);

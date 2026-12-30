@@ -11,7 +11,14 @@ use c6_sim::state::{
 };
 
 fn start() -> Simulator {
-    Simulator::new_stock_with_leaders(Default::default(), &[Leader::Trajan, Leader::QinShiHuang])
+    Simulator::new_stock_with_setup(
+        Default::default(),
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap()
 }
 
 fn restore(s: &GameState) -> Simulator {

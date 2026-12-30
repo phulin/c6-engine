@@ -33,10 +33,14 @@ fn unavailable(s: &GameState) {
 fn routed_conversion_relays_before_production_then_growth_and_governor_change_loyalty() {
     let r = stock_rules();
     // Leave the other settlers in place to isolate domestic spread.
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

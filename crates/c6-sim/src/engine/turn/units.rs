@@ -635,10 +635,14 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     use crate::combat::{self, Approach, CombatError};
     use c6_rules::{AttackMode::*, Leader};
 
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         crate::world::MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
     sim.world_mut().edit_unit(id, |u| u.attacks_remaining = 0);

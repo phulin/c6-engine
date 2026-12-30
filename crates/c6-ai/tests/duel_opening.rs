@@ -5,10 +5,16 @@ use c6_sim::{MatchConfig, Simulator};
 // before either the major orders or the first camp placement.
 #[test]
 fn duel_first_two_camps_follow_the_opening_draws() {
-    let mut runner = c6_ai::stock_heuristic_runner(Simulator::new_stock_with_leaders(
-        MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    ));
+    let mut runner = c6_ai::stock_heuristic_runner(
+        Simulator::new_stock_with_setup(
+            MatchConfig::default(),
+            c6_sim::StockSetup {
+                leaders: &[Leader::Trajan, Leader::QinShiHuang],
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
     assert!(runner.sim.state().camps().is_empty());
     let initial = runner.sim.state().rng().gameplay;
     assert_eq!((initial.call_count(), initial.seed()), (919, 1541861808));
@@ -49,10 +55,14 @@ fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
     use c6_ai::NpcDriver;
     use c6_sim::Command;
     use c6_sim::state::{PlayerKind, ProductionItem};
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut npc = NpcDriver::new();
     let monument = ProductionItem::Building(c6_core::BuildingKind::Monument);
     let builder = ProductionItem::Unit(c6_core::UnitKind::Builder);

@@ -5,18 +5,22 @@ use c6_sim::MovementOrder;
 use c6_sim::{CityStatePool, CityStateSelection, CityStateSelectionError as Error, MatchConfig};
 
 fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Error> {
-    let rules = stock_rules();
-    c6_sim::world::generate_with_roster(
-        rules,
+    c6_sim::world::generate(
         MatchConfig {
             seed: 77,
             map_seed: 123,
             city_states: count,
             ..Default::default()
         },
-        &[],
-        selection,
+        c6_sim::StockSetup {
+            minors: selection,
+            ..Default::default()
+        },
     )
+    .map_err(|e| match e {
+        c6_sim::TeamMatchError::CityStates(e) => e,
+        _ => unreachable!(),
+    })
 }
 
 fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) -> u32 {
@@ -195,11 +199,13 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
         city_states: 1,
         ..Default::default()
     };
-    let sim = Simulator::new_stock_with_roster(
+    let sim = Simulator::new_stock_with_setup(
         config,
-        &[],
-        CityStateSelection {
-            seats: &[Some(Wolin)],
+        c6_sim::StockSetup {
+            minors: CityStateSelection {
+                seats: &[Some(Wolin)],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )

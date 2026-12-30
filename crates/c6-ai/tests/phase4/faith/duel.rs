@@ -29,10 +29,14 @@ fn choices(sim: &Simulator, actor: PlayerId) -> Vec<BeliefId> {
 
 #[test]
 fn stock_duel_rotates_before_income_and_waits_for_the_first_capital() {
-    let base = Simulator::new_stock_with_leaders(
+    let base = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(base.state().pantheon_founder(), Some(A));
     let mut sim = resume(&base, |w| {
         w.player_mut(A).unwrap().set_faith(8000);

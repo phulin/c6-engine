@@ -109,10 +109,14 @@ fn decisions_follow_final_recipient_slots_even_when_gifts_arrive_in_reverse() {
 
 #[test]
 fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor() {
-    let s = Simulator::new_stock_with_leaders(
+    let s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let rules = stock_rules();
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

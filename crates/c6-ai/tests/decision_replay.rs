@@ -12,10 +12,16 @@ const THROUGH: u32 = 12;
 type Entry = (PlayerId, PlayerKind, Decision, bool);
 
 fn start() -> MatchRunner {
-    stock_heuristic_runner(Simulator::new_stock_with_leaders(
-        MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    ))
+    stock_heuristic_runner(
+        Simulator::new_stock_with_setup(
+            MatchConfig::default(),
+            c6_sim::StockSetup {
+                leaders: &[Leader::Trajan, Leader::QinShiHuang],
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    )
 }
 
 fn resume(checkpoint: MatchSnapshot) -> MatchRunner {

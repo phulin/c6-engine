@@ -77,10 +77,14 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
 
 #[test]
 fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut start = None;

@@ -531,10 +531,14 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
 #[test]
 fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
     use c6_rules::Leader;
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut draws = Vec::new();
     for (turn, calls, scout) in [(1, 928, 807), (2, 942, 760), (3, 955, 758)] {
@@ -584,10 +588,14 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
 #[test]
 fn duel_scout_retreats_after_the_first_attack_and_is_lost_in_the_opening() {
     use c6_rules::Leader;
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     for (turn, plot, hp) in [(6, 624, 100), (7, 625, 50)] {
         runner.run_until(turn).unwrap();
@@ -606,10 +614,14 @@ fn duel_scout_retreats_after_the_first_attack_and_is_lost_in_the_opening() {
 #[test]
 fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_raid() {
     use c6_rules::Leader;
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // The naval outpost spots Rome before the melee outpost spots Qin.
     // Neither settler moves before founding its capital.
     let mut runner = c6_ai::stock_heuristic_runner(sim);

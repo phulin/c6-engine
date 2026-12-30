@@ -120,10 +120,14 @@ fn restore(s: MatchSnapshot) -> MatchRunner {
 
 #[test]
 fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut game = MatchRunner::new(sim, vec![]);
     game.run_until(2).unwrap();
     let seed = game.snapshot();

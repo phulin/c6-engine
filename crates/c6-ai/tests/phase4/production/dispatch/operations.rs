@@ -238,10 +238,14 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
 // industrial infrastructure, research and a final production credit.
 fn rome() -> (GameState, CityId) {
     let r = stock_rules();
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let settler = sim
         .state()
         .players()

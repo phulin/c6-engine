@@ -918,10 +918,14 @@ pub(super) fn fortification(turns: u8) -> i32 {
 #[test]
 fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
     use c6_rules::Leader;
-    let sim = crate::Simulator::new_stock_with_leaders(
+    let sim = crate::Simulator::new_stock_with_setup(
         crate::MatchConfig::default(),
-        &[Leader::Tomyris, Leader::Trajan],
-    );
+        crate::StockSetup {
+            leaders: &[Leader::Tomyris, Leader::Trajan],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut s = sim.state().clone();
     let warrior = |owner| {
         s.players()
@@ -964,10 +968,14 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
 #[test]
 fn hojo_uses_the_tile_under_attack_for_the_coastal_bonus() {
     use c6_rules::Leader;
-    let sim = crate::Simulator::new_stock_with_leaders(
+    let sim = crate::Simulator::new_stock_with_setup(
         crate::MatchConfig::default(),
-        &[Leader::Hojo, Leader::Trajan],
-    );
+        crate::StockSetup {
+            leaders: &[Leader::Hojo, Leader::Trajan],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let s = sim.state();
     let warrior = |owner| {
         *s.players()

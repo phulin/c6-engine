@@ -62,10 +62,14 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let mut sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .with_runtime_verification(true);
     for (owner, expected) in [
         (A, None),

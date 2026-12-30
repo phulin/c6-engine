@@ -52,10 +52,14 @@ fn duel_on<T>(
     setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T,
     accept: impl Fn(&Board, [PlotId; 3]) -> bool,
 ) -> (Simulator, T) {
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let b = s.board();
     let g = b.geometry();

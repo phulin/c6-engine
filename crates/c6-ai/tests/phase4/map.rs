@@ -279,12 +279,13 @@ fn generation_options_preserve_default_matches_and_deterministically_change_depo
     use c6_sim::{MapOptions, ResourceAbundance};
     let cfg = MatchConfig::default();
     let generate = |resources| {
-        Simulator::new_stock_with_options(
+        Simulator::new_stock_with_setup(
             cfg,
-            &[],
-            Default::default(),
-            MapOptions {
-                resources,
+            c6_sim::StockSetup {
+                options: MapOptions {
+                    resources,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )
@@ -318,12 +319,13 @@ fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
     let standard = Simulator::new_stock(cfg);
     for starts in [StartPosition::Balanced, StartPosition::Legendary] {
         let make = || {
-            Simulator::new_stock_with_options(
+            Simulator::new_stock_with_setup(
                 cfg,
-                &[],
-                Default::default(),
-                MapOptions {
-                    starts,
+                c6_sim::StockSetup {
+                    options: MapOptions {
+                        starts,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             )
@@ -355,13 +357,13 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     // also samples gameplay events whose eligibility depends on terrain.
     let rules = c6_rules::stock_rules();
     let make = |rainfall| {
-        c6_sim::world::generate_with_options(
-            rules,
+        c6_sim::world::generate(
             MatchConfig::default(),
-            &[],
-            Default::default(),
-            MapOptions {
-                rainfall,
+            c6_sim::StockSetup {
+                options: MapOptions {
+                    rainfall,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )
@@ -417,8 +419,16 @@ fn layered_map_options_preserve_random_streams_across_replay_and_restore() {
             rainfall: Rainfall::Random,
             starts: StartPosition::Balanced,
         };
-        let make =
-            || Simulator::new_stock_with_options(config, &[], Default::default(), options).unwrap();
+        let make = || {
+            Simulator::new_stock_with_setup(
+                config,
+                c6_sim::StockSetup {
+                    options,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+        };
         let sim = make();
         let bytes = bincode::serialize(sim.state()).unwrap();
         let resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());

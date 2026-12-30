@@ -4,7 +4,7 @@ use c6_core::{EntityId, PlotId};
 use c6_rules::{CityState, CityStatePool, Feature, Leader, stock_rules};
 use c6_sim::world::{
     CityStateSelection, MapOptions, MatchConfig, Rainfall, ResourceAbundance, SeaLevel,
-    StartPosition, Temperature, WorldAge, generate_with_options,
+    StartPosition, Temperature, WorldAge, generate,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -112,7 +112,16 @@ fn main() {
         pool,
         ..Default::default()
     };
-    let mut state = generate_with_options(&rules, cfg, &input.leaders, minors, options).unwrap();
+    let mut state = generate(
+        cfg,
+        c6_sim::StockSetup {
+            leaders: &input.leaders,
+            minors,
+            options,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Map generation places the units. Match initialization then publishes sight.
     c6_sim::visibility::refresh_all(
         &mut state.world_with_rules(&rules, &mut c6_sim::SimRuntime::setup()),

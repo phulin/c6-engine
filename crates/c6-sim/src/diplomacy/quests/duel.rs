@@ -11,11 +11,14 @@ const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
 fn duel() -> GameState {
-    let sim = Simulator::new_stock_with_roster(
+    let sim = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        crate::CityStateSelection {
-            seats: &[None, None],
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            minors: crate::CityStateSelection {
+                seats: &[None, None],
+                ..Default::default()
+            },
             ..Default::default()
         },
     )

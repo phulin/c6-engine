@@ -9,8 +9,15 @@ const CHINA: PlayerId = PlayerId::new(1);
 const BANK: PlotId = PlotId::new(429);
 
 fn opening() -> GameState {
-    Simulator::new_stock_with_leaders(Default::default(), &[Leader::Trajan, Leader::QinShiHuang])
-        .snapshot()
+    Simulator::new_stock_with_setup(
+        Default::default(),
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .snapshot()
 }
 
 #[test]

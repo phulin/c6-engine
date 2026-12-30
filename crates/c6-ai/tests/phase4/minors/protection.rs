@@ -184,10 +184,14 @@ fn replay(s: MatchSnapshot, actor: PlayerId) -> (MatchSnapshot, Vec<Command>) {
 #[test]
 fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_refit() {
     let mut runner = MatchRunner::new(
-        Simulator::new_stock_with_leaders(
+        Simulator::new_stock_with_setup(
             Default::default(),
-            &[Leader::Trajan, Leader::QinShiHuang],
-        ),
+            c6_sim::StockSetup {
+                leaders: &[Leader::Trajan, Leader::QinShiHuang],
+                ..Default::default()
+            },
+        )
+        .unwrap(),
         vec![],
     );
     runner.run_until(2).unwrap();

@@ -4,10 +4,14 @@ use c6_rules::Leader;
 use c6_sim::{MatchConfig, MovementOrder};
 
 fn opening() -> (Simulator, PlayerId) {
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         MatchConfig::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .with_runtime_verification(true);
     loop {
         let actor = s.state().active_player();

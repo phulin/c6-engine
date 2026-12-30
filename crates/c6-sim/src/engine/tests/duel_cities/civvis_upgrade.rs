@@ -56,12 +56,13 @@ fn formation(n: i8) -> MilitaryFormation {
 }
 
 fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
-    let mut s = Simulator::new_stock_with_options_at_speed(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-        Default::default(),
-        Default::default(),
-        speed,
+        crate::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            speed,
+            ..Default::default()
+        },
     )
     .unwrap()
     .snapshot();

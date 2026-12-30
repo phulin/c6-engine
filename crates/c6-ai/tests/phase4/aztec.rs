@@ -32,8 +32,15 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         (r.unit(k).cost, r.unit(k).melee, r.unit(k).upgrade_to),
         (65, 28, Some(UnitKind::Swordsman))
     );
-    let mut sim = Simulator::new_stock_with_leaders(Default::default(), &[Leader::Montezuma])
-        .with_runtime_verification(true);
+    let mut sim = Simulator::new_stock_with_setup(
+        Default::default(),
+        c6_sim::StockSetup {
+            leaders: &[Leader::Montezuma],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true);
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(sim.state().units().get(p.units[1]).unwrap().kind, k);
     let settler = p.units[0];

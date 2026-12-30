@@ -12,10 +12,14 @@ use c6_view::{
 #[test]
 fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     let r = stock_rules();
-    let mut s = Simulator::new_stock_with_leaders(
+    let mut s = Simulator::new_stock_with_setup(
         Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);

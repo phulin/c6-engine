@@ -246,6 +246,7 @@ mod tests {
     #[test]
     fn full_self_play_match_with_runtime_oracle_and_determinism() {
         let cfg = MatchConfig {
+            content: c6_rules::Content::INSTALLED,
             seed: 99,
             map_seed: 99,
             profile: MapProfile::Custom {

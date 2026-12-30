@@ -87,10 +87,24 @@ fn setup_preserves_explicit_turn_limit_and_stock_is_opt_in() {
         Simulator::new_stock(cfg).state().game_speed(),
         GameSpeed::Standard
     );
-    let quick = Simulator::new_stock_at_speed(cfg, GameSpeed::Quick);
+    let quick = Simulator::new_stock_with_setup(
+        cfg,
+        c6_sim::StockSetup {
+            speed: GameSpeed::Quick,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(quick.state().turn_limit(), 97);
     let speed = GameSpeed::Online;
-    let sim = Simulator::new_stock_at_speed(cfg.with_stock_turn_limit(speed), speed);
+    let sim = Simulator::new_stock_with_setup(
+        cfg.with_stock_turn_limit(speed),
+        c6_sim::StockSetup {
+            speed,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(sim.state().turn_limit(), 250);
     let restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),

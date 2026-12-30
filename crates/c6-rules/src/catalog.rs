@@ -13,7 +13,7 @@ use c6_core::{
     BuildingKind, CivicKind, DistrictKind, ImprovementKind, ProjectKind, ResourceKind, TechKind,
     UnitKind, Yields,
 };
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, OnceLock};
 
 fn terrain_mask(terrains: &[Terrain]) -> u8 {
     terrains.iter().fold(0u8, |m, &t| m | (1u8 << (t as u8)))
@@ -287,10 +287,32 @@ pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
     Arc::new(CompiledRules::new(r))
 }
 
-static STOCK: LazyLock<Arc<CompiledRules>> = LazyLock::new(build_stock_rules);
+impl Content {
+    /// Compile each selection once, shared by generated and restored matches.
+    pub fn compiled(self) -> &'static Arc<CompiledRules> {
+        static RULES: [OnceLock<Arc<CompiledRules>>; 32] = [const { OnceLock::new() }; 32];
+        let Self {
+            monopolies,
+            ethiopia,
+            maya_gran_colombia,
+            babylon,
+            vietnam_kublai_khan,
+        } = self;
+        let index = [
+            monopolies,
+            ethiopia,
+            maya_gran_colombia,
+            babylon,
+            vietnam_kublai_khan,
+        ]
+        .into_iter()
+        .fold(0usize, |mask, flag| (mask << 1) | flag as usize);
+        RULES[index].get_or_init(|| build_stock_rules_with_content(self))
+    }
+}
 
 pub fn stock_rules() -> &'static Arc<CompiledRules> {
-    &STOCK
+    Content::INSTALLED.compiled()
 }
 
 #[cfg(test)]
