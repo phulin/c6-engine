@@ -37,10 +37,8 @@ fn claims(b_balance: i32) -> Simulator {
         found(w, B, 15);
         w.add_city_building(city, BuildingKind::Amphitheater);
         for (actor, balance) in [(A, 5900), (B, b_balance)] {
-            {
-                w.set_human_difficulty(actor, Some(Difficulty::Prince));
-                w.set_gold(actor, 150000);
-            };
+            w.set_human_difficulty(actor, Some(Difficulty::Prince));
+            w.set_gold(actor, 150000);
             w.change_person_points(actor, G::Writer, balance);
         }
         settle_great_people(w, A);
@@ -191,13 +189,9 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.complete_wonder(c6_core::WonderKind::Oracle, city, plot(3));
-        {
-            w.set_leader(A, Some(Leader::Pedro));
-        };
-        {
-            w.set_faith(A, 33800);
-            w.set_gold(A, 64999);
-        };
+        w.set_leader(A, Some(Leader::Pedro));
+        w.set_faith(A, 33800);
+        w.set_gold(A, 64999);
         w.change_person_points(A, G::Scientist, 3099);
     });
     let c = choice(&sim, A, G::Scientist).unwrap();
@@ -344,12 +338,10 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             },
         );
         w.set_leader(A, Some(Leader::Mvemba));
-        {
-            w.push_congress_resolution(Resolution {
-                target: Target::GreatPeople(G::Artist),
-                support: false,
-            });
-        };
+        w.add_congress_resolution(Resolution {
+            target: Target::GreatPeople(G::Artist),
+            support: false,
+        });
         settle_great_people(w, A);
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
@@ -591,16 +583,10 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
             found(w, B, 15);
             w.add_city_building(city, BuildingKind::Library);
             for actor in [A, B] {
-                {
-                    w.set_human_difficulty(actor, Some(Difficulty::Prince))
-                };
+                w.set_human_difficulty(actor, Some(Difficulty::Prince));
             }
-            {
-                w.set_leader(B, Some(Leader::Pedro));
-            };
-            {
-                w.set_gold(B, 150000);
-            };
+            w.set_leader(B, Some(Leader::Pedro));
+            w.set_gold(B, 150000);
             w.change_person_points(A, G::Scientist, 5900);
             w.change_person_points(B, G::Scientist, balance);
             settle_great_people(w, A);

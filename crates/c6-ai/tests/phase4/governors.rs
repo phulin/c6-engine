@@ -6,15 +6,13 @@ use c6_sim::{DiplomacyOrder, ProgressionOrder};
 use c6_sim::{modifiers::Evaluation, progression};
 
 pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
-    {
-        w.set_governor_assignment(A, g, city);
-        w.set_governor_earned(A, g, 1);
-        for &title in titles {
-            assert_eq!(title.governor(), g);
-            w.add_governor_earned_bits(A, g, title.bit());
-        }
-        w.add_governor_site(A, g, city, turns);
-    };
+    w.set_governor_assignment(A, g, city);
+    w.set_governor_earned(A, g, 1);
+    for &title in titles {
+        assert_eq!(title.governor(), g);
+        w.add_governor_earned_bits(A, g, title.bit());
+    }
+    w.add_governor_site(A, g, city, turns);
 }
 
 #[test]
@@ -307,19 +305,17 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 if revealed {
                     spawn(w, A, UnitKind::Warrior, 12);
                 }
-                {
-                    w.set_governor_titles(A, 1);
-                    w.set_envoys_available(A, 1);
-                    w.add_active_policy(
-                        A,
-                        rules
-                            .policies
-                            .iter()
-                            .find(|p| p.key == "diplomatic_league")
-                            .unwrap()
-                            .kind,
-                    );
-                };
+                w.set_governor_titles(A, 1);
+                w.set_envoys_available(A, 1);
+                w.add_active_policy(
+                    A,
+                    rules
+                        .policies
+                        .iter()
+                        .find(|p| p.key == "diplomatic_league")
+                        .unwrap()
+                        .kind,
+                );
                 city
             },
         );
@@ -449,10 +445,8 @@ fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() 
             for id in [A, B] {
                 w.set_met(id, C);
                 w.add_envoys(id, C, 1);
-                {
-                    w.set_governor_assignment(id, G::Amani, city);
-                    w.add_governor_site(id, G::Amani, city, 5);
-                };
+                w.set_governor_assignment(id, G::Amani, city);
+                w.add_governor_site(id, G::Amani, city, 5);
             }
             city
         },

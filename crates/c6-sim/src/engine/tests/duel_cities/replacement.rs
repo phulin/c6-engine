@@ -149,9 +149,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         economy::create_building(&mut w, city, kind);
     }
     w.set_trade_capacity(CHINA, 1);
-    {
-        w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements))
-    };
+    w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements));
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, site, None);
     works::relic(
         &mut w,

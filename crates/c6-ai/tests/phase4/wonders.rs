@@ -79,11 +79,9 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
-        {
-            w.set_science_overflow(A, 200);
-            w.set_culture_overflow(A, 300);
-            w.set_lifetime_culture(A, 123);
-        };
+        w.set_science_overflow(A, 200);
+        w.set_culture_overflow(A, 300);
+        w.set_lifetime_culture(A, 123);
         build(w, city, "oxford_university", 2);
         build(w, city, "bolshoi_theatre", 4);
     });
@@ -120,9 +118,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         };
         w.set_terrain(plot(3), Terrain::Desert, true);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        {
-            w.grant_tech(A, c6_core::TechKind::IronWorking)
-        };
+        w.grant_tech(A, c6_core::TechKind::IronWorking);
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
             (Terrain::Desert, false, false),
@@ -182,9 +178,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         let foreign = found(w, B, 9);
         w.claim_plot_for_city(city, plot(4));
         w.claim_plot_for_city(foreign, plot(5));
-        {
-            w.grant_tech(A, r.wonder(kind).prereq_tech.unwrap())
-        };
+        w.grant_tech(A, r.wonder(kind).prereq_tech.unwrap());
         let valid = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!valid(w));
         w.set_terrain(plot(4), Terrain::Coast, false);
@@ -362,10 +356,8 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
         let foreign = spawn(w, B, UnitKind::Missionary, 5);
         let civilian = spawn(w, A, UnitKind::Builder, 6);
         for id in [guru, other, foreign, civilian] {
-            {
-                w.set_unit_hp(id, if id == guru { 90 } else { 10 });
-                w.set_unit_religion(id, Some(if id == other { them } else { us }));
-            };
+            w.set_unit_hp(id, if id == guru { 90 } else { 10 });
+            w.set_unit_religion(id, Some(if id == other { them } else { us }));
         }
         (guru, other, foreign, civilian)
     });
@@ -582,9 +574,7 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             assert!(w.state().units().get(infantry).unwrap().can_promote());
             assert!(!w.state().units().get(robot).unwrap().can_promote());
             for p in [A, B] {
-                {
-                    w.grant_civic(p, CivicKind::EarlyEmpire)
-                };
+                w.grant_civic(p, CivicKind::EarlyEmpire);
             }
             w.set_city_hp(city, 1);
             (

@@ -87,11 +87,9 @@ fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defense
             w.set_improvement_pillaged(plot(8), pillaged);
             let a = spawn(w, A, UnitKind::Warrior, 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            {
-                w.set_unit_hp(a, 90);
-                w.set_unit_xp(a, 10);
-                w.set_unit_fortified_turns(a, 1);
-            };
+            w.set_unit_hp(a, 90);
+            w.set_unit_xp(a, 10);
+            w.set_unit_fortified_turns(a, 1);
             w.set_unit_hp(b, hp);
             (a, b)
         });
@@ -114,10 +112,8 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         let (mut sim, a) = scenario(&[Major, Major], |w| {
             duel(w);
             let a = spawn(w, A, UnitKind::Warrior, 6);
-            {
-                w.set_unit_hp(a, start_hp);
-                w.set_unit_xp(a, 15);
-            };
+            w.set_unit_hp(a, start_hp);
+            w.set_unit_xp(a, 15);
             a
         });
         if moved {
@@ -160,25 +156,19 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
 fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or_recovery() {
     let (mut sim, (primary, reinforcement)) = scenario(&[Major, Major], |w| {
         duel(w);
-        {
-            w.grant_civic(A, c6_core::CivicKind::Nationalism)
-        };
+        w.grant_civic(A, c6_core::CivicKind::Nationalism);
         let a = spawn(w, A, UnitKind::Warrior, 7);
         let b = spawn(w, A, UnitKind::Warrior, 8);
-        {
-            w.set_unit_fortified_turns(a, 2);
-            w.set_unit_hp(a, 40);
-            w.set_unit_xp(a, 14);
-        };
-        {
-            w.set_unit_movement(b, MovementPoints::ZERO);
-            w.set_unit_acted(b, true);
-            w.set_unit_eligible_to_heal(b, false);
-            w.set_unit_hp(b, 61);
-            w.set_unit_xp(b, 45);
-            w.set_unit_level(b, 1);
-            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
-        };
+        w.set_unit_fortified_turns(a, 2);
+        w.set_unit_hp(a, 40);
+        w.set_unit_xp(a, 14);
+        w.set_unit_movement(b, MovementPoints::ZERO);
+        w.set_unit_acted(b, true);
+        w.set_unit_eligible_to_heal(b, false);
+        w.set_unit_hp(b, 61);
+        w.set_unit_xp(b, 45);
+        w.set_unit_level(b, 1);
+        w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
         (a, b)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -216,12 +206,10 @@ fn promoted_minor_defends_against_barbarians_at_soft_cap_then_locks_xp() {
         w.set_war(A, B, true);
         let archers = [7, 9, 10].map(|x| spawn(w, A, UnitKind::Archer, x));
         let b = spawn(w, B, UnitKind::Warrior, 8);
-        {
-            w.set_unit_level(b, 1);
-            w.set_unit_xp(b, 43);
-            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
-            w.set_unit_fortified_turns(b, 2);
-        };
+        w.set_unit_level(b, 1);
+        w.set_unit_xp(b, 43);
+        w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
+        w.set_unit_fortified_turns(b, 2);
         w.set_unit_experience_percent(b, 100);
         (archers, b)
     });
@@ -261,10 +249,8 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
         duel(w);
         let a = spawn(w, A, UnitKind::Warrior, 7);
         land_promotions::learn(w, a, "elite_guard");
-        {
-            w.set_unit_attacks_remaining(a, 2);
-            w.set_unit_fortified_turns(a, 2);
-        };
+        w.set_unit_attacks_remaining(a, 2);
+        w.set_unit_fortified_turns(a, 2);
         spawn(w, B, UnitKind::Warrior, 8);
         a
     });

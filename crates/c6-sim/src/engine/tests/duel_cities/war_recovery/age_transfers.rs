@@ -64,9 +64,7 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
     economy::complete_item(&mut w, city, ProductionItem::Building(academy));
     w.set_city_population(city, 20);
     w.pillage_building(city, academy);
-    {
-        w.set_dedication(CHINA, HeartbeatOfSteam);
-    };
+    w.set_dedication(CHINA, HeartbeatOfSteam);
     w.set_world_era(Era::Industrial);
     let mut copy: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     for state in [&mut s, &mut copy] {
@@ -111,11 +109,9 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
         let p = w.state().players().get(ROME).unwrap();
         assert_eq!(p.ages.age, Age::Dark);
         let threshold = ages::thresholds(p).1;
-        {
-            w.set_dedication(ROME, d);
-            w.set_dedication_choices(ROME, 0);
-            w.set_era_score(ROME, threshold - 1);
-        };
+        w.set_dedication(ROME, d);
+        w.set_dedication_choices(ROME, 0);
+        w.set_era_score(ROME, threshold - 1);
         let first = capital(w.state(), ROME);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -163,10 +159,8 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     let overseas = if home == 1 { 2 } else { 1 };
     let replacement = w.state().cities().get(second).unwrap().plot;
     w.set_continent(replacement, overseas);
-    {
-        w.set_age(ROME, Age::Dark);
-        w.set_era_score(ROME, 25);
-    };
+    w.set_age(ROME, Age::Dark);
+    w.set_era_score(ROME, 25);
     ages::advance(&mut w, Era::Renaissance);
     let mut sim = resume(&s, ROME, 1);
     for d in [ReformTheCoinage, HicSuntDracones, Monumentality] {
@@ -252,9 +246,7 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
             })
             .collect(),
         );
-        {
-            w.set_dedication(ROME, ExodusOfTheEvangelists);
-        };
+        w.set_dedication(ROME, ExodusOfTheEvangelists);
         let mut sim = resume(&s, CHINA, 1);
         let before = sim.state().players().get(ROME).unwrap().ages.era_score;
         assert_eq!(

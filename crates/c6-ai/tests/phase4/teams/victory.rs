@@ -21,9 +21,7 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
                 spawn(w, A, UnitKind::Settler, 3),
                 spawn(w, B, UnitKind::Settler, 15),
             ];
-            {
-                w.grant_tech(B, c6_core::TechKind::Archery)
-            };
+            w.grant_tech(B, c6_core::TechKind::Archery);
             units
         });
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());
@@ -210,12 +208,10 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
     let mut w = state.world_mut(&mut context);
     w.set_turn(2000);
     w.set_met(A, B);
-    {
-        w.set_space_stage(A, 4);
-        w.set_expedition_distance(A, c6_rules::SpaceProject::DISTANCE);
-        w.resize_tourism_flows(A, 2, Default::default());
-        w.set_tourism_flow_visitors(A, c6_core::PlayerId::new((B.index()) as u32), 2);
-    };
+    w.set_space_stage(A, 4);
+    w.set_expedition_distance(A, c6_rules::SpaceProject::DISTANCE);
+    w.resize_tourism_flows(A, 2, Default::default());
+    w.set_tourism_flow_visitors(A, c6_core::PlayerId::new((B.index()) as u32), 2);
     assert!(!state.reached_turn_limit());
     assert!(lifecycle::evaluate_victory(&state).is_none());
     assert_eq!(progression::culture::visiting_tourists(&state, A), 2);
@@ -248,10 +244,8 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         }
         w.set_lifetime_culture(B, 20_000);
         for id in [A, C] {
-            {
-                w.resize_tourism_flows(id, 4, Default::default());
-                w.set_tourism_flow_visitors(id, c6_core::PlayerId::new((B.index()) as u32), 2);
-            };
+            w.resize_tourism_flows(id, 4, Default::default());
+            w.set_tourism_flow_visitors(id, c6_core::PlayerId::new((B.index()) as u32), 2);
         }
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
@@ -273,14 +267,12 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
 fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitors: i32) {
     w.set_met(host, source);
     let n = w.state().players().slot_count();
-    {
-        w.resize_tourism_flows(host, n, Default::default());
-        w.set_tourism_flow_visitors(
-            host,
-            c6_core::PlayerId::new((source.index()) as u32),
-            visitors,
-        );
-    };
+    w.resize_tourism_flows(host, n, Default::default());
+    w.set_tourism_flow_visitors(
+        host,
+        c6_core::PlayerId::new((source.index()) as u32),
+        visitors,
+    );
 }
 
 #[test]
@@ -361,10 +353,8 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             let f = faith(w, B, holy);
             w.add_city_religion_pressure(target, f, 46);
             w.set_city_orbital_speed(holy, 1);
-            {
-                w.set_space_stage(B, 4);
-                w.set_expedition_distance(B, 49);
-            };
+            w.set_space_stage(B, 4);
+            w.set_expedition_distance(B, 49);
         });
         sim.execute(A, Command::EndTurn).unwrap();
         let victory = sim.state().victory().unwrap();

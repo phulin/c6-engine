@@ -96,17 +96,9 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     let r = stock_rules();
     let (sim, (unit, worker, ship, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         let unit = spawn(w, A, kind("swordsman"), 4);
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                1,
-            )
-        };
-        {
-            w.set_unit_movement(unit, MovementPoints::ZERO);
-            w.set_unit_hp(unit, 30);
-        };
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 1);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
+        w.set_unit_hp(unit, 30);
         let general = spawn(w, A, kind("great_general"), 4);
         let person = c6_rules::great_people::individuals()
             .find(|(_, d)| d.key == "sun_tzu")
@@ -158,17 +150,15 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
             |w, [from, to, enemy]| {
                 if water {
                     w.set_terrain(to, Terrain::Coast, false);
-                    {
-                        w.grant_tech(
-                            A,
-                            stock_rules()
-                                .techs
-                                .iter()
-                                .find(|t| t.key == "shipbuilding")
-                                .unwrap()
-                                .kind,
-                        )
-                    };
+                    w.grant_tech(
+                        A,
+                        stock_rules()
+                            .techs
+                            .iter()
+                            .find(|t| t.key == "shipbuilding")
+                            .unwrap()
+                            .kind,
+                    );
                 }
                 let unit = spawn_at(w, A, kind("machine_gun"), from);
                 let battery = spawn_at(w, A, kind("antiair_gun"), from);
@@ -286,7 +276,7 @@ fn district_strike_counts_both_naval_promotions_and_stops_at_the_next_level() {
         w.set_war(A, B, true);
         w.set_city_outer_max_hp(city, 100);
         w.set_city_outer_hp(city, 100);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         w.set_terrain(plot(8), Terrain::Coast, false);
         let target = spawn(w, B, kind("destroyer"), 8);
         veteran(w, target, &["embolon", "reinforced_hull", "convoy"]);

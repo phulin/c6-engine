@@ -33,9 +33,7 @@ fn duel() -> GameState {
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
-        {
-            w.set_human_difficulty(actor, Some(Difficulty::Prince))
-        };
+        w.set_human_difficulty(actor, Some(Difficulty::Prince));
     }
     s
 }

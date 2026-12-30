@@ -10,13 +10,11 @@ use c6_sim::state::ProductionItem;
 use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
 
 fn dedicate(w: &mut WorldMut<'_>, age: Age, choices: &[Dedication]) {
-    {
-        w.set_age(A, age);
-        w.clear_dedications(A);
-        for &d in choices {
-            w.set_dedication(A, d);
-        }
-    };
+    w.set_age(A, age);
+    w.clear_dedications(A);
+    for &d in choices {
+        w.set_dedication(A, d);
+    }
 }
 
 fn score(w: &WorldMut<'_>) -> u32 {
@@ -390,9 +388,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let mut w = state.world_mut(&mut context);
         for (resource, x) in [(ResourceKind::Uranium, 1), (ResourceKind::Aluminum, 3)] {
             let def = r.resource(resource);
-            {
-                w.grant_tech(A, def.reveal_tech.unwrap())
-            };
+            w.grant_tech(A, def.reveal_tech.unwrap());
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }
@@ -504,10 +500,8 @@ fn combat_quests_count_formation_and_attacking_robot() {
             w.set_war(A, B, true);
             dedicate(w, Age::Dark, &[choice]);
             let target = spawn(w, B, UnitKind::Warrior, 6);
-            {
-                w.set_unit_hp(target, 1);
-                w.set_unit_formation(target, formation);
-            };
+            w.set_unit_hp(target, 1);
+            w.set_unit_formation(target, formation);
             let robot = r
                 .units
                 .iter()
@@ -655,7 +649,7 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
             if let Some(resource) = r.unit(UnitKind::Bomber).prereq_resource {
-                w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 50);
+                w.set_strategic_stock(A, resource, 50);
             }
             complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
             spawn(w, B, UnitKind::Infantry, 6);

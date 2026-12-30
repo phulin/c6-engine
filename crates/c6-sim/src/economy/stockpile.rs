@@ -186,7 +186,7 @@ pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: Pro
     {
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
-        w.set_stockpile_amount(owner, resource, remaining);
+        w.set_strategic_stock(owner, resource, remaining);
         consume(w, owner, resource, n, Usage::Unit);
     }
 }

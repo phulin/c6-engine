@@ -207,10 +207,8 @@ pub(super) fn participants(
                     }
                 }
                 let mp = movement::max_movement(r, w.state(), id);
-                {
-                    w.set_unit_movement(id, mp);
-                    w.set_unit_movement_start(id, mp);
-                };
+                w.set_unit_movement(id, mp);
+                w.set_unit_movement_start(id, mp);
             }
         }
     }
@@ -320,14 +318,12 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     }
     let mut agenda = false;
-    {
-        w.set_era(owner, era);
-        for d in &r.techs {
-            if d.era < era {
-                w.grant_tech(owner, d.kind);
-            }
+    w.set_era(owner, era);
+    for d in &r.techs {
+        if d.era < era {
+            w.grant_tech(owner, d.kind);
         }
-    };
+    }
     for d in &r.civics {
         if d.era < era
             && w.grant_civic(owner, d.kind)

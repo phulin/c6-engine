@@ -40,9 +40,7 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
     assert_eq!(pick(w.state()), None);
     w.claim_clan_unit(id, ship);
     assert_eq!(pick(w.state()), Some(ship));
-    {
-        w.grant_tech(BARB, c6_core::TechKind::Shipbuilding)
-    };
+    w.grant_tech(BARB, c6_core::TechKind::Shipbuilding);
     assert_eq!(pick(w.state()), Some(unit(40)));
 }
 

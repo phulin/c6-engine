@@ -149,10 +149,8 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     }
     w.set_unit_hp(id, 76);
     assert_eq!(weights(w.state(), id)[3], 55);
-    {
-        w.set_unit_hp(id, 75);
-        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-    };
+    w.set_unit_hp(id, 75);
+    w.set_unit_xp(id, w.unit(id).xp_for_next_level());
     assert_eq!(weights(w.state(), id)[3], 60);
     w.set_met(ACTOR, MINOR);
     assert_eq!(weights(w.state(), id)[6], 100);

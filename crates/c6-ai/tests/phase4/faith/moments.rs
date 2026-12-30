@@ -26,10 +26,8 @@ fn establish(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) -> ReligionId 
     })
 }
 fn dedicate(w: &mut WorldMut<'_>, pid: PlayerId, age: Age) {
-    {
-        w.set_age(pid, age);
-        w.set_dedication(pid, Dedication::ExodusOfTheEvangelists);
-    };
+    w.set_age(pid, age);
+    w.set_dedication(pid, Dedication::ExodusOfTheEvangelists);
 }
 
 fn score(w: &WorldMut<'_>, player: PlayerId) -> u32 {

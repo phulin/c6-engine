@@ -22,25 +22,21 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
                 fraction: 0,
             },
         );
-        {
-            w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
-            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
-        };
+        w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
+        w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
     }
-    {
-        w.set_climate_fixture(phase, Some(MapSize::Duel), 0);
-        w.add_carbon_fuel(
-            A,
-            Fuel {
-                resource: ResourceKind::Coal,
-                total: Consumption {
-                    raw_q8: 256000,
-                    weighted_q8: 256000,
-                },
-                turn: Default::default(),
+    w.set_climate_fixture(phase, Some(MapSize::Duel), 0);
+    w.add_carbon_fuel(
+        A,
+        Fuel {
+            resource: ResourceKind::Coal,
+            total: Consumption {
+                raw_q8: 256000,
+                weighted_q8: 256000,
             },
-        );
-    };
+            turn: Default::default(),
+        },
+    );
     city
 }
 
@@ -181,9 +177,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     let item = Building(barrier.kind);
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
-        {
-            w.grant_tech(A, barrier.prereq_tech.unwrap())
-        };
+        w.grant_tech(A, barrier.prereq_tech.unwrap());
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);

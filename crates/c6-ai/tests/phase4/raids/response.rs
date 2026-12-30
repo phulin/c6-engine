@@ -123,7 +123,7 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
                 w.set_active_player(C);
                 w.set_city_outer_max_hp(city, 100);
                 w.set_city_outer_hp(city, 100);
-                w.set_city_strikes_remaining(city, 1);
+                w.set_city_strikes(city, 1);
                 if variant != 0 {
                     w.set_war(C, A, true);
                 }

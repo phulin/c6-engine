@@ -43,9 +43,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
-    {
-        w.grant_tech(ROME, TechKind::AnimalHusbandry)
-    };
+    w.grant_tech(ROME, TechKind::AnimalHusbandry);
     grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
@@ -96,16 +94,14 @@ fn recorded() {
                 1 => Era::Classical,
                 _ => panic!("unexpected era at {key:?}"),
             });
-            {
-                w.set_age(
-                    ROME,
-                    if poll.dark_age {
-                        Age::Dark
-                    } else {
-                        Age::Normal
-                    },
-                )
-            };
+            w.set_age(
+                ROME,
+                if poll.dark_age {
+                    Age::Dark
+                } else {
+                    Age::Normal
+                },
+            );
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
                 let kind = r.techs.iter().find(|t| t.key == name).unwrap().kind;

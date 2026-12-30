@@ -94,9 +94,7 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     let cost = vote.cost(world.state().game_speed());
     world.change_diplomatic_favor(actor, -cost);
     let turn = world.state().turn();
-    {
-        world.cast_congress_ballot(actor, vote, turn)
-    };
+    world.cast_congress_ballot(actor, vote, turn);
 }
 
 pub(crate) fn resolve(world: &mut WorldMut<'_>) {
@@ -204,9 +202,7 @@ pub fn advance(world: &mut WorldMut<'_>) {
         let kinds = targets::map_luxuries(rules, world.state()).collect();
         world.set_congress_luxury_targets(kinds);
     }
-    {
-        world.begin_regular_congress(turn, interval, selection);
-    };
+    world.begin_regular_congress(turn, interval, selection);
     store_favor(world);
 }
 
@@ -218,7 +214,5 @@ fn store_favor(w: &mut WorldMut<'_>) {
         .filter(|(id, _)| major(w.state(), *id))
         .map(|(id, p)| (id, p.diplomatic_favor))
         .collect();
-    {
-        w.set_entering_diplomatic_favor(&balances)
-    };
+    w.set_entering_diplomatic_favor(&balances);
 }

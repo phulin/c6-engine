@@ -120,10 +120,8 @@ mod tests {
             )
             .unwrap();
         let scout = spawn(&mut w, barb, c6_core::UnitKind::Scout, 3);
-        {
-            w.set_unit_tribe(scout, Some(tribe));
-            w.set_unit_hp(scout, 70);
-        };
+        w.set_unit_tribe(scout, Some(tribe));
+        w.set_unit_hp(scout, 70);
         w.set_tribe_scout(tribe, scout);
         w.set_tribe_report(
             tribe,

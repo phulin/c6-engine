@@ -133,12 +133,8 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         let (mut sim, unit) = scenario_at_speed(&[CityState, Major, FreeCities], speed, |w| {
             for (owner, x) in [(A, 3), (B, 12), (C, 20)] {
                 found(w, owner, x);
-                {
-                    w.set_gold(owner, 100000);
-                };
-                {
-                    w.grant_tech(owner, c6_core::TechKind::Archery);
-                };
+                w.set_gold(owner, 100000);
+                w.grant_tech(owner, c6_core::TechKind::Archery);
             }
             let unit = spawn(w, A, UnitKind::Slinger, 3);
             w.transfer_unit(unit, B);
@@ -200,32 +196,28 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             w.claim_plot_for_city(city, plot(5));
             w.set_terrain(plot(2), Terrain::Coast, false);
             w.clear_city_queue(city);
+            w.set_city_state_identity(
+                A,
+                Some(
+                    c6_rules::CityState::ALL
+                        .into_iter()
+                        .find(|s| s.category() == category)
+                        .unwrap(),
+                ),
+            );
+            for kind in pairs
+                .map(|(_, k)| k)
+                .into_iter()
+                .chain([DistrictKind::Harbor])
             {
-                w.set_city_state_identity(
-                    A,
-                    Some(
-                        c6_rules::CityState::ALL
-                            .into_iter()
-                            .find(|s| s.category() == category)
-                            .unwrap(),
-                    ),
-                );
-            };
-            {
-                for kind in pairs
-                    .map(|(_, k)| k)
-                    .into_iter()
-                    .chain([DistrictKind::Harbor])
-                {
-                    let def = r.district(kind);
-                    if let Some(tech) = def.prereq_tech {
-                        w.grant_tech(A, tech);
-                    }
-                    if let Some(civic) = def.prereq_civic {
-                        w.grant_civic(A, civic);
-                    }
+                let def = r.district(kind);
+                if let Some(tech) = def.prereq_tech {
+                    w.grant_tech(A, tech);
                 }
-            };
+                if let Some(civic) = def.prereq_civic {
+                    w.grant_civic(A, civic);
+                }
+            }
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -321,9 +313,7 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             found(w, A, 3);
             let city = found(w, B, 12);
             found(w, C, 19);
-            {
-                w.set_city_state_identity(A, Some(c6_rules::CityState::Jerusalem))
-            };
+            w.set_city_state_identity(A, Some(c6_rules::CityState::Jerusalem));
             economy::complete_item(
                 w,
                 city,
@@ -334,14 +324,10 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             );
             let d = w.state().board().district(plot(13)).unwrap();
             w.transfer_city(city, A);
-            {
-                w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
-            };
+            w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
-                {
-                    w.set_unique_district_index(A, kind.index(), true);
-                };
+                w.set_unique_district_index(A, kind.index(), true);
             }
             w.set_district_pillaged(d, true);
             city
@@ -371,12 +357,8 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
             if kind == DistrictKind::Harbor {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
-            {
-                w.set_city_state_identity(A, Some(c6_rules::CityState::Cahokia));
-            };
-            {
-                w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
-            };
+            w.set_city_state_identity(A, Some(c6_rules::CityState::Cahokia));
+            w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
             city
         });
         set(

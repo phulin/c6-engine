@@ -67,12 +67,8 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         .unwrap();
     let (mut sim, city, gp) = setup("shah_jahan", None, |w, _| {
         w.set_river(plot(3), c6_core::Direction::East);
-        {
-            w.grant_tech(A, def.prereq_tech.unwrap());
-        };
-        {
-            w.set_gold(A, 10150);
-        };
+        w.grant_tech(A, def.prereq_tech.unwrap());
+        w.set_gold(A, 10150);
     });
     let item = ProductionItem::Wonder {
         kind: def.kind,

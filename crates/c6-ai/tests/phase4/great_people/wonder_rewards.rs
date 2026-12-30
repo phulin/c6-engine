@@ -18,12 +18,8 @@ fn wonder(name: &str) -> WonderKind {
 
 fn leaders(w: &mut WorldMut<'_>) {
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        {
-            w.set_leader(actor, Some(leader));
-        };
-        {
-            w.set_human_difficulty(actor, Some(Difficulty::Prince));
-        };
+        w.set_leader(actor, Some(leader));
+        w.set_human_difficulty(actor, Some(Difficulty::Prince));
     }
 }
 
@@ -75,23 +71,19 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("oxford_university"));
-        {
-            for d in &r.techs {
-                if ![TechKind::Construction, TechKind::Writing].contains(&d.kind) {
-                    w.grant_tech(A, d.kind);
-                }
+        for d in &r.techs {
+            if ![TechKind::Construction, TechKind::Writing].contains(&d.kind) {
+                w.grant_tech(A, d.kind);
             }
-            w.grant_civic(A, CivicKind::DramaAndPoetry);
-        };
-        {
-            w.set_current_tech(A, Some(TechKind::Construction));
-            w.set_current_civic(A, Some(civic));
-            w.set_tech_progress_precise(A, TechKind::Construction.index(), TICK);
-            w.set_civic_progress_precise(A, civic.index(), 132 * POINT - TICK);
-            w.set_science_overflow_precise(A, 3 * TICK);
-            w.set_culture_overflow_precise(A, 5 * TICK);
-            w.set_lifetime_culture_precise(A, 132 * POINT - TICK);
-        };
+        }
+        w.grant_civic(A, CivicKind::DramaAndPoetry);
+        w.set_current_tech(A, Some(TechKind::Construction));
+        w.set_current_civic(A, Some(civic));
+        w.set_tech_progress_precise(A, TechKind::Construction.index(), TICK);
+        w.set_civic_progress_precise(A, civic.index(), 132 * POINT - TICK);
+        w.set_science_overflow_precise(A, 3 * TICK);
+        w.set_culture_overflow_precise(A, 5 * TICK);
+        w.set_lifetime_culture_precise(A, 132 * POINT - TICK);
     });
     let mut rng = sim.state().rng().gameplay;
     // Two free border plots are selected before the technology rewards.
@@ -119,15 +111,11 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
     let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
-        {
-            w.grant_civic(A, CivicKind::DramaAndPoetry);
-        };
-        {
-            w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
-            w.set_civic_progress_precise(A, CivicKind::CodeOfLaws.index(), TICK);
-            w.set_culture_overflow_precise(A, 7 * TICK);
-            w.set_lifetime_culture_precise(A, 3 * TICK);
-        };
+        w.grant_civic(A, CivicKind::DramaAndPoetry);
+        w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
+        w.set_civic_progress_precise(A, CivicKind::CodeOfLaws.index(), TICK);
+        w.set_culture_overflow_precise(A, 7 * TICK);
+        w.set_lifetime_culture_precise(A, 3 * TICK);
     });
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
@@ -168,10 +156,8 @@ fn big_ben_and_oracle_leave_exact_change_after_patronage_and_no_grants_on_reacqu
         let city = found(w, A, 2);
         found(w, B, 15);
         c6_sim::progression::great_people::initialize(w);
-        {
-            w.set_gold_precise(A, 2000 * POINT + 3 * TICK);
-            w.set_faith_precise(A, 2000 * POINT + 7 * TICK);
-        };
+        w.set_gold_precise(A, 2000 * POINT + 3 * TICK);
+        w.set_faith_precise(A, 2000 * POINT + 7 * TICK);
         finish(w, city, wonder("big_ben"), 3);
         finish(w, city, WonderKind::Oracle, 1);
         city
@@ -215,10 +201,8 @@ fn instant_great_person_grants_saturate_at_the_last_q8_tick() {
     ] {
         let (mut sim, _, unit) = actions::setup(name, Some(role), |w, _| {
             leaders(w);
-            {
-                w.set_gold_precise(A, max - TICK);
-                w.set_faith_precise(A, max - TICK);
-            };
+            w.set_gold_precise(A, max - TICK);
+            w.set_faith_precise(A, max - TICK);
         });
         actions::activate(&mut sim, unit);
         let p = sim.state().players().get(A).unwrap();
@@ -237,16 +221,12 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
     let (mut sim, city, unit) =
         actions::setup("sergei_korolev", Some(DistrictRole::Spaceport), |w, _| {
             leaders(w);
-            {
-                w.grant_tech(A, r.project(ProjectKind::MoonLanding).prereq_tech.unwrap());
-            };
-            {
-                w.set_space_stage(A, 1);
-                w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
-                w.set_civic_progress_precise(A, CivicKind::CodeOfLaws.index(), 20 * POINT - TICK);
-                w.set_lifetime_culture_precise(A, 7 * TICK);
-                w.set_culture_overflow_precise(A, 3 * TICK);
-            };
+            w.grant_tech(A, r.project(ProjectKind::MoonLanding).prereq_tech.unwrap());
+            w.set_space_stage(A, 1);
+            w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
+            w.set_civic_progress_precise(A, CivicKind::CodeOfLaws.index(), 20 * POINT - TICK);
+            w.set_lifetime_culture_precise(A, 7 * TICK);
+            w.set_culture_overflow_precise(A, 3 * TICK);
         });
     let item = ProductionItem::Project(ProjectKind::MoonLanding);
     sim.execute(
@@ -319,11 +299,9 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
             Terrain::Mountain,
             false,
         );
-        {
-            w.set_current_tech(A, Some(TechKind::Mining));
-            w.set_tech_progress_precise(A, TechKind::Mining.index(), 25 * POINT - TICK);
-            w.set_science_overflow_precise(A, 19 * TICK);
-        };
+        w.set_current_tech(A, Some(TechKind::Mining));
+        w.set_tech_progress_precise(A, TechKind::Mining.index(), 25 * POINT - TICK);
+        w.set_science_overflow_precise(A, 19 * TICK);
     });
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();

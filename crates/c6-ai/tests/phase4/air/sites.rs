@@ -203,11 +203,9 @@ fn defenses_can_abort_a_pillage_after_takeoff_but_superfortress_can_still_follow
             found(w, B, 7);
             w.set_war(A, B, true);
             let plane = train(w, home, UnitKind::Bomber);
-            {
-                w.set_unit_hp(plane, hp);
-                if advanced {
-                    w.grant_unit_promotion(plane, promotion);
-                }
+            w.set_unit_hp(plane, hp);
+            if advanced {
+                w.grant_unit_promotion(plane, promotion);
             };
             w.set_improvement(plot(6), ImprovementKind::Mine);
             let aa = spawn(w, B, UnitKind::AntiairGun, 7);

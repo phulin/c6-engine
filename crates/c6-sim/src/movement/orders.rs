@@ -340,16 +340,14 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
             w.take_waypoints(partner);
         }
     }
-    {
-        w.set_unit_standing_order(
-            id,
-            if held && !wake {
-                StandingOrder::Skip
-            } else {
-                StandingOrder::None
-            },
-        )
-    };
+    w.set_unit_standing_order(
+        id,
+        if held && !wake {
+            StandingOrder::Skip
+        } else {
+            StandingOrder::None
+        },
+    );
 }
 
 /// HasMoved compares the current balance with the live maximum. This
@@ -358,25 +356,23 @@ pub(crate) fn fortify(w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
     let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     let moved = u.movement < super::allowance(r, w.state(), u, u.plot, u.embarked);
-    {
-        if !moved && !w.unit(id).movement.is_zero() && defensible(r, w.unit(id)) {
-            w.set_unit_fortified_turns(
-                id,
-                u.fortified_turns
-                    .saturating_add(1)
-                    .min(Unit::MAX_FORTIFY_TURNS),
-            );
-        }
-        w.set_unit_standing_order(
+    if !moved && !w.unit(id).movement.is_zero() && defensible(r, w.unit(id)) {
+        w.set_unit_fortified_turns(
             id,
-            match (healing, w.unit(id).movement.is_zero()) {
-                (true, true) => StandingOrder::HeldHeal,
-                (true, false) => StandingOrder::FortifyUntilHealed,
-                (false, true) => StandingOrder::HeldFortify,
-                (false, false) => StandingOrder::Fortify,
-            },
+            u.fortified_turns
+                .saturating_add(1)
+                .min(Unit::MAX_FORTIFY_TURNS),
         );
-    };
+    }
+    w.set_unit_standing_order(
+        id,
+        match (healing, w.unit(id).movement.is_zero()) {
+            (true, true) => StandingOrder::HeldHeal,
+            (true, false) => StandingOrder::FortifyUntilHealed,
+            (false, true) => StandingOrder::HeldFortify,
+            (false, false) => StandingOrder::Fortify,
+        },
+    );
 }
 
 /// ResolveCombat clears the defender's queue. It also wakes a sentry

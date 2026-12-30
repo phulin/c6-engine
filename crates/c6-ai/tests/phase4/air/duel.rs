@@ -32,19 +32,11 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                     w.remove_unit(id);
                 }
             }
-            {
-                for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
-                    w.grant_tech(actor, t.kind);
-                }
-            };
-            {
-                w.set_resource_stock(
-                    actor,
-                    c6_core::ResourceKind::new((c6_core::ResourceKind::Aluminum.index()) as u16),
-                    40,
-                );
-                w.set_gold(actor, 200_000);
-            };
+            for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
+                w.grant_tech(actor, t.kind);
+            }
+            w.set_strategic_stock(actor, c6_core::ResourceKind::Aluminum, 40);
+            w.set_gold(actor, 200_000);
         }
     }
     let rome = w.state().players().get(A).unwrap().capital;
@@ -53,9 +45,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    {
-        w.set_congress_next_session(330);
-    };
+    w.set_congress_next_session(330);
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), data)
@@ -77,9 +67,7 @@ fn promote(w: &mut WorldMut<'_>, unit: UnitId, key: &str) {
         .iter()
         .position(|p| p.key == key)
         .unwrap();
-    {
-        w.grant_unit_promotion(unit, n);
-    };
+    w.grant_unit_promotion(unit, n);
 }
 fn view(sim: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, A).unwrap()

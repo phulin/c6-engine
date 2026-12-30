@@ -76,9 +76,7 @@ fn opening() -> GameState {
             }
         }
     }
-    {
-        w.set_congress_next_session(121);
-    };
+    w.set_congress_next_session(121);
     state
 }
 
@@ -339,9 +337,7 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         w.set_feature(plot, c6_rules::Feature::Floodplains);
         w.set_improvement(plot, ImprovementKind::Farm);
     }
-    {
-        w.set_congress_next_session(151);
-    };
+    w.set_congress_next_session(151);
     {
         let rivers = w
             .state()

@@ -17,12 +17,8 @@ fn unit(key: &str) -> UnitKind {
         .kind
 }
 fn indonesia(w: &mut WorldMut<'_>) {
-    {
-        w.set_leader(A, Some(Leader::Gitarja));
-    };
-    {
-        w.grant_unique_unit_index(A, unit("indonesian_jong").index());
-    };
+    w.set_leader(A, Some(Leader::Gitarja));
+    w.grant_unique_unit_index(A, unit("indonesian_jong").index());
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
     economy::complete_item(
@@ -148,9 +144,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         w.set_resource(plot(5), ResourceKind::Fish);
         c6_sim::visibility::refresh_all(w);
         assert!(!legal(w));
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         assert!(legal(w));
         w.set_leader(A, None);
         assert!(!legal(w));
@@ -187,25 +181,23 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    {
-        w.grant_tech(A, TechKind::Flight);
-        w.grant_tech(
-            A,
-            r.techs
-                .iter()
-                .find(|d| d.key == "mass_production")
-                .unwrap()
-                .kind,
-        );
-        w.grant_civic(
-            A,
-            r.civics
-                .iter()
-                .find(|d| d.key == "civil_engineering")
-                .unwrap()
-                .kind,
-        );
-    };
+    w.grant_tech(A, TechKind::Flight);
+    w.grant_tech(
+        A,
+        r.techs
+            .iter()
+            .find(|d| d.key == "mass_production")
+            .unwrap()
+            .kind,
+    );
+    w.grant_civic(
+        A,
+        r.civics
+            .iter()
+            .find(|d| d.key == "civil_engineering")
+            .unwrap()
+            .kind,
+    );
     assert_eq!(tile(w.state()) - base, Yields::whole(1, 2, 0, 0, 0, 0));
     assert_eq!(economy::city_housing(r, w.state(), city), housing + 2);
     assert_eq!(tourism(w.state()), original + 1);
@@ -227,13 +219,9 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
         w.claim_plot_for_city(home, plot(5));
         w.set_terrain(plot(5), Terrain::Coast, false);
         w.set_terrain(plot(17), Terrain::Coast, false);
-        {
-            w.set_faith(A, 60000);
-        };
-        {
-            w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
-            w.grant_tech(A, TechKind::Sailing);
-        };
+        w.set_faith(A, 60000);
+        w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
+        w.grant_tech(A, TechKind::Sailing);
         w.grant_tech(B, TechKind::Sailing);
         assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, jong).is_err());
         district(w, home, DistrictKind::Harbor, 5);
@@ -308,9 +296,7 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         indonesia(w);
         found(w, A, 2);
         found(w, B, 18);
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         w.set_terrain(plot(7), Terrain::Coast, false);
         (
             spawn(w, A, UnitKind::Apostle, 6),
@@ -360,9 +346,7 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
         for x in 4..=9 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         (
             spawn(w, A, unit("indonesian_jong"), 3),
             spawn(w, A, UnitKind::Builder, 3),
@@ -469,9 +453,7 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         (
             spawn(w, A, UnitKind::Galley, 3),
             spawn(w, A, UnitKind::Warrior, 3),
@@ -533,12 +515,8 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
             indonesia(w);
             found(w, A, 3);
             found(w, B, 18);
-            {
-                w.grant_tech(A, TechKind::Shipbuilding)
-            };
-            {
-                w.grant_tech(A, TechKind::CelestialNavigation)
-            };
+            w.grant_tech(A, TechKind::Shipbuilding);
+            w.grant_tech(A, TechKind::CelestialNavigation);
             for x in [4, 5] {
                 w.set_terrain(plot(x), Terrain::Coast, false);
                 w.set_feature(plot(x), feature);
@@ -590,16 +568,12 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
         indonesia(w);
         found(w, A, 3);
         found(w, B, 18);
-        {
-            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity))
-        };
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity));
         let ships = [4, 5].map(|x| {
             w.set_terrain(plot(x), Terrain::Coast, false);
             let id = spawn(w, A, unit("indonesian_jong"), x);
-            {
-                w.set_unit_xp(id, 15);
-                w.set_unit_movement(id, MovementPoints::ZERO);
-            };
+            w.set_unit_xp(id, 15);
+            w.set_unit_movement(id, MovementPoints::ZERO);
             id
         });
         let scout = spawn(w, B, UnitKind::Scout, 17);
@@ -618,10 +592,8 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     assert!(w.state().units().get(first).unwrap().can_promote());
-    {
-        w.set_unit_level(first, 1);
-        w.set_unit_xp(first, 45);
-    };
+    w.set_unit_level(first, 1);
+    w.set_unit_xp(first, 45);
     w.transfer_unit(first, B);
 }
 
@@ -633,21 +605,17 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         indonesia(w);
         found(w, A, 3);
         found(w, B, 18);
-        {
-            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity));
-            w.set_gold(A, 100_000);
-        };
-        {
-            w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
-            w.grant_civic(
-                A,
-                r.civics
-                    .iter()
-                    .find(|c| c.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
-                    .unwrap()
-                    .kind,
-            );
-        };
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity));
+        w.set_gold(A, 100_000);
+        w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
+        w.grant_civic(
+            A,
+            r.civics
+                .iter()
+                .find(|c| c.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
+                .unwrap()
+                .kind,
+        );
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }

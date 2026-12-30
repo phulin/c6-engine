@@ -322,11 +322,9 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
         w.set_government(A, democracy);
         for use_card in [false, true] {
             if use_card {
-                {
-                    w.set_government(A, c6_core::GovernmentKind::Chiefdom);
-                    w.set_government_legacy_index(A, democracy.index(), true);
-                    w.add_active_policy(A, legacy);
-                };
+                w.set_government(A, c6_core::GovernmentKind::Chiefdom);
+                w.set_government_legacy_index(A, democracy.index(), true);
+                w.add_active_policy(A, legacy);
             }
             assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);
             assert_eq!(read(w), before.map(|y| y + Yields::whole(4, 4, 0, 0, 0, 0)));

@@ -330,10 +330,8 @@ fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex()
         w.set_terrain(plot(9), Terrain::Grassland, true);
         w.set_improvement(plot(9), ImprovementKind::Mine);
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        {
-            w.set_unit_movement(unit, MovementPoints::ONE);
-            w.set_unit_movement_start(unit, MovementPoints::ONE);
-        };
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_movement_start(unit, MovementPoints::ONE);
         spawn(w, C, UnitKind::Warrior, 8);
         w.set_active_player(C);
         unit
@@ -355,10 +353,8 @@ fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
         w.set_improvement(plot(8), ImprovementKind::Mine);
         w.set_active_player(C);
         let unit = spawn(w, C, UnitKind::Horseman, 13);
-        {
-            w.set_unit_movement(unit, MovementPoints::from_whole(10));
-            w.set_unit_movement_start(unit, w.unit(unit).movement)
-        };
+        w.set_unit_movement(unit, MovementPoints::from_whole(10));
+        w.set_unit_movement_start(unit, w.unit(unit).movement);
         unit
     });
     let mut scratch = Default::default();
@@ -397,13 +393,9 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
         found(w, B, 21);
         w.set_active_player(C);
         {
-            {
-                w.grant_tech(C, TechKind::AnimalHusbandry);
-                w.grant_tech(C, TechKind::Mining);
-            };
-            {
-                w.set_current_tech(C, Some(TechKind::Pottery));
-            };
+            w.grant_tech(C, TechKind::AnimalHusbandry);
+            w.grant_tech(C, TechKind::Mining);
+            w.set_current_tech(C, Some(TechKind::Pottery));
         }
         [4, 13].map(|x| {
             let city = found(w, A, x);

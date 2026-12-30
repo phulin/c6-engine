@@ -109,12 +109,8 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.set_met(A, B);
             w.set_turn(10);
             w.set_active_player(B);
-            {
-                w.set_diplomatic_favor(A, 60);
-            };
-            {
-                w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
-            };
+            w.set_diplomatic_favor(A, 60);
+            w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
             [18, 14, 6].map(|x| spawn(w, B, UnitKind::Settler, x))
         },
     );
@@ -215,9 +211,7 @@ fn border_warning_is_automatic_and_only_the_recipient_can_answer_or_declare() {
             found(w, B, 18);
             w.set_turn(11);
             w.set_met(A, B);
-            {
-                w.set_human_difficulty(B, Some(Difficulty::Prince))
-            };
+            w.set_human_difficulty(B, Some(Difficulty::Prince));
             if friendship {
                 w.add_deal(Deal {
                     from: A,

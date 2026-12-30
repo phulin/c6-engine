@@ -8,11 +8,9 @@ use c6_sim::state::ProductionItem::{Building, District};
 fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
     let g = kind.governor();
     let owner = w.state().cities().get(city).unwrap().owner;
-    {
-        w.set_governor_earned(owner, g, 1 | kind.bit() | kind.prerequisites());
-        w.set_governor_assignment(owner, g, city);
-        w.add_governor_site(owner, g, city, turns);
-    };
+    w.set_governor_earned(owner, g, 1 | kind.bit() | kind.prerequisites());
+    w.set_governor_assignment(owner, g, city);
+    w.add_governor_site(owner, g, city, turns);
 }
 
 fn temple(w: &mut WorldMut<'_>, city: CityId, x: u32) {
@@ -522,10 +520,8 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
 
         title(w, near, Title::CitadelOfGod, 5);
         w.set_unit_religion(attacker, Some(first));
-        {
-            w.set_unit_religion(defender, Some(second));
-            w.set_unit_hp(defender, 1);
-        };
+        w.set_unit_religion(defender, Some(second));
+        w.set_unit_hp(defender, 1);
         (near, attacker, defender)
     });
     let before = sim.state().cities().get(near).unwrap().faiths.clone();
@@ -549,13 +545,9 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
-            {
-                w.grant_tech(A, TechKind::Pottery);
-            };
-            {
-                w.set_gold(A, 20_000);
-                w.set_faith(A, 0);
-            };
+            w.grant_tech(A, TechKind::Pottery);
+            w.set_gold(A, 20_000);
+            w.set_faith(A, 0);
             city
         });
     sim.execute(
@@ -578,13 +570,9 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         found(w, B, 17);
         w.set_city_population(city, 4);
         title(w, city, Title::Contractor, 5);
-        {
-            w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
-        };
-        {
-            w.set_gold(A, 200000);
-        };
+        w.grant_tech(A, TechKind::Writing);
+        w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
+        w.set_gold(A, 200000);
         city
     });
     let item = District {

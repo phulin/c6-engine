@@ -31,9 +31,7 @@ fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
-    {
-        w.grant_tech(owner, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap())
-    };
+    w.grant_tech(owner, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
     for &q in &sites {
         w.set_terrain(q, Terrain::Desert, false);
         w.set_feature(q, Feature::None);
@@ -75,9 +73,7 @@ fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
     assert!(w.state().board().wonder_sites().is_empty());
     w.set_terrain(a, Terrain::Grassland, false);
     w.set_resource(b, ResourceKind::Wheat);
-    {
-        w.grant_tech(ROME, c6_core::TechKind::Pottery)
-    };
+    w.grant_tech(ROME, c6_core::TechKind::Pottery);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -213,9 +209,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
     for complete in [false, true] {
         let (mut sim, city, [a, b, _]) = fixture(ROME);
         let mut w = sim.world_mut();
-        {
-            w.grant_tech(ROME, k.prereq_tech.unwrap())
-        };
+        w.grant_tech(ROME, k.prereq_tech.unwrap());
         for plot in [a, b] {
             economy::complete_item(
                 &mut w,
@@ -360,9 +354,7 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
     let r = stock_rules();
     let (mut sim, city, [a, _, _]) = fixture(ROME);
     let mut w = sim.world_mut();
-    {
-        w.grant_tech(ROME, r.district(DistrictKind::Campus).prereq_tech.unwrap())
-    };
+    w.grant_tech(ROME, r.district(DistrictKind::Campus).prereq_tech.unwrap());
     economy::complete_item(
         &mut w,
         city,
@@ -404,9 +396,7 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     economy::wonders::set_damage(&mut w, a, true);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, CHINA);
-    {
-        w.grant_tech(CHINA, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap())
-    };
+    w.grant_tech(CHINA, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
     assert!(w.state().board().wonder_repair_credit(WonderKind::Pyramids));
     let request = Request::Wonder {
         kind: WonderKind::Pyramids,

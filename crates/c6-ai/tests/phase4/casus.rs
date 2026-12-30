@@ -160,12 +160,10 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
                 found(w, A, 7);
             }
             spawn(w, A, UnitKind::Warrior, 3);
-            {
-                if leader {
-                    w.set_leader(A, Some(Leader::Chandragupta));
-                }
-                w.grant_civic(A, CivicKind::MilitaryTraining);
-            };
+            if leader {
+                w.set_leader(A, Some(Leader::Chandragupta));
+            }
+            w.grant_civic(A, CivicKind::MilitaryTraining);
         });
         sim.execute(
             A,
@@ -204,14 +202,10 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
     ] {
         let mut sim = pair(|w| {
             w.set_government(B, gov(other));
-            {
-                w.set_government(A, gov("democracy"));
-            };
-            {
-                w.set_era(A, era);
-                w.grant_civic(A, CivicKind::Nationalism);
-                w.grant_civic(A, CivicKind::Ideology);
-            };
+            w.set_government(A, gov("democracy"));
+            w.set_era(A, era);
+            w.grant_civic(A, CivicKind::Nationalism);
+            w.grant_civic(A, CivicKind::Ideology);
         });
         sim.execute(
             A,
@@ -231,9 +225,7 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
 fn protectorate_needs_actual_suzerainty_and_an_active_attack() {
     for (envoys, war_on_minor) in [(2, true), (3, true), (3, false)] {
         let mut sim = pair(|w| {
-            {
-                w.grant_civic(A, CivicKind::DefensiveTactics)
-            };
+            w.grant_civic(A, CivicKind::DefensiveTactics);
             w.set_met(A, C);
             w.add_envoys(A, C, envoys);
             if war_on_minor {
@@ -278,10 +270,8 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
                     ..Default::default()
                 },
             });
-            {
-                w.set_leader(A, Some(Leader::RobertTheBruce));
-                w.grant_civic(A, CivicKind::DefensiveTactics);
-            };
+            w.set_leader(A, Some(Leader::RobertTheBruce));
+            w.grant_civic(A, CivicKind::DefensiveTactics);
         });
         assert!(!c6_sim::diplomacy::statements::can_denounce(
             sim.state(),
@@ -331,13 +321,9 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         w.set_turn(10);
         w.set_active_player(B);
         {
-            {
-                w.set_diplomatic_favor(A, 30);
-            };
-            {
-                w.grant_civic(A, CivicKind::DiplomaticService);
-                w.grant_civic(A, CivicKind::EarlyEmpire);
-            };
+            w.set_diplomatic_favor(A, 30);
+            w.grant_civic(A, CivicKind::DiplomaticService);
+            w.grant_civic(A, CivicKind::EarlyEmpire);
         }
         [6, 11, 16].map(|x| {
             found(w, A, x);

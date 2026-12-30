@@ -284,21 +284,17 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         let kind = Kind::WorldsFair;
         let turn = if stage == Stage::Approved { 301 } else { 302 };
         w.set_turn(turn);
-        {
-            {
-                w.set_congress_next_session(331);
-                w.propose_competition(Competition {
-                    kind,
-                    stage,
-                    start: 301,
-                    end: 331,
-                    entrants: vec![Entrant {
-                        player: B,
-                        score: 23,
-                    }],
-                });
-            };
-        };
+        w.set_congress_next_session(331);
+        w.propose_competition(Competition {
+            kind,
+            stage,
+            start: 301,
+            end: 331,
+            entrants: vec![Entrant {
+                player: B,
+                score: 23,
+            }],
+        });
         eliminate(&mut w, B);
         let sim = resume(boundary(state, turn + 1));
         let c = sim.state().congress().competition(kind).unwrap();
@@ -325,15 +321,9 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.set_turn(391);
-    {
-        {
-            w.set_congress_next_session(421);
-            w.set_congress_agenda(vec![Issue::PublicWorks]);
-        };
-    };
-    {
-        w.grant_tech(A, c6_core::TechKind::Rocketry)
-    };
+    w.set_congress_next_session(421);
+    w.set_congress_agenda(vec![Issue::PublicWorks]);
+    w.grant_tech(A, c6_core::TechKind::Rocketry);
     let gov = r
         .governments
         .iter()

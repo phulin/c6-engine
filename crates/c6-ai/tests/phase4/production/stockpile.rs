@@ -12,17 +12,9 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         found(w, B, 17);
         w.set_met(A, B);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                amount,
-            );
-            w.set_gold(A, 100_000);
-        };
+        w.grant_tech(A, TechKind::IronWorking);
+        w.set_strategic_stock(A, ResourceKind::Iron, amount);
+        w.set_gold(A, 100_000);
         (city, other, unit)
     })
 }
@@ -195,18 +187,10 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                 .unwrap();
             spawn(w, A, robot.kind, 4);
             w.set_weapon_program(A, d, true);
-            {
-                if let Some(t) = def.prereq_tech {
-                    w.grant_tech(A, t);
-                }
+            if let Some(t) = def.prereq_tech {
+                w.grant_tech(A, t);
             };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
-                    d.cost() + 1,
-                );
-            };
+            w.set_strategic_stock(A, ResourceKind::Uranium, d.cost() + 1);
         });
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
@@ -251,22 +235,14 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
                 },
             );
         }
-        {
-            w.set_space_stage(A, stage);
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
-                30,
-            );
-        };
+        w.set_space_stage(A, stage);
+        w.set_strategic_stock(A, ResourceKind::Aluminum, 30);
         for k in [
             ProjectKind::EarthSatellite,
             ProjectKind::LagrangeLaser,
             ProjectKind::TerrestrialLaser,
         ] {
-            {
-                w.grant_tech(A, r.project(k).prereq_tech.unwrap());
-            };
+            w.grant_tech(A, r.project(k).prereq_tech.unwrap());
         }
         (a, b)
     })
@@ -352,21 +328,11 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
     let (mut sim, city) = setup(|w, city| {
         w.add_city_building(city, BuildingKind::Barracks);
         w.set_resource(plot(2), ResourceKind::Iron);
-        {
-            w.set_current_tech(A, Some(TechKind::Pottery));
-            w.set_current_civic(A, Some(c6_core::CivicKind::CodeOfLaws));
-        };
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-            w.grant_tech(A, TechKind::BronzeWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                80,
-            );
-        };
+        w.set_current_tech(A, Some(TechKind::Pottery));
+        w.set_current_civic(A, Some(c6_core::CivicKind::CodeOfLaws));
+        w.grant_tech(A, TechKind::IronWorking);
+        w.grant_tech(A, TechKind::BronzeWorking);
+        w.set_strategic_stock(A, ResourceKind::Iron, 80);
         economy::collect_strategic_resources(w, A);
     });
     assert_eq!(balance(&sim, ResourceKind::Iron), (82, 82));
@@ -443,10 +409,8 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             let district = w.state().board().district(plot(3)).unwrap();
             w.set_district_pillaged(district, true);
-            {
-                if let Some(t) = def.reveal_tech {
-                    w.grant_tech(A, t);
-                }
+            if let Some(t) = def.reveal_tech {
+                w.grant_tech(A, t);
             };
             economy::collect_strategic_resources(w, A);
             assert_eq!(
@@ -459,13 +423,9 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             w.set_improvement_pillaged(plot(1), true);
             w.set_district_pillaged(district, false);
-            {
-                w.set_leader(A, Some(c6_rules::Leader::Victoria));
-            };
+            w.set_leader(A, Some(c6_rules::Leader::Victoria));
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
-                {
-                    w.add_active_policy(A, r.policies.iter().find(|p| p.key == key).unwrap().kind);
-                };
+                w.add_active_policy(A, r.policies.iter().find(|p| p.key == key).unwrap().kind);
             }
             economy::collect_strategic_resources(w, A);
         });
@@ -490,13 +450,8 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
             .set_unit_formation(warrior, formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ResourceKind::Iron, amount)));
-        {
-            s.world_mut(&mut context).change_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                -(1),
-            )
-        };
+        s.world_mut(&mut context)
+            .change_resource_stock(A, ResourceKind::Iron, -(1));
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
 }
@@ -523,23 +478,13 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
         let (mut sim, city) = setup(|w, _| {
             if own {
                 w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
-                {
-                    w.grant_unique_unit_index(A, k.index());
-                };
+                w.grant_unique_unit_index(A, k.index());
             }
             if tech {
-                {
-                    w.grant_tech(A, TechKind::Stirrups);
-                };
+                w.grant_tech(A, TechKind::Stirrups);
             }
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
-                    horses,
-                );
-                w.set_gold(A, 100_000);
-            };
+            w.set_strategic_stock(A, ResourceKind::Horses, horses);
+            w.set_gold(A, 100_000);
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(

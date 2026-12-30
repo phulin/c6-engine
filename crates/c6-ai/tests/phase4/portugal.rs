@@ -17,12 +17,8 @@ fn unique(leader: Leader) -> UnitKind {
 }
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
-    {
-        w.set_leader(A, Some(leader));
-    };
-    {
-        w.grant_unique_unit_index(A, unique(leader).index());
-    };
+    w.set_leader(A, Some(leader));
+    w.grant_unique_unit_index(A, unique(leader).index());
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
@@ -148,9 +144,7 @@ fn nau_replaces_the_caravel_with_two_charges_and_a_promotion() {
         let city = found(w, A, 3);
         found(w, B, 20);
         assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_err());
-        {
-            w.grant_tech(A, c6_core::TechKind::Cartography)
-        };
+        w.grant_tech(A, c6_core::TechKind::Cartography);
         assert!(
             economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Caravel))
                 .is_err()

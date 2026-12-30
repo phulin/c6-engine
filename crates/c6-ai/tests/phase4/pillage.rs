@@ -34,11 +34,9 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
             spawn(w, A, UnitKind::Settler, 1);
             spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, kind, 7);
-            {
-                w.set_unit_movement(id, MovementPoints::from_q8(q8));
-                if promoted {
-                    w.grant_unit_promotion(id, depredation.index());
-                }
+            w.set_unit_movement(id, MovementPoints::from_q8(q8));
+            if promoted {
+                w.grant_unit_promotion(id, depredation.index());
             };
             w.set_improvement(plot(7), ImprovementKind::Mine);
             id
@@ -73,12 +71,8 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 let id = spawn(w, A, UnitKind::Warrior, 7);
                 w.set_unit_hp(id, 10);
                 w.set_improvement(plot(7), kind);
-                {
-                    w.grant_tech(A, TechKind::Mining);
-                };
-                {
-                    w.add_active_policy(A, policy);
-                };
+                w.grant_tech(A, TechKind::Mining);
+                w.add_active_policy(A, policy);
                 id
             });
             let plan = prepare_pillage(r, sim.state(), A, id).unwrap();
@@ -173,10 +167,8 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         );
         w.set_war(A, B, true);
         let unit = spawn(w, A, UnitKind::Warrior, 9);
-        {
-            w.add_active_policy(A, raid);
-            w.set_current_tech(A, Some(TechKind::Writing));
-        };
+        w.add_active_policy(A, raid);
+        w.set_current_tech(A, Some(TechKind::Writing));
         (unit, city, district)
     });
     let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
@@ -211,12 +203,8 @@ fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
             w.set_unit_hp(guard, 10);
             w.set_improvement(plot(7), ImprovementKind::Mine);
             w.set_improvement(plot(12), ImprovementKind::Farm);
-            {
-                w.grant_tech(A, TechKind::Mining);
-            };
-            {
-                w.add_active_policy(A, policy);
-            };
+            w.grant_tech(A, TechKind::Mining);
+            w.add_active_policy(A, policy);
             (raider, guard)
         });
         assert_eq!(

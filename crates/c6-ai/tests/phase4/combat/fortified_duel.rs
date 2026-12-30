@@ -75,13 +75,9 @@ fn stage<T>(
         BuildingKind::MedievalWalls,
         BuildingKind::RenaissanceWalls,
     ];
-    {
-        w.grant_tech(B, c6_core::TechKind::BronzeWorking)
-    };
+    w.grant_tech(B, c6_core::TechKind::BronzeWorking);
     for wall in walls {
-        {
-            w.grant_tech(B, r.building(wall).prereq_tech.unwrap())
-        };
+        w.grant_tech(B, r.building(wall).prereq_tech.unwrap());
     }
     economy::complete_item(&mut w, city, Building(walls[0]));
     economy::complete_item(

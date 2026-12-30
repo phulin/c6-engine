@@ -78,9 +78,7 @@ fn city_state_worker_prefers_five_appeal_resort_to_farm() {
         .unwrap();
     let (mut sim, builder) = town(11, |w, city| {
         fill_town(w, city, plot(11));
-        {
-            w.grant_tech(C, resort.prereq_tech.unwrap())
-        };
+        w.grant_tech(C, resort.prereq_tech.unwrap());
         for p in w.state().board().geometry().neighbors_raw(plot(11)) {
             if p != plot(10) {
                 w.set_improvement(p, ImprovementKind::NONE);
@@ -168,9 +166,7 @@ fn city_state_worker_outside_ring_grab_requires_owned_rare_resource_and_marks_co
             w.claim_plot_for_city(city, plot(14));
             w.set_resource(plot(14), resource);
             w.grant_tech(C, TechKind::Irrigation);
-            {
-                w.grant_tech(C, TechKind::AnimalHusbandry)
-            };
+            w.grant_tech(C, TechKind::AnimalHusbandry);
         });
         let mut ai = NpcDriver::new();
         if expected {
@@ -213,11 +209,9 @@ fn resume(
     w.set_active_player(actor);
     w.set_turn(sim.state().turn() + 1);
     for &id in units {
-        {
-            w.set_unit_movement(id, w.unit(id).movement_start);
-            w.set_unit_acted(id, false);
-            w.set_unit_has_moved(id, false);
-        };
+        w.set_unit_movement(id, w.unit(id).movement_start);
+        w.set_unit_acted(id, false);
+        w.set_unit_has_moved(id, false);
     }
     edit(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
@@ -287,21 +281,15 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
                     w.grant_tech(C, TechKind::Masonry);
                     // Move Mining outside the forecast to exercise the
                     // alternative harvest-and-farm order.
-                    {
-                        w.set_current_tech(C, Some(TechKind::Rocketry))
-                    };
+                    w.set_current_tech(C, Some(TechKind::Rocketry));
                 }
                 RemoveImprovement => {
                     // A farm predating the reveal needs replacement to
                     // supply mounted units with their strategic resource.
                     w.set_improvement(plot(11), ImprovementKind::Farm);
                     w.set_resource(plot(11), ResourceKind::Horses);
-                    {
-                        w.grant_tech(C, TechKind::AnimalHusbandry)
-                    };
-                    {
-                        w.grant_tech(C, TechKind::HorsebackRiding)
-                    };
+                    w.grant_tech(C, TechKind::AnimalHusbandry);
+                    w.grant_tech(C, TechKind::HorsebackRiding);
                 }
                 _ => unreachable!(),
             }
@@ -460,13 +448,9 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
     let (mut sim, builder) = town(11, |w, city| {
         fill_town(w, city, plot(11));
         w.set_resource(plot(11), ResourceKind::Silk);
-        {
-            w.grant_tech(C, TechKind::Pottery);
-        };
-        {
-            w.set_current_tech(C, Some(TechKind::Irrigation));
-            w.set_tech_progress(C, TechKind::Irrigation.index(), 4900);
-        };
+        w.grant_tech(C, TechKind::Pottery);
+        w.set_current_tech(C, Some(TechKind::Irrigation));
+        w.set_tech_progress(C, TechKind::Irrigation.index(), 4900);
     });
     let mut ai = NpcDriver::new();
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);

@@ -87,9 +87,7 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
             std::array::from_fn(|_| area.next().expect("drought requires a complete inner ring"))
         };
         let location = w.state().disaster_location(center);
-        {
-            w.start_drought(history, location, plots)
-        };
+        w.start_drought(history, location, plots);
         let mut impact = damage::Impact::default();
         w.weather_changed(&plots);
         for p in plots {
@@ -186,9 +184,7 @@ pub(crate) fn resume(w: &mut WorldMut<'_>) {
             today,
             None,
         );
-        {
-            w.advance_storm(i, index, record, affected, last);
-        };
+        w.advance_storm(i, index, record, affected, last);
     }
 }
 

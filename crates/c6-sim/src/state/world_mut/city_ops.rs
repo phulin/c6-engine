@@ -108,13 +108,6 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
 
-    pub fn set_city_original_capital(&mut self, id: CityId, original: bool) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.is_original_capital = original;
-        }
-        self.state.touch_city(id);
-    }
-
     pub fn set_city_identity(&mut self, id: CityId, identity: CityIdentity) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.identity = identity;
@@ -650,20 +643,6 @@ impl WorldMut<'_> {
         self.state.refresh_city(id);
     }
 
-    pub fn set_city_strikes_remaining(&mut self, id: CityId, value: u8) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.strikes_remaining = value;
-        }
-        self.state.refresh_city(id);
-    }
-
-    pub fn set_city_suspended(&mut self, id: CityId, value: Vec<ProductionOrder>) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            city.suspended = value;
-        }
-        self.state.refresh_city(id);
-    }
-
     pub fn set_city_used_project_charge(&mut self, id: CityId, value: bool) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.used_project_charge = value;
@@ -1181,16 +1160,6 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
 
-    pub fn add_city_building_plot_entry(
-        &mut self,
-        id: CityId,
-        entry: (c6_core::BuildingKind, PlotId),
-    ) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            c.building_plots.push(entry);
-        }
-        self.state.refresh_city(id);
-    }
     pub fn damage_city_outer_hp(&mut self, id: CityId, damage: i16) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.outer_hp = c.outer_hp.saturating_sub(damage);

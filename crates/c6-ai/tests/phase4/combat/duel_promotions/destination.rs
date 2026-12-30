@@ -106,9 +106,7 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
                 let unit = spawn_at(w, A, kind("horseman"), row[0]);
                 let escort = spawn_at(w, A, kind("builder"), row[0]);
                 w.link_escort(unit, escort);
-                {
-                    w.set_unit_movement(escort, MovementPoints::from_whole(escort_moves))
-                };
+                w.set_unit_movement(escort, MovementPoints::from_whole(escort_moves));
                 let target = spawn_at(w, B, kind("warrior"), row[2]);
                 (unit, escort, target, row)
             },

@@ -155,9 +155,7 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
 fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped() {
     for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
         let (mut sim, city) = setup(|w, city| {
-            {
-                w.add_active_policy(A, PolicyKind::Agoge)
-            };
+            w.add_active_policy(A, PolicyKind::Agoge);
             w.set_city_production_overflow_stored(city, stored);
         });
         let item = Train(UnitKind::Warrior);
@@ -169,9 +167,7 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         );
     }
     let (mut sim, city) = setup(|w, city| {
-        {
-            w.add_active_policy(A, PolicyKind::Agoge)
-        };
+        w.add_active_policy(A, PolicyKind::Agoge);
         w.set_city_production_overflow_stored(city, 200);
     });
     set(&mut sim, city, Train(UnitKind::Warrior));
@@ -219,9 +215,7 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
     let (mut sim, city) = setup(|w, city| {
         w.set_leader(A, Some(c6_rules::Leader::Hojo));
-        {
-            w.grant_tech(A, c6_core::TechKind::Astrology)
-        };
+        w.grant_tech(A, c6_core::TechKind::Astrology);
         economy::complete_item(
             w,
             city,
@@ -266,9 +260,7 @@ mod natural;
 #[test]
 fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
     let (mut sim, city) = setup(|w, city| {
-        {
-            w.add_active_policy(A, PolicyKind::Agoge)
-        };
+        w.add_active_policy(A, PolicyKind::Agoge);
         w.set_city_production_overflow_stored(city, 500);
     });
     let unit = Train(UnitKind::Warrior);
@@ -317,9 +309,7 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     assert_eq!(second.prerequisite, Some(first.kind));
     assert_eq!((first.collection_index, second.collection_index), (7, 8));
     let (sim, city) = setup(|w, _| {
-        {
-            w.grant_tech(A, second.prereq_tech.unwrap())
-        };
+        w.grant_tech(A, second.prereq_tech.unwrap());
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.production_cost(city, Project(second.kind)).is_none());
@@ -356,13 +346,9 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
         (contract, UnitKind::Archer, 150),
     ] {
         let (mut sim, city) = setup(|w, _| {
-            {
-                w.add_active_policy(A, policy);
-            };
+            w.add_active_policy(A, policy);
             if kind == UnitKind::Archer {
-                {
-                    w.grant_tech(A, r.unit(UnitKind::Archer).prereq_tech.unwrap());
-                };
+                w.grant_tech(A, r.unit(UnitKind::Archer).prereq_tech.unwrap());
             }
         });
         let item = Train(kind);

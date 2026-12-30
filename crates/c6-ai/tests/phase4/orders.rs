@@ -205,15 +205,13 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, charge);
         for (unit, x) in [(guard, 10), (charge, 11)] {
-            {
-                w.set_unit_standing_order(
-                    unit,
-                    StandingOrder::MoveTo {
-                        destination: plot(x),
-                        allow_attack: false,
-                    },
-                )
-            };
+            w.set_unit_standing_order(
+                unit,
+                StandingOrder::MoveTo {
+                    destination: plot(x),
+                    allow_attack: false,
+                },
+            );
             w.set_waypoints(
                 unit,
                 vec![Waypoint {
@@ -317,13 +315,9 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
     let (mut sim, (builder, scout)) = scenario(&[PlayerKind::Major; 2], |w| {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 20);
-        {
-            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
-        };
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
         let scout = spawn(w, A, UnitKind::Scout, 8);
-        {
-            w.set_unit_standing_order(scout, StandingOrder::AutomateExploration)
-        };
+        w.set_unit_standing_order(scout, StandingOrder::AutomateExploration);
         (spawn(w, A, UnitKind::Builder, 4), scout)
     });
     let v = view(&sim);
@@ -357,12 +351,10 @@ fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 20);
         let unit = spawn(w, A, UnitKind::Scout, 5);
-        {
-            w.grant_unit_promotion(unit, key("ranger").index());
-            w.grant_unit_promotion(unit, key("sentry").index());
-            w.set_unit_level(unit, 2);
-            w.set_unit_xp(unit, 90);
-        };
+        w.grant_unit_promotion(unit, key("ranger").index());
+        w.grant_unit_promotion(unit, key("sentry").index());
+        w.set_unit_level(unit, 2);
+        w.set_unit_xp(unit, 90);
         unit
     });
     issue(&mut sim, FortifyUnit { unit });
@@ -417,14 +409,12 @@ mod operation_queue;
 fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
     let (sim, unit) = fresh();
     let mut s = sim.snapshot();
-    {
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_hp(unit, 60);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_movement(unit, MovementPoints::ZERO);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_eligible_to_heal(unit, false);
-    };
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_hp(unit, 60);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::ZERO);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_eligible_to_heal(unit, false);
     let mut sim = Simulator::from_snapshot(s);
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(c6_sim::movement::orders::can_wake(

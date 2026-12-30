@@ -75,10 +75,8 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
             w.set_route(plot(x), c6_core::RouteTier::Railroad);
         }
         let u = spawn(w, C, UnitKind::Warrior, 5);
-        {
-            w.set_unit_movement(u, MovementPoints::QUARTER);
-            w.set_unit_has_moved(u, true);
-        };
+        w.set_unit_movement(u, MovementPoints::QUARTER);
+        w.set_unit_has_moved(u, true);
         spawn(w, C, UnitKind::Builder, 9);
         spawn(w, A, UnitKind::Archer, 10);
         u
@@ -109,9 +107,7 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
 fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
     let (s, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_war(A, B, true);
-        {
-            w.grant_tech(A, c6_core::TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, c6_core::TechKind::Shipbuilding);
         w.set_terrain(plot(6), Terrain::Coast, false);
         let u = spawn(w, A, UnitKind::Archer, 6);
         w.set_unit_embarked(u, true);
@@ -135,13 +131,11 @@ fn a_planned_volley_removes_a_marksman_after_one_attack_across_a_checkpoint() {
         w.place_camp(plot(10), 1);
         spawn(w, A, UnitKind::Warrior, 8);
         let archer = spawn(w, C, UnitKind::Archer, 10);
-        {
-            w.set_unit_attacks_remaining(archer, 2);
-            for key in ["volley", "arrow_storm", "suppression", "expert_marksman"] {
-                let k = rules.promotions.iter().find(|p| p.key == key).unwrap().kind;
-                w.grant_unit_promotion(archer, k.index());
-            }
-        };
+        w.set_unit_attacks_remaining(archer, 2);
+        for key in ["volley", "arrow_storm", "suppression", "expert_marksman"] {
+            let k = rules.promotions.iter().find(|p| p.key == key).unwrap().kind;
+            w.grant_unit_promotion(archer, k.index());
+        }
         archer
     });
     let mut ai = NpcDriver::new();

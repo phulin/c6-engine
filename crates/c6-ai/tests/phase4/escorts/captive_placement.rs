@@ -79,18 +79,14 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
             found(w, C, 21);
             w.set_met(A, B);
             w.set_war(A, B, true);
-            {
-                w.grant_tech(B, r.embark_tech.unwrap())
-            };
+            w.grant_tech(B, r.embark_tech.unwrap());
             w.set_improvement(plot(8), c6_core::ImprovementKind::Fort);
             if pillaged {
                 w.damage_improvement(plot(8));
             }
             let old = spawn(w, B, UnitKind::Builder, 8);
-            {
-                w.set_unit_hp(old, 31);
-                w.set_unit_charges(old, 1);
-            };
+            w.set_unit_hp(old, 31);
+            w.set_unit_charges(old, 1);
             (spawn(w, A, UnitKind::Warrior, 7), old)
         });
         sim.execute(A, enter(guard, false)).unwrap();
@@ -140,9 +136,7 @@ fn attack_places_the_captive_first_while_move_to_gives_the_village_to_the_scout(
         let (mut sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 15);
-            {
-                w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
-            };
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
             w.set_war(A, B, true);
             w.place_village(plot(8));
             spawn(w, B, UnitKind::Builder, 8);
@@ -182,7 +176,7 @@ fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_v
             w.transfer_city(city, B);
             w.set_alive(C, false);
             w.set_city_hp(city, 1);
-            w.set_city_original_capital(city, false);
+            w.set_city_is_original_capital(city, false);
             w.set_met(A, B);
             w.set_war(A, B, true);
             let escort = spawn(w, B, UnitKind::Warrior, 8);

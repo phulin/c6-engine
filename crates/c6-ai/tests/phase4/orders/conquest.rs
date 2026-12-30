@@ -15,9 +15,7 @@ fn shore(w: &mut WorldMut<'_>) {
     spawn(w, B, UnitKind::Settler, 20);
     w.set_war(A, B, true);
     w.set_terrain(plot(5), Terrain::Coast, false);
-    {
-        w.grant_tech(A, c6_core::TechKind::Shipbuilding)
-    };
+    w.grant_tech(A, c6_core::TechKind::Shipbuilding);
 }
 
 #[test]

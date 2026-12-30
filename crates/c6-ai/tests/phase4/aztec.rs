@@ -12,20 +12,16 @@ fn eagle() -> UnitKind {
 }
 fn aztec(w: &mut WorldMut<'_>) {
     let r = stock_rules();
-    {
-        w.set_leader(A, Some(Leader::Montezuma));
-    };
-    {
-        w.grant_unique_unit_index(A, eagle().index());
-        w.set_unique_building_index(
-            A,
-            r.leader(Some(Leader::Montezuma))
-                .unwrap()
-                .building(BuildingKind::Arena)
-                .index(),
-            true,
-        );
-    };
+    w.set_leader(A, Some(Leader::Montezuma));
+    w.grant_unique_unit_index(A, eagle().index());
+    w.set_unique_building_index(
+        A,
+        r.leader(Some(Leader::Montezuma))
+            .unwrap()
+            .building(BuildingKind::Arena)
+            .index(),
+        true,
+    );
 }
 
 #[test]
@@ -83,9 +79,7 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         aztec(w);
         let city = found(w, A, 3);
         found(w, B, 19);
-        {
-            w.grant_civic(A, def.prereq_civic.unwrap())
-        };
+        w.grant_civic(A, def.prereq_civic.unwrap());
         economy::complete_item(
             w,
             city,
@@ -164,10 +158,8 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    {
-        w.set_unit_movement(unit, MovementPoints::ONE);
-        w.set_unit_charges(unit, 1);
-    };
+    w.set_unit_movement(unit, MovementPoints::ONE);
+    w.set_unit_charges(unit, 1);
     w.set_city_order_progress_only(city, 0, cost - 100);
     w.set_city_production_overflow_stored(city, 100);
     let mut sim = Simulator::from_snapshot(
@@ -236,10 +228,8 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            {
-                w.set_unit_hp(b, 1);
-                w.set_unit_xp(b, 35);
-            };
+            w.set_unit_hp(b, 1);
+            w.set_unit_xp(b, 35);
             w.set_unit_experience_percent(b, 35);
             (a, b)
         });
@@ -311,9 +301,7 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        {
-            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)]);
-        };
+        w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)]);
 
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
@@ -383,12 +371,8 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        {
-            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 1)])
-        };
-        {
-            w.set_free_luxuries(C, vec![(ResourceKind::Wine, 1)])
-        };
+        w.set_free_luxuries(A, vec![(ResourceKind::Silk, 1)]);
+        w.set_free_luxuries(C, vec![(ResourceKind::Wine, 1)]);
         let payment = |k| Payment {
             resources: vec![(k, 1)],
             ..Default::default()
@@ -434,15 +418,11 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        {
-            w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2)])
-        };
-        {
-            w.push_congress_resolution(Resolution {
-                target: Target::Luxury(ResourceKind::Silk),
-                support: true,
-            });
-        };
+        w.set_free_luxuries(A, vec![(ResourceKind::Silk, 2)]);
+        w.add_congress_resolution(Resolution {
+            target: Target::Luxury(ResourceKind::Silk),
+            support: true,
+        });
         economy::reconcile_luxury_amenities(w);
         city
     });
@@ -503,10 +483,8 @@ fn eagle_conversion_copies_only_positive_build_charges() {
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
             let b = spawn(w, B, kind, 8);
-            {
-                w.set_unit_hp(b, 1);
-                w.set_unit_charges(b, left);
-            };
+            w.set_unit_hp(b, 1);
+            w.set_unit_charges(b, left);
             a
         });
         let mut s = sim.snapshot();

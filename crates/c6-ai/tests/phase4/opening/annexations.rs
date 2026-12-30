@@ -16,12 +16,8 @@ fn buy(sim: &mut Simulator, city: CityId) {
 fn frontier(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 18);
-    {
-        w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
-    };
-    {
-        w.set_gold(A, 100000);
-    };
+    w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
+    w.set_gold(A, 100000);
     city
 }
 
@@ -94,9 +90,7 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
     let r = stock_rules();
     let (mut sim, (city, guard, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = frontier(w);
-        {
-            w.grant_tech(B, r.embark_tech.unwrap())
-        };
+        w.grant_tech(B, r.embark_tech.unwrap());
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(6), Terrain::Coast, false);
         for p in w.state().board().geometry().neighbors_raw(plot(4)) {

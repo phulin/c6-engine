@@ -67,23 +67,21 @@ fn classical(w: &mut WorldMut<'_>) {
 
 pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
+    if let Some(q) = w
+        .state()
+        .quests()
+        .active()
+        .iter()
+        .find(|q| q.for_pair(actor, minor))
+        .copied()
     {
-        if let Some(q) = w
-            .state()
-            .quests()
-            .active()
-            .iter()
-            .find(|q| q.for_pair(actor, minor))
-            .copied()
-        {
-            w.finish_quest(q, false);
-        }
-        w.assign_quest(Assignment {
-            actor,
-            minor,
-            objective,
-        });
-    };
+        w.finish_quest(q, false);
+    }
+    w.assign_quest(Assignment {
+        actor,
+        minor,
+        objective,
+    });
 }
 
 fn passed_claim() -> Simulator {
@@ -93,9 +91,7 @@ fn passed_claim() -> Simulator {
     let mut w = s.world_mut(&mut context);
     classical(&mut w);
     for actor in [ROME, QIN] {
-        {
-            w.set_human_difficulty(actor, Some(Difficulty::Prince))
-        };
+        w.set_human_difficulty(actor, Some(Difficulty::Prince));
     }
     // The rival keeps an unfulfilled objective through the rollover.
     assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
@@ -360,27 +356,23 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
     w.set_met(ROME, QIN);
     w.add_city_building(view(&sim, ROME).player().capital, BuildingKind::Library);
     let kind = CompetitionKind::WorldsFair;
-    {
-        {
-            w.set_congress_next_session(301);
-            w.propose_competition(Competition {
-                kind,
-                stage: Stage::Active,
-                start: 271,
-                end: 301,
-                entrants: vec![
-                    Entrant {
-                        player: ROME,
-                        score: 8,
-                    },
-                    Entrant {
-                        player: QIN,
-                        score: 9,
-                    },
-                ],
-            });
-        };
-    };
+    w.set_congress_next_session(301);
+    w.propose_competition(Competition {
+        kind,
+        stage: Stage::Active,
+        start: 271,
+        end: 301,
+        entrants: vec![
+            Entrant {
+                player: ROME,
+                score: 8,
+            },
+            Entrant {
+                player: QIN,
+                score: 9,
+            },
+        ],
+    });
     let mut sim = restore(&state);
     rollover(&mut sim);
 

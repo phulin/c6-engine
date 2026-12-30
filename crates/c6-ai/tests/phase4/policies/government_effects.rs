@@ -303,9 +303,7 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         district(w, city, DistrictKind::CommercialHub, 2);
         district(w, city, DistrictKind::Encampment, 4);
         let id = w.state().board().district(plot(4)).unwrap();
-        {
-            w.grant_tech(A, TechKind::AnimalHusbandry)
-        };
+        w.grant_tech(A, TechKind::AnimalHusbandry);
         let field = w
             .state()
             .board()
@@ -395,13 +393,9 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 found(w, B, 18);
                 w.set_terrain(plot(3), Terrain::Desert, false);
                 regime(w, g, legacy);
-                {
-                    w.grant_tech(A, TechKind::Masonry);
-                    w.grant_tech(A, TechKind::Writing);
-                };
-                {
-                    w.add_active_policy(A, c6_core::PolicyKind::Agoge);
-                };
+                w.grant_tech(A, TechKind::Masonry);
+                w.grant_tech(A, TechKind::Writing);
+                w.add_active_policy(A, c6_core::PolicyKind::Agoge);
                 city
             });
             sim.execute(

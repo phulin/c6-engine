@@ -31,9 +31,7 @@ fn setup(w: &mut WorldMut<'_>) {
     w.set_met(A, C);
     w.set_turn(30);
     w.set_world_era(Era::Medieval);
-    {
-        w.set_congress_next_session(110);
-    };
+    w.set_congress_next_session(110);
 }
 fn active(sim: &Simulator, kind: Kind) -> Simulator {
     let mut sim = branch(sim, A, |_| {});
@@ -227,9 +225,7 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
     let sim = branch(&sim, D, |w| {
         let own = w.state().players().get(B).unwrap().religion.unwrap();
         w.add_city_religion_pressure(city, own, 10000);
-        {
-            w.set_emergency_progress(k, 14);
-        };
+        w.set_emergency_progress(k, 14);
     });
     let sim = step(&sim, 48);
     assert_eq!(sim.state().congress().emergency(k).unwrap().progress, 15);
@@ -278,10 +274,8 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
         });
         w.add_city_building(a, BuildingKind::Monument);
         w.complete_wonder(rules.wonders[0].kind, a, plot(1));
-        {
-            w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
-            w.grant_tech(A, c6_core::TechKind::Rocketry);
-        };
+        w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
+        w.grant_tech(A, c6_core::TechKind::Rocketry);
     });
     let expected = initial + 2 + 1 + 16 + 3 + 2;
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);

@@ -178,11 +178,9 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
         }
         for (id, x) in [(guard, 13), (ram, 12)] {
             w.move_unit(id, plot(x));
-            {
-                w.set_unit_movement(id, w.unit(id).movement_start);
-                w.set_unit_has_moved(id, false);
-                w.set_unit_acted(id, false);
-            };
+            w.set_unit_movement(id, w.unit(id).movement_start);
+            w.set_unit_has_moved(id, false);
+            w.set_unit_acted(id, false);
         }
         let mut sim = Simulator::from_snapshot(s);
         let first = checkpoint_order(&sim, &mut ai);
@@ -254,9 +252,7 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         let city = found(w, A, 2);
         found(w, B, 22);
         w.set_active_player(C);
-        {
-            w.grant_tech(C, c6_core::TechKind::Masonry)
-        };
+        w.grant_tech(C, c6_core::TechKind::Masonry);
         w.place_camp(plot(15), 1);
         let tribe = w
             .start_tribe(
@@ -338,15 +334,13 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         let scout = spawn(w, C, UnitKind::Scout, 16);
         for id in [guard, scout] {
-            {
-                w.set_unit_standing_order(
-                    id,
-                    StandingOrder::HeldMoveTo {
-                        destination: plot(6),
-                        allow_attack: false,
-                    },
-                )
-            };
+            w.set_unit_standing_order(
+                id,
+                StandingOrder::HeldMoveTo {
+                    destination: plot(6),
+                    allow_attack: false,
+                },
+            );
         }
         (city, guard, scout)
     });

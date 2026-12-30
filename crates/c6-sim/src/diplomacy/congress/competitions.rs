@@ -71,9 +71,7 @@ pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vot
     let entrants = super::ballots::discussion(issue, ballots, &c.entrants);
     let passed = entrants.is_some();
     let duration = w.state().game_speed().half(29) as u32 + 1;
-    {
-        w.resolve_competition(kind, turn, duration, entrants);
-    };
+    w.resolve_competition(kind, turn, duration, entrants);
     w.record_congress_resolution(
         turn,
         crate::state::congress::Resolution {
@@ -87,9 +85,7 @@ pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vot
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if !w.state().congress().competitions.is_empty() {
-        {
-            w.remove_player_from_competitions(player)
-        };
+        w.remove_player_from_competitions(player);
     }
 }
 
@@ -123,9 +119,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         if c.stage == Stage::Approved && turn == c.start + 1 && c.entrants.is_empty() {
             // DoTurn averts a vote with no surviving members before
             // activation. Only an already active event can finish early.
-            {
-                w.reject_competition(kind);
-            };
+            w.reject_competition(kind);
         } else if turn == c.end || c.entrants.is_empty() {
             let mut completed = c.clone();
             completed
@@ -133,9 +127,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
                 .retain(|e| super::major(w.state(), e.player));
             completed.stage = Stage::Completed;
             completed.end = turn.saturating_sub(1);
-            {
-                w.replace_competition(completed.clone())
-            };
+            w.replace_competition(completed.clone());
             for member in &completed.entrants {
                 crate::economy::congress::revoke_projects(w, member.player, Some(kind));
             }

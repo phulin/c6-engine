@@ -107,9 +107,7 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
     use c6_sim::diplomacy::deals::Order as Deal;
     let mut sim = setup(|w| {
         w.grant_tech(A, TechKind::Printing);
-        {
-            w.grant_civic(B, CivicKind::DiplomaticService)
-        };
+        w.grant_civic(B, CivicKind::DiplomaticService);
         w.set_met(A, C);
         w.set_representation(A, B, Representation::Present(Mission::Delegation));
     });
@@ -214,9 +212,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
         },
     );
     w.set_current_tech(A, Some(TechKind::Archery));
-    {
-        w.set_current_civic(A, Some(CivicKind::Craftsmanship))
-    };
+    w.set_current_civic(A, Some(CivicKind::Craftsmanship));
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
     let saved = sim.world().intelligence().contact(A, B).unwrap();

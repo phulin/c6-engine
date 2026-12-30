@@ -8,9 +8,7 @@ const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
-    {
-        w.grant_civic(host, CivicKind::EarlyEmpire)
-    };
+    w.grant_civic(host, CivicKind::EarlyEmpire);
 }
 fn foreign(s: &GameState, unit: UnitId, host: PlayerId) -> bool {
     s.board().owner(s.units().get(unit).unwrap().plot) == Some(host)
@@ -416,22 +414,16 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
             w.set_met(A, B);
             enforce(w, A);
             enforce(w, B);
-            {
-                w.set_government(
-                    A,
-                    r.governments
-                        .iter()
-                        .find(|g| g.key == "democracy")
-                        .unwrap()
-                        .kind,
-                );
-            };
-            {
-                w.grant_civic(A, card.prereq_civic.unwrap());
-            };
-            {
-                w.set_gold(A, 1_000_000);
-            };
+            w.set_government(
+                A,
+                r.governments
+                    .iter()
+                    .find(|g| g.key == "democracy")
+                    .unwrap()
+                    .kind,
+            );
+            w.grant_civic(A, card.prereq_civic.unwrap());
+            w.set_gold(A, 1_000_000);
             if ban {
                 spawn(
                     w,
@@ -587,9 +579,7 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
 fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
-        {
-            w.set_current_civic(A, Some(CivicKind::EarlyEmpire));
-        };
+        w.set_current_civic(A, Some(CivicKind::EarlyEmpire));
         spawn(w, B, UnitKind::Warrior, 3)
     });
     let mut state = sim.snapshot();
@@ -656,15 +646,11 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
                 w.set_war(A, B, true);
                 w.set_turn(12);
             }
-            {
-                w.grant_tech(A, r.embark_tech.unwrap())
-            };
+            w.grant_tech(A, r.embark_tech.unwrap());
             w.set_terrain(plot(11), Terrain::Coast, false);
             let guard = spawn(w, A, UnitKind::Warrior, 11);
-            {
-                w.set_unit_embarked(guard, true);
-                w.set_unit_standing_order(guard, StandingOrder::Sleep);
-            };
+            w.set_unit_embarked(guard, true);
+            w.set_unit_standing_order(guard, StandingOrder::Sleep);
             let ship = spawn(w, A, UnitKind::Galley, 11);
             w.link_escort(guard, ship);
             (guard, ship)

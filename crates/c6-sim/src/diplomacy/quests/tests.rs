@@ -372,9 +372,7 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
         crate::lifecycle::apply_found_city(&mut w, A, settler, plot, String::new());
     }
     let idle = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
-    {
-        w.set_unit_standing_order(idle, crate::state::StandingOrder::Sleep)
-    };
+    w.set_unit_standing_order(idle, crate::state::StandingOrder::Sleep);
     let other = spawn_unit(&mut w, A, UnitKind::Trader, PlotId::new(108), None);
     crate::lifecycle::ownership::transfer(&mut w, old, B, 100);
     let relocated = w.state().units().get(idle).unwrap();

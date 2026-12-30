@@ -55,9 +55,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
         let can = |w: &WorldMut<'_>, item| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!can(w, at(5)));
         w.grant_civic(A, CivicKind::Mysticism);
-        {
-            w.grant_tech(A, c6_core::TechKind::Writing)
-        };
+        w.grant_tech(A, c6_core::TechKind::Writing);
         assert!(!can(w, at(4)));
         assert!(can(w, at(5)));
         w.set_terrain(plot(5), Terrain::Coast, false);
@@ -163,9 +161,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         finish(w, city, at(5));
         assert!(can(w, grove));
         assert!(!can(w, sanctuary));
-        {
-            w.grant_civic(A, r.building(sanctuary).prereq_civic.unwrap())
-        };
+        w.grant_civic(A, r.building(sanctuary).prereq_civic.unwrap());
         assert!(can(w, sanctuary));
         finish(w, city, Building(sanctuary));
         finish(w, city, Building(grove));
@@ -236,17 +232,13 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
         let base = tourism(w.state());
         let before = parks::appeal(r, w.state(), p);
-        {
-            w.grant_civic(A, r.building(building("sanctuary")).prereq_civic.unwrap())
-        };
+        w.grant_civic(A, r.building(building("sanctuary")).prereq_civic.unwrap());
         assert_eq!(parks::appeal(r, w.state(), p), before + 1);
         assert_eq!(tourism(w.state()), base + 1);
         let governor = GovernorKind::Reyna;
-        {
-            w.set_governor_assignment(A, governor, city);
-            w.set_governor_earned(A, governor, 1 | GovernorPromotion::ForestryManagement.bit());
-            w.add_governor_site(A, governor, city, governor.turns_to_establish());
-        };
+        w.set_governor_assignment(A, governor, city);
+        w.set_governor_earned(A, governor, 1 | GovernorPromotion::ForestryManagement.bit());
+        w.add_governor_site(A, governor, city, governor.turns_to_establish());
         assert_eq!(plot_output(w, 5).gold, 200);
         assert_eq!(tourism(w.state()), base + 3);
         let neighbor = plot(4);

@@ -59,13 +59,9 @@ fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
         for id in [A, B] {
             w.set_diplomatic_favor(id, 100);
         }
-        {
-            {
-                w.set_congress_next_session(60);
-                w.propose_competition(record(kind, Stage::Proposed, &[(A, 0), (B, 0)]));
-                w.add_congress_agenda_issue(Issue::Competition(kind));
-            };
-        };
+        w.set_congress_next_session(60);
+        w.propose_competition(record(kind, Stage::Proposed, &[(A, 0), (B, 0)]));
+        w.add_congress_agenda_issue(Issue::Competition(kind));
     });
     let invalid = if kind == Kind::WorldGames {
         Kind::SpaceStation
@@ -206,9 +202,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
 fn points_are_whole_positive_changes_by_class_and_never_spending_or_nonmember_awards() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for kind in [Kind::NobelLiterature, Kind::NobelPhysics, Kind::WorldsFair] {
-            {
-                w.propose_competition(record(kind, Stage::Active, &[(A, 0)]));
-            };
+            w.propose_competition(record(kind, Stage::Active, &[(A, 0)]));
         }
         for (class, n) in [
             (Class::Scientist, 375),
@@ -239,12 +233,8 @@ fn scores(kind: Kind, score_a: i32, score_b: i32) -> Simulator {
         spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(59);
         w.set_world_era(Era::Future);
-        {
-            {
-                w.set_congress_next_session(90);
-                w.propose_competition(record(kind, Stage::Active, &[(A, score_a), (B, score_b)]));
-            };
-        };
+        w.set_congress_next_session(90);
+        w.propose_competition(record(kind, Stage::Active, &[(A, score_a), (B, score_b)]));
     });
     step(&sim, 60)
 }
@@ -259,11 +249,9 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
         assert_eq!(player.diplomatic_favor, award);
     }
     let mut state = sim.snapshot();
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_congress_next_session(120);
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_congress_next_session(120);
     let sim = step(&restored(state), 118);
     assert_eq!(
         sim.state()
@@ -307,21 +295,15 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
         spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(30);
         w.set_world_era(Era::Information);
-        {
-            {
-                w.set_congress_next_session(60);
-                w.propose_competition(record(
-                    Kind::ClimateAccords,
-                    Stage::Approved,
-                    &[(A, 0), (B, 0)],
-                ));
-            };
-        };
-        {
-            w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
-            w.set_carbon_account_captured(A, 50_000);
-            w.set_carbon_account_current(B, -4);
-        };
+        w.set_congress_next_session(60);
+        w.propose_competition(record(
+            Kind::ClimateAccords,
+            Stage::Approved,
+            &[(A, 0), (B, 0)],
+        ));
+        w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
+        w.set_carbon_account_captured(A, 50_000);
+        w.set_carbon_account_current(B, -4);
     });
     let sim = step(&sim, 31);
     let event = sim
@@ -415,16 +397,12 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         }
         w.set_turn(30);
         w.set_world_era(Era::Future);
-        {
-            {
-                w.set_congress_next_session(90);
-                w.propose_competition(record(
-                    Kind::SpaceStation,
-                    Stage::Approved,
-                    &[(A, 0), (B, 0)],
-                ));
-            };
-        };
+        w.set_congress_next_session(90);
+        w.propose_competition(record(
+            Kind::SpaceStation,
+            Stage::Approved,
+            &[(A, 0), (B, 0)],
+        ));
         city
     });
     let mut sim = step(&sim, 31);
@@ -477,12 +455,8 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
         spawn(w, B, UnitKind::Settler, 15);
         w.set_turn(30);
         w.set_world_era(Era::Industrial);
-        {
-            {
-                w.set_congress_next_session(60);
-                w.propose_competition(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
-            };
-        };
+        w.set_congress_next_session(60);
+        w.propose_competition(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
         w.change_diplomatic_favor(A, 31);
     });
     let score = |sim: &Simulator| {
@@ -498,10 +472,8 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        {
-            world.change_diplomatic_favor(A, -21);
-            world.change_diplomatic_favor(A, 10);
-        };
+        world.change_diplomatic_favor(A, -21);
+        world.change_diplomatic_favor(A, 10);
     }
     let sim = step(&restored(state), 32);
     assert_eq!(score(&sim), Some(31));
@@ -524,9 +496,7 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
     let home = w.state().players().get(A).unwrap().capital;
     w.set_resource(plot(3), ResourceKind::Iron);
     w.set_improvement(plot(3), c6_core::ImprovementKind::Mine);
-    {
-        w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap())
-    };
+    w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap());
     let measure = |w: &mut WorldMut<'_>| {
         let before = w
             .state()
@@ -575,12 +545,8 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
         );
         w.set_turn(30);
         w.set_world_era(Era::Atomic);
-        {
-            {
-                w.set_congress_next_session(90);
-                w.propose_competition(record(Kind::WorldGames, Stage::Approved, &[(A, 0), (B, 0)]));
-            };
-        };
+        w.set_congress_next_session(90);
+        w.propose_competition(record(Kind::WorldGames, Stage::Approved, &[(A, 0), (B, 0)]));
         city
     });
     let tourism =
@@ -608,12 +574,8 @@ fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
         w.set_turn(35);
         let settler = spawn(w, C, UnitKind::Settler, 21);
         w.remove_unit(settler);
-        {
-            {
-                w.set_congress_next_session(60);
-                w.propose_competition(record(Kind::WorldGames, Stage::Active, &[(C, 100)]));
-            };
-        };
+        w.set_congress_next_session(60);
+        w.propose_competition(record(Kind::WorldGames, Stage::Active, &[(C, 100)]));
         assert_eq!(c6_sim::lifecycle::reconcile_defeats(w), vec![C]);
         assert!(!w.state().congress().member(Kind::WorldGames, C));
     });

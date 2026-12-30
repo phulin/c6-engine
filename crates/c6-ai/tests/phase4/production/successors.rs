@@ -16,13 +16,11 @@ fn successor_exclusions_are_major_only_but_both_obsolescence_cutoffs_apply_to_mi
                 let city = found(w, A, 2);
                 found(w, B, 11);
                 found(w, C, 18);
-                {
-                    w.grant_tech(A, TechKind::Masonry);
-                    w.grant_tech(A, TechKind::Archery);
-                    if expired {
-                        w.grant_tech(A, TechKind::Machinery);
-                        w.grant_civic(A, c6_core::CivicKind::CivilEngineering);
-                    }
+                w.grant_tech(A, TechKind::Masonry);
+                w.grant_tech(A, TechKind::Archery);
+                if expired {
+                    w.grant_tech(A, TechKind::Machinery);
+                    w.grant_civic(A, c6_core::CivicKind::CivilEngineering);
                 };
                 city
             });
@@ -43,16 +41,8 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
             let city = found(w, A, 2);
             let other = found(w, A, 8);
             found(w, B, 17);
-            {
-                w.grant_tech(A, TechKind::IronWorking);
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    amount,
-                );
-            };
+            w.grant_tech(A, TechKind::IronWorking);
+            w.set_strategic_stock(A, ResourceKind::Iron, amount);
             (city, other)
         });
         assert_eq!(legal(&sim, city, UnitKind::Warrior), amount < 20);
@@ -77,13 +67,9 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        {
-            w.grant_tech(A, TechKind::Archery);
-            w.grant_tech(A, TechKind::Machinery);
-        };
-        {
-            w.set_gold(A, 100000);
-        };
+        w.grant_tech(A, TechKind::Archery);
+        w.grant_tech(A, TechKind::Machinery);
+        w.set_gold(A, 100000);
     }
     let mut sim = Simulator::from_snapshot(state);
     let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
@@ -107,15 +93,9 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
     set(&mut sim, city, Train(UnitKind::Warrior));
     credit(&mut sim, city, 514);
     let mut state = sim.snapshot();
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                20,
-            )
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_strategic_stock(A, ResourceKind::Iron, 20);
     let mut sim = Simulator::from_snapshot(state);
     for i in 1..=2 {
         credit(&mut sim, city, 100);

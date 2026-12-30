@@ -338,9 +338,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
     record.river = river;
     let prevention = river.and_then(|_| protector(r, s, &targets));
     record.mitigated = prevention.is_some();
-    {
-        w.record_event_count(river, site, event.severity);
-    };
+    w.record_event_count(river, site, event.severity);
     if river.is_some() {
         w.weather_changed(&targets);
     }

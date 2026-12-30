@@ -10,7 +10,7 @@ fn walled(w: &mut WorldMut<'_>) -> CityId {
     found(w, B, 21);
     w.set_city_outer_max_hp(city, 100);
     w.set_city_outer_hp(city, 100);
-    w.set_city_strikes_remaining(city, 0);
+    w.set_city_strikes(city, 0);
     w.set_highest_ranged_strength(A, 35);
     w.set_active_player(C);
     city
@@ -104,9 +104,7 @@ fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
             spawn(w, C, UnitKind::Warrior, 7);
             spawn(w, C, UnitKind::Warrior, 9);
             if urban {
-                {
-                    w.grant_tech(A, stock_rules().urban_defenses.unwrap().0)
-                };
+                w.grant_tech(A, stock_rules().urban_defenses.unwrap().0);
             }
             (
                 city,

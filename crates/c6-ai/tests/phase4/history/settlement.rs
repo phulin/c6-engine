@@ -221,16 +221,10 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 3);
         let two = found(w, A, 11);
+        w.set_dedication(A, Dedication::Monumentality);
         {
-            w.set_dedication(A, Dedication::Monumentality);
-        };
-        {
-            {
-                w.set_leader(A, Some(Leader::Seondeok));
-            };
-            {
-                w.set_unique_district_index(A, kind.index(), true);
-            };
+            w.set_leader(A, Some(Leader::Seondeok));
+            w.set_unique_district_index(A, kind.index(), true);
         }
         complete(
             w,
@@ -367,9 +361,7 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
                 .production
         };
         assert_eq!(production(w), 0);
-        {
-            w.grant_tech(A, c6_core::TechKind::BronzeWorking)
-        };
+        w.grant_tech(A, c6_core::TechKind::BronzeWorking);
         assert_eq!(production(w), 100);
         w.set_improvement(z, ImprovementKind::Mine);
         assert_eq!(production(w), 200);

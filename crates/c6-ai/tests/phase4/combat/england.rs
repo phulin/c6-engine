@@ -71,15 +71,11 @@ fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll
             frigate,
             PlayerKind::Major,
             |w, a, b| {
-                {
-                    w.set_unit_formation(a, attacker);
-                    w.set_unit_hp(a, 80);
-                };
-                {
-                    w.set_unit_formation(b, defender);
-                    w.set_unit_xp(b, 35);
-                    w.set_unit_level(b, 1);
-                };
+                w.set_unit_formation(a, attacker);
+                w.set_unit_hp(a, 80);
+                w.set_unit_formation(b, defender);
+                w.set_unit_xp(b, 35);
+                w.set_unit_level(b, 1);
                 super::land_promotions::learn(w, b, "preparatory_fire");
                 w.set_unit_experience_percent(b, 50);
             },
@@ -169,9 +165,7 @@ fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors(
                 w.set_terrain(plot(7), Terrain::Grassland, false);
             }
             if escort {
-                {
-                    w.grant_tech(A, TechKind::Shipbuilding)
-                };
+                w.grant_tech(A, TechKind::Shipbuilding);
                 let builder = spawn(w, A, UnitKind::Builder, 5);
                 w.set_unit_embarked(builder, true);
                 w.link_escort(a, builder);
@@ -212,9 +206,7 @@ fn captured_ship_must_pass_the_new_owners_terrain_gate_without_alternate_placeme
             |w, _, _| {
                 w.grant_tech(B, TechKind::Cartography);
                 if navigation {
-                    {
-                        w.grant_tech(A, TechKind::Cartography)
-                    };
+                    w.grant_tech(A, TechKind::Cartography);
                 }
                 w.set_terrain(plot(7), Terrain::Ocean, false);
             },

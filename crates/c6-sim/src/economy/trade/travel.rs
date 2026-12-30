@@ -292,9 +292,7 @@ pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move
                 .is_some_and(|p| super::path::water_allowed(rules, state, p)));
     let fortification = crate::movement::placement::fortification(rules, state, to);
     world.move_unit(trader, to);
-    {
-        world.finish_trade_route_step(trader, fortification, embarked);
-    };
+    world.finish_trade_route_step(trader, fortification, embarked);
     crate::economy::routes::automatic(world, actor, to);
     if world.state().board().owner(to).is_none() {
         crate::traits::trader_moved(world, actor, trader, to);

@@ -42,12 +42,10 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     {
         let promo = GovernorPromotion::ReinforcedMaterials;
         let g = promo.governor();
-        {
-            w.set_governor_earned(B, g, 1 | promo.bit());
-            w.set_governor_assignment(B, g, city);
+        w.set_governor_earned(B, g, 1 | promo.bit());
+        w.set_governor_assignment(B, g, city);
 
-            w.add_governor_site(B, g, city, g.turns_to_establish() - u8::from(!established));
-        };
+        w.add_governor_site(B, g, city, g.turns_to_establish() - u8::from(!established));
     }
     w.set_gameplay_rng(roll_seed(196..216));
     let mut sim = advance(state, 8);
@@ -264,10 +262,8 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         },
     );
     {
-        {
-            w.set_current_tech(A, Some(TechKind::Rocketry));
-            w.set_current_civic(A, Some(rules.civics.last().unwrap().kind));
-        };
+        w.set_current_tech(A, Some(TechKind::Rocketry));
+        w.set_current_civic(A, Some(rules.civics.last().unwrap().kind));
     }
     let income = economy::city_yields(rules, &state, city).gold / 100;
     assert!(income > 1);

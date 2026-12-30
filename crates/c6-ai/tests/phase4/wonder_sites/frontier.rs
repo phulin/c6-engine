@@ -169,9 +169,7 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         w.add_city_building(second, BuildingKind::Granary);
         w.set_river(plot(13), c6_core::Direction::East);
         for b in [BuildingKind::WaterMill, BuildingKind::AncientWalls] {
-            {
-                w.grant_tech(A, r.building(b).prereq_tech.unwrap())
-            };
+            w.grant_tech(A, r.building(b).prereq_tech.unwrap());
             assert!(
                 economy::can_produce(r, w.state(), second, ProductionItem::Building(b)).is_ok()
             );

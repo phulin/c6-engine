@@ -29,13 +29,11 @@ fn solo_and_group_loops_agree_on_every_label() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
             }
         }
-        {
-            w.replace_unit_kind(id, if seed % 4 == 0 {
+        w.replace_unit_kind(id, if seed % 4 == 0 {
                 UnitKind::Horseman
             } else {
                 UnitKind::Scout
-            })
-        };
+            });
         let u = state.units().get(id).unwrap();
         let profile = UnitMoveProfile::new(r, &state, u).unwrap();
         let mut nav = Navigation::default();

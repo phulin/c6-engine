@@ -396,17 +396,15 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     // either side of the pair keeps the escort committed to its march.
     for leader in [guard, civilian] {
         let mut state = sim.snapshot();
-        {
-            state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .set_unit_standing_order(
-                    leader,
-                    c6_sim::state::StandingOrder::MoveTo {
-                        destination: plot(12),
-                        allow_attack: false,
-                    },
-                );
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_standing_order(
+                leader,
+                c6_sim::state::StandingOrder::MoveTo {
+                    destination: plot(12),
+                    allow_attack: false,
+                },
+            );
         let mut marching = resume(state);
         marching.execute(C, order(vec![horseman, archer])).unwrap();
         let camp = &marching.state().tribes()[tribe.index()];

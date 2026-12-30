@@ -15,14 +15,10 @@ fn army() -> (UnitKind, UnitKind, c6_core::BuildingKind) {
 }
 fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     let (infantry, cavalry, barracks) = army();
-    {
-        w.set_leader(owner, Some(Leader::Alexander));
-    };
-    {
-        w.grant_unique_unit_index(owner, infantry.index());
-        w.grant_unique_unit_index(owner, cavalry.index());
-        w.set_unique_building_index(owner, barracks.index(), true);
-    };
+    w.set_leader(owner, Some(Leader::Alexander));
+    w.grant_unique_unit_index(owner, infantry.index());
+    w.grant_unique_unit_index(owner, cavalry.index());
+    w.set_unique_building_index(owner, barracks.index(), true);
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
     economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
@@ -95,9 +91,7 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
         let (sim, (infantry, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             if tradition {
-                {
-                    w.grant_civic(A, CivicKind::MilitaryTradition)
-                };
+                w.grant_civic(A, CivicKind::MilitaryTradition);
             }
             let city = found(w, B, 8);
             spawn(w, A, UnitKind::Warrior, 6);
@@ -182,24 +176,12 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
             if pillaged {
                 w.pillage_building(city, b);
             }
-            {
-                w.grant_tech(A, TechKind::BronzeWorking);
-                w.grant_tech(A, TechKind::IronWorking);
-                w.grant_tech(A, TechKind::HorsebackRiding);
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
-                    20,
-                );
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    20,
-                );
-                w.set_gold(A, 100000);
-            };
+            w.grant_tech(A, TechKind::BronzeWorking);
+            w.grant_tech(A, TechKind::IronWorking);
+            w.grant_tech(A, TechKind::HorsebackRiding);
+            w.set_strategic_stock(A, ResourceKind::Horses, 20);
+            w.set_strategic_stock(A, ResourceKind::Iron, 20);
+            w.set_gold(A, 100000);
             city
         });
         let item = ProductionItem::Unit(kind);

@@ -21,19 +21,11 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            {
-                w.grant_civic(id, CivicKind::EarlyEmpire);
-                w.grant_civic(id, CivicKind::CivilService);
-            };
+            w.grant_civic(id, CivicKind::EarlyEmpire);
+            w.grant_civic(id, CivicKind::CivilService);
         }
         w.set_gold(A, 10000);
-        {
-            w.set_resource_stock(
-                B,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                20,
-            )
-        };
+        w.set_strategic_stock(B, ResourceKind::Iron, 20);
         (a, b)
     })
 }

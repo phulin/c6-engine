@@ -447,9 +447,7 @@ fn newton_grants_and_improves_the_owners_unique_university() {
         .find(|b| b.replaces == Some(BuildingKind::University))
         .unwrap();
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, _| {
-        {
-            w.set_unique_building_index(A, madrasa.kind.index(), true)
-        };
+        w.set_unique_building_index(A, madrasa.kind.index(), true);
     });
     let before = economy::city_yields(r, sim.state(), city).science;
     activate(&mut sim, u);
@@ -551,11 +549,9 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
             w.break_escort(u);
         }
         w.move_unit(u, plot(x));
-        {
-            w.set_unit_movement(u, MovementPoints::ONE);
-            w.set_unit_has_moved(u, false);
-            w.set_unit_acted(u, false);
-        };
+        w.set_unit_movement(u, MovementPoints::ONE);
+        w.set_unit_has_moved(u, false);
+        w.set_unit_acted(u, false);
         let guard = spawn(&mut w, A, UnitKind::Warrior, x);
         w.link_escort(guard, u);
         let balance = w.state().units().get(guard).unwrap().movement;
@@ -729,12 +725,10 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
         for (i, &city) in cities.iter().enumerate() {
             w.set_city_population(city, 1 + i as u16 * 2);
         }
-        {
-            w.set_free_luxuries(
-                A,
-                vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
-            );
-        };
+        w.set_free_luxuries(
+            A,
+            vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
+        );
         economy::reconcile_luxury_amenities(w);
         economy::reconcile_luxury_amenities(w);
         cities

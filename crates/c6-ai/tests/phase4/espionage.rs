@@ -16,9 +16,7 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        {
-            w.grant_civic(A, c6_core::CivicKind::DiplomaticService);
-        };
+        w.grant_civic(A, c6_core::CivicKind::DiplomaticService);
         w.set_plot_discovered(A, plot(16), true);
         let spy = ProductionItem::Unit(UnitKind::Spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
@@ -197,18 +195,16 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
             .unwrap();
         let mut state = sim.snapshot();
         if unlimited {
-            {
-                state
-                    .world_mut(&mut c6_sim::SimRuntime::setup())
-                    .add_active_policy(
-                        A,
-                        r.policies
-                            .iter()
-                            .find(|p| p.key == "future_counter_science")
-                            .unwrap()
-                            .kind,
-                    )
-            };
+            state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .add_active_policy(
+                    A,
+                    r.policies
+                        .iter()
+                        .find(|p| p.key == "future_counter_science")
+                        .unwrap()
+                        .kind,
+                );
         }
         let sim = (0..128)
             .find_map(|seed| {
@@ -774,19 +770,17 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
     for golden in [false, true] {
         let (sim, city) = training();
         let mut state = sim.snapshot();
-        {
-            state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .set_dedication(A, c6_rules::Dedication::BodyguardOfLies);
-            state.world_mut(&mut c6_sim::SimRuntime::setup()).set_age(
-                A,
-                if golden {
-                    c6_rules::Age::Golden
-                } else {
-                    c6_rules::Age::Dark
-                },
-            );
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_dedication(A, c6_rules::Dedication::BodyguardOfLies);
+        state.world_mut(&mut c6_sim::SimRuntime::setup()).set_age(
+            A,
+            if golden {
+                c6_rules::Age::Golden
+            } else {
+                c6_rules::Age::Dark
+            },
+        );
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();

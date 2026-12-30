@@ -36,24 +36,12 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
                     fraction: 0,
                 },
             );
-            {
-                w.set_current_tech(owner, Some(TechKind::Rocketry));
-                w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
-            };
+            w.set_current_tech(owner, Some(TechKind::Rocketry));
+            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
         }
         spawn(w, A, UnitKind::Infantry, 4);
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
-                2,
-            );
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-                1,
-            );
-        };
+        w.set_strategic_stock(A, ResourceKind::Oil, 2);
+        w.set_strategic_stock(A, ResourceKind::Coal, 1);
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -112,23 +100,15 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
-        {
-            w.grant_tech(
-                A,
-                r.techs
-                    .iter()
-                    .find(|t| t.key == "advanced_power_cells")
-                    .unwrap()
-                    .kind,
-            );
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
-                4,
-            );
-        };
+        w.grant_tech(
+            A,
+            r.techs
+                .iter()
+                .find(|t| t.key == "advanced_power_cells")
+                .unwrap()
+                .kind,
+        );
+        w.set_strategic_stock(A, ResourceKind::Oil, 4);
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
             economy::power::settle(w, A);
@@ -163,9 +143,7 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
     );
     let (mut sim, city) = setup(|w, city| {
         industrial(w, city);
-        {
-            w.grant_civic(A, project.prereq_civic.unwrap())
-        };
+        w.grant_civic(A, project.prereq_civic.unwrap());
     });
     for n in 1..=2 {
         set(&mut sim, city, item);

@@ -33,10 +33,8 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         found(w, C, 20);
         for (rival, era) in [(B, Era::Modern), (C, Era::Industrial)] {
             w.set_met(A, rival);
-            {
-                w.set_era(rival, era);
-                w.grant_civic(rival, civic("the_enlightenment"));
-            };
+            w.set_era(rival, era);
+            w.grant_civic(rival, civic("the_enlightenment"));
         }
         let studio = building("film_studio");
         let mall = building("shopping_mall");
@@ -66,9 +64,7 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         assert_eq!(income(w), 16);
         w.grant_tech(A, TechKind::Computers);
         assert_eq!(income(w), 20);
-        {
-            w.grant_civic(A, civic("environmentalism"))
-        };
+        w.grant_civic(A, civic("environmentalism"));
         assert_eq!(income(w), 24);
         w.pillage_building(city, BuildingKind::Amphitheater);
         assert_eq!(income(w), 24, "displayed works survive pillage");
@@ -102,9 +98,7 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
         assert_eq!(income(w), 0);
         // The two grants combine before the multiplier and round only once.
         assert_eq!(faith(w), 879);
-        {
-            w.grant_civic(A, civic("conservation"))
-        };
+        w.grant_civic(A, civic("conservation"));
         for (age, n) in [(Age::Golden, 7), (Age::Heroic, 7), (Age::Normal, 4)] {
             w.set_age(A, age);
             assert_eq!(income(w), n);
@@ -194,10 +188,8 @@ fn transferred_park_preserves_founder_dedication_and_sums_signed_appeal_before_s
             city,
             plots,
         });
-        {
-            w.set_age(B, Age::Golden);
-            w.set_dedication(B, Dedication::WishYouWereHere);
-        };
+        w.set_age(B, Age::Golden);
+        w.set_dedication(B, Dedication::WishYouWereHere);
         w.transfer_city(city, A);
         assert_eq!(income(w), 20);
     });
@@ -238,9 +230,7 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
                 .kind;
             w.complete_wonder(cristo, remote, plot(13));
             if case != "early" {
-                {
-                    w.grant_civic(A, civic("professional_sports"))
-                };
+                w.grant_civic(A, civic("professional_sports"));
             }
             if case == "foreign" {
                 w.transfer_territory(foreign, p);

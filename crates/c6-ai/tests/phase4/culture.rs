@@ -248,10 +248,8 @@ fn mountie_spends_both_park_charges_and_stays_in_service() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             w.move_unit(unit, plot(7));
-            {
-                w.set_unit_movement(unit, w.unit(unit).movement_start);
-                w.set_unit_acted(unit, false);
-            };
+            w.set_unit_movement(unit, w.unit(unit).movement_start);
+            w.set_unit_acted(unit, false);
             sim = Simulator::from_snapshot(s);
         }
         let north = plot(x);

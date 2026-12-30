@@ -18,9 +18,7 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
 
             if owner == A {
                 w.set_leader(owner, Some(Leader::Trajan));
-                {
-                    w.grant_unique_unit_index(owner, legion.index());
-                };
+                w.grant_unique_unit_index(owner, legion.index());
             }
             w.fill_strategic_stock(owner, 100);
             let melee = if owner == A {
@@ -62,16 +60,14 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
             w.set_world_era(Future);
             [(A, 2), (B, 18)].map(|(owner, x)| {
                 found(w, owner, x);
-                {
-                    w.grant_civic(
-                        owner,
-                        if army {
-                            CivicKind::Mobilization
-                        } else {
-                            CivicKind::Nationalism
-                        },
-                    )
-                };
+                w.grant_civic(
+                    owner,
+                    if army {
+                        CivicKind::Mobilization
+                    } else {
+                        CivicKind::Nationalism
+                    },
+                );
                 let kind = if naval {
                     UnitKind::Galley
                 } else {
@@ -121,10 +117,8 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
             .enumerate()
             .map(|(i, level)| {
                 let unit = spawn(w, A, UnitKind::Warrior, 4 + i as u32);
-                {
-                    w.set_unit_level(unit, level);
-                    w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
-                };
+                w.set_unit_level(unit, level);
+                w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
                 unit
             })
             .collect::<Vec<_>>()
@@ -228,11 +222,9 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                 },
                 6,
             );
-            {
-                w.set_unit_hp(victim, 1);
-                w.set_unit_level(victim, 2);
-                w.set_unit_formation(victim, Corps);
-            };
+            w.set_unit_hp(victim, 1);
+            w.set_unit_level(victim, 2);
+            w.set_unit_formation(victim, Corps);
             spawn(w, A, kind, 5)
         });
         let original = sim.snapshot();

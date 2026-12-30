@@ -281,10 +281,8 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let techs = w.state().technology_node(tech).prereqs;
     let civics = w.state().civic_node(civic).prereqs;
-    {
-        w.set_techs(B, techs);
-        w.set_civics(B, civics);
-    };
+    w.set_techs(B, techs);
+    w.set_civics(B, civics);
 
     let base = lifecycle::live_score(r, w.state(), B);
     let first = ages::Moment::First(MomentKey::FirstShip);
@@ -340,9 +338,7 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         }
         w.grant_tech(A, TechKind::Mining);
         w.grant_tech(A, TechKind::Archery);
-        {
-            w.grant_civic(B, c6_core::CivicKind::CodeOfLaws)
-        };
+        w.grant_civic(B, c6_core::CivicKind::CodeOfLaws);
         ages::record(&mut w, B, ages::Moment::Village);
         if extra {
             ages::record(&mut w, B, ages::Moment::Village);
@@ -350,10 +346,8 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         let rival = if host == A { B } else { A };
         w.set_lifetime_culture(rival, 10_000);
         w.set_tourism_departed(rival, 1);
-        {
-            w.resize_tourism_flows(host, 2, Default::default());
-            w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((rival.index()) as u32), 1);
-        };
+        w.resize_tourism_flows(host, 2, Default::default());
+        w.set_tourism_flow_visitors(host, c6_core::PlayerId::new((rival.index()) as u32), 1);
         let mut sim = restore(&s);
         assert_eq!(
             c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),

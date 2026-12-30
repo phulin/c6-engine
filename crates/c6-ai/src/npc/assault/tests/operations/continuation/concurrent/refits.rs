@@ -49,18 +49,12 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             .unwrap();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            {
-                w.grant_tech(actor, TechKind::Archery);
-            };
-            {
-                w.set_gold(actor, 0);
-            };
+            w.grant_tech(actor, TechKind::Archery);
+            w.set_gold(actor, 0);
 
-            {
-                w.replace_unit_kind(unit, UnitKind::Slinger);
-                w.set_unit_hp(unit, 90);
-                w.set_unit_movement(unit, MovementPoints::from_whole(2));
-            };
+            w.replace_unit_kind(unit, UnitKind::Slinger);
+            w.set_unit_hp(unit, 90);
+            w.set_unit_movement(unit, MovementPoints::from_whole(2));
             c6_sim::visibility::refresh_all(w);
         });
         open(&mut npc, &sim);
@@ -75,9 +69,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         // priority-three tree starts and fails to find any free unit.
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            {
-                w.grant_civic(actor, c6_core::CivicKind::Craftsmanship)
-            };
+            w.grant_civic(actor, c6_core::CivicKind::Craftsmanship);
             w.set_unit_movement(unit, MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
@@ -126,13 +118,9 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
         let mut pair = Vec::new();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            {
-                w.grant_tech(actor, TechKind::Archery);
-                w.grant_tech(actor, TechKind::Machinery);
-            };
-            {
-                w.set_gold(actor, 0);
-            };
+            w.grant_tech(actor, TechKind::Archery);
+            w.grant_tech(actor, TechKind::Machinery);
+            w.set_gold(actor, 0);
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
@@ -219,12 +207,8 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
         let mut old = UnitId::NONE;
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 2);
-            {
-                w.grant_tech(actor, TechKind::Archery);
-            };
-            {
-                w.set_gold(actor, 50000);
-            };
+            w.grant_tech(actor, TechKind::Archery);
+            w.set_gold(actor, 50000);
 
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);

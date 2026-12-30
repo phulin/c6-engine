@@ -188,12 +188,10 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     // Isolate the civic prerequisite without advancing the match clock.
     let mut checkpoint = r.snapshot();
     for seat in [A, B] {
-        {
-            checkpoint
-                .state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .grant_civic(seat, c6_core::CivicKind::CivilService)
-        };
+        checkpoint
+            .state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_civic(seat, c6_core::CivicKind::CivilService);
     }
     r = MatchRunner::from_snapshot(checkpoint, seats());
     let alliance = Terms {

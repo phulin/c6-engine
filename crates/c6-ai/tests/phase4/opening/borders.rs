@@ -277,12 +277,10 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
                 .unwrap()
                 .has_tech(c6_core::TechKind::Mining)
         );
-        {
-            w.push_congress_resolution(Resolution {
-                target: Target::Borders(A),
-                support: true,
-            });
-        };
+        w.add_congress_resolution(Resolution {
+            target: Target::Borders(A),
+            support: true,
+        });
         economy::complete_item(
             w,
             a,

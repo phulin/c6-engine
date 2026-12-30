@@ -2,9 +2,7 @@ use super::*;
 use c6_core::UnitKind;
 
 fn human(w: &mut WorldMut<'_>) {
-    {
-        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
-    };
+    w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
 }
 
 #[test]
@@ -149,12 +147,10 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
                 spawn(w, B, UnitKind::Warrior, 11);
             }
             let id = spawn(w, A, UnitKind::Scout, 10);
-            {
-                w.set_unit_standing_order(id, StandingOrder::AutomateExploration);
-                w.set_unit_movement(id, MovementPoints::ZERO);
-                if !hostile {
-                    w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-                }
+            w.set_unit_standing_order(id, StandingOrder::AutomateExploration);
+            w.set_unit_movement(id, MovementPoints::ZERO);
+            if !hostile {
+                w.set_unit_xp(id, w.unit(id).xp_for_next_level());
             };
             id
         });

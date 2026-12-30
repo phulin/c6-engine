@@ -123,9 +123,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
     ] {
         let (mut sim, city, unit) = setup(key, None, |w, _| {
             w.set_river(plot(3), c6_core::Direction::East);
-            {
-                w.grant_tech(A, r.wonder(k).prereq_tech.unwrap())
-            };
+            w.grant_tech(A, r.wonder(k).prereq_tech.unwrap());
         });
         let item = ProductionItem::Wonder {
             kind: k,
@@ -355,17 +353,13 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
     let mut w = state.world_mut(&mut context);
     let g = GovernorKind::Magnus;
     {
-        {
-            w.set_governor_assignment(A, g, target);
-            w.add_governor_site(A, g, target, g.turns_to_establish());
-            w.set_governor_earned(A, g, GovernorPromotion::Industrialist.bit());
-        };
+        w.set_governor_assignment(A, g, target);
+        w.add_governor_site(A, g, target, g.turns_to_establish());
+        w.set_governor_earned(A, g, GovernorPromotion::Industrialist.bit());
     }
     let industrialist = economy::city_yields(r, w.state(), target);
     assert_eq!(industrialist.production - before.production, 100);
-    {
-        w.add_governor_earned_bits(A, g, GovernorPromotion::VerticalIntegration.bit())
-    };
+    w.add_governor_earned_bits(A, g, GovernorPromotion::VerticalIntegration.bit());
     let vertical = economy::city_yields(r, w.state(), target);
     assert_eq!(vertical.production - industrialist.production, 700);
     assert_eq!(vertical.science, before.science);
@@ -423,13 +417,7 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     let r = stock_rules();
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
         w.add_city_building(host, BuildingKind::CoalPowerPlant);
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Coal.index()) as u16),
-                10,
-            )
-        };
+        w.set_strategic_stock(A, c6_core::ResourceKind::Coal, 10);
         for x in [12, 13] {
             let c = found(w, A, x);
             w.add_city_building(c, BuildingKind::ResearchLab);
@@ -457,12 +445,8 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     use c6_rules::great_people::actions::Legacy;
     let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
-        {
-            w.grant_tech(A, r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
-        };
-        {
-            w.set_space_stage(A, 3);
-        };
+        w.grant_tech(A, r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
+        w.set_space_stage(A, 3);
         w.retire_person(A, Legacy::RocketEngineering);
         w.set_city_production_overflow_stored(c, 100);
     });

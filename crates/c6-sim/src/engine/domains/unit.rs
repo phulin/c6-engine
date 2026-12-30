@@ -226,12 +226,10 @@ impl Dispatch<'_> {
                     // lock. Reveals from the new sight cannot earn the next level.
                     progression::choices::set(w, unit, promotion);
 
-                    {
-                        w.set_unit_promotion_choices(unit, None);
-                        w.set_unit_level(unit, w.unit(unit).level.saturating_add(1));
-                        if r.unit(w.unit(unit).kind).is_combat() {
-                            w.heal_unit(unit, 50);
-                        }
+                    w.set_unit_promotion_choices(unit, None);
+                    w.set_unit_level(unit, w.unit(unit).level.saturating_add(1));
+                    if r.unit(w.unit(unit).kind).is_combat() {
+                        w.heal_unit(unit, 50);
                     };
                     if matches!(
                         r.promotion(promotion).unit_class,
@@ -253,15 +251,13 @@ impl Dispatch<'_> {
                     }
                     let earned = charges(w.state(), DeferredSpreadCharges) - deferred;
                     if earned > 0 {
-                        {
-                            w.set_unit_deferred_charges(
-                                unit,
-                                w.state()
-                                    .unit_grants(unit)
-                                    .deferred_charges
-                                    .saturating_add(earned as u8),
-                            )
-                        };
+                        w.set_unit_deferred_charges(
+                            unit,
+                            w.state()
+                                .unit_grants(unit)
+                                .deferred_charges
+                                .saturating_add(earned as u8),
+                        );
                     }
                     let extra = charges(w.state(), SpreadCharges) - old;
                     if extra > 0 {

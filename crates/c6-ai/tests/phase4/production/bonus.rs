@@ -68,9 +68,7 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
         found(w, B, 17);
         let builder = spawn(w, A, UnitKind::Builder, 3);
         w.set_terrain(plot(3), Terrain::Tundra, false);
-        {
-            w.grant_tech(A, TechKind::AnimalHusbandry)
-        };
+        w.grant_tech(A, TechKind::AnimalHusbandry);
         assert!(
             economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Camp)
                 .is_err()
@@ -91,24 +89,22 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     let mut w = state.world_mut(&mut context);
     let yields = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(3), Some(A));
     assert_eq!(yields(&w), Yields::whole(1, 1, 2, 0, 0, 0));
-    {
-        w.grant_civic(
-            A,
-            r.civics
-                .iter()
-                .find(|c| c.key == "mercantilism")
-                .unwrap()
-                .kind,
-        );
-        w.grant_tech(
-            A,
-            r.techs
-                .iter()
-                .find(|t| t.key == "synthetic_materials")
-                .unwrap()
-                .kind,
-        );
-    };
+    w.grant_civic(
+        A,
+        r.civics
+            .iter()
+            .find(|c| c.key == "mercantilism")
+            .unwrap()
+            .kind,
+    );
+    w.grant_tech(
+        A,
+        r.techs
+            .iter()
+            .find(|t| t.key == "synthetic_materials")
+            .unwrap()
+            .kind,
+    );
     assert_eq!(yields(&w), Yields::whole(2, 2, 4, 0, 0, 0));
     w.set_improvement_pillaged(plot(3), true);
     assert_eq!(yields(&w), Yields::whole(1, 1, 0, 0, 0, 0));
@@ -257,14 +253,10 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
         let builder = spawn(w, A, UnitKind::Builder, 1);
         w.set_unit_embarked(builder, true);
         let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
-        {
-            w.grant_tech(A, r.resource(ResourceKind::Oil).reveal_tech.unwrap())
-        };
+        w.grant_tech(A, r.resource(ResourceKind::Oil).reveal_tech.unwrap());
         assert!(can(w, ImprovementKind::OilWell).is_err());
         assert!(can(w, rig).is_err());
-        {
-            w.grant_tech(A, r.improvement(rig).prereq_tech.unwrap())
-        };
+        w.grant_tech(A, r.improvement(rig).prereq_tech.unwrap());
         assert_eq!(can(w, rig), Ok(q));
         w.set_improvement(q, rig);
         economy::collect_strategic_resources(w, A);

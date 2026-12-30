@@ -471,9 +471,7 @@ pub(super) mod tests {
         for supply in [false, true] {
             with_city(
                 |w, actor, city| {
-                    {
-                        w.grant_tech(actor, c6_core::TechKind::AnimalHusbandry)
-                    };
+                    w.grant_tech(actor, c6_core::TechKind::AnimalHusbandry);
                     w.set_city_population(city, 12);
                     if supply {
                         let center = w.state().cities().get(city).unwrap().plot;
@@ -572,9 +570,7 @@ pub(super) mod tests {
                             ProductionItem::Unit(c6_core::UnitKind::Warrior),
                         );
                     }
-                    {
-                        w.grant_tech(actor, c6_core::TechKind::Gunpowder)
-                    };
+                    w.grant_tech(actor, c6_core::TechKind::Gunpowder);
                 },
                 |eval| {
                     let d = rules.unit(c6_core::UnitKind::Warrior);
@@ -600,15 +596,7 @@ pub(super) mod tests {
                 for p in w.state().board().geometry().neighbors_raw(center) {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
-                {
-                    w.set_resource_stock(
-                        actor,
-                        c6_core::ResourceKind::new(
-                            (c6_core::ResourceKind::Aluminum.index()) as u16,
-                        ),
-                        20,
-                    )
-                };
+                w.set_strategic_stock(actor, c6_core::ResourceKind::Aluminum, 20);
             },
             |eval| {
                 let v = eval.v;
@@ -642,9 +630,7 @@ pub(super) mod tests {
     fn district_contract_uses_the_higher_of_current_and_retained_scores() {
         with_city(
             |w, actor, city| {
-                {
-                    w.grant_tech(actor, c6_core::TechKind::Writing)
-                };
+                w.grant_tech(actor, c6_core::TechKind::Writing);
                 let center = w.state().cities().get(city).unwrap().plot;
                 let p = w.state().board().geometry().neighbors_raw(center)[0];
                 w.set_resource(p, c6_core::ResourceKind::NONE);

@@ -157,11 +157,9 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
         w.transfer_city(china, A);
         w.set_city_occupied(china, true);
         let g = GovernorKind::Moksha;
-        {
-            w.set_governor_assignment(A, g, china);
-            w.set_governor_earned(A, g, 1 | GovernorPromotion::PatronSaint.bit());
-            w.add_governor_site(A, g, china, g.turns_to_establish());
-        };
+        w.set_governor_assignment(A, g, china);
+        w.set_governor_earned(A, g, 1 | GovernorPromotion::PatronSaint.bit());
+        w.add_governor_site(A, g, china, g.turns_to_establish());
         let wonder = r
             .wonders
             .iter()
@@ -222,12 +220,10 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
             w.add_city_pressure_q8(city, theirs, 101 * 256 + 1);
             let plot = if purge { SITE } else { PlotId::new(495) };
             let id = religious(w, A, kind, plot, ours, 51);
-            {
-                w.set_unit_charges(id, 1);
-                if r.unit(kind).promotion_class == UnitClass::Apostle {
-                    for key in ["translator", "proselytizer"] {
-                        w.grant_unit_promotion(id, promotion(key).index());
-                    }
+            w.set_unit_charges(id, 1);
+            if r.unit(kind).promotion_class == UnitClass::Apostle {
+                for key in ["translator", "proselytizer"] {
+                    w.grant_unit_promotion(id, promotion(key).index());
                 }
             };
             (id, city, ours, theirs)
@@ -280,9 +276,7 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
                 .unwrap()
                 .0;
             let victim = religious(w, A, UnitKind::Apostle, SITE, theirs, 100);
-            {
-                w.grant_unit_promotion(victim, promotion("martyr").index());
-            };
+            w.grant_unit_promotion(victim, promotion("martyr").index());
             let unit = spawn_at(w, barb, UnitKind::Warrior, SITE);
             w.set_religion_belief(
                 if isolated { theirs } else { ours },

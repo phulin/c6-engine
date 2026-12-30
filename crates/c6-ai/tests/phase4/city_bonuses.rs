@@ -36,14 +36,12 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
         assert_eq!(science(w, home), 0);
         w.set_alliance_points(A, B, 960);
         assert_eq!(science(w, home), 15);
-        {
-            w.push_congress_resolution(c6_sim::state::congress::Resolution {
-                target: c6_sim::state::congress::Target::CityStates(
-                    c6_rules::CityStateCategory::Scientific,
-                ),
-                support: false,
-            });
-        };
+        w.add_congress_resolution(c6_sim::state::congress::Resolution {
+            target: c6_sim::state::congress::Target::CityStates(
+                c6_rules::CityStateCategory::Scientific,
+            ),
+            support: false,
+        });
         assert_eq!(science(w, home), 0);
     });
 }
@@ -61,7 +59,7 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
         w.set_resource(plot(4), ResourceKind::Horses);
         assert_eq!(science(w, home), 0);
         for k in [ResourceKind::Iron, ResourceKind::Horses] {
-            w.reveal_resource(A, c6_core::ResourceKind::new((k.index()) as u16));
+            w.reveal_resource(A, k);
         }
         assert_eq!(science(w, home), 5);
         assert_eq!(science(w, other), 0);
@@ -177,9 +175,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             effect(w, C, CityState::Brussels);
             effect(w, PlayerId::new(3), CityState::HongKong);
             w.set_terrain(plot(3), Terrain::Grassland, true);
-            {
-                w.grant_civic(A, r.wonder(WonderKind::Oracle).prereq_civic.unwrap())
-            };
+            w.grant_civic(A, r.wonder(WonderKind::Oracle).prereq_civic.unwrap());
             economy::complete_item(
                 w,
                 city,
@@ -253,12 +249,7 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         w.set_improvement(iron, ImprovementKind::Mine);
         effect(w, C, CityState::Johannesburg);
         assert_eq!(production(w, city) - before, 100);
-        {
-            w.reveal_resource(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-            )
-        };
+        w.reveal_resource(A, ResourceKind::Iron);
         assert_eq!(production(w, city) - before, 200);
         w.grant_tech(A, industrialization);
         assert_eq!(production(w, city) - before, 400);

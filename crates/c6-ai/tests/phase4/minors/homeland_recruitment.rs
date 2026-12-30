@@ -167,10 +167,8 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    {
-        w.set_unit_movement(returned, w.unit(returned).movement_start);
-        w.set_unit_acted(returned, false);
-    };
+    w.set_unit_movement(returned, w.unit(returned).movement_start);
+    w.set_unit_acted(returned, false);
     let sim = Simulator::from_snapshot(state);
     npc_order(&sim, &mut ai);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -304,11 +302,9 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    {
-        w.set_unit_movement(unit, w.unit(unit).movement_start);
-        w.set_unit_acted(unit, false);
-        w.set_unit_standing_order(unit, c6_sim::state::StandingOrder::None);
-    };
+    w.set_unit_movement(unit, w.unit(unit).movement_start);
+    w.set_unit_acted(unit, false);
+    w.set_unit_standing_order(unit, c6_sim::state::StandingOrder::None);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert!(

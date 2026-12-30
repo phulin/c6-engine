@@ -23,16 +23,10 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
         w.set_plot_discovered(C, p, true);
         w.set_remembered_plot(C, p, m);
     }
-    {
-        w.set_current_tech(C, Some(c6_core::TechKind::Rocketry));
-    };
-    {
-        w.grant_civic(C, CivicKind::ForeignTrade);
-    };
-    {
-        w.set_current_civic(C, Some(CivicKind::EarlyEmpire));
-        w.set_trade_capacity(C, capacity);
-    };
+    w.set_current_tech(C, Some(c6_core::TechKind::Rocketry));
+    w.grant_civic(C, CivicKind::ForeignTrade);
+    w.set_current_civic(C, Some(CivicKind::EarlyEmpire));
+    w.set_trade_capacity(C, capacity);
 }
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
@@ -286,7 +280,7 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
         (spawn(w, C, UnitKind::Trader, 8), city)
     });
     let restricted = edit(&sim, 0, |w| {
-        w.push_congress_resolution(Resolution {
+        w.add_congress_resolution(Resolution {
             target: Target::Trade(A),
             support: false,
         });

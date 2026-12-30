@@ -85,10 +85,8 @@ fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multipl
             w.set_war(A, B, true);
             let a = spawn(w, A, UnitKind::Archer, 6);
             veteran(w, a, &["volley"]);
-            {
-                w.add_unit_training(a, Training::Barracks);
-                w.add_unit_training(a, Training::Armory);
-            };
+            w.add_unit_training(a, Training::Barracks);
+            w.add_unit_training(a, Training::Armory);
             a
         });
         let cmd = Command::Combat(CombatOrder::Attack {
@@ -128,18 +126,10 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
         .kind;
     for moved in [false, true] {
         let (mut sim, unit) = scenario(&[Major; 2], |w| {
-            {
-                w.set_leader(A, Some(Leader::Trajan));
-            };
-            {
-                w.grant_unique_unit_index(A, legion.index());
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                    20,
-                );
-                w.set_gold(A, 100000);
-            };
+            w.set_leader(A, Some(Leader::Trajan));
+            w.grant_unique_unit_index(A, legion.index());
+            w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 20);
+            w.set_gold(A, 100000);
             found(w, A, 2);
             found(w, B, 19);
             let unit = spawn(w, A, legion, if moved { 2 } else { 3 });

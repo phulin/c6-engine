@@ -325,11 +325,9 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             w.set_active_player(C);
             let unit = spawn(w, C, UnitKind::Horseman, 10);
             let friend = spawn(w, C, UnitKind::Archer, 9);
-            {
-                w.set_unit_has_moved(friend, true);
-                if !movable {
-                    w.set_unit_movement(friend, c6_core::MovementPoints::ZERO);
-                }
+            w.set_unit_has_moved(friend, true);
+            if !movable {
+                w.set_unit_movement(friend, c6_core::MovementPoints::ZERO);
             };
             (unit, friend, target)
         });

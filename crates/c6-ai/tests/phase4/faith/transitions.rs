@@ -39,9 +39,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.cities, [ostia, rome]);
     assert!(p.cities_in_slot_order().eq([rome, ostia]));
-    {
-        w.set_dedication(A, Dedication::ExodusOfTheEvangelists);
-    };
+    w.set_dedication(A, Dedication::ExodusOfTheEvangelists);
     let mut sim = Simulator::from_snapshot(s);
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(&mut sim, Command::GreatPerson(Order::Recruit(offer.person)));
@@ -117,10 +115,8 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
             w.set_unit_religion(attacker, Some(faith));
-            {
-                w.set_unit_religion(defender, Some(other));
-                w.set_unit_hp(defender, 1);
-            };
+            w.set_unit_religion(defender, Some(other));
+            w.set_unit_hp(defender, 1);
             (attacker, city, faith)
         });
         let mut saved = reload(&sim);

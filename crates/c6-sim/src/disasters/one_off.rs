@@ -64,13 +64,11 @@ fn initiate(w: &mut WorldMut<'_>, source: Source, p: PlotId, spread: bool) {
     if p.is_some() {
         effects(w, &mut record);
     }
-    {
-        w.record_disaster(
-            record,
-            location,
-            p.is_some() && source != Source::MeteorShower,
-        );
-    };
+    w.record_disaster(
+        record,
+        location,
+        p.is_some() && source != Source::MeteorShower,
+    );
 }
 
 #[cfg(test)]
@@ -128,9 +126,7 @@ pub(super) fn resume_fires(w: &mut WorldMut<'_>, damage: &mut super::reports::Fi
         }
     }
     if expired {
-        {
-            w.expire_fires(turn);
-        };
+        w.expire_fires(turn);
     }
 }
 

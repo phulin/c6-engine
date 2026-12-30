@@ -9,18 +9,10 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
         .leader(leader)
         .unwrap()
         .district(DistrictKind::CommercialHub);
-    {
-        w.set_leader(A, leader);
-    };
-    {
-        w.set_unique_district_index(A, kind.index(), true);
-    };
-    {
-        w.grant_tech(A, TechKind::Currency);
-    };
-    {
-        w.set_faith(A, 19_000);
-    };
+    w.set_leader(A, leader);
+    w.set_unique_district_index(A, kind.index(), true);
+    w.grant_tech(A, TechKind::Currency);
+    w.set_faith(A, 19_000);
     let city = found(w, A, 2);
     found(w, B, 18);
     economy::complete_item(

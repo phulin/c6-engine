@@ -199,13 +199,9 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         (Information, "advanced_flight", false),
         (Information, "lasers", true),
     ] {
-        {
-            w.set_era(me, era);
-            w.grant_tech(me, tech(unlock));
-        };
-        {
-            w.set_highest_melee_strength(me, 1);
-        };
+        w.set_era(me, era);
+        w.grant_tech(me, tech(unlock));
+        w.set_highest_melee_strength(me, 1);
         let sim = c6_sim::Simulator::from_snapshot(w.state().clone());
         let view = PlayerView::from_simulator(&sim, me).unwrap();
         let effects = Effects::new(&view, &[], &contracts, &view.income_and_production().1);

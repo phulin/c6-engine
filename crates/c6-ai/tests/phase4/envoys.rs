@@ -41,21 +41,17 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         for city in [a, other, minor_city] {
             w.add_city_religion_pressure(city, religion, 500);
         }
-        {
-            w.set_leader(A, Some(Leader::Tamar));
-        };
-        {
-            w.set_envoys_available(A, 3);
-            w.add_active_policy(
-                A,
-                rules
-                    .policies
-                    .iter()
-                    .find(|b| b.key == "diplomatic_league")
-                    .unwrap()
-                    .kind,
-            );
-        };
+        w.set_leader(A, Some(Leader::Tamar));
+        w.set_envoys_available(A, 3);
+        w.add_active_policy(
+            A,
+            rules
+                .policies
+                .iter()
+                .find(|b| b.key == "diplomatic_league")
+                .unwrap()
+                .kind,
+        );
         other
     });
     let send = Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state: C });
@@ -145,10 +141,8 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
             kind: quarter.kind,
             plot: plot(x),
         };
-        {
-            w.grant_tech(A, quarter.prereq_tech.unwrap());
-            w.grant_civic(A, r.building(chancery).prereq_civic.unwrap());
-        };
+        w.grant_tech(A, quarter.prereq_tech.unwrap());
+        w.grant_civic(A, r.building(chancery).prereq_civic.unwrap());
         assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
         let first = w.state().players().get(A).unwrap().envoys_available;
         economy::complete_item(w, home, item(3));
@@ -361,7 +355,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
                     cost: 6000,
                 }],
             );
-            w.set_city_suspended(
+            w.set_city_suspended_orders(
                 city,
                 vec![ProductionOrder {
                     item: Item::Unit(UnitKind::Warrior),

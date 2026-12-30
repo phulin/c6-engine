@@ -22,10 +22,8 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let home = found(w, A, 3);
             let city = found(w, B, 10);
             w.set_war(A, B, true);
-            {
-                w.grant_tech(A, c6_core::TechKind::Rocketry);
-                w.grant_tech(A, unlock.prereq_tech.unwrap());
-            };
+            w.grant_tech(A, c6_core::TechKind::Rocketry);
+            w.grant_tech(A, unlock.prereq_tech.unwrap());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
@@ -37,13 +35,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             economy::complete_item(w, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
-                    device.cost(),
-                )
-            };
+            w.set_strategic_stock(A, ResourceKind::Uranium, device.cost());
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
             economy::complete_item(w, home, item);
             let p = w.state().players().get(A).unwrap();

@@ -9,18 +9,13 @@ use c6_rules::{GovernorKind::Moksha, GovernorPromotion::*};
 
 fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let actor = w.state().cities().get(city).unwrap().owner;
-    {
-        w.set_governor_assignment(actor, Moksha, city);
-        w.set_governor_earned(
-            actor,
-            Moksha,
-            1 | GrandInquisitor.bit()
-                | CitadelOfGod.bit()
-                | LayingOnOfHands.bit()
-                | PatronSaint.bit(),
-        );
-        w.add_governor_site(actor, Moksha, city, turns);
-    };
+    w.set_governor_assignment(actor, Moksha, city);
+    w.set_governor_earned(
+        actor,
+        Moksha,
+        1 | GrandInquisitor.bit() | CitadelOfGod.bit() | LayingOnOfHands.bit() | PatronSaint.bit(),
+    );
+    w.add_governor_site(actor, Moksha, city, turns);
 }
 
 fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionId) {
@@ -54,9 +49,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         .find(|b| b.worship_building.is_some())
         .unwrap()
         .id;
-    {
-        w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements))
-    };
+    w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements));
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, ring[0], None);
     let mut sim = ready(s);
     replay(
@@ -315,21 +308,17 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let defender = spawn_unit(&mut w, ROME, UnitKind::Missionary, ring[0], None);
-        {
-            w.set_unit_religion(defender, Some(qin));
-            w.set_unit_eligible_to_heal(defender, true);
-            w.set_unit_hp(defender, 1);
-        };
+        w.set_unit_religion(defender, Some(qin));
+        w.set_unit_eligible_to_heal(defender, true);
+        w.set_unit_hp(defender, 1);
         let approach = ring
             .iter()
             .copied()
             .find(|&plot| w.state().board().geometry().distance(plot, ring[0]) == 1)
             .unwrap();
         let attacker = spawn_unit(&mut w, CHINA, UnitKind::Apostle, approach, None);
-        {
-            w.set_unit_religion(attacker, Some(roman));
-            w.set_unit_attacks_remaining(attacker, 1);
-        };
+        w.set_unit_religion(attacker, Some(roman));
+        w.set_unit_attacks_remaining(attacker, 1);
         w.set_active_player(CHINA);
         let mut sim = ready(s);
         let s = sim.state();

@@ -28,9 +28,7 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        {
-            w.grant_tech(C, c6_core::TechKind::Sailing)
-        };
+        w.grant_tech(C, c6_core::TechKind::Sailing);
         w.set_terrain(plot(7), Terrain::Coast, false);
         let u = spawn(w, C, UnitKind::Galley, 7);
         w.set_unit_hp(u, hp);
@@ -207,7 +205,7 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
         if battery {
             w.set_city_outer_hp(south, 100);
             w.set_city_outer_max_hp(south, 100);
-            w.set_city_strikes_remaining(south, 0);
+            w.set_city_strikes(south, 0);
             w.set_highest_ranged_strength(B, 20);
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);
@@ -364,10 +362,8 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
     let mut w = state.world_mut(&mut context);
     w.set_improvement(plot(8), ImprovementKind::Farm);
     let wounded = spawn(&mut w, C, UnitKind::Warrior, 8);
-    {
-        w.set_unit_hp(wounded, 34);
-        w.set_unit_tribe(wounded, Some(tribe))
-    };
+    w.set_unit_hp(wounded, 34);
+    w.set_unit_tribe(wounded, Some(tribe));
     w.add_tribe_expedition_member(tribe, wounded);
     let sim = resume(state);
     assert!(

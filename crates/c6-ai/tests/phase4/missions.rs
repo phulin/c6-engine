@@ -21,9 +21,7 @@ fn setup(embassy: bool) -> Simulator {
             w.set_gold(id, 10000);
         }
         if embassy {
-            {
-                w.grant_civic(A, CivicKind::DiplomaticService)
-            };
+            w.grant_civic(A, CivicKind::DiplomaticService);
         }
         let kind = r
             .districts
@@ -214,9 +212,7 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        {
-            w.set_current_civic(A, Some(civic));
-        };
+        w.set_current_civic(A, Some(civic));
         if boost {
             w.set_civic_progress(A, civic.index(), cost - 1);
             assert!(progression::boost_civic(&mut w, A, civic));

@@ -201,10 +201,8 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     crate::movement::placement::finish_placement(world, id);
     world.change_gold(actor, -plan.gold_cost_hundredths);
 
-    {
-        world.set_unit_embarked(id, old.embarked);
-        world.set_unit_hp(id, old.hp);
-    };
+    world.set_unit_embarked(id, old.embarked);
+    world.set_unit_hp(id, old.hp);
     crate::combat::formations::set_rank(world, id, old.formation);
     {
         world.set_unit_xp(id, old.xp);
@@ -225,10 +223,8 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     for i in old.promotions.iter_ones() {
         crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
     }
-    {
-        world.merge_unit_training(id, training);
-        world.set_unit_experience_percent(id, experience_percent);
-    };
+    world.merge_unit_training(id, training);
+    world.set_unit_experience_percent(id, experience_percent);
     crate::combat::history::trained(world, id);
     world.replace_levied_unit(plan.unit, id);
     if let Some(player) = original {

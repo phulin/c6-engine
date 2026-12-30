@@ -8,13 +8,9 @@ use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 fn khmer(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Jayavarman)).unwrap();
-    {
-        w.set_leader(A, Some(leader.leader));
-    };
-    {
-        w.set_unique_building_index(A, leader.building(BuildingKind::Temple).index(), true);
-        w.grant_unique_unit_index(A, unit("khmer_domrey").index());
-    };
+    w.set_leader(A, Some(leader.leader));
+    w.set_unique_building_index(A, leader.building(BuildingKind::Temple).index(), true);
+    w.grant_unique_unit_index(A, unit("khmer_domrey").index());
 }
 
 fn unit(key: &str) -> UnitKind {
@@ -38,12 +34,8 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
         khmer(w);
         let city = found(w, A, 3);
         found(w, B, 18);
-        {
-            w.grant_tech(A, r.unit(domrey).prereq_tech.unwrap());
-        };
-        {
-            w.set_gold(A, 100000);
-        };
+        w.grant_tech(A, r.unit(domrey).prereq_tech.unwrap());
+        w.set_gold(A, 100000);
         w.set_war(A, B, true);
         (
             city,
@@ -216,15 +208,9 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
                 plot: plot(4),
             },
         );
-        {
-            w.grant_civic(A, r.building(prasat).prereq_civic.unwrap());
-        };
-        {
-            w.set_faith(A, 100000);
-        };
-        {
-            w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
-        };
+        w.grant_civic(A, r.building(prasat).prereq_civic.unwrap());
+        w.set_faith(A, 100000);
+        w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
         w.add_city_building(city, BuildingKind::Shrine);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
@@ -247,11 +233,9 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_city_population(city, 20);
     assert_eq!(tourism(&state), base);
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .grant_tech(A, c6_core::TechKind::Flight)
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_tech(A, c6_core::TechKind::Flight);
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -309,9 +293,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         let other = found(w, A, 10);
         let foreign = found(w, B, 18);
         w.claim_plot_for_city(home, plot(5));
-        {
-            w.grant_civic(A, wat.prereq_civic.unwrap())
-        };
+        w.grant_civic(A, wat.prereq_civic.unwrap());
         assert!(economy::can_produce(r, w.state(), home, item).is_err());
         build(
             w,

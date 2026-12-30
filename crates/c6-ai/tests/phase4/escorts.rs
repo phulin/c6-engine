@@ -34,9 +34,7 @@ fn setup() -> (Simulator, [UnitId; 4]) {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -168,19 +166,9 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut w = s.world_mut(&mut context);
     w.set_unit_movement(soldier, w.unit(soldier).movement_start);
     {
-        {
-            w.set_gold(A, 50000);
-        };
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                20,
-            );
-        };
+        w.set_gold(A, 50000);
+        w.grant_tech(A, TechKind::IronWorking);
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 20);
     }
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
@@ -239,9 +227,7 @@ fn landing() -> (Simulator, [UnitId; 4]) {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 19);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         let members = [
             UnitKind::Galley,
             UnitKind::Warrior,
@@ -320,10 +306,8 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
         if blocked {
             spawn(&mut w, A, UnitKind::Builder, 4);
         } else {
-            {
-                w.set_unit_movement(members[2], MovementPoints::ONE);
-                w.set_unit_has_moved(members[2], true);
-            };
+            w.set_unit_movement(members[2], MovementPoints::ONE);
+            w.set_unit_has_moved(members[2], true);
         }
         let mut game = Simulator::from_snapshot(state.clone());
         for id in members {
@@ -420,11 +404,9 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
             );
             w.link_escort(charge, guard);
             let captive = spawn(w, B, UnitKind::Builder, 8);
-            {
-                w.set_unit_hp(captive, 66);
-                w.set_unit_charges(captive, 1);
-                w.set_unit_xp(captive, 17);
-            };
+            w.set_unit_hp(captive, 66);
+            w.set_unit_charges(captive, 1);
+            w.set_unit_xp(captive, 17);
             w.set_unit_experience_percent(captive, 50);
             (guard, charge, captive)
         });
@@ -647,14 +629,10 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
             let builder = spawn(w, A, UnitKind::Builder, 4);
             w.set_terrain(plot(5), Terrain::Grassland, true);
             if shares {
-                {
-                    w.grant_unit_promotion(horse, promotion.index());
-                };
+                w.grant_unit_promotion(horse, promotion.index());
             }
             if alpine {
-                {
-                    w.add_unit_training(horse, Training::Alpine);
-                };
+                w.add_unit_training(horse, Training::Alpine);
             }
             (horse, builder)
         });
@@ -698,16 +676,12 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
     for (city, promoted) in [(true, false), (false, true), (false, false)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, if city { 4 } else { 1 });
-            {
-                w.grant_tech(A, TechKind::Shipbuilding)
-            };
+            w.grant_tech(A, TechKind::Shipbuilding);
             let id = spawn(w, A, UnitKind::Warrior, 4);
             w.set_terrain(plot(5), Terrain::Coast, false);
             w.set_cliff(plot(4), c6_core::Direction::East);
             if promoted {
-                {
-                    w.grant_unit_promotion(id, commando.index());
-                };
+                w.grant_unit_promotion(id, commando.index());
             }
             id
         });
@@ -724,16 +698,14 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
 fn promotion_requires_no_queued_movement_operation() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         let id = spawn(w, A, UnitKind::Warrior, 4);
-        {
-            w.set_unit_xp(id, 15);
-            w.set_unit_standing_order(
-                id,
-                StandingOrder::MoveTo {
-                    destination: plot(11),
-                    allow_attack: false,
-                },
-            );
-        };
+        w.set_unit_xp(id, 15);
+        w.set_unit_standing_order(
+            id,
+            StandingOrder::MoveTo {
+                destination: plot(11),
+                allow_attack: false,
+            },
+        );
         id
     });
     assert!(
@@ -784,11 +756,9 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
     };
     assert!(probe.execute(A, order()).is_err());
     for id in w.state().escort_group(ship).members() {
-        {
-            w.set_unit_has_moved(id, true);
-            w.set_unit_movement(id, MovementPoints::from_whole(3));
-            w.set_unit_movement_start(id, w.unit(id).movement);
-        };
+        w.set_unit_has_moved(id, true);
+        w.set_unit_movement(id, MovementPoints::from_whole(3));
+        w.set_unit_movement_start(id, w.unit(id).movement);
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, order()).unwrap();

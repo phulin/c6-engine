@@ -128,7 +128,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
         [0, 1]
     );
     s = advance(&s, t + 1, |w| {
-        w.clear_works(city);
+        w.clear_city_works(city);
         w.set_unit_movement(artist, w.unit(artist).movement_start);
     });
     assert!(

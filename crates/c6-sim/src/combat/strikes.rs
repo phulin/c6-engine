@@ -54,7 +54,7 @@ fn restore_sites(w: &mut WorldMut<'_>, city: CityId, created: bool) {
     let center = c.plot;
     let districts = c.districts.clone();
     if (created || c.outer_hp > 0) && c.strikes_remaining != count {
-        w.set_city_strikes_remaining(city, count);
+        w.set_city_strikes(city, count);
     }
     for id in districts {
         if let Some(d) = w.state().districts().get(id)
@@ -239,15 +239,13 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
         Site::City(id) => world.consume_city_strike(id),
         Site::District(id) => world.consume_district_strike(id),
     }
-    {
-        world.set_unit_hp(
-            plan.target,
-            world
-                .unit(plan.target)
-                .hp
-                .saturating_sub(result.defender_damage as i16),
-        )
-    };
+    world.set_unit_hp(
+        plan.target,
+        world
+            .unit(plan.target)
+            .hp
+            .saturating_sub(result.defender_damage as i16),
+    );
     let target = world.state().units().get(plan.target).unwrap();
     if super::experience::eligible(rules, target) && rules.unit(target.kind).is_combat() {
         super::experience::award(

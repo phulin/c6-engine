@@ -171,10 +171,8 @@ fn threatened_reporter_waits_at_damage_threshold_even_with_no_movement() {
                     difficulty: Difficulty::Prince,
                 }),
             );
-            {
-                w.set_unit_hp(scout, hp);
-                w.set_unit_movement(scout, MovementPoints::ZERO);
-            };
+            w.set_unit_hp(scout, hp);
+            w.set_unit_movement(scout, MovementPoints::ZERO);
             spawn(w, A, UnitKind::Warrior, 6);
             scout
         });

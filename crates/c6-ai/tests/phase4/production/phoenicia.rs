@@ -7,13 +7,9 @@ use c6_sim::{modifiers::Evaluation, movement};
 fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
-    {
-        w.set_leader(A, Some(Leader::Dido));
-    };
-    {
-        w.grant_unique_unit_index(A, leader.unit(UnitKind::Galley).index());
-        w.set_unique_district_index(A, leader.district(DistrictKind::Harbor).index(), true);
-    };
+    w.set_leader(A, Some(Leader::Dido));
+    w.grant_unique_unit_index(A, leader.unit(UnitKind::Galley).index());
+    w.set_unique_district_index(A, leader.district(DistrictKind::Harbor).index(), true);
 }
 
 fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
@@ -202,10 +198,8 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
     let (mut sim, ships) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
         found(w, B, 21);
-        {
-            w.set_current_tech(A, Some(TechKind::Sailing));
-            w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
-        };
+        w.set_current_tech(A, Some(TechKind::Sailing));
+        w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
         [3, 9, 15].map(|x| {
             let city = found(w, A, x);
             w.append_city_order(
@@ -283,9 +277,7 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         found(w, A, 2);
         found(w, B, 17);
         dido(w);
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         w.set_terrain(plot(7), Terrain::Coast, false);
         spawn(w, A, UnitKind::Settler, 6)
     });

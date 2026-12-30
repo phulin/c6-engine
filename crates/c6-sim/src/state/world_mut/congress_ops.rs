@@ -10,11 +10,6 @@ impl WorldMut<'_> {
         self.state.refresh_bonuses();
     }
 
-    pub fn push_congress_resolution(&mut self, resolution: Resolution) {
-        self.state.congress.resolutions.push(resolution);
-        self.congress_written();
-    }
-
     pub fn set_emergency_objective_and_key(
         &mut self,
         index: usize,
@@ -97,10 +92,6 @@ impl WorldMut<'_> {
     }
     pub fn push_emergencies(&mut self, values: impl IntoIterator<Item = Emergency>) {
         self.state.congress.emergencies.extend(values);
-        self.congress_written();
-    }
-    pub fn push_emergency(&mut self, value: Emergency) {
-        self.state.congress.emergencies.push(value);
         self.congress_written();
     }
 

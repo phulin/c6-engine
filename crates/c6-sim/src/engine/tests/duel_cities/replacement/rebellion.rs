@@ -277,7 +277,7 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     };
     // Duel never qualifies on its own. Inject an outstanding discussion
     // to exercise the same activation review after a loyalty transfer.
-    w.push_emergency(Emergency {
+    w.propose_emergency(Emergency {
         key,
         stage: Stage::Proposed,
         objective: Some(plot),

@@ -54,9 +54,7 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for i in 0..rules.techs.len() {
-        {
-            w.grant_tech(A, TechKind::new(i as u16))
-        };
+        w.grant_tech(A, TechKind::new(i as u16));
     }
     assert_eq!(cost(w.state(), site(DistrictKind::Campus, 3)), 54000);
     assert_eq!(cost(w.state(), site(kind("dam"), 3)), 81000);
@@ -113,9 +111,7 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
         found(w, A, 12);
         found(w, B, 20);
         w.grant_tech(A, TechKind::Writing);
-        {
-            w.grant_civic(A, CivicKind::StateWorkforce)
-        };
+        w.grant_civic(A, CivicKind::StateWorkforce);
         build(w, one, DistrictKind::Campus, 3);
         two
     });
@@ -135,9 +131,7 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     research(&mut w, TechKind::Mining);
     assert_eq!(cost(w.state(), plaza), 3500);
     assert_eq!(economy::credit_production(&mut w, two, 10000), Some(campus));
-    {
-        w.set_current_civic(A, Some(CivicKind::CodeOfLaws))
-    };
+    w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
     assert_eq!(
         progression::credit_culture(&mut w, A, 100000),
         Some(CivicKind::CodeOfLaws)
@@ -239,16 +233,10 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
         found(w, A, 12);
         found(w, B, 19);
         {
-            {
-                w.set_leader(A, Some(c6_rules::Leader::Seondeok));
-            };
-            {
-                w.set_unique_district_index(A, seowon.index(), true);
-            };
-            {
-                w.grant_tech(A, TechKind::Writing);
-                w.grant_tech(A, TechKind::Astrology);
-            };
+            w.set_leader(A, Some(c6_rules::Leader::Seondeok));
+            w.set_unique_district_index(A, seowon.index(), true);
+            w.grant_tech(A, TechKind::Writing);
+            w.grant_tech(A, TechKind::Astrology);
         }
         build(w, one, seowon, 3);
         build(w, two, seowon, 8);
@@ -264,15 +252,9 @@ fn thanh_receives_but_does_not_raise_the_specialty_discount() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        {
-            w.set_leader(A, Some(c6_rules::Leader::LadyTrieu));
-        };
-        {
-            w.set_unique_district_index(A, thanh.index(), true);
-        };
-        {
-            w.grant_tech(A, TechKind::Writing);
-        };
+        w.set_leader(A, Some(c6_rules::Leader::LadyTrieu));
+        w.set_unique_district_index(A, thanh.index(), true);
+        w.grant_tech(A, TechKind::Writing);
         w.set_feature(plot(4), c6_rules::Feature::Woods);
         build(w, city, DistrictKind::Campus, 4);
         research(w, TechKind::BronzeWorking);

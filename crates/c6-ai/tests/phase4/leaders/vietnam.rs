@@ -10,26 +10,22 @@ use c6_sim::{
 fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let r = stock_rules();
     let leader = Leader::LadyTrieu;
-    {
-        w.set_leader(seat, Some(leader));
-    };
-    {
-        w.grant_unique_unit_index(
-            seat,
-            r.leader(Some(leader))
-                .unwrap()
-                .unit(UnitKind::Crossbowman)
-                .index(),
-        );
-        w.set_unique_district_index(
-            seat,
-            r.leader(Some(leader))
-                .unwrap()
-                .district(DistrictKind::Encampment)
-                .index(),
-            true,
-        );
-    };
+    w.set_leader(seat, Some(leader));
+    w.grant_unique_unit_index(
+        seat,
+        r.leader(Some(leader))
+            .unwrap()
+            .unit(UnitKind::Crossbowman)
+            .index(),
+    );
+    w.set_unique_district_index(
+        seat,
+        r.leader(Some(leader))
+            .unwrap()
+            .district(DistrictKind::Encampment)
+            .index(),
+        true,
+    );
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
@@ -90,14 +86,10 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
         let old = |w: &WorldMut<'_>| appeal(r, w.state(), plot(2));
         let before = old(w);
         assert!(!can(w));
-        {
-            w.grant_civic(A, c6_core::CivicKind::MedievalFaires)
-        };
+        w.grant_civic(A, c6_core::CivicKind::MedievalFaires);
         assert!(can(w));
         assert_eq!(old(w), before + 1);
-        {
-            w.grant_civic(A, r.forest_planting.unwrap())
-        };
+        w.grant_civic(A, r.forest_planting.unwrap());
         assert_eq!(old(w), before + 1);
     });
 }
@@ -109,9 +101,7 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         vietnam(w, A);
         let city = found(w, A, 3);
         found(w, B, 18);
-        {
-            w.grant_tech(A, TechKind::BronzeWorking)
-        };
+        w.grant_tech(A, TechKind::BronzeWorking);
         w.set_feature(plot(4), Feature::Woods);
         finish(
             w,
@@ -219,9 +209,7 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.set_war(A, B, true);
-        {
-            w.grant_tech(A, def.prereq_tech.unwrap())
-        };
+        w.grant_tech(A, def.prereq_tech.unwrap());
         economy::can_produce(r, w.state(), city, ProductionItem::Unit(voi)).unwrap();
         assert!(
             economy::can_produce(

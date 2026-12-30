@@ -418,11 +418,9 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                 .players()
                 .get(s.owner)
                 .is_some_and(|p| p.kind == PlayerKind::FreeCities);
-            {
-                world.change_city_loyalty(s.city, briefing::loyalty_change(rank) * 256);
-                if free {
-                    world.accumulate_city_pressure(s.city, actor, i64::from(75 + 25 * level) * 256);
-                }
+            world.change_city_loyalty(s.city, briefing::loyalty_change(rank) * 256);
+            if free {
+                world.accumulate_city_pressure(s.city, actor, i64::from(75 + 25 * level) * 256);
             };
             crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }

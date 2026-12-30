@@ -707,23 +707,21 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
         };
         // MoveTo clears partners only on the issuing turn, before
         // pathfinding. Later updates leave independent orders intact.
+        if id != plan.unit
+            && world.unit(id).standing_order == StandingOrder::Fortify
+            && world.unit(id).is_waiting()
         {
-            if id != plan.unit
-                && world.unit(id).standing_order == StandingOrder::Fortify
-                && world.unit(id).is_waiting()
-            {
-                world.set_unit_standing_order(id, StandingOrder::Sentry);
-            }
-            world.finish_unit_step(
-                id,
-                plan.cost,
-                turns,
-                plan.triggers_zoc,
-                charge_formation,
-                exhaust,
-            );
-            world.set_unit_eligible_to_heal(id, eligible);
-        };
+            world.set_unit_standing_order(id, StandingOrder::Sentry);
+        }
+        world.finish_unit_step(
+            id,
+            plan.cost,
+            turns,
+            plan.triggers_zoc,
+            charge_formation,
+            exhaust,
+        );
+        world.set_unit_eligible_to_heal(id, eligible);
     }
 }
 

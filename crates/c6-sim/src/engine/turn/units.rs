@@ -77,31 +77,29 @@ impl Simulator {
         if continuing {
             world.take_waypoints(id);
         }
-        {
-            world.begin_unit_turn(id, max_mp, attacks, eligible);
-            if !wake {
-                match world.unit(id).standing_order {
-                    StandingOrder::HeldExplore => {
-                        world.set_unit_standing_order(id, StandingOrder::AutomateExploration)
-                    }
-                    StandingOrder::QueuedMoveTo {
-                        destination,
-                        allow_attack,
-                    }
-                    | StandingOrder::HeldMoveTo {
-                        destination,
-                        allow_attack,
-                    } if !defer_start => {
-                        world.set_unit_standing_order(
-                            id,
-                            StandingOrder::MoveTo {
-                                destination,
-                                allow_attack,
-                            },
-                        );
-                    }
-                    _ => {}
+        world.begin_unit_turn(id, max_mp, attacks, eligible);
+        if !wake {
+            match world.unit(id).standing_order {
+                StandingOrder::HeldExplore => {
+                    world.set_unit_standing_order(id, StandingOrder::AutomateExploration)
                 }
+                StandingOrder::QueuedMoveTo {
+                    destination,
+                    allow_attack,
+                }
+                | StandingOrder::HeldMoveTo {
+                    destination,
+                    allow_attack,
+                } if !defer_start => {
+                    world.set_unit_standing_order(
+                        id,
+                        StandingOrder::MoveTo {
+                            destination,
+                            allow_attack,
+                        },
+                    );
+                }
+                _ => {}
             }
         };
         if wake {
@@ -347,15 +345,13 @@ impl Simulator {
             allow_attack,
         } = self.state.units().get(id).unwrap().standing_order
         {
-            {
-                self.world_mut().set_unit_standing_order(
-                    id,
-                    StandingOrder::MoveTo {
-                        destination,
-                        allow_attack,
-                    },
-                );
-            };
+            self.world_mut().set_unit_standing_order(
+                id,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack,
+                },
+            );
         }
         self.advance_unit_move_to(actor, id, true, projection);
         // An attack can finish the route without taking a normal step.
@@ -501,10 +497,8 @@ impl Simulator {
                 StandingOrder::HeldHeal => {
                     // The prior hold has expired. Keep the operation
                     // interruptible through this seat's decisions.
-                    {
-                        self.world_mut()
-                            .set_unit_standing_order(id, StandingOrder::FortifyUntilHealed);
-                    };
+                    self.world_mut()
+                        .set_unit_standing_order(id, StandingOrder::FortifyUntilHealed);
                 }
                 StandingOrder::HeldFortify
                 | StandingOrder::QueuedFortify
@@ -657,10 +651,8 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
         w.set_feature(plot, c6_rules::Feature::None);
     }
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, origin, None);
-    {
-        w.set_unit_fortified_turns(unit, 2);
-        w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
-    };
+    w.set_unit_fortified_turns(unit, 2);
+    w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
         actor,
@@ -759,11 +751,9 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         destination,
         allow_attack: true,
     };
-    {
-        w.set_unit_standing_order(scout, order);
-        w.set_unit_movement(scout, c6_core::MovementPoints::from_whole(2));
-        w.set_unit_has_moved(scout, true);
-    };
+    w.set_unit_standing_order(scout, order);
+    w.set_unit_movement(scout, c6_core::MovementPoints::from_whole(2));
+    w.set_unit_has_moved(scout, true);
 
     for hill in [false, true] {
         let mut state = sim.snapshot();

@@ -60,9 +60,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
-    {
-        w.set_congress_next_session(331);
-    };
+    w.set_congress_next_session(331);
     w.set_turn(330);
     congress::advance(&mut w);
     assert_eq!(w.state().congress().next_session, 331);
@@ -126,9 +124,7 @@ fn negative_resolution_precedes_agreement_and_survives_recovery() {
         w.set_met(A, B);
         w.set_world_era(Era::Modern);
         w.set_turn(turn);
-        {
-            w.set_congress_agenda(vec![Issue::DiplomaticVictory]);
-        };
+        w.set_congress_agenda(vec![Issue::DiplomaticVictory]);
         let mut sim = restore(&s);
         let baseline = sim.state().players().get(B).unwrap().ages.era_score;
         for actor in [A, B] {
@@ -154,9 +150,7 @@ fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     w.set_turn(331);
     w.set_diplomatic_victory_points(A, 18);
     let targets = [Target::Trade(A), Target::Borders(B), Target::Player(A)];
-    {
-        w.set_congress_agenda(targets.map(Target::issue).to_vec());
-    };
+    w.set_congress_agenda(targets.map(Target::issue).to_vec());
     let mut sim = restore(&s);
     for actor in [A, B] {
         for target in targets {
@@ -189,18 +183,12 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         w.set_turn(500);
         w.set_active_player(last);
         for id in [A, B] {
-            {
-                w.set_era_score(id, 10);
-            };
-            {
-                w.save_player_score(id, 500, if id == A { 0 } else { 99 });
-            };
+            w.set_era_score(id, 10);
+            w.save_player_score(id, 500, if id == A { 0 } else { 99 });
         }
         w.set_era_score(C, 1000);
         if ahead {
-            {
-                w.grant_tech(B, c6_core::TechKind::Archery)
-            };
+            w.grant_tech(B, c6_core::TechKind::Archery);
         }
         if diplomacy {
             w.set_diplomatic_victory_points(A, 20);

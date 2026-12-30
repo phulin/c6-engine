@@ -19,11 +19,9 @@ fn adjacent_tunnel_checks_its_origin_and_installs_the_best_unit_route_for_free()
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);
-            {
-                w.grant_tech(A, TechKind::Chemistry);
-                if rail {
-                    w.grant_tech(A, TechKind::SteamPower);
-                }
+            w.grant_tech(A, TechKind::Chemistry);
+            if rail {
+                w.grant_tech(A, TechKind::SteamPower);
             };
             w.set_terrain(plot(7), Terrain::Mountain, false);
             if water {
@@ -111,9 +109,7 @@ fn silo_requires_clear_flat_or_volcanic_land_and_checks_resource_visibility() {
                 w.set_resource(plot(3), ResourceKind::Iron);
             }
             if revealed {
-                {
-                    w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap())
-                };
+                w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap());
             }
             spawn(w, A, UnitKind::MilitaryEngineer, 3)
         });
@@ -149,16 +145,14 @@ fn suzerain_builds_a_silo_but_outside_territory_improvements_require_neutral_or_
             found(w, C, 11);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            {
-                for t in [
-                    TechKind::Rocketry,
-                    TechKind::Flight,
-                    TechKind::Chemistry,
-                    r.improvement(ImprovementKind::Fort).prereq_tech.unwrap(),
-                ] {
-                    w.grant_tech(A, t);
-                }
-            };
+            for t in [
+                TechKind::Rocketry,
+                TechKind::Flight,
+                TechKind::Chemistry,
+                r.improvement(ImprovementKind::Fort).prereq_tech.unwrap(),
+            ] {
+                w.grant_tech(A, t);
+            }
             spawn(w, A, UnitKind::MilitaryEngineer, 10)
         },
     );
@@ -300,9 +294,7 @@ fn religious_charges_do_not_repair_and_advanced_route_pillage_costs_one_move() {
             .find(|p| p.key == "depredation")
             .unwrap()
             .kind;
-        {
-            w.grant_unit_promotion(unit, promotion.index());
-        };
+        w.grant_unit_promotion(unit, promotion.index());
         (unit, spawn(w, A, UnitKind::Missionary, 8))
     });
     let moves = sim.state().units().get(raider).unwrap().movement;
@@ -344,9 +336,7 @@ fn engineers_legions_and_toa_can_clear_woods_but_harvesting_needs_a_civilian() {
             found(w, A, 2);
             found(w, B, 16);
             w.grant_tech(A, TechKind::Mining);
-            {
-                w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech)
-            };
+            w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
             w.set_feature(plot(3), Feature::Woods);
             w.set_resource(plot(1), ResourceKind::Wheat);
             (spawn(w, A, kind, 3), spawn(w, A, kind, 1))

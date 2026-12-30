@@ -156,10 +156,8 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
             spawn(w, A, UnitKind::Settler, 1);
             spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, UnitKind::Warrior, 5);
-            {
-                w.set_unit_fortified_turns(id, 2);
-                w.set_unit_standing_order(id, prior);
-            };
+            w.set_unit_fortified_turns(id, 2);
+            w.set_unit_standing_order(id, prior);
             (id, spawn(w, B, UnitKind::Archer, 7))
         });
         game.execute(

@@ -193,14 +193,10 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
             let friend = spawn(w, B, UnitKind::Apostle, 6);
-            {
-                w.set_unit_religion(attacker, Some(first));
-                w.grant_unit_promotion(attacker, debater.index());
-            };
-            {
-                w.set_unit_religion(defender, Some(second));
-                w.set_unit_hp(defender, 5);
-            };
+            w.set_unit_religion(attacker, Some(first));
+            w.grant_unit_promotion(attacker, debater.index());
+            w.set_unit_religion(defender, Some(second));
+            w.set_unit_hp(defender, 5);
             w.set_unit_religion(friend, Some(first));
             (attacker, defender, near, far, first, second)
         });
@@ -264,9 +260,7 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
                 plot: plot(4),
             },
         );
-        {
-            w.grant_tech(A, c6_core::TechKind::Writing)
-        };
+        w.grant_tech(A, c6_core::TechKind::Writing);
         w.set_faith(A, 100_000);
         let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(
@@ -454,11 +448,9 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
             .find(|p| p.key == "martyr")
             .unwrap()
             .kind;
-        {
-            w.set_unit_religion(defender, Some(second));
-            w.set_unit_hp(defender, 1);
-            w.grant_unit_promotion(defender, martyr.index());
-        };
+        w.set_unit_religion(defender, Some(second));
+        w.set_unit_hp(defender, 1);
+        w.grant_unit_promotion(defender, martyr.index());
         w.add_city_building(capital, BuildingKind::Temple);
         (attacker, defender, capital)
     });

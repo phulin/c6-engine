@@ -478,10 +478,8 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
     } else {
         crate::engine::healing::after_action(rules, world.state(), u)
     };
-    {
-        // Deploy and ReBaseUnit finish movement without spending an attack.
-        world.finish_unit_air_action(unit, eligible);
-    };
+    // Deploy and ReBaseUnit finish movement without spending an attack.
+    world.finish_unit_air_action(unit, eligible);
 }
 
 mod projection;

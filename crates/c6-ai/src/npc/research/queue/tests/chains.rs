@@ -31,21 +31,15 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     let robotics = r.techs.iter().find(|t| t.key == "robotics").unwrap().kind;
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.clear_research_reports(me);
-    };
-    {
-        w.grant_civic(me, civic("social_media"));
-        w.grant_civic(me, CivicKind::CodeOfLaws);
-    };
-    {
-        w.set_civic_queue(me, &[CivicKind::ForeignTrade, global, synthetic]);
-        w.set_tech_queue(me, &[TechKind::Mining, TechKind::Writing]);
-        // A minor has copied both follow-up discoveries at cost minus one.
-        w.set_civic_progress_precise(me, synthetic.index(), (3000 * 120 - 100) * CENT);
-        w.set_tech_progress_precise(me, robotics.index(), (2155 * 120 - 100) * CENT);
-        w.set_civic_progress_precise(me, global.index(), (2880 * 120 - 100) * CENT);
-    };
+    w.clear_research_reports(me);
+    w.grant_civic(me, civic("social_media"));
+    w.grant_civic(me, CivicKind::CodeOfLaws);
+    w.set_civic_queue(me, &[CivicKind::ForeignTrade, global, synthetic]);
+    w.set_tech_queue(me, &[TechKind::Mining, TechKind::Writing]);
+    // A minor has copied both follow-up discoveries at cost minus one.
+    w.set_civic_progress_precise(me, synthetic.index(), (3000 * 120 - 100) * CENT);
+    w.set_tech_progress_precise(me, robotics.index(), (2155 * 120 - 100) * CENT);
+    w.set_civic_progress_precise(me, global.index(), (2880 * 120 - 100) * CENT);
 
     assert!(progression::boost_civic(&mut w, me, global));
     let mut sim = Simulator::from_snapshot(s);
@@ -122,17 +116,11 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.clear_research_reports(me);
-    };
-    {
-        w.grant_civic(me, CivicKind::CodeOfLaws);
-    };
-    {
-        w.set_current_civic(me, Some(CivicKind::ForeignTrade));
-        w.complete_civic(me, CivicKind::Craftsmanship);
-        w.complete_civic(me, CivicKind::StateWorkforce);
-    };
+    w.clear_research_reports(me);
+    w.grant_civic(me, CivicKind::CodeOfLaws);
+    w.set_current_civic(me, Some(CivicKind::ForeignTrade));
+    w.complete_civic(me, CivicKind::Craftsmanship);
+    w.complete_civic(me, CivicKind::StateWorkforce);
 
     // The first roll selects index two, the entry that changes.
     w.set_gameplay_rng(c6_core::StockRng::from_seed(3));
@@ -181,10 +169,8 @@ fn exclusive_vote_consumed_by_later_grant_clears_the_old_tail() {
     let mut s = start.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.set_tech_queue(me, &[TechKind::Mining, TechKind::AnimalHusbandry]);
-        w.complete_tech(me, TechKind::Writing);
-    };
+    w.set_tech_queue(me, &[TechKind::Mining, TechKind::AnimalHusbandry]);
+    w.complete_tech(me, TechKind::Writing);
     let mut sim = Simulator::from_snapshot(s);
     let mut driver = NpcDriver::new();
     driver.state.seat_mut(me).pending_research.techs = vec![

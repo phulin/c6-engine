@@ -21,15 +21,13 @@ fn promote(unit: UnitId, key: &str) -> Command {
 }
 fn moksha(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let g = GovernorKind::Moksha;
-    {
-        w.set_governor_assignment(A, g, city);
-        w.set_governor_earned(
-            A,
-            g,
-            1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit(),
-        );
-        w.add_governor_site(A, g, city, turns);
-    };
+    w.set_governor_assignment(A, g, city);
+    w.set_governor_earned(
+        A,
+        g,
+        1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit(),
+    );
+    w.add_governor_site(A, g, city, turns);
 }
 fn produce(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -157,15 +155,11 @@ fn heathen_conversion_includes_own_plot_excludes_other_layers_and_spends_one_cha
                 found(w, A, 2);
                 found(w, B, 18);
                 let unit = spawn(w, A, UnitKind::Apostle, 7);
-                {
-                    w.set_unit_charges(unit, charges);
-                    w.grant_unit_promotion(unit, promotion("heathen_conversion").index());
-                };
+                w.set_unit_charges(unit, charges);
+                w.grant_unit_promotion(unit, promotion("heathen_conversion").index());
                 let first = spawn(w, C, UnitKind::Warrior, 7);
-                {
-                    w.set_unit_hp(first, 42);
-                    w.set_unit_xp(first, 7);
-                };
+                w.set_unit_hp(first, 42);
+                w.set_unit_xp(first, 7);
                 (
                     unit,
                     first,
@@ -232,13 +226,11 @@ fn proselytizer_evicts_three_quarters_and_vendor_pays_only_first_conversion() {
         let first = spawn(w, A, UnitKind::Apostle, 11);
         let second = spawn(w, A, UnitKind::Apostle, 13);
         for unit in [first, second] {
-            {
-                w.set_unit_religion(unit, Some(rel));
-                w.set_unit_hp(unit, 80);
-                for key in ["proselytizer", "translator", "indulgence_vendor"] {
-                    w.grant_unit_promotion(unit, promotion(key).index());
-                }
-            };
+            w.set_unit_religion(unit, Some(rel));
+            w.set_unit_hp(unit, 80);
+            for key in ["proselytizer", "translator", "indulgence_vendor"] {
+                w.grant_unit_promotion(unit, promotion(key).index());
+            }
         }
         (city, rel, old, first, second)
     });
@@ -280,9 +272,7 @@ fn chaplain_and_medic_stack_for_regular_units_but_apostles_use_holy_site_faith()
             let far = spawn(w, A, UnitKind::Apostle, 8);
             let medic = r.units.iter().find(|u| u.key == "medic").unwrap().kind;
             spawn(w, A, medic, 3);
-            {
-                w.grant_unit_promotion(chaplain, promotion("chaplain").index());
-            };
+            w.grant_unit_promotion(chaplain, promotion("chaplain").index());
             for unit in [warrior, chaplain, patient, far] {
                 w.set_unit_hp(unit, 12);
             }
@@ -368,16 +358,12 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
             belief("feed_the_world"),
         );
         moksha(w, home, 5);
-        {
-            w.add_governor_earned_bits(A, GovernorKind::Moksha, Title::GrandInquisitor.bit())
-        };
+        w.add_governor_earned_bits(A, GovernorKind::Moksha, Title::GrandInquisitor.bit());
         let attacker = spawn(w, A, UnitKind::Apostle, 4);
         let defender = spawn(w, B, UnitKind::Missionary, 3);
         w.set_unit_religion(attacker, Some(majority));
-        {
-            w.set_unit_religion(defender, Some(minority));
-            w.set_unit_hp(defender, 50);
-        };
+        w.set_unit_religion(defender, Some(minority));
+        w.set_unit_hp(defender, 50);
         (attacker, defender)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

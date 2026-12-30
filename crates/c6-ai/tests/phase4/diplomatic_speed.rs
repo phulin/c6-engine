@@ -35,12 +35,8 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
     ] {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
-            {
-                w.grant_civic(A, CivicKind::EarlyEmpire);
-            };
-            {
-                w.add_free_luxury(A, ResourceKind::Jeans, 1);
-            };
+            w.grant_civic(A, CivicKind::EarlyEmpire);
+            w.add_free_luxury(A, ResourceKind::Jeans, 1);
         });
         let terms = Terms {
             give: Payment {
@@ -140,9 +136,7 @@ fn mission_price_rounds_after_scaling_and_only_transfers_on_consent() {
             let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
                 partners(w);
                 if mission == Embassy {
-                    {
-                        w.grant_civic(A, CivicKind::DiplomaticService)
-                    };
+                    w.grant_civic(A, CivicKind::DiplomaticService);
                 }
             });
             assert_eq!(
@@ -223,13 +217,10 @@ fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
             w.set_war(A, B, true);
             w.change_weariness(A, B, 450);
             let gov = rules.government(c6_core::GovernmentKind::Chiefdom);
-            {
-                w.set_influence_points(
-                    A,
-                    (speed.adjust(i32::from(gov.influence_threshold)) - i32::from(gov.influence))
-                        * 100,
-                )
-            };
+            w.set_influence_points(
+                A,
+                (speed.adjust(i32::from(gov.influence_threshold)) - i32::from(gov.influence)) * 100,
+            );
         });
         sim.execute(A, Command::Diplomacy(Action::Levy { city_state: C }))
             .unwrap();
@@ -319,21 +310,17 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
             for p in [A, B] {
                 w.set_diplomatic_favor(p, 100);
             }
-            {
-                {
-                    w.add_congress_agenda_issue(Issue::Competition(WorldsFair));
-                    w.propose_competition(Competition {
-                        kind: WorldsFair,
-                        stage: Stage::Proposed,
-                        start: period,
-                        end: 0,
-                        entrants: [A, B]
-                            .into_iter()
-                            .map(|player| Entrant { player, score: 0 })
-                            .collect(),
-                    });
-                };
-            };
+            w.add_congress_agenda_issue(Issue::Competition(WorldsFair));
+            w.propose_competition(Competition {
+                kind: WorldsFair,
+                stage: Stage::Proposed,
+                start: period,
+                end: 0,
+                entrants: [A, B]
+                    .into_iter()
+                    .map(|player| Entrant { player, score: 0 })
+                    .collect(),
+            });
         });
         let ballot = |support, votes| {
             Command::Vote(Vote {
@@ -362,12 +349,8 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             partners(w);
             let city = w.state().players().get(A).unwrap().capital;
             w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
-            {
-                w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
-            };
-            {
-                w.set_leader(A, Some(Leader::Kristina));
-            };
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
+            w.set_leader(A, Some(Leader::Kristina));
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
             settle_great_people(w, A);
         });

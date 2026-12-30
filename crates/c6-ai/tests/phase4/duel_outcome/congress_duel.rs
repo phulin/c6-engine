@@ -61,16 +61,12 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(331);
-    {
-        {
-            w.set_congress_next_session(361);
-            w.set_congress_agenda(vec![
-                Issue::GlobalEnergyTreaty,
-                Issue::PublicRelations,
-                Issue::DiplomaticVictory,
-            ]);
-        };
-    };
+    w.set_congress_next_session(361);
+    w.set_congress_agenda(vec![
+        Issue::GlobalEnergyTreaty,
+        Issue::PublicRelations,
+        Issue::DiplomaticVictory,
+    ]);
     let r = stock_rules();
     assert_eq!(
         congress::choices(r, w.state(), A, Issue::DiplomaticVictory),
@@ -130,12 +126,8 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     w.add_envoys(A, C, 3);
     let minor = CityState::Ayutthaya;
     assert!(w.state().has_city_state_bonus(A, minor));
-    {
-        {
-            w.set_congress_next_session(151);
-            w.set_congress_agenda(vec![Issue::Sovereignty, Issue::TradeTreaty]);
-        };
-    };
+    w.set_congress_next_session(151);
+    w.set_congress_agenda(vec![Issue::Sovereignty, Issue::TradeTreaty]);
     let categories = congress::choices(stock_rules(), w.state(), A, Issue::Sovereignty);
     assert_eq!(categories.len(), 6);
     let mut sim = restore(&s);
@@ -218,9 +210,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         w.set_active_player(last);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
-        {
-            w.set_congress_next_session(501);
-        };
+        w.set_congress_next_session(501);
         w.set_era_score(score_leader, 100);
         w.set_diplomatic_victory_points(supported, 15);
         for actor in [A, B] {

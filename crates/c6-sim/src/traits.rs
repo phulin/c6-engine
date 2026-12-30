@@ -284,15 +284,13 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             }
             (Event::Conquered(_), Grant::CaptureHeal(amount)) => {
                 for id in w.state().players().get(owner).unwrap().units.clone() {
-                    {
-                        w.set_unit_hp(
-                            id,
-                            w.unit(id)
-                                .hp
-                                .saturating_add(amount)
-                                .min(crate::state::Unit::MAX_HP),
-                        )
-                    };
+                    w.set_unit_hp(
+                        id,
+                        w.unit(id)
+                            .hp
+                            .saturating_add(amount)
+                            .min(crate::state::Unit::MAX_HP),
+                    );
                 }
             }
             (Event::Start, Grant::StartTech(k)) => {
@@ -383,15 +381,13 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(..)) => {}
             (Event::Kill(unit, ..), Grant::Heal(_, amount))
             | (Event::Camp(Some(unit), _), Grant::Heal(_, amount)) => {
-                {
-                    w.set_unit_hp(
-                        unit,
-                        w.unit(unit)
-                            .hp
-                            .saturating_add(amount)
-                            .min(crate::state::Unit::MAX_HP),
-                    )
-                };
+                w.set_unit_hp(
+                    unit,
+                    w.unit(unit)
+                        .hp
+                        .saturating_add(amount)
+                        .min(crate::state::Unit::MAX_HP),
+                );
             }
             (
                 Event::Kill(_, strength, earlier, _),

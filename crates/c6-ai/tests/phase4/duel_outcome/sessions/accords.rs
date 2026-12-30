@@ -40,27 +40,23 @@ fn session() -> Simulator {
     w.set_world_era(Era::Information);
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
-    {
-        {
-            w.set_congress_next_session(391);
-            w.propose_competition(Competition {
-                kind: Kind::WorldGames,
-                stage: Stage::Completed,
-                start: 361,
-                end: 390,
-                entrants: vec![
-                    Entrant {
-                        player: A,
-                        score: 0,
-                    },
-                    Entrant {
-                        player: B,
-                        score: 0,
-                    },
-                ],
-            });
-        };
-    };
+    w.set_congress_next_session(391);
+    w.propose_competition(Competition {
+        kind: Kind::WorldGames,
+        stage: Stage::Completed,
+        start: 361,
+        end: 390,
+        entrants: vec![
+            Entrant {
+                player: A,
+                score: 0,
+            },
+            Entrant {
+                player: B,
+                score: 0,
+            },
+        ],
+    });
     for actor in [A, B] {
         let city = capital(w.state(), actor);
         let plot = nearby(w.state(), city, 1, 1);
@@ -87,38 +83,24 @@ fn session() -> Simulator {
             // recapture. This infantry also supplies the unit emissions under test.
             spawn_at(&mut w, A, UnitKind::Infantry, plot);
         }
-        {
-            w.set_current_tech(actor, Some(c6_core::TechKind::Rocketry));
-            w.set_current_civic(actor, Some(r.civics.last().unwrap().kind));
-            w.set_gold(actor, 1_000_000);
-        };
-        {
-            w.grant_tech(
-                actor,
-                r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap(),
-            );
-            w.grant_civic(
-                actor,
-                r.projects
-                    .iter()
-                    .find(|d| d.recapture.is_some())
-                    .unwrap()
-                    .prereq_civic
-                    .unwrap(),
-            );
-        };
-        {
-            w.set_resource_stock(
-                actor,
-                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-                50,
-            );
-            w.set_resource_stock(
-                actor,
-                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
-                50,
-            );
-        };
+        w.set_current_tech(actor, Some(c6_core::TechKind::Rocketry));
+        w.set_current_civic(actor, Some(r.civics.last().unwrap().kind));
+        w.set_gold(actor, 1_000_000);
+        w.grant_tech(
+            actor,
+            r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap(),
+        );
+        w.grant_civic(
+            actor,
+            r.projects
+                .iter()
+                .find(|d| d.recapture.is_some())
+                .unwrap()
+                .prereq_civic
+                .unwrap(),
+        );
+        w.set_strategic_stock(actor, ResourceKind::Coal, 50);
+        w.set_strategic_stock(actor, ResourceKind::Oil, 50);
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.
@@ -330,9 +312,7 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
             let city = found(w, A, 2);
             found(w, B, 16);
             let builder = spawn(w, A, UnitKind::Builder, 3);
-            {
-                w.grant_tech(A, solar.prereq_tech.unwrap())
-            };
+            w.grant_tech(A, solar.prereq_tech.unwrap());
             if repair {
                 w.set_improvement(plot(3), solar.kind);
                 w.set_improvement_pillaged(plot(3), true);

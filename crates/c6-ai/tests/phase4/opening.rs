@@ -207,21 +207,19 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         (true, Deity, 0, 0, 0),
     ] {
         for id in [A, B] {
-            {
-                if human {
-                    w.set_human_difficulty(id, Some(difficulty));
-                } else {
-                    w.set_computer_difficulty(id, Some(difficulty));
-                }
-                assert_eq!(
-                    w.state().players().get(id).unwrap().human_difficulty,
-                    human.then_some(difficulty)
-                );
-                assert_eq!(
-                    w.state().players().get(id).unwrap().computer_difficulty(),
-                    (!human).then_some(difficulty)
-                );
-            };
+            if human {
+                w.set_human_difficulty(id, Some(difficulty));
+            } else {
+                w.set_computer_difficulty(id, Some(difficulty));
+            }
+            assert_eq!(
+                w.state().players().get(id).unwrap().human_difficulty,
+                human.then_some(difficulty)
+            );
+            assert_eq!(
+                w.state().players().get(id).unwrap().computer_difficulty(),
+                (!human).then_some(difficulty)
+            );
         }
         let s = w.state();
         let bonus = Evaluation::for_city(r, w.state(), A, city)
@@ -316,7 +314,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     let r = stock_rules();
     let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         w.set_city_outer_hp(city, 100);
         w.set_city_outer_max_hp(city, 100);
         w.set_war(A, B, true);
@@ -496,9 +494,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         ));
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
-        {
-            w.set_era(A, Future);
-        };
+        w.set_era(A, Future);
         for wonder in &r.wonders {
             let item = c6_sim::state::ProductionItem::Wonder {
                 kind: wonder.kind,

@@ -36,11 +36,9 @@ fn fortify_and_skip_preserve_activity_and_only_resting_guards_heal() {
                 found(w, C, 10);
                 w.set_active_player(C);
                 let uid = spawn(w, C, UnitKind::Warrior, 10);
-                {
-                    w.set_unit_hp(uid, 60);
-                    w.set_unit_acted(uid, acted);
-                    w.set_unit_eligible_to_heal(uid, !acted);
-                };
+                w.set_unit_hp(uid, 60);
+                w.set_unit_acted(uid, acted);
+                w.set_unit_eligible_to_heal(uid, !acted);
                 uid
             });
             let mut ai = NpcDriver::new();
@@ -290,10 +288,8 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
             let archer = spawn(w, A, UnitKind::Archer, 16);
             w.set_unit_formation(archer, formation);
             let scout = spawn(w, C, UnitKind::Scout, 14);
-            {
-                w.set_unit_hp(scout, hp);
-                w.set_unit_xp(scout, 15);
-            };
+            w.set_unit_hp(scout, hp);
+            w.set_unit_xp(scout, 15);
             scout
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();

@@ -51,15 +51,13 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
-        {
-            w.set_tech_progress(
-                A,
-                robotics.index(),
-                progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1,
-            );
-            w.set_current_tech(A, Some(robotics));
-            w.set_current_civic(A, Some(globalization));
-        };
+        w.set_tech_progress(
+            A,
+            robotics.index(),
+            progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1,
+        );
+        w.set_current_tech(A, Some(robotics));
+        w.set_current_civic(A, Some(globalization));
         assert_eq!(
             progression::credit_culture(w, A, 500000),
             Some(globalization)
@@ -95,12 +93,8 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            {
-                w.grant_civic(A, gov.prereq_civic.unwrap());
-            };
-            {
-                w.set_policy_unlocked(A, true);
-            };
+            w.grant_civic(A, gov.prereq_civic.unwrap());
+            w.set_policy_unlocked_this_turn(A, true);
         });
         sim.execute(
             A,
@@ -148,12 +142,8 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
                 plot: plot(10),
             },
         );
-        {
-            w.set_gold(A, 500000);
-        };
-        {
-            w.grant_tech(A, r.building(BuildingKind::Market).prereq_tech.unwrap());
-        };
+        w.set_gold(A, 500000);
+        w.grant_tech(A, r.building(BuildingKind::Market).prereq_tech.unwrap());
         city
     });
     assert!(!inspiration(sim.state(), "guilds"));
@@ -289,9 +279,7 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_improvement_pillaged(plot(4), pillaged);
-        {
-            w.set_current_tech(A, Some(TechKind::BronzeWorking))
-        };
+        w.set_current_tech(A, Some(TechKind::BronzeWorking));
         progression::credit_science(&mut w, A, 50000);
         assert_eq!(eureka(w.state(), "iron_working"), !pillaged);
         assert!(!eureka(w.state(), "wheel"));
@@ -399,16 +387,14 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 18);
-                {
-                    w.grant_civic(
-                        A,
-                        if army {
-                            CivicKind::Mobilization
-                        } else {
-                            CivicKind::Nationalism
-                        },
-                    )
-                };
+                w.grant_civic(
+                    A,
+                    if army {
+                        CivicKind::Mobilization
+                    } else {
+                        CivicKind::Nationalism
+                    },
+                );
                 let kind = if sea {
                     UnitKind::Galley
                 } else {
@@ -603,13 +589,7 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
             w.grant_tech(A, TechKind::Mining);
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-                    100,
-                )
-            };
+            w.set_strategic_stock(A, ResourceKind::Coal, 100);
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));
             }

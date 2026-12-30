@@ -344,10 +344,8 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
             w.grant_tech(dead, t);
             w.grant_civic(dead, k);
             for id in [A, B, C, minor] {
-                {
-                    w.set_current_tech(id, Some(t));
-                    w.set_current_civic(id, Some(k));
-                };
+                w.set_current_tech(id, Some(t));
+                w.set_current_civic(id, Some(k));
             }
             let complete = |w: &mut WorldMut<'_>, id| {
                 assert_eq!(credit_science(w, id, 100_000), Some(t));

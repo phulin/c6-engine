@@ -43,22 +43,6 @@ impl WorldMut<'_> {
         }
         self.state.refresh_city(id);
     }
-
-    pub fn set_city_pillaged_building(
-        &mut self,
-        id: CityId,
-        kind: c6_core::BuildingKind,
-        pillaged: bool,
-    ) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            if pillaged {
-                city.pillaged_buildings.insert(kind.index());
-            } else {
-                city.pillaged_buildings.remove(kind.index());
-            }
-        }
-        self.state.refresh_city(id);
-    }
 }
 
 impl WorldMut<'_> {

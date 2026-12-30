@@ -24,18 +24,16 @@ fn promotion(key: &str) -> PromotionKind {
         .kind
 }
 pub(super) fn veteran(w: &mut WorldMut<'_>, id: UnitId, path: &[&str]) {
-    {
-        for key in path {
-            let p = promotion(key);
-            w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-            assert!(
-                c6_sim::progression::can_promote(stock_rules(), w.unit(id), p),
-                "{key}"
-            );
-            w.grant_unit_promotion(id, p.index());
-            w.set_unit_level(id, w.unit(id).level + (1));
-        }
-    };
+    for key in path {
+        let p = promotion(key);
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+        assert!(
+            c6_sim::progression::can_promote(stock_rules(), w.unit(id), p),
+            "{key}"
+        );
+        w.grant_unit_promotion(id, p.index());
+        w.set_unit_level(id, w.unit(id).level + (1));
+    }
 }
 
 fn restore(s: &GameState) -> Simulator {
@@ -193,10 +191,8 @@ fn guerrilla_can_earn_camouflage_after_firing_but_cannot_hide_that_shot() {
     let (mut sim, (id, to)) = duel(|w, [from, _, to]| {
         let id = spawn_at(w, A, kind("spec_ops"), from);
         veteran(w, id, &["ranger", "guerrilla", "ambush"]);
-        {
-            w.set_unit_xp(id, w.unit(id).xp_for_next_level() - 1);
-            w.set_unit_hp(id, 35);
-        };
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level() - 1);
+        w.set_unit_hp(id, 35);
         spawn_at(w, B, kind("mechanized_infantry"), to);
         (id, to)
     });
@@ -292,13 +288,9 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
             veteran(w, a, &path[..1]);
             veteran(w, b, &path);
             w.set_unit_hp(a, 41);
-            {
-                w.set_unit_hp(b, 60);
-                w.set_unit_xp(b, 150);
-            };
-            {
-                w.grant_civic(A, c6_core::CivicKind::Nationalism)
-            };
+            w.set_unit_hp(b, 60);
+            w.set_unit_xp(b, 150);
+            w.grant_civic(A, c6_core::CivicKind::Nationalism);
             intelligence(w);
             (a, b, k)
         });
@@ -344,22 +336,14 @@ fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops(
         found(w, B, 20);
         let id = spawn(w, A, ranger, 3);
         veteran(w, id, &["ranger", "sentry", "spyglass"]);
-        {
-            w.set_unit_xp(id, 150);
-            w.set_unit_hp(id, 61);
-        };
-        {
-            for t in [Barracks, Armory, MilitaryAcademy, Timur, Alpine] {
-                w.train_unit(id, t, r.unit(ranger).kind);
-            }
-        };
+        w.set_unit_xp(id, 150);
+        w.set_unit_hp(id, 61);
+        for t in [Barracks, Armory, MilitaryAcademy, Timur, Alpine] {
+            w.train_unit(id, t, r.unit(ranger).kind);
+        }
         intelligence(w);
-        {
-            w.grant_tech(A, r.unit(spec).prereq_tech.unwrap());
-        };
-        {
-            w.set_gold(A, 200_000);
-        };
+        w.grant_tech(A, r.unit(spec).prereq_tech.unwrap());
+        w.set_gold(A, 200_000);
         id
     });
     assert_eq!(sim.state().unit_grants(id).training.xp_bonus(), 100);
@@ -459,11 +443,9 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
             w.set_active_player(actor);
             let id = spawn_at(w, actor, d.kind, p);
             veteran(w, id, &path[..3]);
-            {
-                w.set_unit_xp(id, 150);
-                w.set_unit_hp(id, 31);
-                w.set_unit_movement(id, MovementPoints::ONE);
-            };
+            w.set_unit_xp(id, 150);
+            w.set_unit_hp(id, 31);
+            w.set_unit_movement(id, MovementPoints::ONE);
             id
         });
         let select = promotion(path[3]);

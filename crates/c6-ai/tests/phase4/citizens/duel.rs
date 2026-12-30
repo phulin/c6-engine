@@ -77,19 +77,15 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         let (mut s, city, plots) = setup(A, 2);
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        {
-            w.set_governor_assignment(A, Magnus, city);
-            w.set_governor_earned(A, Magnus, 1 | if promoted { Provision.bit() } else { 0 });
-            w.add_governor_site(A, Magnus, city, turns);
-        };
+        w.set_governor_assignment(A, Magnus, city);
+        w.set_governor_earned(A, Magnus, 1 | if promoted { Provision.bit() } else { 0 });
+        w.add_governor_site(A, Magnus, city, turns);
         let site = plots[0];
         w.set_terrain(site, Terrain::Plains, false);
         w.set_feature(site, Feature::Rainforest);
         w.set_resource(site, ResourceKind::NONE);
         let builder = spawn_at(&mut w, A, UnitKind::Builder, site);
-        {
-            w.grant_tech(A, TechKind::BronzeWorking)
-        };
+        w.grant_tech(A, TechKind::BronzeWorking);
         let mut sim = restore(&s);
         for &p in plots[..2].iter().rev() {
             sim.execute(A, manage(city, p)).unwrap();
@@ -141,11 +137,9 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_treasury(A, 100000, 0);
-        {
-            w.set_governor_assignment(A, Magnus, city);
-            w.set_governor_earned(A, Magnus, 1 | Provision.bit());
-            w.add_governor_site(A, Magnus, city, turns);
-        };
+        w.set_governor_assignment(A, Magnus, city);
+        w.set_governor_earned(A, Magnus, 1 | Provision.bit());
+        w.add_governor_site(A, Magnus, city, turns);
         let poor = plots[0];
         w.set_terrain(poor, Terrain::Tundra, false);
         w.set_feature(poor, Feature::None);

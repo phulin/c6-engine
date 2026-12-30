@@ -88,9 +88,7 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                 w.set_district_pillaged(d, city == other);
                 w.set_district_completed(d, city != unfinished);
             }
-            {
-                w.set_dedication(A, c6_rules::Dedication::ExodusOfTheEvangelists);
-            };
+            w.set_dedication(A, c6_rules::Dedication::ExodusOfTheEvangelists);
             w.complete_wonder(c6_core::WonderKind::Stonehenge, holy, plot(3));
             let prophet = spawn(w, A, c6_core::UnitKind::GreatProphet, 3);
             let valid = |w: &WorldMut<'_>| {

@@ -264,13 +264,11 @@ fn wonder(key: &str, kind: UnitKind) -> (Simulator, CityId, UnitId, Item) {
         qin(w);
         let city = found(w, A, 2);
         found(w, B, 17);
-        {
-            if let Some(t) = d.prereq_tech {
-                w.grant_tech(A, t);
-            }
-            if let Some(k) = d.prereq_civic {
-                w.grant_civic(A, k);
-            }
+        if let Some(t) = d.prereq_tech {
+            w.grant_tech(A, t);
+        }
+        if let Some(k) = d.prereq_civic {
+            w.grant_civic(A, k);
         };
         match key {
             "oracle" => w.set_terrain(plot(3), Terrain::Grassland, true),
@@ -392,18 +390,14 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
     let r = stock_rules();
     let (sim, city, unit, _) = wonder("pyramids", UnitKind::Builder);
     let mut sim = edit(&sim, |w| {
-        {
-            for d in &r.techs {
-                if d.era == Era::Ancient && d.has_boost {
-                    w.enable_tech_boost(A, d.kind.index());
-                }
+        for d in &r.techs {
+            if d.era == Era::Ancient && d.has_boost {
+                w.enable_tech_boost(A, d.kind.index());
             }
-        };
+        }
         for d in &r.civics {
             if d.era == Era::Ancient {
-                {
-                    w.grant_civic(A, d.kind);
-                };
+                w.grant_civic(A, d.kind);
             }
         }
         w.set_unit_charges(unit, 1);
@@ -449,20 +443,14 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         w.grant_unique_unit_index(A, tiger.kind.index());
         assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {
-            {
-                w.grant_tech(actor, TechKind::Machinery);
-            };
-            {
-                w.set_gold(actor, 100000);
-            };
+            w.grant_tech(actor, TechKind::Machinery);
+            w.set_gold(actor, 100000);
         }
         let archer = spawn(w, A, UnitKind::Archer, 1);
         let unit = spawn(w, A, tiger.kind, 3);
-        {
-            w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
-            w.set_unit_level(unit, 1);
-            w.grant_unit_promotion(unit, PromotionKind::Volley.index());
-        };
+        w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
+        w.set_unit_level(unit, 1);
+        w.grant_unit_promotion(unit, PromotionKind::Volley.index());
         (home, rome, archer, unit)
     });
     for city in [home, rome] {
@@ -481,9 +469,7 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         UnitKind::Crossbowman
     );
     let mut sim = edit(&sim, |w| {
-        {
-            w.grant_tech(A, successor.prereq_tech.unwrap())
-        };
+        w.grant_tech(A, successor.prereq_tech.unwrap());
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();

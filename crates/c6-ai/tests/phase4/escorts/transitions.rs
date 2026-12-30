@@ -267,15 +267,13 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
             w.link_escort(guard, ram);
             for id in [guard, builder] {
                 if id == guard || pending {
-                    {
-                        w.set_unit_standing_order(
-                            id,
-                            StandingOrder::MoveTo {
-                                destination: plot(6),
-                                allow_attack: false,
-                            },
-                        )
-                    };
+                    w.set_unit_standing_order(
+                        id,
+                        StandingOrder::MoveTo {
+                            destination: plot(6),
+                            allow_attack: false,
+                        },
+                    );
                 }
             }
             w.set_waypoints(
@@ -361,23 +359,21 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         let builder = spawn(w, A, UnitKind::Builder, 3);
         w.set_unit_charges(builder, 1);
         w.link_escort(guard, builder);
-        {
-            w.set_policy_slots(
-                A,
-                &[PolicyPlacement {
-                    policy: r
-                        .policies
-                        .iter()
-                        .find(|p| p.key == "logistics")
-                        .unwrap()
-                        .kind,
-                    position: PolicyPosition {
-                        slot: c6_rules::PolicySlotKind::Military,
-                        index: 0,
-                    },
-                }],
-            )
-        };
+        w.set_policy_slots(
+            A,
+            &[PolicyPlacement {
+                policy: r
+                    .policies
+                    .iter()
+                    .find(|p| p.key == "logistics")
+                    .unwrap()
+                    .kind,
+                position: PolicyPosition {
+                    slot: c6_rules::PolicySlotKind::Military,
+                    index: 0,
+                },
+            }],
+        );
         (guard, builder)
     });
     assert!(!view(&sim).own_unit(guard).unwrap().has_moved);

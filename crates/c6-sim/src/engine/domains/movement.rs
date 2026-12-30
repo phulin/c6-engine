@@ -292,26 +292,24 @@ impl Dispatch<'_> {
                         .contains(destination.index());
                 if let Some(sim) = self.commit() {
                     let mut world = sim.world_mut();
-                    {
-                        world.set_unit_avoid_capture(
-                            unit,
-                            projection.is_some_and(MovementPolicy::avoids_capture),
-                        );
-                        world.set_unit_standing_order(
-                            unit,
-                            if world.unit(unit).movement.is_zero() {
-                                StandingOrder::HeldMoveTo {
-                                    destination,
-                                    allow_attack,
-                                }
-                            } else {
-                                StandingOrder::MoveTo {
-                                    destination,
-                                    allow_attack,
-                                }
-                            },
-                        );
-                    };
+                    world.set_unit_avoid_capture(
+                        unit,
+                        projection.is_some_and(MovementPolicy::avoids_capture),
+                    );
+                    world.set_unit_standing_order(
+                        unit,
+                        if world.unit(unit).movement.is_zero() {
+                            StandingOrder::HeldMoveTo {
+                                destination,
+                                allow_attack,
+                            }
+                        } else {
+                            StandingOrder::MoveTo {
+                                destination,
+                                allow_attack,
+                            }
+                        },
+                    );
                     world.set_waypoints(unit, steps);
                     sim.advance_unit_move_to(actor, unit, false, projection);
                 }
@@ -373,10 +371,8 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
-                    {
-                        w.set_unit_standing_order(unit, StandingOrder::Skip);
-                        // Waiting preserves whether this unit already acted.
-                    };
+                    w.set_unit_standing_order(unit, StandingOrder::Skip);
+                    // Waiting preserves whether this unit already acted.
                 }
                 return Ok(());
             }

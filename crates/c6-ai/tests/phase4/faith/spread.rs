@@ -44,16 +44,14 @@ fn route(w: &mut WorldMut<'_>, origin: CityId, destination: CityId) {
 
 fn moksha(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     let g = GovernorKind::Moksha;
-    {
-        w.set_governor_assignment(owner, g, city);
+    w.set_governor_assignment(owner, g, city);
 
-        w.set_governor_earned(
-            owner,
-            g,
-            1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit(),
-        );
-        w.add_governor_site(owner, g, city, g.turns_to_establish());
-    };
+    w.set_governor_earned(
+        owner,
+        g,
+        1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit(),
+    );
+    w.add_governor_site(owner, g, city, g.turns_to_establish());
 }
 
 #[test]
@@ -103,9 +101,7 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         w.add_city_religion_pressure(via, faith, 60);
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
-        {
-            w.grant_tech(A, c6_core::TechKind::Printing)
-        };
+        w.grant_tech(A, c6_core::TechKind::Printing);
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320 + 384);
         moksha(w, A, via);

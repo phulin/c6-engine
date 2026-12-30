@@ -24,9 +24,7 @@ fn loot(w: &mut WorldMut<'_>, unit: UnitId) {
         .find(|p| p.key == "loot")
         .unwrap()
         .kind;
-    {
-        w.grant_unit_promotion(unit, gold.index());
-    };
+    w.grant_unit_promotion(unit, gold.index());
 }
 
 fn raid(unit: UnitId, x: u32) -> Command {
@@ -175,11 +173,9 @@ fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
             let unit = ship(w, "privateer");
             loot(w, unit);
             let civilian = spawn(w, B, kind(key), 9);
-            {
-                w.set_unit_hp(civilian, 72);
-                if key == "builder" {
-                    w.set_unit_charges(civilian, 1);
-                }
+            w.set_unit_hp(civilian, 72);
+            if key == "builder" {
+                w.set_unit_charges(civilian, 1);
             };
             (unit, civilian)
         });

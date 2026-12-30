@@ -5,14 +5,12 @@ use c6_sim::state::ProductionItem::{Project, RepairDistrict};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    {
-        w.set_active_policies(
-            A,
-            keys.iter()
-                .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
-                .collect(),
-        )
-    };
+    w.set_active_policies(
+        A,
+        keys.iter()
+            .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
+            .collect(),
+    );
 }
 
 #[test]

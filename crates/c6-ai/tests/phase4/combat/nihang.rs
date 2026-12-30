@@ -60,21 +60,17 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
     for (techs, civics, expected) in [(0, 0, 20000), (10, 0, 27000), (0, 61, 80000)] {
         let (mut sim, home) = scenario(&[Major, Major, Minor], |w| {
             let home = cities(w);
-            {
-                for n in 0..techs {
-                    w.grant_tech(A, c6_core::TechKind::new(n as u16));
-                }
-                for n in 0..civics {
-                    w.grant_civic(A, c6_core::CivicKind::new(n as u16));
-                }
-            };
-            {
-                w.set_faith(A, expected);
-                w.set_gold(A, 1_000_000);
-                for _ in 0..4 {
-                    w.record_training(A, kind());
-                }
-            };
+            for n in 0..techs {
+                w.grant_tech(A, c6_core::TechKind::new(n as u16));
+            }
+            for n in 0..civics {
+                w.grant_civic(A, c6_core::CivicKind::new(n as u16));
+            }
+            w.set_faith(A, expected);
+            w.set_gold(A, 1_000_000);
+            for _ in 0..4 {
+                w.record_training(A, kind());
+            }
             home
         });
         let unit = kind();
@@ -168,7 +164,7 @@ fn empire_building_grants_are_distinct_and_live_without_suzerainty() {
     let cities = s.players().get(A).unwrap().cities.clone();
     for (i, city) in cities.into_iter().enumerate() {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_city_pillaged_building(city, BuildingKind::Barracks, true);
+            .set_city_building_pillaged(city, BuildingKind::Barracks, true);
         let sim = Simulator::from_snapshot(s.clone());
         assert_eq!(forecast(&sim, id), if i == 0 { 70 } else { 55 });
     }
@@ -188,9 +184,7 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
         cities(w);
         let unit = spawn(w, A, kind(), 7);
         spawn(w, B, UnitKind::Warrior, 8);
-        {
-            w.set_unit_xp(unit, 15);
-        };
+        w.set_unit_xp(unit, 15);
         unit
     });
     let flanked = promotion("nihang_flanked_bonus");
@@ -203,17 +197,15 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        for p in [
-            flanked,
-            promotion("nihang_movement_bonus"),
-            promotion("nihang_no_wounded_penalty"),
-            promotion("nihang_suzerain_combat_bonus"),
-        ] {
-            w.grant_unit_promotion(id, p.index());
-        }
-        w.set_unit_hp(id, 20);
-    };
+    for p in [
+        flanked,
+        promotion("nihang_movement_bonus"),
+        promotion("nihang_no_wounded_penalty"),
+        promotion("nihang_suzerain_combat_bonus"),
+    ] {
+        w.grant_unit_promotion(id, p.index());
+    }
+    w.set_unit_hp(id, 20);
     assert_eq!(
         c6_sim::movement::max_movement(r, w.state(), id),
         MovementPoints::from_whole(3)
@@ -239,9 +231,7 @@ fn victory_faith_uses_half_of_defeated_base_strength_rounded_down() {
         let unit = spawn(w, A, kind(), 7);
         let victim = spawn(w, B, UnitKind::Spearman, 8);
         w.set_unit_hp(victim, 1);
-        {
-            w.grant_unit_promotion(unit, promotion("nihang_faith_for_victories").index());
-        };
+        w.grant_unit_promotion(unit, promotion("nihang_faith_for_victories").index());
         unit
     });
     attack(&mut sim, id, 8);

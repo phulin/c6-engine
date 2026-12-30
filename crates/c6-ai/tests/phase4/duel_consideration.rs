@@ -27,14 +27,10 @@ pub(super) fn duel() -> Simulator {
                 .0;
             let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
             lifecycle::apply_found_city(w, id, settler, plot, String::new());
-            {
-                w.set_gold_precise(id, 11 * 6400 - c6_sim::state::income::TICK);
-                w.set_diplomatic_favor(id, 31);
-            };
-            {
-                w.grant_civic(id, CivicKind::EarlyEmpire);
-                w.grant_civic(id, CivicKind::CivilService);
-            };
+            w.set_gold_precise(id, 11 * 6400 - c6_sim::state::income::TICK);
+            w.set_diplomatic_favor(id, 31);
+            w.grant_civic(id, CivicKind::EarlyEmpire);
+            w.grant_civic(id, CivicKind::CivilService);
         }
     })
 }

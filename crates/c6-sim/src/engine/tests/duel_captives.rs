@@ -176,9 +176,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let mut w = s.world_mut(&mut context);
         let old = spawn_unit(&mut w, QIN, UnitKind::Settler, TO, None);
         spawn_unit(&mut w, QIN, UnitKind::Settler, PlotId::new(82), None);
-        {
-            w.grant_tech(QIN, r.embark_tech.unwrap())
-        };
+        w.grant_tech(QIN, r.embark_tech.unwrap());
         let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
         let unit = spawn_unit(&mut w, rescue, UnitKind::Warrior, FROM, None);
         let rt = refresh(&mut w);
@@ -239,10 +237,8 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_terrain(NEXT, Terrain::Coast, false);
-        {
-            w.set_unit_movement(id, w.unit(id).movement_start);
-            w.set_unit_acted(id, false);
-        };
+        w.set_unit_movement(id, w.unit(id).movement_start);
+        w.set_unit_acted(id, false);
         let rt = refresh(&mut w);
         assert!(matches!(
             movement::prepare_step(
@@ -322,10 +318,8 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     assert!(state.barbarian_captures().is_empty());
     assert!(state.units().get(raider).is_none() && state.units().get(prisoner).is_none());
     let mut w = state.world_mut(&mut context);
-    {
-        w.set_unit_movement(founder, w.unit(founder).movement_start);
-        w.set_unit_acted(founder, false);
-    };
+    w.set_unit_movement(founder, w.unit(founder).movement_start);
+    w.set_unit_acted(founder, false);
     w.link_escort(guard, founder);
     let mut live = restore(w.state());
     let mut resumed = restore(w.state());

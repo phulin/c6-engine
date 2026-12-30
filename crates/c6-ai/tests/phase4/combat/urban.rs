@@ -35,9 +35,7 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
         w.set_city_outer_max_hp(city, 100);
         w.set_city_outer_hp(city, 37);
         for wall in [BuildingKind::AncientWalls, BuildingKind::MedievalWalls] {
-            {
-                w.grant_tech(A, r.building(wall).prereq_tech.unwrap())
-            };
+            w.grant_tech(A, r.building(wall).prereq_tech.unwrap());
         }
         steel(w, A);
         (city, found(w, A, 13))
@@ -171,12 +169,10 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         found(w, B, 20);
         let fort = ground::fort(w, city);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        {
-            w.grant_tech(
-                A,
-                r.building(BuildingKind::MedievalWalls).prereq_tech.unwrap(),
-            )
-        };
+        w.grant_tech(
+            A,
+            r.building(BuildingKind::MedievalWalls).prereq_tech.unwrap(),
+        );
         w.set_city_outer_max_hp(city, 100);
         w.set_city_outer_hp(city, 75);
         w.set_district_outer_max_hp(fort, 100);
@@ -255,9 +251,7 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
                 let city = found(w, B, 8);
                 steel(w, B);
                 w.set_war(A, B, true);
-                {
-                    w.set_city_state_identity(C, Some(c6_rules::CityState::Akkad))
-                };
+                w.set_city_state_identity(C, Some(c6_rules::CityState::Akkad));
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 (city, spawn(w, A, kind, 7))

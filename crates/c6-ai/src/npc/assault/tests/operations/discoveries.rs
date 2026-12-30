@@ -34,27 +34,19 @@ fn copied(
         w.set_active_player(QIN);
         if reverse {
             for (id, other) in [(A, B), (B, A)] {
-                {
-                    w.set_city_state_identity(id, s.players().get(other).unwrap().city_state)
-                };
+                w.set_city_state_identity(id, s.players().get(other).unwrap().city_state);
             }
         }
-        {
-            w.set_gold(actor, 100_000);
-        };
-        {
-            w.grant_tech(actor, TechKind::AnimalHusbandry);
-            w.grant_civic(actor, CivicKind::CodeOfLaws);
-        };
-        {
-            w.set_tech_queue(
-                actor,
-                &[TechKind::Archery, TechKind::Mining, TechKind::Pottery],
-            );
-            w.set_civic_queue(actor, &[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
-            w.set_science_overflow(actor, 100);
-            w.set_culture_overflow(actor, 100);
-        };
+        w.set_gold(actor, 100_000);
+        w.grant_tech(actor, TechKind::AnimalHusbandry);
+        w.grant_civic(actor, CivicKind::CodeOfLaws);
+        w.set_tech_queue(
+            actor,
+            &[TechKind::Archery, TechKind::Mining, TechKind::Pottery],
+        );
+        w.set_civic_queue(actor, &[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
+        w.set_science_overflow(actor, 100);
+        w.set_culture_overflow(actor, 100);
 
         w.clear_city_queue(p.capital);
         for (id, u) in s.units().iter().filter(|(_, u)| u.owner == actor) {
@@ -70,27 +62,21 @@ fn copied(
             u.movement = MovementPoints::from_whole(2);
             slingers.push(w.spawn_unit(u));
         }
-        {
-            w.cancel_quests_for(QIN);
-            for (minor, objective) in [
-                (A, Quest::Eureka(TechKind::Archery)),
-                (B, Quest::Inspiration(CivicKind::Craftsmanship)),
-            ] {
-                w.assign_quest(Assignment {
-                    actor: QIN,
-                    minor,
-                    objective,
-                });
-            }
-        };
-        {
-            w.grant_tech(QIN, TechKind::AnimalHusbandry);
-            w.grant_civic(QIN, CivicKind::CodeOfLaws);
-        };
-        {
-            w.set_current_tech(QIN, Some(TechKind::Archery));
-            w.set_current_civic(QIN, Some(CivicKind::Craftsmanship));
-        };
+        w.cancel_quests_for(QIN);
+        for (minor, objective) in [
+            (A, Quest::Eureka(TechKind::Archery)),
+            (B, Quest::Inspiration(CivicKind::Craftsmanship)),
+        ] {
+            w.assign_quest(Assignment {
+                actor: QIN,
+                minor,
+                objective,
+            });
+        }
+        w.grant_tech(QIN, TechKind::AnimalHusbandry);
+        w.grant_civic(QIN, CivicKind::CodeOfLaws);
+        w.set_current_tech(QIN, Some(TechKind::Archery));
+        w.set_current_civic(QIN, Some(CivicKind::Craftsmanship));
 
         assert_eq!(
             progression::credit_science(w, QIN, 100_000),
@@ -244,10 +230,8 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
         let (sim, mut npc, _) = copied(&start, actor, false);
         let mut sim = edit(&sim, |w| {
             w.set_active_player(actor);
-            {
-                w.set_tech_queue(actor, &[TechKind::Mining, TechKind::Pottery]);
-                w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
-            };
+            w.set_tech_queue(actor, &[TechKind::Mining, TechKind::Pottery]);
+            w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
 
             assert!(progression::boost_civic(w, actor, CivicKind::Craftsmanship));
             assert!(progression::boost_tech(w, actor, TechKind::Archery));

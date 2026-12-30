@@ -15,10 +15,8 @@ fn support_chooses_intrinsic_strength_and_joins_an_existing_civilian_escort_on_a
         w.set_active_player(C);
         spawn(w, C, UnitKind::Warrior, 12);
         let guard = spawn(w, C, UnitKind::Warrior, 13);
-        {
-            w.set_unit_formation(guard, MilitaryFormation::Corps);
-            w.set_unit_hp(guard, 30);
-        };
+        w.set_unit_formation(guard, MilitaryFormation::Corps);
+        w.set_unit_hp(guard, 30);
         let builder = spawn(w, C, UnitKind::Builder, 13);
         w.link_escort(guard, builder);
         (spawn(w, C, UnitKind::BatteringRam, 12), guard, builder)

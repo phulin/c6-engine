@@ -323,9 +323,7 @@ mod tests {
                     .map(|(p, _)| p)
                     .collect();
                 if seed > 12 && seed % 2 == 1 {
-                    {
-                        w.grant_tech(actor, c6_core::TechKind::Shipbuilding)
-                    };
+                    w.grant_tech(actor, c6_core::TechKind::Shipbuilding);
                 }
                 for p in plots {
                     if seed > 12 {
@@ -356,21 +354,19 @@ mod tests {
                     w.remember_plot(actor, p, m);
                 }
                 for &unit in &units {
-                    {
-                        w.replace_unit_kind(
-                            unit,
-                            if seed % 4 == 0 {
-                                c6_core::UnitKind::Galley
-                            } else {
-                                c6_core::UnitKind::Scout
-                            },
-                        );
-                        if seed > 12 {
-                            // A fractional fresh pool can still enter an
-                            // expensive first hex. Test below one quarter too.
-                            w.set_unit_movement(unit, Mp::from_q8(13 + 71 * (seed as u32 % 7)));
-                            w.set_unit_movement_start(unit, w.unit(unit).movement);
-                        }
+                    w.replace_unit_kind(
+                        unit,
+                        if seed % 4 == 0 {
+                            c6_core::UnitKind::Galley
+                        } else {
+                            c6_core::UnitKind::Scout
+                        },
+                    );
+                    if seed > 12 {
+                        // A fractional fresh pool can still enter an
+                        // expensive first hex. Test below one quarter too.
+                        w.set_unit_movement(unit, Mp::from_q8(13 + 71 * (seed as u32 % 7)));
+                        w.set_unit_movement_start(unit, w.unit(unit).movement);
                     };
                 }
                 let rt = SimRuntime::rebuild(&state);

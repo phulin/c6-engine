@@ -14,11 +14,9 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
             let city = found(w, C, 11);
             w.clear_city_queue(city);
             {
-                {
-                    w.set_current_tech(C, Some(TechKind::Rocketry));
-                    w.set_current_civic(C, Some(CivicKind::ForeignTrade));
-                    w.set_gold(C, 0);
-                };
+                w.set_current_tech(C, Some(TechKind::Rocketry));
+                w.set_current_civic(C, Some(CivicKind::ForeignTrade));
+                w.set_gold(C, 0);
             }
             w.set_active_player(C);
             setup(w, city);
@@ -115,18 +113,14 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
 fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
-        {
-            w.set_city_state_identity(
-                C,
-                CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Scientific),
-            );
-        };
-        {
-            w.grant_tech(C, TechKind::Writing);
-            w.grant_tech(C, TechKind::BronzeWorking);
-        };
+        w.set_city_state_identity(
+            C,
+            CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific),
+        );
+        w.grant_tech(C, TechKind::Writing);
+        w.grant_tech(C, TechKind::BronzeWorking);
     });
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
@@ -181,12 +175,8 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     let (mut sim, _) = minor(|w, _| {
         units.push(spawn(w, C, UnitKind::Slinger, 11));
         units.push(spawn(w, C, UnitKind::Slinger, 12));
-        {
-            w.grant_tech(C, TechKind::Archery);
-        };
-        {
-            w.set_gold(C, 50_000);
-        };
+        w.grant_tech(C, TechKind::Archery);
+        w.set_gold(C, 50_000);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let (kind, cost) = v.upgrade_quote(units[0]).unwrap();
@@ -232,12 +222,8 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
 fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
     let (sim, _) = minor(|w, _| {
         spawn(w, C, UnitKind::Slinger, 11);
-        {
-            w.grant_tech(C, TechKind::Archery);
-        };
-        {
-            w.set_gold(C, 1500);
-        };
+        w.grant_tech(C, TechKind::Archery);
+        w.set_gold(C, 1500);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let unit = v
@@ -257,17 +243,13 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
         w.set_improvement(plot(12), c6_core::ImprovementKind::Farm);
-        {
-            w.set_city_state_identity(
-                C,
-                CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Scientific),
-            );
-        };
-        {
-            w.grant_tech(C, TechKind::Writing);
-        };
+        w.set_city_state_identity(
+            C,
+            CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific),
+        );
+        w.grant_tech(C, TechKind::Writing);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.district_site_valid(city, DistrictKind::Campus, plot(12)));
@@ -371,21 +353,15 @@ fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
 fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
-        {
-            w.set_city_state_identity(
-                C,
-                CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Scientific),
-            );
-        };
-        {
-            w.grant_tech(C, TechKind::Pottery);
-        };
-        {
-            w.set_current_tech(C, Some(TechKind::Writing));
-            w.set_tech_progress(C, TechKind::Writing.index(), 4900);
-        };
+        w.set_city_state_identity(
+            C,
+            CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific),
+        );
+        w.grant_tech(C, TechKind::Pottery);
+        w.set_current_tech(C, Some(TechKind::Writing));
+        w.set_tech_progress(C, TechKind::Writing.index(), 4900);
     });
     let (_, mut ai) = submitted(&sim, C);
     let command = next(&sim, &mut ai);
@@ -451,11 +427,9 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                 );
             }
             for (id, gold) in [(C, 16000), (D, 50000)] {
-                {
-                    w.set_current_tech(id, Some(TechKind::Rocketry));
-                    w.set_current_civic(id, Some(CivicKind::ForeignTrade));
-                    w.set_gold(id, gold);
-                };
+                w.set_current_tech(id, Some(TechKind::Rocketry));
+                w.set_current_civic(id, Some(CivicKind::ForeignTrade));
+                w.set_gold(id, gold);
             }
             w.set_active_player(C);
             (capital, next_city, worker_city, invader)
@@ -586,18 +560,14 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
                 w.set_feature(plot(12), c6_rules::Feature::Woods);
             }
             w.set_terrain(plot(11), Terrain::Plains, true);
-            {
-                w.set_city_state_identity(
-                    C,
-                    CityState::ALL
-                        .into_iter()
-                        .find(|s| s.category() == CityStateCategory::Scientific),
-                );
-            };
-            {
-                w.grant_tech(C, TechKind::Writing);
-                w.grant_tech(C, TechKind::BronzeWorking);
-            };
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Scientific),
+            );
+            w.grant_tech(C, TechKind::Writing);
+            w.grant_tech(C, TechKind::BronzeWorking);
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let item = ProductionItem::District {
@@ -683,14 +653,12 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
             w.claim_plot_for_city(city, plot(13));
             w.set_terrain(plot(10), Terrain::Plains, true);
             w.set_city_worked_plots(city, vec![plot(10)]);
-            {
-                w.set_city_state_identity(
-                    C,
-                    CityState::ALL
-                        .into_iter()
-                        .find(|k| k.category() == category),
-                );
-            };
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|k| k.category() == category),
+            );
             {
                 for (_, kind) in choices {
                     let d = r.district(kind);
@@ -735,12 +703,8 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
             let d = w.state().board().district(plot(12)).unwrap();
             w.set_district_pillaged(d, true);
             spawn(w, C, UnitKind::Builder, 11);
-            {
-                w.set_city_state_identity(C, Some(identity));
-            };
-            {
-                w.grant_tech(C, TechKind::Writing);
-            };
+            w.set_city_state_identity(C, Some(identity));
+            w.grant_tech(C, TechKind::Writing);
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         let d = view.own_district_at(plot(12)).unwrap();
@@ -883,12 +847,8 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let mut w = s.world_mut(&mut context);
         // Exercise the refit trigger after the two founding turns.
         w.set_turn(3);
-        {
-            w.grant_tech(C, TechKind::Archery);
-        };
-        {
-            w.set_gold(C, gold);
-        };
+        w.grant_tech(C, TechKind::Archery);
+        w.set_gold(C, gold);
 
         let mut sim = Simulator::from_snapshot(s);
         let order = next(&sim, &mut driver);
@@ -969,12 +929,8 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
         let spent = spawn(w, C, UnitKind::Slinger, 11);
         ready = spawn(w, C, UnitKind::Slinger, 12);
         w.set_unit_movement(spent, c6_core::MovementPoints::ZERO);
-        {
-            w.grant_tech(C, TechKind::Archery);
-        };
-        {
-            w.set_gold(C, 50_000);
-        };
+        w.grant_tech(C, TechKind::Archery);
+        w.set_gold(C, 50_000);
     });
     let mut driver = NpcDriver::new();
     let order = next(&sim, &mut driver);

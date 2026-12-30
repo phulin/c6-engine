@@ -16,14 +16,12 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     assert_eq!(&state, sim.state());
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .reset_unit_movement(builder);
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_acted(builder, false);
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .reset_unit_movement(builder);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(builder, false);
     Simulator::from_snapshot(state)
 }
 
@@ -33,10 +31,8 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        {
-            w.grant_civic(A, r.forest_planting.unwrap());
-            w.grant_tech(A, TechKind::Mining);
-        };
+        w.grant_civic(A, r.forest_planting.unwrap());
+        w.grant_tech(A, TechKind::Mining);
         spawn(w, A, UnitKind::Builder, 4)
     });
     let tile = plot(4);
@@ -98,9 +94,7 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
             economy::actions::prepare_builder_action(r, w.state(), A, builder, PlantForest).is_ok()
         };
         assert!(!can(w, builder));
-        {
-            w.grant_civic(A, r.forest_planting.unwrap())
-        };
+        w.grant_civic(A, r.forest_planting.unwrap());
         let outside = spawn(w, A, UnitKind::Builder, 7);
         let center = spawn(w, A, UnitKind::Builder, 3);
         assert!(!can(w, outside));
@@ -136,9 +130,7 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         assert!(!can(w, builder));
         w.set_resource(tile, ResourceKind::Iron);
         assert!(can(w, builder));
-        {
-            w.grant_tech(A, TechKind::BronzeWorking)
-        };
+        w.grant_tech(A, TechKind::BronzeWorking);
         assert!(!can(w, builder));
         w.set_resource(tile, ResourceKind::NONE);
         assert!(can(w, builder));
@@ -151,11 +143,9 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        {
-            w.grant_civic(A, r.forest_planting.unwrap());
-            w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, TechKind::Pottery);
-        };
+        w.grant_civic(A, r.forest_planting.unwrap());
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, TechKind::Pottery);
         let farmer = spawn(w, A, UnitKind::Builder, 5);
         let plots = c6_sim::progression::parks::site(w.state(), PlotId::new(101)).unwrap();
         for p in plots {
@@ -215,24 +205,20 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         ));
         let city = found(&mut w, A, 3);
         w.set_turn(2);
-        {
-            w.set_climate_map_size(Some(MapSize::Duel));
-            w.add_carbon_fuel(
-                A,
-                Fuel {
-                    resource: ResourceKind::Coal,
-                    total: Consumption {
-                        weighted_q8: 256,
-                        raw_q8: 256,
-                    },
-                    turn: Consumption::default(),
+        w.set_climate_map_size(Some(MapSize::Duel));
+        w.add_carbon_fuel(
+            A,
+            Fuel {
+                resource: ResourceKind::Coal,
+                total: Consumption {
+                    weighted_q8: 256,
+                    raw_q8: 256,
                 },
-            );
-        };
-        {
-            w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, TechKind::Pottery);
-        };
+                turn: Consumption::default(),
+            },
+        );
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, TechKind::Pottery);
         let wood = spawn(&mut w, A, UnitKind::Builder, 2);
         let wheat = spawn(&mut w, A, UnitKind::Builder, 4);
         w.set_feature(plot(2), Feature::Woods);
@@ -244,11 +230,9 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             assert_eq!(y.production + y.food, scaled * 100);
         }
         let governor = GovernorKind::Magnus;
-        {
-            w.set_governor_earned(A, governor, 1);
-            w.set_governor_assignment(A, governor, city);
-            w.add_governor_site(A, governor, city, 20);
-        };
+        w.set_governor_earned(A, governor, 1);
+        w.set_governor_assignment(A, governor, city);
+        w.add_governor_site(A, governor, city, 20);
         c6_sim::visibility::refresh_all(&mut w);
         let sim = Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),

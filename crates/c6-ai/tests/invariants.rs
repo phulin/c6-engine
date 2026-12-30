@@ -181,20 +181,12 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             GovernmentKind::Chiefdom,
         ));
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
+        w.grant_tech(p0, c6_core::TechKind::IronWorking);
         {
-            w.grant_tech(p0, c6_core::TechKind::IronWorking)
-        };
-        {
-            {
-                w.set_faith(p0, 3000);
-                w.set_gold(p0, 30_000);
-                w.set_resource_stock(
-                    p0,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    20,
-                );
-                w.set_governor_titles(p0, 1);
-            };
+            w.set_faith(p0, 3000);
+            w.set_gold(p0, 30_000);
+            w.set_strategic_stock(p0, ResourceKind::Iron, 20);
+            w.set_governor_titles(p0, 1);
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(8, 3).unwrap();
@@ -365,10 +357,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             GovernmentKind::Chiefdom,
         ));
         {
-            {
-                w.set_trade_capacity(p0, 1);
-                w.set_faith(p0, 30_000);
-            };
+            w.set_trade_capacity(p0, 1);
+            w.set_faith(p0, 30_000);
         }
         let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
         let s1 = w.state().board().geometry().plot_at(6, 3).unwrap();

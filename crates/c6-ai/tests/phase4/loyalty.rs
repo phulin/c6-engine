@@ -124,10 +124,8 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             found(w, A, 21);
             let city = found(w, B, 10);
             // Neither tree needs a decision after the last city leaves.
-            {
-                w.set_current_tech(B, Some(c6_core::TechKind::Mining));
-                w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
-            };
+            w.set_current_tech(B, Some(c6_core::TechKind::Mining));
+            w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
 
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
@@ -205,9 +203,7 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         |w| {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
-            {
-                w.set_leader(C, Some(c6_rules::Leader::EleanorFrance))
-            };
+            w.set_leader(C, Some(c6_rules::Leader::EleanorFrance));
             let rival = found(w, C, 10);
             w.set_city_population(rival, 30);
             w.set_met(B, C);
@@ -321,9 +317,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        {
-            w.set_religion(A, Some(c6_core::ReligionId::new(0)))
-        };
+        w.set_religion(A, Some(c6_core::ReligionId::new(0)));
         city
     });
     let mut state = sim.snapshot();
@@ -452,11 +446,9 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             let post = found(w, A, 1);
             let other = found(w, A, 1 + distance);
             found(w, B, 21);
-            {
-                w.set_governor_assignment(A, Victor, post);
-                w.set_governor_earned(A, Victor, 1 | GarrisonCommander.bit());
-                w.add_governor_site(A, Victor, post, 2);
-            };
+            w.set_governor_assignment(A, Victor, post);
+            w.set_governor_earned(A, Victor, 1 | GarrisonCommander.bit());
+            w.add_governor_site(A, Victor, post, 2);
             (post, other)
         });
         let mut state = sim.snapshot();
@@ -490,11 +482,9 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
             let post = found(w, C, 11);
             let city = found(w, free, 21);
             w.set_city_loyalty(city, 50);
-            {
-                w.set_governor_assignment(A, Amani, post);
-                w.set_governor_earned(A, Amani, 1 | Emissary.bit());
-                w.add_governor_site(A, Amani, post, 4);
-            };
+            w.set_governor_assignment(A, Amani, post);
+            w.set_governor_earned(A, Amani, 1 | Emissary.bit());
+            w.add_governor_site(A, Amani, post, 4);
             (post, city)
         },
     );
@@ -555,9 +545,7 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                 w.set_met(B, C);
                 w.set_met(C, D);
                 if enforce {
-                    {
-                        w.grant_civic(C, CivicKind::EarlyEmpire)
-                    };
+                    w.grant_civic(C, CivicKind::EarlyEmpire);
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
                 w.set_unit_standing_order(guard, StandingOrder::Sleep);

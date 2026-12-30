@@ -25,11 +25,9 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
     w.set_met(A, B);
     w.set_turn(11);
     for (a, b) in [(A, B), (B, A)] {
-        {
-            w.set_human_difficulty(a, humans.contains(&a).then_some(Difficulty::Prince));
-            w.set_gold(a, 10000);
-            w.set_diplomatic_favor(a, 60);
-        };
+        w.set_human_difficulty(a, humans.contains(&a).then_some(Difficulty::Prince));
+        w.set_gold(a, 10000);
+        w.set_diplomatic_favor(a, 60);
         for kind in [Settlement, Conversion] {
             w.set_promise(
                 a,

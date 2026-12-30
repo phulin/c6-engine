@@ -9,17 +9,13 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        {
-            w.grant_tech(A, r.embark_tech.unwrap())
-        };
+        w.grant_tech(A, r.embark_tech.unwrap());
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let id = spawn(w, A, UnitKind::Horseman, 3);
-        {
-            w.set_unit_movement(id, MovementPoints::from_q8(4 * 256 + 1));
-            w.set_unit_movement_start(id, w.unit(id).movement);
-        };
+        w.set_unit_movement(id, MovementPoints::from_q8(4 * 256 + 1));
+        w.set_unit_movement_start(id, w.unit(id).movement);
         id
     });
     let mut rt = SimRuntime::rebuild(sim.state());
@@ -122,14 +118,12 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
             w.claim_plot_for_city(home, plot(x));
         }
         w.set_improvement(plot(6), ImprovementKind::MountainTunnel);
-        {
-            w.grant_tech(
-                A,
-                r.improvement(ImprovementKind::MountainTunnel)
-                    .prereq_tech
-                    .unwrap(),
-            );
-        };
+        w.grant_tech(
+            A,
+            r.improvement(ImprovementKind::MountainTunnel)
+                .prereq_tech
+                .unwrap(),
+        );
 
         w.set_plot_discovered(A, plot(7), true);
         (
@@ -279,9 +273,7 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
     let (sim, (builder, warrior, barb)) =
         scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
             w.grant_tech(A, TechKind::Sailing);
-            {
-                w.grant_tech(B, TechKind::Shipbuilding)
-            };
+            w.grant_tech(B, TechKind::Shipbuilding);
             w.set_terrain(plot(4), Terrain::Coast, false);
             w.set_terrain(plot(14), Terrain::Coast, false);
             (
@@ -317,14 +309,10 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
-        {
-            w.set_unit_embarked(unit, true);
-            w.set_unit_movement(unit, MovementPoints::ZERO);
-        };
+        w.set_unit_embarked(unit, true);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
         unit
     });
     let mut state = sim.snapshot();
@@ -360,9 +348,7 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 let city = found(w, A, 2);
                 w.claim_plot_for_city(city, plot(5));
                 w.set_terrain(plot(5), Terrain::Coast, false);
-                {
-                    w.grant_tech(A, TechKind::Shipbuilding)
-                };
+                w.grant_tech(A, TechKind::Shipbuilding);
                 economy::complete_item(
                     w,
                     city,
@@ -412,9 +398,7 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
 fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_owner_only() {
     let r = stock_rules();
     let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
-        {
-            w.set_leader(A, Some(c6_rules::Leader::QinShiHuang))
-        };
+        w.set_leader(A, Some(c6_rules::Leader::QinShiHuang));
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
@@ -440,14 +424,12 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     assert!(captive.movement.is_zero() && captive.has_moved);
     let mut s = sim.snapshot();
     // Supply a fresh activation, including the formation's first step.
-    {
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .reset_unit_movement(id);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_has_moved(id, false);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_acted(id, false);
-    };
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .reset_unit_movement(id);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_has_moved(id, false);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(id, false);
     let before = Simulator::from_snapshot(s.clone());
     assert!(
         !PlayerView::from_simulator(&before, A)
@@ -500,22 +482,10 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             found(w, C, 19);
             w.set_met(A, C);
             w.add_envoys(A, C, 3);
-            {
-                w.set_gold(A, 100000);
-            };
-            {
-                w.grant_tech(A, TechKind::IronWorking);
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                    20,
-                );
-            };
-            {
-                w.grant_tech(C, TechKind::Shipbuilding)
-            };
+            w.set_gold(A, 100000);
+            w.grant_tech(A, TechKind::IronWorking);
+            w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 20);
+            w.grant_tech(C, TechKind::Shipbuilding);
             w.set_terrain(plot(18), Terrain::Coast, false);
             let id = spawn(w, C, UnitKind::Warrior, 18);
             w.set_unit_embarked(id, true);
@@ -539,11 +509,9 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.move_unit(id, plot(19));
-        {
-            w.set_unit_movement(id, w.unit(id).movement_start);
-            w.set_unit_embarked(id, false);
-            w.set_unit_acted(id, false);
-        };
+        w.set_unit_movement(id, w.unit(id).movement_start);
+        w.set_unit_embarked(id, false);
+        w.set_unit_acted(id, false);
     }
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: id }))
@@ -552,12 +520,10 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     assert_ne!(id, upgraded);
     assert_eq!(sim.state().captured_from(upgraded), Some(C));
     let mut s = sim.snapshot();
-    {
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .reset_unit_movement(upgraded);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_acted(upgraded, false);
-    };
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .reset_unit_movement(upgraded);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(upgraded, false);
     let sim = Simulator::from_snapshot(s);
     assert!(prepare_step(sim.world(), A, upgraded, plot(18)).is_ok());
 }
@@ -569,15 +535,11 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         [UnitKind::GreatAdmiral, UnitKind::Galley, UnitKind::Builder].map(|kind| {
             let id = spawn(w, A, kind, if kind == UnitKind::Builder { 5 } else { 3 });
-            {
-                w.set_unit_embarked(id, kind == UnitKind::Builder);
-                w.set_unit_movement(id, MovementPoints::ZERO);
-            };
+            w.set_unit_embarked(id, kind == UnitKind::Builder);
+            w.set_unit_movement(id, MovementPoints::ZERO);
             id
         })
     });

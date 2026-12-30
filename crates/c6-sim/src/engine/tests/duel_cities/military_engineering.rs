@@ -65,9 +65,7 @@ fn stage_in(outpost: bool) -> Fixture {
         .kind;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.grant_tech(ROME, r.district(kind).prereq_tech.unwrap())
-    };
+    w.grant_tech(ROME, r.district(kind).prereq_tech.unwrap());
     let sites = [plots[0], plots[1]];
     let workers = [0, 1].map(|n| {
         let p = sites[n];
@@ -336,9 +334,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let District { kind, .. } = b else {
         unreachable!()
     };
-    {
-        w.grant_tech(CHINA, r.district(kind).prereq_tech.unwrap())
-    };
+    w.grant_tech(CHINA, r.district(kind).prereq_tech.unwrap());
     let unit = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, p, None);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, Command::Unit(UnitOrder::RepairRoute { unit }))
@@ -446,9 +442,7 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         disasters::pillage_district(&mut w, id);
         let repair = order(city, RepairDistrict(id));
         assert!(checkpoint(w.state()).validate(ROME, &repair).is_err());
-        {
-            w.grant_civic(ROME, d.prereq_civic.unwrap())
-        };
+        w.grant_civic(ROME, d.prereq_civic.unwrap());
         let mut sim = checkpoint(w.state());
         assert_eq!(sim.execute(ROME, repair).is_ok(), !d.unique);
     }

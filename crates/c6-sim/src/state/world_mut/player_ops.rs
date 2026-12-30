@@ -227,12 +227,7 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn set_stockpile_amount(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.strategic_stock[resource.index()] = amount;
-            self.state.touch_player(id);
-        }
-    }
+
     pub fn spend_stockpile_cost(
         &mut self,
         id: PlayerId,
@@ -1123,16 +1118,7 @@ impl WorldMut<'_> {
             self.refresh_player_effects(id);
         }
     }
-    pub fn reveal_resource_to_player(&mut self, id: PlayerId, resource: ResourceKind) -> bool {
-        let Some(p) = self.state.players.get_mut(id) else {
-            return false;
-        };
-        let inserted = p.revealed_resources.insert(resource.index());
-        if inserted {
-            self.refresh_player_effects(id);
-        }
-        inserted
-    }
+
     pub fn add_training_report(
         &mut self,
         id: PlayerId,

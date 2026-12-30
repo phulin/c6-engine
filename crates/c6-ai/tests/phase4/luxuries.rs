@@ -71,12 +71,10 @@ fn boundary(sim: &Simulator, turn: u32) -> Simulator {
 #[test]
 fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_boundary() {
     let (mut sim, ()) = setup(|w| {
-        {
-            w.set_free_luxuries(
-                A,
-                vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
-            )
-        };
+        w.set_free_luxuries(
+            A,
+            vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)],
+        );
         w.set_resource(plot(10), ResourceKind::Silk);
     });
     assert_eq!((lux(&sim, A), lux(&sim, B)), (2, 1));
@@ -204,9 +202,7 @@ fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
             w.add_envoys(id, D, 2);
             w.set_envoys_available(id, 2);
         }
-        {
-            w.set_free_luxuries(B, vec![(ResourceKind::Diamonds, 1)])
-        };
+        w.set_free_luxuries(B, vec![(ResourceKind::Diamonds, 1)]);
     });
     assert_eq!(supply(&sim, A, ResourceKind::Diamonds).imported, 0);
     sim.execute(

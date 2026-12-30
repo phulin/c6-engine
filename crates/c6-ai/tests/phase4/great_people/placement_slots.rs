@@ -22,13 +22,9 @@ fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityI
 
 fn leaders(w: &mut WorldMut<'_>) {
     for (id, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        {
-            w.set_leader(id, Some(leader));
-        };
-        {
-            w.set_human_difficulty(id, Some(Difficulty::Prince));
-            w.set_gold(id, 300000);
-        };
+        w.set_leader(id, Some(leader));
+        w.set_human_difficulty(id, Some(Difficulty::Prince));
+        w.set_gold(id, 300000);
     }
 }
 

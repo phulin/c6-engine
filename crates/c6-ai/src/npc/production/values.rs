@@ -742,9 +742,7 @@ mod assaults {
             with_city(
                 |w, actor, city| {
                     if masonry {
-                        {
-                            w.grant_tech(actor, c6_core::TechKind::Masonry)
-                        };
+                        w.grant_tech(actor, c6_core::TechKind::Masonry);
                     }
                     w.set_city_production_overflow_stored(city, overflow);
                 },
@@ -771,9 +769,7 @@ mod assaults {
     fn retained_reinforcement_must_still_be_available_and_match_the_request() {
         with_city(
             |w, actor, _| {
-                {
-                    w.grant_tech(actor, c6_core::TechKind::Masonry)
-                };
+                w.grant_tech(actor, c6_core::TechKind::Masonry);
             },
             |eval| {
                 let request = |previous| {

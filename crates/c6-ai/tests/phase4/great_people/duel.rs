@@ -10,13 +10,9 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        {
-            w.set_leader(actor, Some(leader));
-        };
-        {
-            w.set_human_difficulty(actor, Some(Difficulty::Prince));
-            w.set_government(actor, GovernmentKind::ClassicalRepublic);
-        };
+        w.set_leader(actor, Some(leader));
+        w.set_human_difficulty(actor, Some(Difficulty::Prince));
+        w.set_government(actor, GovernmentKind::ClassicalRepublic);
     }
     w.add_city_building(city, BuildingKind::Library);
     city
@@ -123,15 +119,13 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .kind;
             economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
-            {
-                w.set_government(A, GovernmentKind::Chiefdom);
-                w.set_active_policies(
-                    A,
-                    ["collectivism", "inspiration"]
-                        .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
-                        .to_vec(),
-                );
-            };
+            w.set_government(A, GovernmentKind::Chiefdom);
+            w.set_active_policies(
+                A,
+                ["collectivism", "inspiration"]
+                    .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
+                    .to_vec(),
+            );
             settle_great_people(w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 600);
@@ -238,12 +232,10 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);
-        {
-            w.push_congress_resolution(Resolution {
-                target: Target::District(DistrictKind::Campus),
-                support: false,
-            });
-        };
+        w.add_congress_resolution(Resolution {
+            target: Target::District(DistrictKind::Campus),
+            support: false,
+        });
     });
     let other = sim.state().players().get(A).unwrap().cities[1];
     // Isolate the building bonus before the second city's amenity penalty.

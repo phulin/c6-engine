@@ -707,15 +707,13 @@ impl Simulator {
             landed |= step.parked;
             if step.unit != unit {
                 unit = step.unit;
-                {
-                    self.world_mut().set_unit_standing_order(
-                        unit,
-                        StandingOrder::MoveTo {
-                            destination,
-                            allow_attack: attacking,
-                        },
-                    )
-                };
+                self.world_mut().set_unit_standing_order(
+                    unit,
+                    StandingOrder::MoveTo {
+                        destination,
+                        allow_attack: attacking,
+                    },
+                );
             }
             if halt_on_contact && !interrupted {
                 spotted.clear();

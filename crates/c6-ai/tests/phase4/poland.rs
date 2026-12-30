@@ -19,13 +19,9 @@ fn kind(key: &str) -> UnitKind {
 fn poland(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let l = r.leader(Some(Leader::Jadwiga)).unwrap();
-    {
-        w.set_leader(A, Some(l.leader));
-    };
-    {
-        w.grant_unique_unit_index(A, l.unit(kind("cuirassier")).index());
-        w.set_unique_building_index(A, l.building(BuildingKind::Market).index(), true);
-    };
+    w.set_leader(A, Some(l.leader));
+    w.grant_unique_unit_index(A, l.unit(kind("cuirassier")).index());
+    w.set_unique_building_index(A, l.building(BuildingKind::Market).index(), true);
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -50,9 +46,7 @@ fn chiefdom_exchanges_one_military_slot_for_a_wildcard() {
             }
             found(w, A, 3);
             found(w, B, 18);
-            {
-                w.grant_civic(A, c6_core::CivicKind::CodeOfLaws)
-            };
+            w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![PolicyKind::UrbanPlanning, PolicyKind::GodKing],
@@ -79,9 +73,7 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
         let home = found(w, A, 3);
         let other = found(w, A, 10);
         let abroad = found(w, B, 16);
-        {
-            w.grant_tech(A, c6_core::TechKind::Currency)
-        };
+        w.grant_tech(A, c6_core::TechKind::Currency);
         complete(
             w,
             home,
@@ -110,9 +102,7 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     assert_eq!(diff(home, domestic), Yields::whole(0, 0, 4, 0, 0, 0));
     assert_eq!(diff(home, abroad), Yields::whole(0, 2, 0, 0, 0, 0));
     assert_eq!(diff(domestic, home), Yields::ZERO);
-    {
-        w.grant_tech(A, r.building(BuildingKind::Bank).prereq_tech.unwrap())
-    };
+    w.grant_tech(A, r.building(BuildingKind::Bank).prereq_tech.unwrap());
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -252,19 +242,9 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
         poland(w);
         let city = found(w, A, 3);
         found(w, B, 18);
-        {
-            w.set_gold(A, 100000);
-        };
-        {
-            w.grant_civic(A, r.unit(k).prereq_civic.unwrap());
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                10,
-            );
-        };
+        w.set_gold(A, 100000);
+        w.grant_civic(A, r.unit(k).prereq_civic.unwrap());
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 10);
         (city, spawn(w, A, UnitKind::Knight, 3))
     });
     assert!(
@@ -299,10 +279,8 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
             w.link_escort(units[0], units[2]);
             if owner == B {
                 for id in units {
-                    {
-                        w.set_unit_movement(id, MovementPoints::ZERO);
-                        w.set_unit_fortified_turns(id, 1);
-                    };
+                    w.set_unit_movement(id, MovementPoints::ZERO);
+                    w.set_unit_fortified_turns(id, 1);
                 }
             }
             units
@@ -446,10 +424,8 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
         w.set_war(A, B, true);
         let a = spawn(w, A, kind("polish_hussar"), 7);
         let d = spawn(w, B, UnitKind::Knight, 8);
-        {
-            w.set_unit_hp(d, 72);
-            w.set_unit_level(d, 2);
-        };
+        w.set_unit_hp(d, 72);
+        w.set_unit_level(d, 2);
         for dir in [Direction::East, Direction::NorthEast, Direction::SouthEast] {
             let p = w.state().board().geometry().neighbor(plot(8), dir).unwrap();
             w.set_terrain(p, Terrain::Mountain, false);
@@ -484,9 +460,7 @@ fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged
         poland(w);
         found(w, A, 3);
         found(w, B, 18);
-        {
-            w.grant_tech(A, r.improvement(ImprovementKind::Fort).prereq_tech.unwrap())
-        };
+        w.grant_tech(A, r.improvement(ImprovementKind::Fort).prereq_tech.unwrap());
         (
             spawn(w, A, UnitKind::MilitaryEngineer, 6),
             spawn(w, A, UnitKind::Warrior, 5),

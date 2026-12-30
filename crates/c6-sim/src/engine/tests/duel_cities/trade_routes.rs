@@ -50,9 +50,7 @@ fn crossing() -> (GameState, CityId, CityId, CityId, UnitId) {
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    {
-        w.grant_tech(ROME, stock_rules().trader_embark_tech.unwrap())
-    };
+    w.grant_tech(ROME, stock_rules().trader_embark_tech.unwrap());
 }
 
 fn checkpoint(s: &GameState) -> Simulator {

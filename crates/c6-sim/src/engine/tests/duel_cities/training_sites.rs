@@ -271,9 +271,7 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.grant_civic(ROME, band.prereq_civic.unwrap())
-    };
+    w.grant_civic(ROME, band.prereq_civic.unwrap());
     w.set_faith(ROME, 200000);
     w.set_fallout(center, 2);
     let mut sim = checkpoint(s);
@@ -553,9 +551,7 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::None);
     w.add_city_building(city, BuildingKind::Barracks);
-    {
-        w.grant_tech(ROME, r.unit(UnitKind::Spearman).prereq_tech.unwrap())
-    };
+    w.grant_tech(ROME, r.unit(UnitKind::Spearman).prereq_tech.unwrap());
     economy::complete_item(&mut w, city, ProductionItem::Wonder { kind, plot });
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Spearman)).unwrap();
@@ -595,11 +591,9 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
         .unwrap();
     let (mut state, city, _, site, _) = stage(hangar.district);
     let mut context = crate::SimRuntime::setup();
-    {
-        state
-            .world_mut(&mut context)
-            .grant_tech(ROME, hangar.prereq_tech.unwrap())
-    };
+    state
+        .world_mut(&mut context)
+        .grant_tech(ROME, hangar.prereq_tech.unwrap());
     let mut sim = checkpoint(state);
     sim.execute(
         ROME,
@@ -662,10 +656,8 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
         w.set_active_player(ROME);
         w.set_human_difficulty(ROME, None);
         let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
-        {
-            w.set_unit_standing_order(first, StandingOrder::Fortify);
-            w.set_unit_fortified_turns(first, turns);
-        };
+        w.set_unit_standing_order(first, StandingOrder::Fortify);
+        w.set_unit_fortified_turns(first, turns);
         spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         let mut sim = checkpoint(s);
         sim.execute(ROME, Command::Movement(MovementOrder::DisperseStacks))

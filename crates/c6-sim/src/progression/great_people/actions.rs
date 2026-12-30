@@ -339,11 +339,9 @@ impl Activation {
                                 // performs the extra expulsion sweep over all plots.
                                 let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
                                 crate::lifecycle::ownership::transfer(w, id, actor, 100);
-                                {
-                                    w.set_city_owner_before_occupation(id, Some(actor));
-                                    w.set_city_loyalty_q8(id, loyalty);
-                                    w.adjust_city_military_loyalty(id, amount);
-                                };
+                                w.set_city_owner_before_occupation(id, Some(actor));
+                                w.set_city_loyalty_q8(id, loyalty);
+                                w.adjust_city_military_loyalty(id, amount);
                             }
                         }
                         AdjacencyTourism => {
@@ -487,7 +485,7 @@ impl Activation {
                         Faith(n) => w.change_faith(actor, i64::from(speed.adjust(n)) * 100),
                         AdjacencyScience => w.grant_holy_science(district.unwrap()),
                         RevealOil => {
-                            if w.reveal_resource_to_player(actor, ResourceKind::Oil) {
+                            if w.reveal_resource(actor, ResourceKind::Oil) {
                                 crate::visibility::reveal_resource(
                                     w,
                                     actor,

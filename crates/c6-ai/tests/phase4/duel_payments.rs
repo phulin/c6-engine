@@ -24,23 +24,13 @@ fn setup(give: Payment, request: Payment) -> Simulator {
                     fraction: 0,
                 },
             );
-            {
-                w.set_current_tech(id, Some(TechKind::Rocketry));
-                w.set_current_civic(id, Some(r.civics.last().unwrap().kind));
-                w.set_gold(id, 10000);
-            };
+            w.set_current_tech(id, Some(TechKind::Rocketry));
+            w.set_current_civic(id, Some(r.civics.last().unwrap().kind));
+            w.set_gold(id, 10000);
         }
         w.set_met(A, B);
-        {
-            w.add_free_luxury(B, ResourceKind::Silk, 1)
-        };
-        {
-            w.set_resource_stock(
-                B,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                10,
-            )
-        };
+        w.add_free_luxury(B, ResourceKind::Silk, 1);
+        w.set_strategic_stock(B, ResourceKind::Iron, 10);
     });
     sim.execute(
         A,
@@ -134,19 +124,17 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let sim = setup(recurring(2), recurring(2));
     assert_eq!(sim.state().diplomacy().deals().iter().filter(|d|d.partner(A).is_some() && !(d.active && sim.state().is_at_war(d.from,d.to))).count(), 1);
     let mut sim = edit(&sim, |w| {
-        {
-            w.set_gold(A, 0);
-            w.change_government(
-                A,
-                GovernmentKind::NONE,
-                1,
-                Some(Anarchy {
-                    government: GovernmentKind::Chiefdom,
-                    ends: 5,
-                    previous: vec![],
-                }),
-            );
-        };
+        w.set_gold(A, 0);
+        w.change_government(
+            A,
+            GovernmentKind::NONE,
+            1,
+            Some(Anarchy {
+                government: GovernmentKind::Chiefdom,
+                ends: 5,
+                previous: vec![],
+            }),
+        );
     });
     let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
     assert_eq!(
@@ -276,13 +264,7 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
 fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
-        {
-            w.set_resource_stock(
-                B,
-                c6_core::ResourceKind::new((ResourceKind::Oil.index()) as u16),
-                3,
-            )
-        };
+        w.set_strategic_stock(B, ResourceKind::Oil, 3);
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(DistrictKind::IndustrialZone, 4), (DistrictKind::Campus, 2)] {
             economy::complete_item(

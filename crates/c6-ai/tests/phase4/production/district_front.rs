@@ -26,11 +26,9 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
     let r = stock_rules();
     let p = plot(3);
     let (mut sim, city) = setup(|w, _| {
-        {
-            w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
-        };
+        w.grant_tech(A, TechKind::Writing);
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
         w.set_resource(p, ResourceKind::Wheat);
         w.set_feature(p, Feature::Woods);
         w.set_improvement(p, ImprovementKind::Farm);
@@ -130,10 +128,8 @@ fn site_can_change_cities_before_activation_but_not_after() {
 fn changed_specialty_capacity_drops_the_plan_without_clearing_its_tile() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, _| {
-        {
-            w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
-        };
+        w.grant_tech(A, TechKind::Writing);
+        w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         w.set_improvement(plot(1), ImprovementKind::Farm);
     });
     let first = District {
@@ -227,9 +223,7 @@ fn empire_limit_applies_to_activated_sites_and_their_preview() {
         let a = found(w, A, 2);
         let b = found(w, A, 9);
         found(w, B, 17);
-        {
-            w.grant_civic(A, d.prereq_civic.unwrap())
-        };
+        w.grant_civic(A, d.prereq_civic.unwrap());
         (a, b)
     });
     set(&mut sim, a, Train(UnitKind::Scout));
@@ -265,16 +259,14 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
         let city = found(w, B, 8);
         w.set_city_hp(city, 1);
         w.set_city_population(city, 4);
-        {
-            w.grant_tech(B, TechKind::Writing);
-            w.grant_tech(
-                B,
-                stock_rules()
-                    .district(DistrictKind::HolySite)
-                    .prereq_tech
-                    .unwrap(),
-            );
-        };
+        w.grant_tech(B, TechKind::Writing);
+        w.grant_tech(
+            B,
+            stock_rules()
+                .district(DistrictKind::HolySite)
+                .prereq_tech
+                .unwrap(),
+        );
         w.set_improvement(plot(9), ImprovementKind::Farm);
         w.set_war(A, B, true);
         let warrior = spawn(w, A, UnitKind::Warrior, 7);
@@ -325,10 +317,8 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
 fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        {
-            w.grant_tech(A, TechKind::Writing);
-            w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
-        };
+        w.grant_tech(A, TechKind::Writing);
+        w.grant_tech(A, r.district(DistrictKind::HolySite).prereq_tech.unwrap());
         w.clear_city_queue(city);
         w.set_city_population(city, 3);
     });

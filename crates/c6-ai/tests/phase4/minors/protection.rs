@@ -71,10 +71,8 @@ fn lethal_exposure_reserves_a_move_but_finishes_on_arrival_after_saved_retreat()
         spawn(w, A, UnitKind::Catapult, 8);
         spawn(w, A, UnitKind::Warrior, 18);
         let id = spawn(w, C, UnitKind::Warrior, 17);
-        {
-            w.set_unit_hp(id, 10);
-            w.set_unit_xp(id, 15);
-        };
+        w.set_unit_hp(id, 10);
+        w.set_unit_xp(id, 15);
         id
     });
     let mut driver = continuing(unit);
@@ -259,18 +257,12 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         let old = spawn_at(&mut w, actor, UnitKind::Slinger, home);
         let reserve = spawn_at(&mut w, actor, UnitKind::Slinger, station);
         spawn_at(&mut w, barb, UnitKind::Catapult, enemy);
-        {
-            w.set_current_tech(actor, Some(TechKind::Rocketry));
-            w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
-        };
-        {
-            w.grant_tech(actor, TechKind::Archery);
-        };
+        w.set_current_tech(actor, Some(TechKind::Rocketry));
+        w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
+        w.grant_tech(actor, TechKind::Archery);
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
-        {
-            w.set_gold(actor, 100_000);
-        };
+        w.set_gold(actor, 100_000);
 
         s.npc_ai.seat_mut(actor).operations = vec![
             Garrison {
@@ -326,11 +318,9 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(C, A, true);
-        {
-            w.set_current_tech(C, Some(TechKind::Rocketry));
-            w.set_current_civic(C, Some(CivicKind::ForeignTrade));
-            w.set_gold(C, 0);
-        };
+        w.set_current_tech(C, Some(TechKind::Rocketry));
+        w.set_current_civic(C, Some(CivicKind::ForeignTrade));
+        w.set_gold(C, 0);
         (
             spawn(w, C, UnitKind::Warrior, 10),
             spawn(w, C, UnitKind::Slinger, 11),
@@ -377,11 +367,9 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         let mut w = next.state.world_mut(&mut context);
         w.set_turn(turn + age);
         for unit in [guard, slinger] {
-            {
-                w.set_unit_movement(unit, w.unit(unit).movement_start);
-                w.set_unit_acted(unit, false);
-                w.set_unit_has_moved(unit, false);
-            };
+            w.set_unit_movement(unit, w.unit(unit).movement_start);
+            w.set_unit_acted(unit, false);
+            w.set_unit_has_moved(unit, false);
         }
         if age == 3 {
             w.grant_tech(C, TechKind::Irrigation);
@@ -451,7 +439,7 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
             // At request priority four, a more valuable home can borrow.
             // A second original capital with a population bonus wins
             // the value comparison but cannot block priority five.
-            w.set_city_original_capital(outpost, original);
+            w.set_city_is_original_capital(outpost, original);
             w.set_city_population(outpost, 9);
             w.set_city_population(capital, population);
             w.set_active_player(C);

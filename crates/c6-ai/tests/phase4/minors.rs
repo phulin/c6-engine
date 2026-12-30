@@ -356,11 +356,9 @@ fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() 
     let (sim, enemy) = scenario(BARBS, |w| {
         spawn(w, C, UnitKind::Builder, 10);
         let enemy = spawn(w, A, UnitKind::Warrior, 8);
-        {
-            w.set_unit_movement(enemy, MovementPoints::ZERO);
-            w.set_unit_attacks_remaining(enemy, 0);
-            w.set_unit_has_moved(enemy, true);
-        };
+        w.set_unit_movement(enemy, MovementPoints::ZERO);
+        w.set_unit_attacks_remaining(enemy, 0);
+        w.set_unit_has_moved(enemy, true);
         enemy
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -652,7 +650,7 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
         let city = found(w, C, 8);
         found(w, C, 21);
         w.transfer_city(city, B);
-        w.set_city_original_capital(city, false);
+        w.set_city_is_original_capital(city, false);
         w.set_city_hp(city, 1);
         w.set_city_occupied(city, true);
         w.set_city_owner_before_occupation(city, Some(C));

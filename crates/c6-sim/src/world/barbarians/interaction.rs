@@ -179,10 +179,8 @@ mod tests {
                 w.move_unit(unit, PlotId::new(104));
             } else {
                 // Isolate expulsion from movement spent raiding.
-                {
-                    w.set_unit_has_moved(unit, false);
-                    w.set_unit_movement(unit, w.unit(unit).movement_start);
-                };
+                w.set_unit_has_moved(unit, false);
+                w.set_unit_movement(unit, w.unit(unit).movement_start);
             }
             context.changes = Default::default();
             super::super::reprisals(&mut s.world_with_rules(r, &mut context));

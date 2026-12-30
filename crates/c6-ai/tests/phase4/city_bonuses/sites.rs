@@ -14,30 +14,26 @@ fn site(minor: CityState) -> ImprovementKind {
         .kind
 }
 fn civic(w: &mut WorldMut<'_>, key: &str) {
-    {
-        w.grant_civic(
-            A,
-            stock_rules()
-                .civics
-                .iter()
-                .find(|c| c.key == key)
-                .unwrap()
-                .kind,
-        )
-    };
+    w.grant_civic(
+        A,
+        stock_rules()
+            .civics
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .kind,
+    );
 }
 fn tech(w: &mut WorldMut<'_>, key: &str) {
-    {
-        w.grant_tech(
-            A,
-            stock_rules()
-                .techs
-                .iter()
-                .find(|t| t.key == key)
-                .unwrap()
-                .kind,
-        )
-    };
+    w.grant_tech(
+        A,
+        stock_rules()
+            .techs
+            .iter()
+            .find(|t| t.key == key)
+            .unwrap()
+            .kind,
+    );
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
     economy::plot_yields(stock_rules(), s, p, Some(A))
@@ -437,9 +433,7 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
         let tourism = |w: &WorldMut<'_>| {
             c6_sim::progression::culture::player_tourism_per_turn(r, w.state(), A)
         };
-        {
-            w.grant_tech(A, c6_core::TechKind::Flight)
-        };
+        w.grant_tech(A, c6_core::TechKind::Flight);
         let original = tourism(w);
         w.set_improvement(p, site(LaVenta));
         assert_eq!(tile(w.state(), p).faith, 200);

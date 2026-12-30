@@ -107,9 +107,7 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
         let (mut sim, city) = setup(|w, city| {
             w.set_river(plot(2), Direction::East);
             w.set_leader(A, Some(leader));
-            {
-                w.grant_tech(A, r.district(kind).prereq_tech.unwrap())
-            };
+            w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
             district(w, city, kind, 3);
             let id = w.state().board().district(plot(3)).unwrap();
             w.set_district_pillaged(id, true);
@@ -182,10 +180,8 @@ fn government_plaza_buildings_are_production_only() {
     let hall = building("gov_wide");
     let (sim, city) = setup(|w, city| {
         district(w, city, r.building(hall).district, 3);
-        {
-            w.set_government(A, r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
-            w.set_gold(A, 100000);
-        };
+        w.set_government(A, r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
+        w.set_gold(A, 100000);
     });
     let item = Building(hall);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -265,28 +261,24 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
             let city = found(w, A, 2);
             found(w, B, 10);
             found(w, C, 18);
-            {
-                w.set_city_state_identity(
-                    C,
-                    CityState::ALL
-                        .into_iter()
-                        .find(|s| s.category() == CityStateCategory::Industrial),
-                )
-            };
+            w.set_city_state_identity(
+                C,
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Industrial),
+            );
             w.set_met(A, C);
             w.add_envoys(A, C, 1);
             district(w, city, DistrictKind::Encampment, 3);
             trained(w, &[BuildingKind::Barracks]);
-            {
-                w.add_active_policy(
-                    A,
-                    r.policies
-                        .iter()
-                        .find(|p| p.key == "veterancy")
-                        .unwrap()
-                        .kind,
-                )
-            };
+            w.add_active_policy(
+                A,
+                r.policies
+                    .iter()
+                    .find(|p| p.key == "veterancy")
+                    .unwrap()
+                    .kind,
+            );
             city
         },
     );
@@ -506,9 +498,7 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.set_leader(A, Some(Leader::QinShiHuang));
-        {
-            w.grant_tech(A, c6_core::TechKind::Masonry)
-        };
+        w.grant_tech(A, c6_core::TechKind::Masonry);
         for x in [1, 3] {
             w.set_terrain(plot(x), Terrain::Desert, false);
         }

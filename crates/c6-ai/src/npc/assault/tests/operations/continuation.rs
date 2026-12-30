@@ -213,10 +213,8 @@ fn assault_protects_a_wounded_veteran_before_marching_and_replays_the_followup()
             .unwrap();
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            {
-                w.set_unit_hp(veteran, 34);
-                w.set_unit_xp(veteran, 150);
-            };
+            w.set_unit_hp(veteran, 34);
+            w.set_unit_xp(veteran, 150);
         });
         let mut promoted = false;
         for _ in 0..90 {

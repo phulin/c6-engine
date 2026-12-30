@@ -23,10 +23,8 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
                     fraction: 0,
                 },
             );
-            {
-                w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
-                w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
-            };
+            w.set_current_tech(owner, Some(c6_core::TechKind::Rocketry));
+            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
         }
         configure(w, city)
     })
@@ -305,11 +303,9 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
             if protected {
                 let promotion = c6_rules::GovernorPromotion::ReinforcedMaterials;
                 let g = promotion.governor();
-                {
-                    w.set_governor_earned(A, g, 1 | promotion.bit());
-                    w.set_governor_assignment(A, g, city);
-                    w.add_governor_site(A, g, city, g.turns_to_establish());
-                };
+                w.set_governor_earned(A, g, 1 | promotion.bit());
+                w.set_governor_assignment(A, g, city);
+                w.add_governor_site(A, g, city, g.turns_to_establish());
             }
             (city, spawn(w, A, UnitKind::Warrior, 3))
         });
@@ -343,20 +339,18 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.set_terrain(plot(4), Terrain::Plains, false);
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
-        {
-            w.set_climate_map_size(Some(MapSize::Duel));
-            w.add_carbon_fuel(
-                A,
-                Fuel {
-                    resource: ResourceKind::Coal,
-                    total: Consumption {
-                        raw_q8: 256000,
-                        weighted_q8: 256000,
-                    },
-                    turn: Default::default(),
+        w.set_climate_map_size(Some(MapSize::Duel));
+        w.add_carbon_fuel(
+            A,
+            Fuel {
+                resource: ResourceKind::Coal,
+                total: Consumption {
+                    raw_q8: 256000,
+                    weighted_q8: 256000,
                 },
-            );
-        };
+                turn: Default::default(),
+            },
+        );
     });
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) < 52), None);
     assert_eq!(sim.state().climate().phase, 1);

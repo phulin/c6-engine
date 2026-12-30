@@ -139,9 +139,7 @@ pub(super) fn camouflaged(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    {
-        w.grant_unit_promotion(id, camo.index());
-    };
+    w.grant_unit_promotion(id, camo.index());
     id
 }
 

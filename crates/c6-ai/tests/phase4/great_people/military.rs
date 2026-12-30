@@ -294,11 +294,9 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let mut w = s.world_mut(&mut context);
     add_raiders(&mut w);
     let old = spawn(&mut w, C, UnitKind::Warrior, 4);
-    {
-        w.set_unit_hp(old, 37);
-        w.set_unit_xp(old, 8);
-        w.set_unit_formation(old, Rank::Corps);
-    };
+    w.set_unit_hp(old, 37);
+    w.set_unit_xp(old, 8);
+    w.set_unit_formation(old, Rank::Corps);
     let near = spawn(&mut w, C, UnitKind::Builder, 4);
     w.set_unit_charges(near, 1);
     w.record_capture(near, B);
@@ -465,9 +463,7 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let r = stock_rules();
     for (name, sea) in [("horatio_nelson", true), ("georgy_zhukov", false)] {
         let (mut sim, c, gp) = recruit(name, |w, _| {
-            {
-                w.grant_civic(A, r.flanking_civic.unwrap())
-            };
+            w.grant_civic(A, r.flanking_civic.unwrap());
             let k = if sea {
                 UnitKind::Galley
             } else {
@@ -614,9 +610,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        {
-            w.grant_tech(A, TechKind::Shipbuilding)
-        };
+        w.grant_tech(A, TechKind::Shipbuilding);
         spawn(w, A, kind("indonesian_jong"), 4);
         let knight = spawn(w, A, UnitKind::Knight, 4);
         w.set_unit_embarked(knight, true);

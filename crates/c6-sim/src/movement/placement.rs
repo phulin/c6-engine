@@ -64,10 +64,8 @@ pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
         let cap = super::allowance(r, w.state(), u, u.plot, embarked);
-        {
-            w.set_unit_embarked(id, embarked);
-            w.set_unit_movement(id, w.unit(id).movement.min(cap));
-        };
+        w.set_unit_embarked(id, embarked);
+        w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }
 }
 
@@ -87,19 +85,17 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
         let u = w.state().units().get(member).unwrap();
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
         change_domain(w, member, embarked);
+        if prefix.is_none() {
+            w.set_unit_standing_order(member, StandingOrder::None);
+        } else if w.unit(member).standing_order == StandingOrder::Fortify
+            && w.unit(member).is_waiting()
         {
-            if prefix.is_none() {
-                w.set_unit_standing_order(member, StandingOrder::None);
-            } else if w.unit(member).standing_order == StandingOrder::Fortify
-                && w.unit(member).is_waiting()
-            {
-                // Dispersal preserves the completed sentry activity. Check
-                // before the new plot resets the defense counter (Standard
-                // seed 46, save 62121 and the next order at 63096).
-                w.set_unit_standing_order(member, StandingOrder::Sentry);
-            }
-            w.set_unit_fortified_turns(member, turns);
-        };
+            // Dispersal preserves the completed sentry activity. Check
+            // before the new plot resets the defense counter (Standard
+            // seed 46, save 62121 and the next order at 63096).
+            w.set_unit_standing_order(member, StandingOrder::Sentry);
+        }
+        w.set_unit_fortified_turns(member, turns);
     }
 }
 

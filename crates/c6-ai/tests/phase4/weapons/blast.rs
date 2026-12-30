@@ -227,10 +227,8 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         found(w, B, 17);
         queue(w, home, ProductionItem::Unit(UnitKind::Warrior));
         {
-            {
-                w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
-                w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
-            };
+            w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
+            w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
         }
         // The round wraps through taxation before this fixture reads HP.
         w.set_gold(A, 100000);

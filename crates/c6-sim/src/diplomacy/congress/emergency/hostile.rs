@@ -80,9 +80,7 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
         .iter()
         .any(|e| e.objective == Some(plot))
     {
-        {
-            w.mark_conquest_emergency_success(previous, plot)
-        };
+        w.mark_conquest_emergency_success(previous, plot);
     }
     if military {
         qualify(

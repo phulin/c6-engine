@@ -52,24 +52,18 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
             w.grant_tech(B, t.kind);
             w.set_alive(B, false);
             w.grant_civic(C, c.kind);
-            {
-                w.set_dedication(A, Dedication::FreeInquiry);
-                w.set_dedication(A, Dedication::PenBrushAndVoice);
-            };
-            {
-                w.set_tech_progress(
-                    A,
-                    t.kind.index(),
-                    progression::scaled_research_cost(t.cost, t.era, Ancient) - 1,
-                )
-            };
-            {
-                w.set_civic_progress(
-                    A,
-                    c.kind.index(),
-                    progression::scaled_research_cost(c.cost, c.era, Ancient) - 1,
-                )
-            };
+            w.set_dedication(A, Dedication::FreeInquiry);
+            w.set_dedication(A, Dedication::PenBrushAndVoice);
+            w.set_tech_progress(
+                A,
+                t.kind.index(),
+                progression::scaled_research_cost(t.cost, t.era, Ancient) - 1,
+            );
+            w.set_civic_progress(
+                A,
+                c.kind.index(),
+                progression::scaled_research_cost(c.cost, c.era, Ancient) - 1,
+            );
             assert!(progression::boost_tech(w, A, t.kind));
             assert_eq!(score(w.state(), A), 2);
             assert!(progression::boost_civic(w, A, c.kind));
@@ -120,7 +114,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
                 let turn = state.turn() + 1;
                 let mut w = state.world_mut(&mut context);
                 w.set_turn(turn);
-                w.set_policy_unlocked(id, true);
+                w.set_policy_unlocked_this_turn(id, true);
                 sim = Simulator::from_snapshot(state);
                 sim.execute(
                     id,
@@ -191,9 +185,7 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
         let city = found(w, A, 2);
         let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
         w.complete_wonder(taj.kind, city, plot(3));
-        {
-            w.set_dedication(A, Dedication::SkyAndStars);
-        };
+        w.set_dedication(A, Dedication::SkyAndStars);
         let tech = r.techs.iter().find(|t| t.era == Industrial).unwrap();
         w.set_current_tech(A, Some(tech.kind));
         progression::credit_science(

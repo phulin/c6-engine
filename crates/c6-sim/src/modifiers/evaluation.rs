@@ -294,17 +294,13 @@ mod tests {
             fn nth<T>(list: &[T], i: usize) -> &T {
                 &list[i % list.len()]
             }
-            {
-                w.set_city_building_present(city, nth(&all.buildings, step).kind, true);
-                if step % 3 == 0 {
-                    w.set_city_building_pillaged(city, nth(&all.buildings, step / 2).kind, true);
-                }
+            w.set_city_building_present(city, nth(&all.buildings, step).kind, true);
+            if step % 3 == 0 {
+                w.set_city_building_pillaged(city, nth(&all.buildings, step / 2).kind, true);
             };
-            {
-                w.replace_unit_kind(uid, nth(&all.units, step).kind);
-                w.clear_unit_promotions(uid);
-                w.grant_unit_promotion(uid, nth(&all.promotions, step * 2).kind.index());
-            };
+            w.replace_unit_kind(uid, nth(&all.units, step).kind);
+            w.clear_unit_promotions(uid);
+            w.grant_unit_promotion(uid, nth(&all.promotions, step * 2).kind.index());
             w.set_active_policies(
                 owner,
                 vec![

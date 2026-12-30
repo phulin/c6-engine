@@ -198,9 +198,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike)
                 .domain
                 == Domain::Air
             {
-                {
-                    world.set_unit_hp(id, world.unit(id).hp - (result.damage as i16));
-                };
+                world.set_unit_hp(id, world.unit(id).hp - (result.damage as i16));
                 crate::combat::experience::award(
                     world,
                     id,

@@ -189,10 +189,8 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
         let rival = found(w, B, 17);
         for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
             w.set_terrain(plot(x), Terrain::Grassland, true);
-            {
-                w.set_leader(owner, Some(leader));
-                w.grant_civic(owner, oracle.prereq_civic.unwrap());
-            };
+            w.set_leader(owner, Some(leader));
+            w.grant_civic(owner, oracle.prereq_civic.unwrap());
         }
         w.add_active_policy(A, c6_core::PolicyKind::Agoge);
         (city, rival)
@@ -260,19 +258,15 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
         let city = found(w, A, 2);
         let other = found(w, A, 9);
         found(w, B, 17);
-        {
-            w.set_age(A, c6_rules::Age::Golden);
-            w.set_dedication(A, c6_rules::Dedication::Monumentality);
-        };
+        w.set_age(A, c6_rules::Age::Golden);
+        w.set_dedication(A, c6_rules::Dedication::Monumentality);
         let serfdom = stock_rules()
             .policies
             .iter()
             .find(|p| p.key == "serfdom")
             .unwrap();
-        {
-            w.add_active_policy(A, serfdom.kind);
-            w.set_faith(A, 7000);
-        };
+        w.add_active_policy(A, serfdom.kind);
+        w.set_faith(A, 7000);
         (city, other)
     });
     let item = Train(UnitKind::Builder);

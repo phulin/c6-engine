@@ -61,28 +61,26 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
         let mut s = initial.clone();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        {
-            w.set_current_tech(QIN, Some(t));
-            w.set_current_civic(QIN, Some(c));
-            for (cost, rate, tech) in [
-                (view.technology_cost(t).unwrap(), rates.science, true),
-                (view.civic_cost(c).unwrap(), rates.culture, false),
-            ] {
-                let start = i64::from(cost) * CENT - (rate + 1 - extra) * TICK;
-                assert_eq!(
-                    economy::research_turns(cost, start + TICK, rate),
-                    if extra < 0 { 2 } else { 1 }
-                );
-                if tech {
-                    w.set_science_overflow_precise(QIN, TICK);
-                    w.set_tech_progress_precise(QIN, t.index(), start);
-                } else {
-                    w.set_culture_overflow_precise(QIN, TICK);
-                    w.set_civic_progress_precise(QIN, c.index(), start);
-                }
+        w.set_current_tech(QIN, Some(t));
+        w.set_current_civic(QIN, Some(c));
+        for (cost, rate, tech) in [
+            (view.technology_cost(t).unwrap(), rates.science, true),
+            (view.civic_cost(c).unwrap(), rates.culture, false),
+        ] {
+            let start = i64::from(cost) * CENT - (rate + 1 - extra) * TICK;
+            assert_eq!(
+                economy::research_turns(cost, start + TICK, rate),
+                if extra < 0 { 2 } else { 1 }
+            );
+            if tech {
+                w.set_science_overflow_precise(QIN, TICK);
+                w.set_tech_progress_precise(QIN, t.index(), start);
+            } else {
+                w.set_culture_overflow_precise(QIN, TICK);
+                w.set_civic_progress_precise(QIN, c.index(), start);
             }
-            w.set_lifetime_culture_precise(QIN, 10_000 * CENT - (rates.culture + 1) * TICK);
-        };
+        }
+        w.set_lifetime_culture_precise(QIN, 10_000 * CENT - (rates.culture + 1) * TICK);
 
         let mut sim = restore(&s);
         sim.execute(ROME, Command::EndTurn).unwrap();

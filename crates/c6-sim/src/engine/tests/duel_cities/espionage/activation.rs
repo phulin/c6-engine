@@ -530,12 +530,10 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     let spent = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     for unit in [ready, spent, sentry] {
-        {
-            w.set_unit_hp(unit, 60);
-            w.set_unit_acted(unit, unit == spent);
-            w.set_unit_eligible_to_heal(unit, unit != spent);
-            w.set_unit_fortified_turns(unit, u8::from(unit == sentry));
-        };
+        w.set_unit_hp(unit, 60);
+        w.set_unit_acted(unit, unit == spent);
+        w.set_unit_eligible_to_heal(unit, unit != spent);
+        w.set_unit_fortified_turns(unit, u8::from(unit == sentry));
     }
     let mut sim = loaded(w.state());
     for unit in [ready, spent, sentry] {
@@ -592,10 +590,8 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut w = state.world_mut(&mut context);
     w.set_spy_damage(ROME, 0, 40);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
-    {
-        w.set_unit_fortified_turns(sentry, 2);
-        w.set_unit_standing_order(sentry, StandingOrder::Fortify);
-    };
+    w.set_unit_fortified_turns(sentry, 2);
+    w.set_unit_standing_order(sentry, StandingOrder::Fortify);
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
     {
@@ -667,7 +663,7 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     w.set_resource(center, ResourceKind::Iron);
     w.set_resource(mine, ResourceKind::Iron);
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
-    w.reveal_resource_to_player(CHINA, ResourceKind::Iron);
+    w.reveal_resource(CHINA, ResourceKind::Iron);
     w.set_governor_titles(CHINA, 3);
     w.assign_governor(CHINA, Victor, city);
     w.promote_governor(CHINA, DefenseLogistics);

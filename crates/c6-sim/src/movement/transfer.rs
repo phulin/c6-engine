@@ -10,9 +10,7 @@ use c6_rules::{CompiledRules, Domain, UnitDef};
 pub(crate) fn place(world: &mut WorldMut<'_>, unit: UnitId, to: PlotId) {
     world.move_one(unit, to);
     super::orders::clear(world, unit, true);
-    {
-        world.finish_city_transfer(unit);
-    };
+    world.finish_city_transfer(unit);
 }
 
 struct Origin<'a> {

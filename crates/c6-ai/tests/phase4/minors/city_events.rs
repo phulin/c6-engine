@@ -130,7 +130,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         let next = spawn(&mut w, A, UnitKind::Warrior, 9);
         let mut sim = Simulator::from_snapshot(state);
         assert!(
@@ -176,7 +176,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
             ..template
         });
         w.set_city_outer_max_hp(city, 100);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         w.set_city_outer_hp(city, 100);
         w.set_war(C, A, true);
         let victim = spawn(w, A, UnitKind::Warrior, 8);
@@ -233,7 +233,7 @@ fn free_city_assault_finishes_before_the_home_battery_is_visited() {
         w.set_city_independent(city, Some(Box::new(FreeCity::default())));
         w.set_city_outer_hp(city, 100);
         w.set_city_outer_max_hp(city, 100);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         let enemy = spawn(w, A, UnitKind::Warrior, 16);
         let captive = spawn(w, A, UnitKind::Builder, 8);
         spawn(w, C, UnitKind::Warrior, 9);

@@ -21,12 +21,8 @@ fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        {
-            w.set_congress_agenda(issues.to_vec());
-            assert!(w.state().congress().ballots.is_empty());
-        };
-    };
+    w.set_congress_agenda(issues.to_vec());
+    assert!(w.state().congress().ballots.is_empty());
     Simulator::from_snapshot(s)
 }
 
@@ -148,9 +144,7 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
             found(w, id, x);
             w.set_diplomatic_favor(id, 10);
         }
-        {
-            w.add_congress_agenda_issue(Issue::TradeTreaty);
-        };
+        w.add_congress_agenda_issue(Issue::TradeTreaty);
     });
     for id in [A, B] {
         s.execute(id, vote(Trade(id), true, 1)).unwrap();
@@ -188,9 +182,7 @@ fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric()
 fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
     let (sim, city) = pair(|w, home, _| {
         w.set_resource(plot(2), ResourceKind::Silk);
-        {
-            w.add_free_luxury(A, ResourceKind::Silk, 1)
-        };
+        w.add_free_luxury(A, ResourceKind::Silk, 1);
         home
     });
     let s = reopened(&sim, &[Issue::Luxury]);
@@ -304,14 +296,10 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
             },
             movable_on: 0,
         });
-        {
-            w.set_government(A, GovernmentKind::Autocracy);
-            w.add_active_policy(A, PolicyKind::Discipline);
-            w.set_policy_unlocked(A, false);
-        };
-        {
-            w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
-        };
+        w.set_government(A, GovernmentKind::Autocracy);
+        w.add_active_policy(A, PolicyKind::Discipline);
+        w.set_policy_unlocked_this_turn(A, false);
+        w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
         home
     });
     let output = |s: &Simulator| {
@@ -342,10 +330,8 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
     let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
-        {
-            w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, TechKind::Writing);
-        };
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, TechKind::Writing);
         w.plant_forest(plot(3));
         (city, spawn(w, A, UnitKind::Builder, 3))
     });
@@ -641,9 +627,7 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
             w.set_diplomatic_favor(id, amount);
         }
         w.set_met(A, B);
-        {
-            w.set_congress_agenda(vec![Issue::TradeTreaty, Issue::BorderControl]);
-        };
+        w.set_congress_agenda(vec![Issue::TradeTreaty, Issue::BorderControl]);
     });
     for id in [A, B, C] {
         s.execute(

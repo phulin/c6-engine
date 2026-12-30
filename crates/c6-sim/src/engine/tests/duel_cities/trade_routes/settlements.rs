@@ -4,15 +4,11 @@ use c6_core::UnitKind;
 use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
 
 fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
-    {
-        {
-            w.clear_congress_resolutions();
-            w.push_congress_resolution(Resolution {
-                target: Target::CityStates(CityState::MohenjoDaro.category()),
-                support,
-            });
-        };
-    };
+    w.clear_congress_resolutions();
+    w.add_congress_resolution(Resolution {
+        target: Target::CityStates(CityState::MohenjoDaro.category()),
+        support,
+    });
 }
 
 #[test]
@@ -109,11 +105,9 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let destination = capital(w.state(), ROME);
-    {
-        w.set_governor_assignment(ROME, Magnus, destination);
-        w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
-        w.add_governor_site(ROME, Magnus, destination, 5);
-    };
+    w.set_governor_assignment(ROME, Magnus, destination);
+    w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
+    w.add_governor_site(ROME, Magnus, destination, 5);
     let k = r
         .wonders
         .iter()

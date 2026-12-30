@@ -15,13 +15,11 @@ fn promotion(name: &str) -> c6_core::PromotionKind {
 }
 
 fn ready(w: &mut WorldMut<'_>, id: UnitId, earned: &[&str]) {
-    {
-        for key in earned {
-            w.grant_unit_promotion(id, promotion(key).index());
-        }
-        w.set_unit_level(id, earned.len() as u8);
-        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-    };
+    for key in earned {
+        w.grant_unit_promotion(id, promotion(key).index());
+    }
+    w.set_unit_level(id, earned.len() as u8);
+    w.set_unit_xp(id, w.unit(id).xp_for_next_level());
 }
 
 fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
@@ -133,10 +131,8 @@ fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
             let id = spawn(w, C, bombard, 5);
             ready(w, id, &["grape_shot", "shrapnel"]);
             if has_crew {
-                {
-                    w.grant_unit_promotion(id, promotion("expert_crew").index());
-                    w.set_unit_level(id, 3);
-                };
+                w.grant_unit_promotion(id, promotion("expert_crew").index());
+                w.set_unit_level(id, 3);
             }
             id
         });
@@ -254,15 +250,13 @@ fn homeland_promotions_do_not_issue_a_tactical_cancel() {
         w.set_active_player(C);
         let id = spawn(w, C, UnitKind::Scout, 10);
         ready(w, id, &[]);
-        {
-            w.set_unit_standing_order(
-                id,
-                StandingOrder::MoveTo {
-                    destination: plot(15),
-                    allow_attack: false,
-                },
-            )
-        };
+        w.set_unit_standing_order(
+            id,
+            StandingOrder::MoveTo {
+                destination: plot(15),
+                allow_attack: false,
+            },
+        );
         id
     });
     let mut ai = NpcDriver::new();

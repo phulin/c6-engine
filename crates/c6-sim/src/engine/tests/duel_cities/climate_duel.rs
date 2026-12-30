@@ -418,9 +418,7 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_resource(plot, ResourceKind::NONE);
     w.set_feature(plot, c6_rules::Feature::None);
-    {
-        w.grant_civic(ROME, r.forest_planting.unwrap())
-    };
+    w.grant_civic(ROME, r.forest_planting.unwrap());
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;
@@ -497,11 +495,9 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     w.set_improvement(farm, ImprovementKind::Farm);
     let promotion = GovernorPromotion::ReinforcedMaterials;
     let governor = promotion.governor();
-    {
-        w.set_governor_earned(ROME, governor, 1 | promotion.bit());
-        w.set_governor_assignment(ROME, governor, city);
-        w.add_governor_site(ROME, governor, city, governor.turns_to_establish());
-    };
+    w.set_governor_earned(ROME, governor, 1 | promotion.bit());
+    w.set_governor_assignment(ROME, governor, city);
+    w.add_governor_site(ROME, governor, city, governor.turns_to_establish());
     economy::reconcile_luxury_amenities(&mut w);
     let wheat = |s: &GameState| {
         s.players()
@@ -586,14 +582,12 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();
-    {
-        w.add_disaster_history(event);
-        w.add_drought_record(Drought {
-            history: 0,
-            active: true,
-            plots,
-        });
-    };
+    w.add_disaster_history(event);
+    w.add_drought_record(Drought {
+        history: 0,
+        active: true,
+        plots,
+    });
     let repair = Command::Unit(UnitOrder::BuilderAction {
         builder,
         action: BuilderAction::RepairImprovement,

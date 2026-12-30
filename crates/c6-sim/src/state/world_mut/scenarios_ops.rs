@@ -52,14 +52,6 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
     }
 
-    pub fn set_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .strategic_stock[kind.index()] = value;
-        self.state.touch_player(id);
-    }
     pub fn change_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
         let p = self.state.players.get_mut(id).expect("live player");
         p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
@@ -89,14 +81,6 @@ impl WorldMut<'_> {
             .expect("live player")
             .military_strength_without_gold = value;
         self.state.touch_player(id);
-    }
-    pub fn set_policy_unlocked(&mut self, id: PlayerId, value: bool) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .policy_unlocked_this_turn = value;
-        self.refresh_player_effects(id);
     }
 
     pub fn set_start_plot(&mut self, id: PlayerId, value: Option<c6_core::PlotId>) {
@@ -208,15 +192,6 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .civic_progress[index] = value;
-        self.state.touch_player(id);
-    }
-    pub fn set_tourism_last_domestic(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tourism
-            .last_domestic = value;
         self.state.touch_player(id);
     }
 

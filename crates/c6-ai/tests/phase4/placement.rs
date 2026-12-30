@@ -164,18 +164,14 @@ fn district(key: &str) -> DistrictKind {
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
     let d = stock_rules().district(kind);
-    {
-        if let Some(t) = d.prereq_tech {
-            w.grant_tech(owner, t);
-        }
-        if let Some(c) = d.prereq_civic {
-            w.grant_civic(owner, c);
-        }
+    if let Some(t) = d.prereq_tech {
+        w.grant_tech(owner, t);
+    }
+    if let Some(c) = d.prereq_civic {
+        w.grant_civic(owner, c);
     };
     if d.unique {
-        {
-            w.set_unique_district_index(owner, kind.index(), true);
-        };
+        w.set_unique_district_index(owner, kind.index(), true);
     }
 }
 
@@ -565,9 +561,7 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         let first = economy::production_cost_hundredths(rules, w.state(), A, site(kind, 3));
         complete(w, city, kind, 3);
         for i in 0..rules.techs.len() {
-            {
-                w.grant_tech(A, TechKind::new(i as u16))
-            };
+            w.grant_tech(A, TechKind::new(i as u16));
         }
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));

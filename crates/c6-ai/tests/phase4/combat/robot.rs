@@ -27,13 +27,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let owner = w.state().cities().get(city).unwrap().owner;
     let d = r.unit(kind);
     if let Some(res) = d.prereq_resource {
-        {
-            w.change_resource_stock(
-                owner,
-                c6_core::ResourceKind::new((res.index()) as u16),
-                i32::from(d.resource_cost),
-            )
-        };
+        w.change_resource_stock(owner, res, i32::from(d.resource_cost));
     }
     economy::complete_item(w, city, ProductionItem::Unit(kind));
     *w.state()
@@ -289,12 +283,10 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
         assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)));
         let mp = view.movement_allowance(robot).unwrap();
         let mut s = sim.snapshot();
-        {
-            s.world_mut(&mut c6_sim::SimRuntime::setup())
-                .set_unit_movement(robot, mp);
-            s.world_mut(&mut c6_sim::SimRuntime::setup())
-                .set_unit_movement_start(robot, mp);
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement(robot, mp);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_unit_movement_start(robot, mp);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(
             c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)),
@@ -356,17 +348,15 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
         research(w, A, "cybernetics");
         let robot = train(w, home, kind());
         let guard = spawn(w, B, UnitKind::Scout, 7);
-        {
-            w.grant_unit_promotion(
-                guard,
-                r.promotions
-                    .iter()
-                    .find(|p| p.key == "camouflage")
-                    .unwrap()
-                    .kind
-                    .index(),
-            );
-        };
+        w.grant_unit_promotion(
+            guard,
+            r.promotions
+                .iter()
+                .find(|p| p.key == "camouflage")
+                .unwrap()
+                .kind
+                .index(),
+        );
         w.set_war(A, B, true);
         robot
     });
@@ -375,14 +365,12 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
         .unwrap()
         .movement_allowance(robot)
         .unwrap();
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_movement(robot, mp);
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_movement_start(robot, mp);
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(robot, mp);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement_start(robot, mp);
     let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(7)));

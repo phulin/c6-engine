@@ -224,9 +224,7 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
                     w.set_terrain(plot(x), Terrain::Coast, false);
                 }
                 for owner in [A, C] {
-                    {
-                        w.grant_tech(owner, c6_core::TechKind::Shipbuilding)
-                    };
+                    w.grant_tech(owner, c6_core::TechKind::Shipbuilding);
                 }
                 let u = spawn(
                     w,
@@ -262,10 +260,8 @@ fn defender_on_expensive_first_edge_needs_a_real_refill_not_a_voluntary_wait() {
             w.set_terrain(plot(8), Terrain::Grassland, true);
             let u = spawn(w, C, UnitKind::Warrior, 9);
             if partial {
-                {
-                    w.set_unit_movement(u, MovementPoints::from_whole(1));
-                    w.set_unit_has_moved(u, true);
-                };
+                w.set_unit_movement(u, MovementPoints::from_whole(1));
+                w.set_unit_has_moved(u, true);
             }
             spawn(w, A, UnitKind::Warrior, 8);
             reveal(w);

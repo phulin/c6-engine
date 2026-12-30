@@ -77,9 +77,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    {
-        w.grant_tech(A, c6_core::TechKind::Shipbuilding)
-    };
+    w.grant_tech(A, c6_core::TechKind::Shipbuilding);
     let data = setup(&mut w, shore);
     c6_sim::visibility::refresh_all(&mut w);
     (Simulator::from_snapshot(s), shore, data)
@@ -155,10 +153,8 @@ fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
     let (mut sim, p, (ship, guard)) = duel(|w, p| {
         let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
         let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
-        {
-            w.set_unit_movement(ship, Mp::ONE);
-            w.set_unit_has_moved(ship, true);
-        };
+        w.set_unit_movement(ship, Mp::ONE);
+        w.set_unit_has_moved(ship, true);
         w.set_unit_embarked(guard, true);
         w.link_escort(ship, guard);
         (ship, guard)
@@ -262,11 +258,9 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
         let archer = spawn_at(w, A, landing_archer(), p.sea);
         let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
         for (id, moves) in [(archer, 4), (builder, 3)] {
-            {
-                w.set_unit_embarked(id, true);
-                w.set_unit_movement(id, Mp::from_whole(moves));
-                w.set_unit_movement_start(id, w.unit(id).movement);
-            };
+            w.set_unit_embarked(id, true);
+            w.set_unit_movement(id, Mp::from_whole(moves));
+            w.set_unit_movement_start(id, w.unit(id).movement);
             w.link_escort(ship, id);
         }
         spawn_at(w, B, UnitKind::Archer, p.inland);
@@ -301,11 +295,9 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
             let archer = spawn_at(w, A, landing_archer(), p.sea);
             let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
             for (id, moves) in [(archer, balance), (builder, 3)] {
-                {
-                    w.set_unit_embarked(id, true);
-                    w.set_unit_movement(id, Mp::from_whole(moves));
-                    w.set_unit_movement_start(id, w.unit(id).movement);
-                };
+                w.set_unit_embarked(id, true);
+                w.set_unit_movement(id, Mp::from_whole(moves));
+                w.set_unit_movement_start(id, w.unit(id).movement);
             }
             w.link_escort(archer, builder);
             spawn_at(w, B, UnitKind::Archer, p.inland);
@@ -372,9 +364,7 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
     let r = stock_rules();
     for center in [false, true] {
         let (mut sim, p, (unit, enemy)) = duel(|w, p| {
-            {
-                w.grant_civic(A, r.flanking_civic.unwrap())
-            };
+            w.grant_civic(A, r.flanking_civic.unwrap());
             if center {
                 let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
                 lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());
@@ -406,11 +396,9 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
             let unit = spawn_at(w, A, UnitKind::Horseman, p.sea);
             let worker = spawn_at(w, A, UnitKind::Naturalist, p.sea);
             for (id, budget) in [(unit, 4), (worker, moves)] {
-                {
-                    w.set_unit_embarked(id, true);
-                    w.set_unit_movement(id, Mp::from_whole(budget));
-                    w.set_unit_movement_start(id, w.unit(id).movement);
-                };
+                w.set_unit_embarked(id, true);
+                w.set_unit_movement(id, Mp::from_whole(budget));
+                w.set_unit_movement_start(id, w.unit(id).movement);
                 w.link_escort(ship, id);
             }
             w.set_feature(p.inland, Feature::None);

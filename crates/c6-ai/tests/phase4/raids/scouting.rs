@@ -340,9 +340,7 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
     let cell = |x: u32, y: u32| PlotId::new(24 * (y + 2) + x);
     let (sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        {
-            w.grant_tech(C, c6_core::TechKind::Sailing)
-        };
+        w.grant_tech(C, c6_core::TechKind::Sailing);
         for (x, y) in [
             (12, 3),
             (12, 4),
@@ -438,11 +436,9 @@ fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
             let (_, scout) = camp(w, 5, 10);
             w.set_unit_hp(scout, hp);
             let warrior = spawn(w, A, UnitKind::Warrior, 9);
-            {
-                w.set_unit_movement(warrior, MovementPoints::ZERO);
-                w.set_unit_attacks_remaining(warrior, 0);
-                w.set_unit_has_moved(warrior, true);
-            };
+            w.set_unit_movement(warrior, MovementPoints::ZERO);
+            w.set_unit_attacks_remaining(warrior, 0);
+            w.set_unit_has_moved(warrior, true);
             scout
         });
         let mut ai = NpcDriver::new();

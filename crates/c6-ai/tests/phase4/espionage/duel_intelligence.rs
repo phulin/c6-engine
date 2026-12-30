@@ -54,19 +54,15 @@ fn setup() -> GameState {
                 fraction: 0,
             },
         );
-        {
-            for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
-                w.grant_civic(owner, civic.kind);
-            }
-            w.grant_civic(owner, CivicKind::CivilService);
-            w.grant_civic(owner, CivicKind::CodeOfLaws);
-        };
-        {
-            w.extend_active_policies(owner, [PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
-            w.set_current_tech(owner, Some(TechKind::Rocketry));
-            w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
-            w.set_gold(owner, 100000);
-        };
+        for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
+            w.grant_civic(owner, civic.kind);
+        }
+        w.grant_civic(owner, CivicKind::CivilService);
+        w.grant_civic(owner, CivicKind::CodeOfLaws);
+        w.extend_active_policies(owner, [PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
+        w.set_current_tech(owner, Some(TechKind::Rocketry));
+        w.set_current_civic(owner, Some(r.civics.last().unwrap().kind));
+        w.set_gold(owner, 100000);
         economy::complete_item(&mut w, city, ProductionItem::Unit(UnitKind::Spy));
     }
     c6_sim::visibility::refresh_all(&mut w);
@@ -103,9 +99,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
-        {
-            w.grant_tech(owner, TechKind::Printing)
-        };
+        w.grant_tech(owner, TechKind::Printing);
         w.set_representation(
             owner,
             target,

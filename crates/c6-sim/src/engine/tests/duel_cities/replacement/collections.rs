@@ -224,9 +224,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     exhibit(&mut w, city, ROME, 3);
     exhibit(&mut w, city, CHINA, 4);
     w.reverse_works(city);
-    {
-        w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService)
-    };
+    w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService);
     visibility::survey_world(&mut w, ROME);
     economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
     culture::settle_tourism(&mut w, CHINA);

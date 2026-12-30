@@ -263,10 +263,8 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
             let hidden = escort.then(|| {
                 let id = spawn_at(w, B, kind("scout"), row[2]);
                 veteran(w, id, &["ranger", "guerrilla", "ambush", "camouflage"]);
-                {
-                    w.set_unit_embarked(id, true);
-                    w.set_unit_movement(id, MovementPoints::ZERO);
-                };
+                w.set_unit_embarked(id, true);
+                w.set_unit_movement(id, MovementPoints::ZERO);
                 w.link_escort(enemy, id);
                 id
             });

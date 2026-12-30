@@ -245,18 +245,14 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             );
             w.set_district_hp(site, 60);
             {
-                {
-                    w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
-                    w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
-                };
+                w.set_current_tech(A, Some(c6_core::TechKind::Rocketry));
+                w.set_current_civic(A, Some(stock_rules().civics.last().unwrap().kind));
                 if victor {
                     let g = GovernorKind::Victor;
-                    {
-                        w.set_governor_assignment(A, g, city);
+                    w.set_governor_assignment(A, g, city);
 
-                        w.set_governor_earned(A, g, 1 | GovernorPromotion::DefenseLogistics.bit());
-                        w.add_governor_site(A, g, city, g.turns_to_establish());
-                    };
+                    w.set_governor_earned(A, g, 1 | GovernorPromotion::DefenseLogistics.bit());
+                    w.add_governor_site(A, g, city, g.turns_to_establish());
                 }
             }
             spawn(w, B, UnitKind::Warrior, 8);
@@ -440,18 +436,16 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
             w.set_war(A, B, true);
             let unit = spawn(w, A, UnitKind::Catapult, origin);
             if logistics {
-                {
-                    w.set_active_policies(
-                        A,
-                        vec![
-                            r.policies
-                                .iter()
-                                .find(|p| p.key == "logistics")
-                                .unwrap()
-                                .kind,
-                        ],
-                    )
-                };
+                w.set_active_policies(
+                    A,
+                    vec![
+                        r.policies
+                            .iter()
+                            .find(|p| p.key == "logistics")
+                            .unwrap()
+                            .kind,
+                    ],
+                );
             }
             if expert {
                 let promotion = r
@@ -460,9 +454,7 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
                     .find(|p| p.key == "expert_crew")
                     .unwrap()
                     .kind;
-                {
-                    w.grant_unit_promotion(unit, promotion.index());
-                };
+                w.grant_unit_promotion(unit, promotion.index());
             }
             unit
         });

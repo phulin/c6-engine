@@ -8,14 +8,10 @@ fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 18, Leader::QinShiHuang)] {
             w.set_leader(id, Some(leader));
             found(w, id, x);
-            {
-                w.grant_civic(id, CivicKind::EarlyEmpire);
-                w.grant_civic(id, CivicKind::CivilService);
-            };
-            {
-                w.set_gold(id, 10000);
-                w.set_diplomatic_favor(id, 10);
-            };
+            w.grant_civic(id, CivicKind::EarlyEmpire);
+            w.grant_civic(id, CivicKind::CivilService);
+            w.set_gold(id, 10000);
+            w.set_diplomatic_favor(id, 10);
         }
         w.set_met(A, B);
         setup(w)
@@ -95,16 +91,8 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
         let (mut sim, (city, unit)) = partners(|w| {
             friends(w);
             let city = found(w, A, 10);
-            {
-                w.add_free_luxury(A, ResourceKind::Silk, 1)
-            };
-            {
-                w.set_resource_stock(
-                    B,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    6,
-                )
-            };
+            w.add_free_luxury(A, ResourceKind::Silk, 1);
+            w.set_strategic_stock(B, ResourceKind::Iron, 6);
             (city, spawn(w, A, UnitKind::Warrior, 11))
         });
         let mut order = vec![
@@ -348,19 +336,9 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         w.set_met(B, minor);
         w.add_envoys(A, C, 3);
         w.add_envoys(B, minor, 3);
-        {
-            w.grant_civic(A, CivicKind::EarlyEmpire)
-        };
-        {
-            w.add_free_luxury(A, ResourceKind::Silk, 1)
-        };
-        {
-            w.set_resource_stock(
-                B,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                6,
-            )
-        };
+        w.grant_civic(A, CivicKind::EarlyEmpire);
+        w.add_free_luxury(A, ResourceKind::Silk, 1);
+        w.set_strategic_stock(B, ResourceKind::Iron, 6);
     });
     replay(
         &mut sim,
@@ -431,9 +409,7 @@ fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty
             let b = found(w, B, 13);
             for (owner, x) in [(A, 8), (B, 13)] {
                 w.set_resource(plot(x), ResourceKind::Iron);
-                {
-                    w.grant_tech(owner, c6_core::TechKind::BronzeWorking)
-                };
+                w.grant_tech(owner, c6_core::TechKind::BronzeWorking);
             }
             (a, b)
         });

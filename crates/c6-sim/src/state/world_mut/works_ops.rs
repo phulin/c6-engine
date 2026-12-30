@@ -62,13 +62,6 @@ impl WorldMut<'_> {
         removed
     }
 
-    pub fn clear_works(&mut self, city: CityId) {
-        if let Some(c) = self.state.cities.get_mut(city) {
-            c.works.clear();
-        }
-        self.state.refresh_city(city);
-    }
-
     pub fn reverse_works(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get_mut(city) {
             c.works.reverse();

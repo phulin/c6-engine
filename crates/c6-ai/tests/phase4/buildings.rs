@@ -99,12 +99,10 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
-            {
-                w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
-                for t in &r.techs {
-                    w.grant_tech(A, t.kind);
-                }
-            };
+            w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
+            for t in &r.techs {
+                w.grant_tech(A, t.kind);
+            }
             economy::complete_item(
                 w,
                 city,
@@ -365,16 +363,14 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
         let culture = |w: &WorldMut<'_>, cid| economy::city_yields(r, w.state(), cid).culture;
         let home = culture(w, city);
         let other = culture(w, nearby);
-        {
-            w.grant_tech(
-                A,
-                r.techs
-                    .iter()
-                    .find(|t| t.key == "electricity")
-                    .unwrap()
-                    .kind,
-            )
-        };
+        w.grant_tech(
+            A,
+            r.techs
+                .iter()
+                .find(|t| t.key == "electricity")
+                .unwrap()
+                .kind,
+        );
         assert_eq!(culture(w, city), home + 400);
         assert_eq!(culture(w, nearby), other);
         w.pillage_building(city, factory);
@@ -554,13 +550,7 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
                 w.found_city_religion(city, faith);
             }
             if let Some(res) = def.prereq_resource {
-                {
-                    w.set_resource_stock(
-                        A,
-                        c6_core::ResourceKind::new((res.index()) as u16),
-                        i32::from(def.resource_cost),
-                    )
-                };
+                w.set_strategic_stock(A, res, i32::from(def.resource_cost));
             }
             let sites = if first == "hangar" {
                 vec![first, "airport"]
@@ -683,18 +673,8 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         // Coal under the center is extracted, but it has no improvement
         // and therefore is not one of the improved resource types.
         w.set_resource(plot(5), ResourceKind::Coal);
-        {
-            w.reveal_resource(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-            )
-        };
-        {
-            w.reveal_resource(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-            )
-        };
+        w.reveal_resource(A, ResourceKind::Iron);
+        w.reveal_resource(A, ResourceKind::Coal);
         let collect = |w: &mut WorldMut<'_>| {
             w.clear_strategic_stock(A);
             economy::collect_strategic_resources(w, A);
@@ -716,14 +696,10 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
 }
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
-    {
-        w.set_leader(owner, Some(leader));
-    };
+    w.set_leader(owner, Some(leader));
     for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         if let c6_rules::Unlock::Building(kind, _) = u {
-            {
-                w.set_unique_building_index(owner, kind.index(), true);
-            };
+            w.set_unique_building_index(owner, kind.index(), true);
         }
     }
 }
@@ -747,11 +723,9 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
             w.recompute_fresh_water();
             let city = found(w, A, 3);
             found(w, B, 18);
-            {
-                w.grant_tech(A, TechKind::Wheel);
-                if irrigation {
-                    w.grant_tech(A, TechKind::Irrigation);
-                }
+            w.grant_tech(A, TechKind::Wheel);
+            if irrigation {
+                w.grant_tech(A, TechKind::Irrigation);
             };
             city
         });
@@ -829,9 +803,7 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
                     w.pillage_building(city, BuildingKind::Library);
                 }
                 if education {
-                    {
-                        w.grant_tech(A, r.building(school).prereq_tech.unwrap())
-                    };
+                    w.grant_tech(A, r.building(school).prereq_tech.unwrap());
                 }
                 city
             });
@@ -858,12 +830,10 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
             },
         );
         w.add_city_building(city, BuildingKind::Library);
-        {
-            w.grant_tech(
-                A,
-                r.building(BuildingKind::ResearchLab).prereq_tech.unwrap(),
-            )
-        };
+        w.grant_tech(
+            A,
+            r.building(BuildingKind::ResearchLab).prereq_tech.unwrap(),
+        );
         assert!(
             economy::can_produce(r, w.state(), city, Building(BuildingKind::ResearchLab)).is_err()
         );

@@ -6,12 +6,8 @@ use c6_sim::state::{ProductionItem, diplomacy::WarCause};
 use c6_sim::{DiplomacyOrder, movement::max_movement};
 
 fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
-    {
-        w.set_leader(owner, Some(Leader::Cyrus));
-    };
-    {
-        w.grant_unique_unit_index(owner, immortal().index());
-    };
+    w.set_leader(owner, Some(Leader::Cyrus));
+    w.grant_unique_unit_index(owner, immortal().index());
 }
 fn immortal() -> UnitKind {
     let r = stock_rules();
@@ -141,10 +137,8 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     let capacity = |s: &GameState| economy::trade::trade_capacity(r, s, A);
     assert_eq!(capacity(&state), capacity(&baseline));
     for s in [&mut baseline, &mut state] {
-        {
-            s.world_mut(&mut c6_sim::SimRuntime::setup())
-                .grant_civic(A, CivicKind::PoliticalPhilosophy)
-        };
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_civic(A, CivicKind::PoliticalPhilosophy);
     }
     assert_eq!(capacity(&state), capacity(&baseline) + 1);
 }
@@ -181,17 +175,9 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         persia(w, A);
         let home = found(w, A, 2);
         found(w, B, 17);
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-        };
-        {
-            w.set_gold(A, 100000);
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                10,
-            );
-        };
+        w.grant_tech(A, TechKind::IronWorking);
+        w.set_gold(A, 100000);
+        w.set_strategic_stock(A, ResourceKind::Iron, 10);
         w.set_war(A, B, true);
         spawn(w, B, UnitKind::Warrior, 8);
         spawn(w, B, UnitKind::Warrior, 9);
@@ -254,9 +240,7 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
             w.claim_plot_for_city(city, p);
             complete(w, city, kind, p);
         }
-        {
-            w.grant_civic(A, CivicKind::EarlyEmpire)
-        };
+        w.grant_civic(A, CivicKind::EarlyEmpire);
         w.set_terrain(plot(4), Terrain::Plains, true);
         (spawn(w, A, UnitKind::Builder, 4), holy, adjacent)
     });
@@ -284,9 +268,7 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
     let mut w = state.world_mut(&mut context);
     w.grant_tech(A, TechKind::Flight);
     assert_eq!(tourism(w.state()), original + 3);
-    {
-        w.grant_civic(A, CivicKind::DiplomaticService)
-    };
+    w.grant_civic(A, CivicKind::DiplomaticService);
     assert_eq!(tourism(w.state()), original + 4);
     let id = w.state().board().district(holy).unwrap();
     w.set_district_pillaged(id, true);
@@ -307,9 +289,7 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
         };
         persia(w, A);
         assert!(!legal(w));
-        {
-            w.grant_civic(A, CivicKind::EarlyEmpire)
-        };
+        w.grant_civic(A, CivicKind::EarlyEmpire);
         assert!(legal(w));
         w.set_leader(A, None);
         assert!(!legal(w));

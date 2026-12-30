@@ -38,18 +38,16 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
         w.set_gameplay_rng(c6_core::StockRng::from_seed(1));
         // Seed 1 takes Mercenary Companies first from the nine medieval
         // or eight future issues. A repeat on the second draw still stands.
-        {
-            w.set_congress_resolutions(vec![
-                Resolution {
-                    target: Target::Cost(UnitCost::Gold),
-                    support: true,
-                },
-                Resolution {
-                    target: Target::PowerPlant(stock_rules().congress_plants().next().unwrap()),
-                    support: true,
-                },
-            ]);
-        };
+        w.set_congress_resolutions(vec![
+            Resolution {
+                target: Target::Cost(UnitCost::Gold),
+                support: true,
+            },
+            Resolution {
+                target: Target::PowerPlant(stock_rules().congress_plants().next().unwrap()),
+                support: true,
+            },
+        ]);
         congress::advance(&mut w);
         congress::advance(&mut w);
 
@@ -106,14 +104,10 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
             });
             w.set_congress_agenda(vec![Issue::WorldIdeology, Issue::DiplomaticVictory]);
         }
-        {
-            w.set_diplomatic_favor(A, 100);
-            w.set_government(A, GovernmentKind::Autocracy);
-        };
-        {
-            w.grant_civic(A, counter.prereq_civic.unwrap());
-            w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
-        };
+        w.set_diplomatic_favor(A, 100);
+        w.set_government(A, GovernmentKind::Autocracy);
+        w.grant_civic(A, counter.prereq_civic.unwrap());
+        w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
         let slot = |index, policy| PolicyPlacement {
             position: PolicyPosition {
                 slot: PolicySlotKind::Wildcard,
@@ -125,9 +119,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         if rebuild {
             cards.push(slot(1, PolicyKind::Discipline));
         }
-        {
-            w.set_policy_slots(A, &cards);
-        };
+        w.set_policy_slots(A, &cards);
         let mut sim = restore(&s);
         if rebuild {
             sim.execute(A, ballot(gov, support)).unwrap();
@@ -171,13 +163,11 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_weapon_counts(A, [2, 1]);
-    {
-        w.set_congress_agenda(vec![
-            Issue::MercenaryCompanies,
-            Issue::ArmsControl,
-            Issue::DiplomaticVictory,
-        ]);
-    };
+    w.set_congress_agenda(vec![
+        Issue::MercenaryCompanies,
+        Issue::ArmsControl,
+        Issue::DiplomaticVictory,
+    ]);
     let mut sim = restore(&s);
     for id in [A, B] {
         for target in [
@@ -196,9 +186,7 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_weapon_counts(B, [1, 0]);
-    {
-        w.set_congress_agenda(vec![Issue::EspionagePact]);
-    };
+    w.set_congress_agenda(vec![Issue::EspionagePact]);
     let mut sim = restore(&s);
     let cmd = ballot(Target::Operation(Mission::SiphonFunds), false);
     assert!(

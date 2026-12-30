@@ -160,14 +160,10 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             found(w, A, 3);
             found(w, B, 19);
             w.set_turn(4);
-            {
-                w.grant_civic(A, CivicKind::CodeOfLaws);
-            };
-            {
-                w.set_last_policy_change(A, Some(1));
-                w.set_active_policies(A, vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
-                w.set_gold(A, expected * 100 - 1);
-            };
+            w.grant_civic(A, CivicKind::CodeOfLaws);
+            w.set_last_policy_change(A, Some(1));
+            w.set_active_policies(A, vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
+            w.set_gold(A, expected * 100 - 1);
         });
         let cost =
             |sim: &Simulator| c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
@@ -220,15 +216,12 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
                 culture * 100
             );
             assert!(progression::boost_tech(w, A, TechKind::IronWorking));
-            {
-                assert_eq!(
-                    w.state().players().get(A).unwrap().tech_progress
-                        [TechKind::IronWorking.index()],
-                    boost * 100
-                );
-                w.set_current_tech(A, Some(TechKind::IronWorking));
-                w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
-            };
+            assert_eq!(
+                w.state().players().get(A).unwrap().tech_progress[TechKind::IronWorking.index()],
+                boost * 100
+            );
+            w.set_current_tech(A, Some(TechKind::IronWorking));
+            w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
             assert_eq!(
                 progression::credit_science(w, A, (tech - boost) * 100 - 1),
                 None
@@ -272,18 +265,12 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 let city = found(w, A, 2);
                 found(w, B, 15);
                 found(w, C, 21);
-                {
-                    w.set_city_state_identity(C, Some(c6_rules::CityState::Valletta))
-                };
+                w.set_city_state_identity(C, Some(c6_rules::CityState::Valletta));
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                {
-                    w.grant_tech(A, TechKind::Pottery);
-                };
-                {
-                    w.set_gold(A, unit_gold * 100);
-                    w.set_faith(A, faith * 100);
-                };
+                w.grant_tech(A, TechKind::Pottery);
+                w.set_gold(A, unit_gold * 100);
+                w.set_faith(A, faith * 100);
                 city
             },
         );
@@ -353,17 +340,9 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             w.add_city_building(city, BuildingKind::Barracks);
             let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
             w.add_city_building(city, armory);
-            {
-                w.grant_tech(A, TechKind::IronWorking);
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    26,
-                );
-                w.set_gold(A, 7000);
-            };
+            w.grant_tech(A, TechKind::IronWorking);
+            w.set_strategic_stock(A, ResourceKind::Iron, 26);
+            w.set_gold(A, 7000);
             (city, unit)
         });
     let item = c6_sim::state::ProductionItem::Unit(UnitKind::Swordsman);
@@ -422,10 +401,8 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
                 found(w, C, 20);
                 c6_sim::progression::great_people::initialize(w);
                 w.retire_person(C, Legacy::FreePersonPoints);
-                {
-                    w.set_space_stage(B, 4);
-                    w.set_expedition_distance(B, target - 1);
-                };
+                w.set_space_stage(B, 4);
+                w.set_expedition_distance(B, target - 1);
             },
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();

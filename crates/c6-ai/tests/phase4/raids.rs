@@ -188,10 +188,8 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
         ]
         .map(|(kind, hp)| {
             let u = spawn(w, C, kind, 11);
-            {
-                w.set_unit_hp(u, hp);
-                w.set_unit_tribe(u, Some(t));
-            };
+            w.set_unit_hp(u, hp);
+            w.set_unit_tribe(u, Some(t));
             u
         });
         (t, units)
@@ -665,9 +663,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
 fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        {
-            w.grant_tech(C, c6_core::TechKind::Sailing)
-        };
+        w.grant_tech(C, c6_core::TechKind::Sailing);
         let city = found(w, A, 3);
         let other = found(w, B, 16);
         w.place_camp(plot(13), 1);

@@ -22,10 +22,8 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
             w.set_natural_wonder(plot(5), kind(wonder));
             w.set_terrain(plot(7), Terrain::Grassland, true);
             let id = spawn(w, A, kind_id, 7);
-            {
-                w.set_unit_movement(id, MovementPoints::from_whole(3));
-                w.set_unit_movement_start(id, w.unit(id).movement);
-            };
+            w.set_unit_movement(id, MovementPoints::from_whole(3));
+            w.set_unit_movement_start(id, w.unit(id).movement);
             id
         });
         let strength = |sim: &Simulator| {
@@ -85,34 +83,22 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
         found(w, B, 17);
         let primary = spawn(w, A, UnitKind::Warrior, 3);
         let reinforcement = spawn(w, A, UnitKind::Warrior, 4);
-        {
-            w.set_unit_experience_percent(primary, 25);
-            w.add_unit_training(primary, Training::Timur);
-        };
-        {
-            w.add_unit_training(reinforcement, Training::Alpine);
-            w.add_unit_training(reinforcement, Training::Timur);
-            w.add_unit_training(reinforcement, Training::JohnMonash);
-        };
-        {
-            w.grant_civic(
-                A,
-                r.civics
-                    .iter()
-                    .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
-                    .unwrap()
-                    .kind,
-            );
-            w.grant_tech(A, c6_core::TechKind::IronWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                40,
-            );
-            w.set_gold(A, 100_000);
-        };
+        w.set_unit_experience_percent(primary, 25);
+        w.add_unit_training(primary, Training::Timur);
+        w.add_unit_training(reinforcement, Training::Alpine);
+        w.add_unit_training(reinforcement, Training::Timur);
+        w.add_unit_training(reinforcement, Training::JohnMonash);
+        w.grant_civic(
+            A,
+            r.civics
+                .iter()
+                .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
+                .unwrap()
+                .kind,
+        );
+        w.grant_tech(A, c6_core::TechKind::IronWorking);
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 40);
+        w.set_gold(A, 100_000);
         (primary, reinforcement)
     });
     sim.execute(
@@ -129,12 +115,10 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     assert!(grants.training.has(Training::Alpine));
     assert_eq!(sim.state().unit_grants(reinforcement), Default::default());
     let mut s = sim.snapshot();
-    {
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_movement(primary, MovementPoints::ONE);
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_acted(primary, false);
-    };
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(primary, MovementPoints::ONE);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(primary, false);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: primary }))
         .unwrap();

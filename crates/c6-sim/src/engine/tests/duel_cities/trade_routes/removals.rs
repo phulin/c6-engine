@@ -27,9 +27,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     w.set_met(ROME, minor);
     for actor in [ROME, CHINA, minor] {
         w.set_trade_capacity(actor, 4);
-        {
-            w.grant_tech(actor, r.trader_embark_tech.unwrap())
-        };
+        w.grant_tech(actor, r.trader_embark_tech.unwrap());
         visibility::survey_world(&mut w, actor);
     }
     let incoming = dispatch(&mut w, port, home);
@@ -110,9 +108,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     }
     w.remove_unit(local);
     assert!(trade::prepare_route(r, w.state(), ROME, spare, domestic).is_ok());
-    {
-        w.clear_congress_resolutions();
-    };
+    w.clear_congress_resolutions();
     let mut sim = checkpoint(w.state());
     send(&mut sim, spare, port);
     assert_eq!(sim.state().units().get(spare).unwrap().plot, row(38));
@@ -181,11 +177,9 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let capital = capital(w.state(), ROME);
-    {
-        w.set_governor_assignment(ROME, Magnus, capital);
-        w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
-        w.add_governor_site(ROME, Magnus, capital, 5);
-    };
+    w.set_governor_assignment(ROME, Magnus, capital);
+    w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
+    w.add_governor_site(ROME, Magnus, capital, 5);
     w.set_city_population(origin, 2);
     w.clear_city_workers(origin);
     w.add_city_building(origin, BuildingKind::Market);

@@ -73,22 +73,18 @@ pub(crate) fn change(
         return None;
     }
     placement::finish_placement(w, new);
-    {
-        if old.build_charges(r) > 0 && !r.unit(w.unit(new).kind).great_person {
-            w.set_unit_charges(new, old.build_charges(r));
-        }
-        w.set_unit_hp(new, old.hp);
-    };
+    if old.build_charges(r) > 0 && !r.unit(w.unit(new).kind).great_person {
+        w.set_unit_charges(new, old.build_charges(r));
+    }
+    w.set_unit_hp(new, old.hp);
     crate::combat::formations::set_rank(w, new, old.formation);
     // ChangeOwner restores promotions before the saved level and XP.
     // SetPromotion emits the earned signal on the fresh unit.
     for i in old.promotions.iter_ones() {
         crate::progression::choices::set(w, new, c6_core::PromotionKind::new(i as u16));
     }
-    {
-        w.set_unit_level(new, old.level);
-        w.set_unit_xp(new, old.xp);
-    };
+    w.set_unit_level(new, old.level);
+    w.set_unit_xp(new, old.xp);
     super::finish_unit_moves(w, new);
     Some(new)
 }

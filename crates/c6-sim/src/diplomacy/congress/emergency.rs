@@ -191,9 +191,7 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
         })
         .collect();
     if !invalid.is_empty() {
-        {
-            w.reject_invalid_emergencies(&invalid);
-        };
+        w.reject_invalid_emergencies(&invalid);
     }
     // Only the strategic activation on a special-session turn issues
     // ConsiderCongress. New incidents and cooldown expiry are informational.
@@ -216,9 +214,7 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
     let turn = w.state().turn();
     // Stage two retains the first sender for each target/discussion pair.
     if w.state().congress().proposals.len() > 1 {
-        {
-            w.prune_duplicate_emergency_proposals();
-        };
+        w.prune_duplicate_emergency_proposals();
     }
     for index in 0..w.state().congress().proposals.len() {
         let s = w.state();
@@ -234,9 +230,7 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
         }
         let e = s.congress().emergency(key).unwrap();
         let entrants = invitees(s, key, e.objective);
-        {
-            w.open_emergency_session(key, entrants, turn);
-        };
+        w.open_emergency_session(key, entrants, turn);
     }
     if w.state().congress().agenda.is_empty() {
         return false;
@@ -259,9 +253,7 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
     let entrants = super::ballots::discussion(issue, ballots, &e.entrants);
     let passed = entrants.is_some();
     let duration = w.state().game_speed().half(key.kind.duration() as i32) as u32;
-    {
-        w.resolve_emergency(key, turn, duration, entrants);
-    };
+    w.resolve_emergency(key, turn, duration, entrants);
     w.record_congress_resolution(
         turn,
         crate::state::congress::Resolution {
@@ -277,9 +269,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
-    {
-        w.remove_player_from_emergencies(player)
-    };
+    w.remove_player_from_emergencies(player);
     if w.state()
         .players()
         .iter()
@@ -316,9 +306,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         let key = e.key;
         if e.stage == Stage::Approved && turn == e.start + 1 {
             if !hostile::valid(s, e) || e.entrants.is_empty() {
-                {
-                    w.reject_emergency(index);
-                };
+                w.reject_emergency(index);
                 continue;
             }
             let plot = e
@@ -337,9 +325,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
                         None
                     }
                 });
-            {
-                w.activate_emergency(index, plot);
-            };
+            w.activate_emergency(index, plot);
             if key.kind.armed() {
                 hostile::activate(w, index);
                 hostile::access(w);
@@ -356,9 +342,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         // Scored aid reaching its deadline is successful even when no
         // positive score earns an award. Losing the last donor is a failure.
         let success = success || (key.kind.aid() && !forced && turn >= e.end);
-        {
-            w.complete_emergency(index, turn, success);
-        };
+        w.complete_emergency(index, turn, success);
         let entrants = w.state().congress().emergencies[index].entrants.clone();
         if key.kind.aid() {
             for member in &entrants {
@@ -419,9 +403,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         }
     }
     if !updates.is_empty() || !religious.is_empty() {
-        {
-            w.apply_emergency_progress(&religious, &updates)
-        };
+        w.apply_emergency_progress(&religious, &updates);
     }
 }
 
@@ -473,9 +455,7 @@ fn credit(
         return;
     }
     let turn = w.state().turn();
-    {
-        w.award_aid_emergency_scores(actor, target, lump, per_turn, turn)
-    };
+    w.award_aid_emergency_scores(actor, target, lump, per_turn, turn);
 }
 
 pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {

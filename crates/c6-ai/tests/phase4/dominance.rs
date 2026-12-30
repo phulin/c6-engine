@@ -124,17 +124,15 @@ fn fractional_tourism_survives_reload_and_applies_government_and_border_modifier
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_open_borders(B, A, false);
-    {
-        w.set_government(
-            B,
-            rules
-                .governments
-                .iter()
-                .find(|g| g.key == "democracy")
-                .unwrap()
-                .kind,
-        )
-    };
+    w.set_government(
+        B,
+        rules
+            .governments
+            .iter()
+            .find(|g| g.key == "democracy")
+            .unwrap()
+            .kind,
+    );
     settle(&mut s, A);
     let p = s.players().get(A).unwrap();
     assert_eq!(p.cumulative_tourism[B.index()], 6);
@@ -304,8 +302,8 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.set_tourism_last_domestic(B, 11);
-        w.set_tourism_last_domestic(C, 9);
+        w.set_last_domestic_tourism(B, 11);
+        w.set_last_domestic_tourism(C, 9);
         w.change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 600);
     }
     settle(&mut s, A);
@@ -316,7 +314,7 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_met(A, C);
-        w.set_tourism_last_domestic(B, 10);
+        w.set_last_domestic_tourism(B, 10);
         w.change_cumulative_tourism(A, c6_core::PlayerId::new((B.index()) as u32), 600);
     }
     settle(&mut s, A);

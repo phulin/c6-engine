@@ -245,12 +245,10 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     for unit in [guard, charge] {
-        {
-            s.world_mut(&mut context)
-                .set_unit_movement(unit, MovementPoints::from_whole(2));
-            s.world_mut(&mut context).set_unit_has_moved(unit, false);
-            s.world_mut(&mut context).set_unit_acted(unit, false);
-        };
+        s.world_mut(&mut context)
+            .set_unit_movement(unit, MovementPoints::from_whole(2));
+        s.world_mut(&mut context).set_unit_has_moved(unit, false);
+        s.world_mut(&mut context).set_unit_acted(unit, false);
     }
     let mut sim = resume(s);
     let cmd = choose(&sim, &mut ai);
@@ -311,10 +309,8 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     // and one newly observed attacker.
     w.set_tribe_report(first_id, Some(target(city)));
     w.set_tribe_report(second_id, Some(target(city)));
-    {
-        w.set_unit_hp(second, 75);
-        w.set_unit_movement(second, c6_core::MovementPoints::from_whole(3))
-    };
+    w.set_unit_hp(second, 75);
+    w.set_unit_movement(second, c6_core::MovementPoints::from_whole(3));
     spawn(&mut w, A, UnitKind::Warrior, 12);
     let mut restored = restore(&ai);
     let sim = resume(s);
@@ -350,10 +346,8 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             let (tribe, scout) = camp(w, 7, 12);
             w.set_tribe_report(tribe, Some(target(city)));
             let horse = spawn(w, C, UnitKind::Horseman, 13);
-            {
-                w.set_unit_movement(horse, MovementPoints::from_whole(6));
-                w.set_unit_movement_start(horse, w.unit(horse).movement);
-            };
+            w.set_unit_movement(horse, MovementPoints::from_whole(6));
+            w.set_unit_movement_start(horse, w.unit(horse).movement);
             // The courier knows its route home. The field unit cannot see
             // the new target until the courier takes its first step.
             for x in 7..=10 {
@@ -424,11 +418,9 @@ fn marching_pair(hp: i16, threatened: bool) -> (Simulator, UnitId, UnitId) {
     let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     for id in [guard, charge] {
-        {
-            w.set_unit_movement(id, MovementPoints::from_whole(2));
-            w.set_unit_has_moved(id, false);
-            w.set_unit_acted(id, false);
-        };
+        w.set_unit_movement(id, MovementPoints::from_whole(2));
+        w.set_unit_has_moved(id, false);
+        w.set_unit_acted(id, false);
     }
     w.set_unit_hp(guard, hp);
     w.link_escort(guard, charge);

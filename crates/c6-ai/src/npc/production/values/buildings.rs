@@ -169,18 +169,14 @@ mod tests {
         let r = stock_rules();
         with_city(
             |w, p, city| {
-                {
-                    w.set_city_state_identity(p, Some(CityState::Geneva));
-                };
-                {
-                    w.grant_tech(p, c6_core::TechKind::Writing);
-                    w.grant_tech(
-                        p,
-                        r.building(c6_core::BuildingKind::University)
-                            .prereq_tech
-                            .unwrap(),
-                    );
-                };
+                w.set_city_state_identity(p, Some(CityState::Geneva));
+                w.grant_tech(p, c6_core::TechKind::Writing);
+                w.grant_tech(
+                    p,
+                    r.building(c6_core::BuildingKind::University)
+                        .prereq_tech
+                        .unwrap(),
+                );
 
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plots = w.state().board().geometry().neighbors_raw(center);
@@ -243,12 +239,8 @@ mod tests {
     fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
         with_city(
             |w, p, city| {
-                {
-                    w.grant_tech(p, c6_core::TechKind::Writing);
-                };
-                {
-                    w.set_city_state_identity(p, Some(CityState::Geneva));
-                };
+                w.grant_tech(p, c6_core::TechKind::Writing);
+                w.set_city_state_identity(p, Some(CityState::Geneva));
 
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plot = w.state().board().geometry().neighbors_raw(center)[0];

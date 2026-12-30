@@ -213,28 +213,21 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             let u = spawn(w, A, kind, x);
             if kind == UnitKind::Fighter {
                 w.base_aircraft(u, Base::Center(home));
-                {
-                    w.set_resource_stock(
-                        A,
-                        c6_core::ResourceKind::new(
-                            (r.unit(kind).prereq_resource.unwrap().index()) as u16,
-                        ),
-                        20,
-                    )
-                };
+                w.set_strategic_stock(
+                    A,
+                    c6_core::ResourceKind::new(
+                        (r.unit(kind).prereq_resource.unwrap().index()) as u16,
+                    ),
+                    20,
+                );
             }
             learn(w, u, key);
             if x == 8 {
                 learn(w, u, "super_carrier");
             }
-            {
-                w.set_unit_hp(u, 50);
-                w.set_unit_acted(u, acted);
-                w.set_unit_eligible_to_heal(
-                    u,
-                    !acted || matches!(key, "deck_crews" | "ground_crews"),
-                );
-            };
+            w.set_unit_hp(u, 50);
+            w.set_unit_acted(u, acted);
+            w.set_unit_eligible_to_heal(u, !acted || matches!(key, "deck_crews" | "ground_crews"));
             units.push((u, key, hp));
         }
         units

@@ -19,16 +19,14 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
-        {
-            w.set_government(
-                A,
-                r.governments
-                    .iter()
-                    .find(|g| g.key == "democracy")
-                    .unwrap()
-                    .kind,
-            );
-        };
+        w.set_government(
+            A,
+            r.governments
+                .iter()
+                .find(|g| g.key == "democracy")
+                .unwrap()
+                .kind,
+        );
         for key in [
             "civil_service",
             "mercenaries",
@@ -38,9 +36,7 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
-            {
-                w.grant_civic(A, r.civics.iter().find(|c| c.key == key).unwrap().kind);
-            };
+            w.grant_civic(A, r.civics.iter().find(|c| c.key == key).unwrap().kind);
         }
     });
     let available = PlayerView::from_simulator(&sim, A)
@@ -96,19 +92,15 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
             found(w, A, 2);
             found(w, B, 20);
             c6_sim::progression::great_people::initialize(w);
-            {
-                w.set_government(
-                    A,
-                    r.governments
-                        .iter()
-                        .find(|g| g.key == government)
-                        .unwrap()
-                        .kind,
-                );
-            };
-            {
-                w.grant_civic(A, inspiration.prereq_civic.unwrap());
-            };
+            w.set_government(
+                A,
+                r.governments
+                    .iter()
+                    .find(|g| g.key == government)
+                    .unwrap()
+                    .kind,
+            );
+            w.grant_civic(A, inspiration.prereq_civic.unwrap());
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
@@ -119,14 +111,12 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
 
 fn slot(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    {
-        w.set_active_policies(
-            A,
-            keys.iter()
-                .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
-                .collect(),
-        )
-    };
+    w.set_active_policies(
+        A,
+        keys.iter()
+            .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
+            .collect(),
+    );
 }
 
 #[test]
@@ -218,19 +208,9 @@ fn military_upgrade_discounts_are_independent() {
         found(w, B, 18);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
         {
-            {
-                w.set_gold(A, 11000);
-            };
-            {
-                w.grant_tech(A, r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    20,
-                );
-            };
+            w.set_gold(A, 11000);
+            w.grant_tech(A, r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
+            w.set_strategic_stock(A, ResourceKind::Iron, 20);
         }
         for (key, gold, iron) in [
             ("professional_army", 5500, 20),
@@ -407,10 +387,8 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             }
             w.set_faith(A, 100000);
             let apostle = spawn(w, A, UnitKind::Apostle, 3);
-            {
-                w.set_unit_charges(apostle, charges);
-                w.set_unit_religion(apostle, Some(rel));
-            };
+            w.set_unit_charges(apostle, charges);
+            w.set_unit_religion(apostle, Some(rel));
             (city, apostle, rel, other)
         });
         let buy = Command::City(CityOrder::Purchase {
@@ -640,9 +618,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             if war {
                 w.set_war(B, C, true);
             }
-            {
-                w.grant_civic(A, band.prereq_civic.unwrap())
-            };
+            w.grant_civic(A, band.prereq_civic.unwrap());
             economy::complete_item(
                 w,
                 venue,

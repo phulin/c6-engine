@@ -501,15 +501,13 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
         c6_rules::RuleFlag::MoveAfterAttack,
     );
     let eligible = crate::engine::healing::after_action(rules, world.state(), unit);
-    {
-        world.set_unit_eligible_to_heal(attacker, eligible);
-        world.set_unit_attacks_remaining(
-            attacker,
-            world.unit(attacker).attacks_remaining.saturating_sub(1),
-        );
-        world.set_unit_acted(attacker, true);
-        world.set_unit_standing_order(attacker, StandingOrder::None);
-    };
+    world.set_unit_eligible_to_heal(attacker, eligible);
+    world.set_unit_attacks_remaining(
+        attacker,
+        world.unit(attacker).attacks_remaining.saturating_sub(1),
+    );
+    world.set_unit_acted(attacker, true);
+    world.set_unit_standing_order(attacker, StandingOrder::None);
     if !move_after
         && world
             .state()
@@ -522,10 +520,8 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
         for id in world.state().escort_group(attacker).members() {
             // Formation::FinishMoves marks the group moved without
             // spending the other members' attacks or healing eligibility.
-            {
-                world.set_unit_movement(id, MovementPoints::ZERO);
-                world.set_unit_has_moved(id, true);
-            };
+            world.set_unit_movement(id, MovementPoints::ZERO);
+            world.set_unit_has_moved(id, true);
         }
     }
 }

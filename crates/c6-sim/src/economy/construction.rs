@@ -480,7 +480,7 @@ fn post_create_building(
         let capacity = c.outer_max_hp.saturating_add(bdef.outer_defense_hp as i16);
         if c.outer_hp == 0 && bdef.defense > 0 {
             let count = crate::combat::strikes::allowance(world.state(), city);
-            world.set_city_strikes_remaining(city, count);
+            world.set_city_strikes(city, count);
         }
         super::defenses::resize(world, city, capacity);
     }

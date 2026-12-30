@@ -5,14 +5,12 @@ use c6_rules::{CityState, Leader, great_people::actions::Legacy};
 
 fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
     let r = stock_rules();
-    {
-        w.set_active_policies(
-            A,
-            keys.iter()
-                .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
-                .collect(),
-        )
-    };
+    w.set_active_policies(
+        A,
+        keys.iter()
+            .map(|&k| r.policies.iter().find(|p| p.key == k).unwrap().kind)
+            .collect(),
+    );
 }
 
 #[test]
@@ -246,12 +244,10 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         let id = w.state().board().district(site).unwrap();
         w.set_district_pillaged(id, true);
         let repair = RepairBuilding(BuildingKind::Amphitheater);
-        {
-            w.grant_civic(
-                A,
-                r.building(BuildingKind::Amphitheater).prereq_civic.unwrap(),
-            )
-        };
+        w.grant_civic(
+            A,
+            r.building(BuildingKind::Amphitheater).prereq_civic.unwrap(),
+        );
         assert!(economy::can_produce(r, w.state(), city, repair).is_err());
         assert_eq!(culture(w), baseline - 400);
         complete(w, city, ProductionItem::RepairDistrict(id));
@@ -424,9 +420,7 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     let mine = vacant[0];
     w.set_resource(mine, ResourceKind::Coal);
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
-    {
-        w.grant_tech(B, r.resource(ResourceKind::Coal).reveal_tech.unwrap())
-    };
+    w.grant_tech(B, r.resource(ResourceKind::Coal).reveal_tech.unwrap());
     for (kind, plot) in [
         (DistrictKind::Campus, vacant[1]),
         (DistrictKind::IndustrialZone, vacant[2]),
@@ -443,12 +437,8 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     ] {
         w.add_city_building(home, k);
     }
-    {
-        w.set_current_tech(B, Some(TechKind::Rocketry))
-    };
-    {
-        w.set_current_civic(B, Some(c6_core::CivicKind::CodeOfLaws))
-    };
+    w.set_current_tech(B, Some(TechKind::Rocketry));
+    w.set_current_civic(B, Some(c6_core::CivicKind::CodeOfLaws));
     w.set_city_queue(
         home,
         vec![c6_sim::state::ProductionOrder {

@@ -50,10 +50,8 @@ fn explicit_airport_center_and_picker_differ_and_every_passenger_finishes() {
         let guard = spawn(w, A, UnitKind::Horseman, 2);
         let builder = spawn(w, A, UnitKind::Builder, 2);
         w.link_escort(guard, builder);
-        {
-            w.set_unit_movement(builder, MovementPoints::from_whole(1));
-            w.set_unit_has_moved(builder, true);
-        };
+        w.set_unit_movement(builder, MovementPoints::from_whole(1));
+        w.set_unit_has_moved(builder, true);
         (guard, builder)
     });
     assert!(c6_sim::movement::airlift::Flight::Airlift.can_land(sim.world(), A, builder, plot(13)));
@@ -329,14 +327,12 @@ fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
         let recon = spawn(w, A, spec_ops(), 3);
         spawn(w, A, UnitKind::Scout, 7);
         for id in [guard, builder, recon] {
-            {
-                w.set_unit_hp(id, 55);
-                if id == builder {
-                    w.set_unit_movement(id, MovementPoints::ONE);
-                    w.set_unit_has_moved(id, true);
-                    w.set_unit_acted(id, true);
-                    w.set_unit_eligible_to_heal(id, false);
-                }
+            w.set_unit_hp(id, 55);
+            if id == builder {
+                w.set_unit_movement(id, MovementPoints::ONE);
+                w.set_unit_has_moved(id, true);
+                w.set_unit_acted(id, true);
+                w.set_unit_eligible_to_heal(id, false);
             };
         }
         (guard, builder, recon)

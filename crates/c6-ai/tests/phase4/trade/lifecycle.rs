@@ -10,11 +10,9 @@ fn traffic(s: &GameState, city: CityId) -> u32 {
 
 fn reyna(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, turns: u8) {
     let g = GovernorKind::Reyna;
-    {
-        w.set_governor_assignment(actor, g, city);
-        w.set_governor_earned(actor, g, 1);
-        w.add_governor_site(actor, g, city, turns);
-    };
+    w.set_governor_assignment(actor, g, city);
+    w.set_governor_earned(actor, g, 1);
+    w.add_governor_site(actor, g, city, turns);
 }
 
 fn credit(s: &GameState, city: CityId) -> i32 {

@@ -109,11 +109,9 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     assert!(sim.validate(A, &cmd).is_err());
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
-        {
-            state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .grant_tech(A, TechKind::new(idx as u16))
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_tech(A, TechKind::new(idx as u16));
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.technology_node(tech), Some(node));
@@ -208,9 +206,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_world_era(Era::Future);
-        {
-            w.grant_civic(A, c6_core::CivicKind::new(idx as u16))
-        };
+        w.grant_civic(A, c6_core::CivicKind::new(idx as u16));
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.civic_node(civic), Some(node));
@@ -338,9 +334,7 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
                 }
             }
             w.grant_tech(A, buttress);
-            {
-                w.grant_tech(B, TechKind::Shipbuilding)
-            };
+            w.grant_tech(B, TechKind::Shipbuilding);
         });
         for actor in [A, B] {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();

@@ -19,10 +19,8 @@ fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u
 }
 
 fn ready(w: &mut WorldMut<'_>, city: CityId) {
-    {
-        w.set_current_tech(A, Some(TechKind::Pottery));
-        w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
-    };
+    w.set_current_tech(A, Some(TechKind::Pottery));
+    w.set_current_civic(A, Some(CivicKind::CodeOfLaws));
     w.append_city_order(
         city,
         c6_sim::state::ProductionOrder {
@@ -42,13 +40,9 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         found(w, C, 20);
         contact(w, B, A, 0);
         contact(w, C, A, 3);
-        {
-            w.set_faith(A, 5000);
-            w.set_policy_unlocked(A, true);
-        };
-        {
-            w.grant_civic(A, CivicKind::PoliticalPhilosophy);
-        };
+        w.set_faith(A, 5000);
+        w.set_policy_unlocked_this_turn(A, true);
+        w.grant_civic(A, CivicKind::PoliticalPhilosophy);
     });
     let belief = BeliefId::ReligiousSettlements;
     sim.execute(
@@ -136,17 +130,9 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         found(w, C, 20);
         contact(w, B, A, 4);
         contact(w, C, A, 3);
-        {
-            w.grant_tech(A, TechKind::Rocketry);
-            w.grant_tech(A, unlock.prereq_tech.unwrap());
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Uranium.index()) as u16),
-                2 * device.cost(),
-            );
-        };
+        w.grant_tech(A, TechKind::Rocketry);
+        w.grant_tech(A, unlock.prereq_tech.unwrap());
+        w.set_strategic_stock(A, ResourceKind::Uranium, 2 * device.cost());
         city
     });
     let item = ProductionItem::Project(unlock.kind);
@@ -192,19 +178,17 @@ fn third_earned_promotion_checks_the_previous_unit_level_and_domain() {
                 found(w, B, 15);
                 contact(w, B, A, 3);
                 let id = spawn(w, A, kind, 5);
-                {
-                    for _ in 0..level {
-                        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-                        let p = r
-                            .promotions
-                            .iter()
-                            .find(|p| progression::can_promote(r, w.unit(id), p.kind))
-                            .unwrap();
-                        w.grant_unit_promotion(id, p.kind.index());
-                        w.set_unit_level(id, w.unit(id).level + (1));
-                    }
+                for _ in 0..level {
                     w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-                };
+                    let p = r
+                        .promotions
+                        .iter()
+                        .find(|p| progression::can_promote(r, w.unit(id), p.kind))
+                        .unwrap();
+                    w.grant_unit_promotion(id, p.kind.index());
+                    w.set_unit_level(id, w.unit(id).level + (1));
+                }
+                w.set_unit_xp(id, w.unit(id).xp_for_next_level());
                 id
             });
             let u = sim.state().units().get(id).unwrap();

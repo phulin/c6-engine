@@ -189,16 +189,10 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(61);
     w.set_era_score(A, 10);
     w.set_era_score(B, 31);
-    {
-        w.set_civics(A, r.civic(CivicKind::PoliticalPhilosophy).prereqs);
-    };
-    {
-        w.grant_civic(A, CivicKind::CodeOfLaws);
-    };
-    {
-        w.set_current_civic(A, Some(CivicKind::PoliticalPhilosophy));
-        w.set_culture_overflow(A, 100_000);
-    };
+    w.set_civics(A, r.civic(CivicKind::PoliticalPhilosophy).prereqs);
+    w.grant_civic(A, CivicKind::CodeOfLaws);
+    w.set_current_civic(A, Some(CivicKind::PoliticalPhilosophy));
+    w.set_culture_overflow(A, 100_000);
     let mut sim = reload(&state);
     sim.execute(seat, Command::EndTurn).unwrap();
 
@@ -294,16 +288,12 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_turn(500);
-        {
-            w.set_congress_next_session(511);
-        };
+        w.set_congress_next_session(511);
         w.set_active_player(seat);
         w.set_world_era(era);
-        {
-            w.set_age(A, Age::Golden);
-            w.set_era_score(A, 117);
-            w.set_dedication(A, Dedication::SkyAndStars);
-        };
+        w.set_age(A, Age::Golden);
+        w.set_era_score(A, 117);
+        w.set_dedication(A, Dedication::SkyAndStars);
         w.set_age(B, Age::Dark);
         let mut sim = reload(&s);
         sim.execute(seat, Command::EndTurn).unwrap();

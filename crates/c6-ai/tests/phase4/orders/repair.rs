@@ -74,11 +74,9 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
         let unit = hurt(w, UnitKind::Builder, 8);
         let guard = hurt(w, UnitKind::Warrior, 8);
         w.link_escort(guard, unit);
-        {
-            w.set_unit_movement(unit, MovementPoints::ZERO);
-            w.set_unit_acted(unit, true);
-            w.set_unit_eligible_to_heal(unit, false);
-        };
+        w.set_unit_movement(unit, MovementPoints::ZERO);
+        w.set_unit_acted(unit, true);
+        w.set_unit_eligible_to_heal(unit, false);
         (unit, guard)
     });
     assert!(!c6_sim::movement::orders::can_rest_repair(
@@ -133,9 +131,7 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
             .find(|p| p.key == "auxiliary_ships")
             .unwrap()
             .kind;
-        {
-            w.grant_unit_promotion(supplied, promotion.index());
-        };
+        w.grant_unit_promotion(supplied, promotion.index());
         let great = hurt(w, r.units.iter().find(|d| d.great_person).unwrap().kind, 12);
         [
             (religious, true, 85),
@@ -176,7 +172,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             w.base_aircraft(id, Base::Center(city));
             if access {
                 let resource = r.unit(UnitKind::Fighter).prereq_resource.unwrap();
-                w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 20);
+                w.set_strategic_stock(A, resource, 20);
             }
             id
         });
@@ -217,10 +213,8 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = snapshot.world_mut(&mut context);
         world.set_world_era(c6_rules::Era::Classical);
-        {
-            world.set_age(A, c6_rules::Age::Dark);
-            world.grant_civic(A, c6_core::CivicKind::PoliticalPhilosophy);
-        };
+        world.set_age(A, c6_rules::Age::Dark);
+        world.grant_civic(A, c6_core::CivicKind::PoliticalPhilosophy);
         {
             world.set_government(A, c6_core::GovernmentKind::Oligarchy);
             let valor = r

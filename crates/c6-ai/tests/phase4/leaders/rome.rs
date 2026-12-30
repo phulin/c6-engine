@@ -7,13 +7,9 @@ use c6_sim::state::ProductionItem;
 fn setup(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Trajan)).unwrap();
-    {
-        w.set_leader(A, Some(Leader::Trajan));
-    };
-    {
-        w.grant_unique_unit_index(A, leader.unit(UnitKind::Swordsman).index());
-        w.set_unique_district_index(A, leader.district(DistrictKind::Aqueduct).index(), true);
-    };
+    w.set_leader(A, Some(Leader::Trajan));
+    w.grant_unique_unit_index(A, leader.unit(UnitKind::Swordsman).index());
+    w.set_unique_district_index(A, leader.district(DistrictKind::Aqueduct).index(), true);
     w.set_leader(B, Some(Leader::QinShiHuang));
     for i in 0..w.board().plot_count() {
         w.set_plot_discovered(A, c6_core::PlotId::new((i) as u32), true);
@@ -256,33 +252,13 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         found(w, A, 2);
         found(w, B, 17);
         let old = spawn(w, A, UnitKind::Warrior, 3);
-        {
-            w.set_gold(A, 26000);
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                10,
-            );
-        };
+        w.set_gold(A, 26000);
+        w.set_strategic_stock(A, ResourceKind::Iron, 10);
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                9,
-            );
-        };
+        w.grant_tech(A, TechKind::IronWorking);
+        w.set_strategic_stock(A, ResourceKind::Iron, 9);
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                10,
-            )
-        };
+        w.set_strategic_stock(A, ResourceKind::Iron, 10);
         old
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: old }))
@@ -302,9 +278,7 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_unit_movement(soldier, w.unit(soldier).movement_start);
-    {
-        w.grant_tech(A, TechKind::Apprenticeship)
-    };
+    w.grant_tech(A, TechKind::Apprenticeship);
     let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let fort = r

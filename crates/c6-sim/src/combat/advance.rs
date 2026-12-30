@@ -133,10 +133,8 @@ pub(super) fn civilian(
     let r = w.rules();
     let attacker = order.attacker;
     let owner = w.state().units().get(attacker).unwrap().owner;
-    {
-        w.set_unit_fortified_turns(attacker, 0);
-        w.set_unit_standing_order(attacker, crate::state::StandingOrder::None);
-    };
+    w.set_unit_fortified_turns(attacker, 0);
+    w.set_unit_standing_order(attacker, crate::state::StandingOrder::None);
     let captive = movement::capture::try_capture(w, attacker, id, None);
     let killed = matches!(captive, movement::capture::Resolution::Failed);
     if killed {
@@ -183,8 +181,6 @@ pub(super) fn charge(w: &mut WorldMut<'_>, id: c6_core::UnitId, cost: MovementPo
     let r = w.rules();
     let eligible =
         crate::engine::healing::after_action(r, w.state(), w.state().units().get(id).unwrap());
-    {
-        // HasMoved includes an approach that spent movement without taking the destination.
-        w.finish_unit_approach(id, cost, eligible);
-    };
+    // HasMoved includes an approach that spent movement without taking the destination.
+    w.finish_unit_approach(id, cost, eligible);
 }

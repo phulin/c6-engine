@@ -42,9 +42,7 @@ fn setup() -> (Simulator, CityId) {
         w.add_city_building(city, d.museum);
         w.set_gold(A, 1_000_000);
         w.grant_civic(A, d.history);
-        {
-            w.set_dedication(A, Dedication::WishYouWereHere);
-        };
+        w.set_dedication(A, Dedication::WishYouWereHere);
         site(w, 3, A, false);
         site(w, 11, B, false);
         site(w, 10, C, false);
@@ -424,13 +422,11 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
-        {
-            w.set_civic_progress(
-                A,
-                civic.index(),
-                progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1,
-            )
-        };
+        w.set_civic_progress(
+            A,
+            civic.index(),
+            progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1,
+        );
         assert!(progression::boost_civic(&mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
     }
@@ -626,18 +622,14 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     for x in [10, 11, 13] {
         w.set_plot_discovered(A, plot(x), true);
     }
-    {
-        w.grant_civic(B, r.border_civic.unwrap())
-    };
+    w.grant_civic(B, r.border_civic.unwrap());
     spawn(&mut w, C, UnitKind::Warrior, 10);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3)]);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     w.set_war(A, B, true);
-    {
-        w.grant_tech(A, c6_core::TechKind::Shipbuilding)
-    };
+    w.grant_tech(A, c6_core::TechKind::Shipbuilding);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
     let mut state = sim.snapshot();

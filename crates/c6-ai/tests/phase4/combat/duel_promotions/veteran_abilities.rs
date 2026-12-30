@@ -13,12 +13,8 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         let (mut sim, (primary, reinforcement, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 19);
-            {
-                w.grant_civic(A, CivicKind::Nationalism)
-            };
-            {
-                w.grant_civic(A, CivicKind::Mobilization)
-            };
+            w.grant_civic(A, CivicKind::Nationalism);
+            w.grant_civic(A, CivicKind::Mobilization);
             let primary = spawn(w, A, UnitKind::Scout, 6);
             let reinforcement = spawn(w, A, UnitKind::Scout, 5);
             w.set_unit_formation(primary, rank);
@@ -188,12 +184,10 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
                         },
                     });
                 }
-                {
-                    w.set_active_policies(
-                        A,
-                        vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind],
-                    )
-                };
+                w.set_active_policies(
+                    A,
+                    vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind],
+                );
                 let id = spawn(w, A, UnitKind::Catapult, 8);
                 w.set_unit_movement(id, MovementPoints::ZERO);
                 id
@@ -295,19 +289,9 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
             &["charge", "marauding", "armor_piercing", "breakthrough"],
         );
         w.set_unit_formation(id, MilitaryFormation::Corps);
-        {
-            w.set_gold(A, 200_000);
-        };
-        {
-            w.grant_tech(A, r.unit(UnitKind::Knight).prereq_tech.unwrap());
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                60,
-            );
-        };
+        w.set_gold(A, 200_000);
+        w.grant_tech(A, r.unit(UnitKind::Knight).prereq_tech.unwrap());
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 60);
         id
     });
     assert_eq!(

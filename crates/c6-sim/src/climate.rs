@@ -54,9 +54,7 @@ pub(crate) fn consume(
         .game_speed()
         .inverse_q8(weighted.saturating_mul(rate))
         / 256;
-    {
-        world.consume_fuel(owner, resource, usage, raw, weighted, emitted);
-    };
+    world.consume_fuel(owner, resource, usage, raw, weighted, emitted);
 }
 
 pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
@@ -66,9 +64,7 @@ pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
         .account(owner)
         .is_some_and(|a| !a.fuels.is_empty())
     {
-        {
-            world.reset_fuel_turn(owner)
-        };
+        world.reset_fuel_turn(owner);
     }
 }
 
@@ -161,9 +157,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     if forced {
         let phase = phase + 1;
         coast::apply_with_events(world, phase);
-        {
-            world.advance_climate_phase(phase, turn);
-        };
+        world.advance_climate_phase(phase, turn);
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
     // City::TurnManager assigns citizens after loyalty, unless population,
@@ -171,9 +165,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     world.decay_fallout();
     // XP2 updates reactor age after event selection, even for pillaged plants.
     if !world.state().climate().disasters.reactors.is_empty() {
-        {
-            world.age_reactors()
-        };
+        world.age_reactors();
     }
 }
 
@@ -207,9 +199,7 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
             _ => {}
         }
     }
-    {
-        world.advance_climate(speed, turn, &majors, observed);
-    };
+    world.advance_climate(speed, turn, &majors, observed);
 }
 
 pub(crate) fn advance_accounts(

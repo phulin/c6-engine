@@ -28,9 +28,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            {
-                w.grant_civic(A, policy.prereq_civic.unwrap())
-            };
+            w.grant_civic(A, policy.prereq_civic.unwrap());
             if farm {
                 w.set_improvement(plot(3), c6_core::ImprovementKind::Farm);
                 if damaged {

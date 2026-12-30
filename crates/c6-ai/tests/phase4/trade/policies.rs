@@ -105,12 +105,10 @@ fn market_economy_counts_local_resources_visible_to_the_destination() {
             w.set_resource(plot(9), ResourceKind::Iron);
             w.claim_plot_for_city(t.1, plot(12));
             w.set_resource(plot(12), ResourceKind::Silk);
-            {
-                w.grant_tech(
-                    if revealed { B } else { A },
-                    c6_core::TechKind::BronzeWorking,
-                )
-            };
+            w.grant_tech(
+                if revealed { B } else { A },
+                c6_core::TechKind::BronzeWorking,
+            );
             t
         });
         send(&mut sim, trader, dest);
@@ -137,17 +135,15 @@ fn alliance_bonuses_follow_the_sender_and_each_endpoint_scales_its_own_income() 
                 expires: 30,
             });
             policies(w, A, &["wisselbanken"]);
-            {
-                w.set_government(
-                    A,
-                    stock_rules()
-                        .governments
-                        .iter()
-                        .find(|g| g.key == "democracy")
-                        .unwrap()
-                        .kind,
-                )
-            };
+            w.set_government(
+                A,
+                stock_rules()
+                    .governments
+                    .iter()
+                    .find(|g| g.key == "democracy")
+                    .unwrap()
+                    .kind,
+            );
             if sender {
                 policies(w, A, &["letters_of_marque"]);
             }

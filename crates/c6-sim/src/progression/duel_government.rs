@@ -77,9 +77,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     let civic = CivicKind::GamesAndRecreation;
     let dedication = c6_rules::Dedication::PenBrushAndVoice;
     w.set_world_era(Era::Classical);
-    {
-        w.set_dedication(QIN, dedication);
-    };
+    w.set_dedication(QIN, dedication);
     w.set_current_tech(QIN, Some(TechKind::Construction));
     w.set_science_overflow(QIN, 100_000);
     w.set_current_civic(QIN, Some(civic));

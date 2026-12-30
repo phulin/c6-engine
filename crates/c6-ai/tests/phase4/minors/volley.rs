@@ -263,11 +263,9 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         .unwrap()
         .kind;
     let mut state = sim.snapshot();
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .grant_unit_promotion(friend, elite.index());
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .grant_unit_promotion(friend, elite.index());
     sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));

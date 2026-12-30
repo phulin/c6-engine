@@ -75,9 +75,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         xp
     );
     assert_eq!(modified(r, s, u, 4, false), xp);
-    {
-        w.grant_civic(owner, r.flanking_civic.unwrap())
-    };
+    w.grant_civic(owner, r.flanking_civic.unwrap());
     for (rank, bonus) in [(Single, 0), (Corps, 15), (Army, 22)] {
         w.set_unit_formation(unit, rank);
         let u = w.state().units().get(unit).unwrap();

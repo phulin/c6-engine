@@ -259,9 +259,7 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
         scenario_at_speed(&[PlayerKind::Major; 2], c6_rules::GameSpeed::Online, |w| {
             found(w, A, 2);
             found(w, B, 18);
-            {
-                w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity))
-            };
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Deity));
             clan(w, 7);
             spawn(w, A, UnitKind::Warrior, 7)
         });
@@ -431,10 +429,8 @@ fn clan_transactions_reprice_and_survive_save() {
             let guard = spawn(w, C, UnitKind::Warrior, 3);
             let captive = spawn(w, C, UnitKind::Builder, 9);
             w.set_unit_tribe(guard, Some(tribe));
-            {
-                w.set_unit_tribe(captive, Some(tribe));
-                w.set_unit_charges(captive, 1);
-            };
+            w.set_unit_tribe(captive, Some(tribe));
+            w.set_unit_charges(captive, 1);
             w.record_capture(captive, A);
             w.add_tribe_incite_target(tribe, B);
             w.set_met(A, B);
@@ -561,10 +557,8 @@ fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
                 .unwrap()
                 .kind;
             let tribe = TribeId::new(1);
-            {
-                w.set_unit_tribe(scout, Some(tribe));
-                w.grant_unit_promotion(scout, spyglass.index());
-            };
+            w.set_unit_tribe(scout, Some(tribe));
+            w.grant_unit_promotion(scout, spyglass.index());
             w.set_tribe_scout(tribe, scout);
             w.set_tribe_bribe(tribe, B, 20);
             (scout, city)

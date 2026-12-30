@@ -106,10 +106,8 @@ fn combat_caps_at_eight_then_at_promotion_and_never_gives_barbarians_xp() {
             rivals(w);
             patron(w, CityState::Kabul, A);
             let a = spawn(w, A, UnitKind::Warrior, 7);
-            {
-                w.set_unit_level(a, level);
-                w.set_unit_xp(a, start);
-            };
+            w.set_unit_level(a, level);
+            w.set_unit_xp(a, start);
             w.set_unit_experience_percent(a, 50);
             (a, spawn(w, B, UnitKind::Warrior, 8))
         });
@@ -131,10 +129,8 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         rivals(w);
         patron(w, CityState::Kabul, A);
         let a = spawn(w, A, UnitKind::Warrior, 7);
-        {
-            w.set_unit_level(a, 1);
-            w.set_unit_xp(a, 15);
-        };
+        w.set_unit_level(a, 1);
+        w.set_unit_xp(a, 15);
         a
     });
     attack(&mut sim, a, 8);
@@ -142,7 +138,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
     let (mut sim, (city, target)) = scenario(&[Major, Major, Minor], |w| {
         let city = found(w, A, 6);
         w.set_city_outer_max_hp(city, 100);
-        w.set_city_strikes_remaining(city, 1);
+        w.set_city_strikes(city, 1);
         w.set_city_outer_hp(city, 100);
         rivals(w);
         let target = spawn(w, B, UnitKind::Warrior, 8);
@@ -260,9 +256,7 @@ fn training_and_economic_alliance_share_kabul_only_at_level_three() {
             });
             w.set_alliance_points(A, partner, points);
             let a = spawn(w, A, UnitKind::Archer, 7);
-            {
-                w.add_unit_training(a, c6_rules::training::Training::Timur)
-            };
+            w.add_unit_training(a, c6_rules::training::Training::Timur);
             spawn(w, B, UnitKind::Warrior, 8);
             a
         });
@@ -317,10 +311,8 @@ fn post_combat_grants_truncate_formation_strength_before_speed_scaling() {
             patron(w, CityState::Wolin, A);
             w.set_leader(A, Some(Leader::Gorgo));
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            {
-                w.set_unit_hp(b, 1);
-                w.set_unit_formation(b, c6_rules::MilitaryFormation::Army);
-            };
+            w.set_unit_hp(b, 1);
+            w.set_unit_formation(b, c6_rules::MilitaryFormation::Army);
             spawn(w, A, UnitKind::Musketman, 7)
         });
         attack(&mut sim, a, 8);

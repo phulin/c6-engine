@@ -47,24 +47,20 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    {
-        w.grant_unit_promotion(guard, camo.index());
-    };
+    w.grant_unit_promotion(guard, camo.index());
     let initial = sim.state.players().get(ROME).unwrap().visible.clone();
     assert!(initial.contains(target.index()) && !exposed(&sim, guard));
     let mut cold = replay(&sim);
     for detector in [true, false, true] {
         for game in [&mut sim, &mut cold] {
-            {
-                game.world_mut().replace_unit_kind(
-                    donor,
-                    if detector {
-                        UnitKind::Scout
-                    } else {
-                        UnitKind::Warrior
-                    },
-                )
-            };
+            game.world_mut().replace_unit_kind(
+                donor,
+                if detector {
+                    UnitKind::Scout
+                } else {
+                    UnitKind::Warrior
+                },
+            );
             oracle(game);
             assert_eq!(game.state.players().get(ROME).unwrap().visible, initial);
             assert_eq!(exposed(game, guard), detector);
@@ -115,9 +111,7 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    {
-        w.grant_unit_promotion(guard, camo.index());
-    };
+    w.grant_unit_promotion(guard, camo.index());
     for travel in [true, false, true] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {

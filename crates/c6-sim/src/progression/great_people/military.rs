@@ -123,12 +123,10 @@ pub(super) fn reinforce(
     crate::progression::unit_created(w, new);
     let embarked =
         def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
-    {
-        if promote {
-            w.set_unit_xp(new, w.unit(new).xp_for_next_level());
-        }
-        w.set_unit_embarked(new, embarked);
-    };
+    if promote {
+        w.set_unit_xp(new, w.unit(new).xp_for_next_level());
+    }
+    w.set_unit_embarked(new, embarked);
     crate::combat::history::trained(w, new);
     economy::construction::record_training(w, owner, def.kind);
 }

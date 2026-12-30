@@ -53,9 +53,7 @@ fn independent(
         .available_buildings()
         .find(|b| b.key == "museum_art")
         .unwrap();
-    {
-        w.grant_civic(actor, museum.prereq_civic.unwrap())
-    };
+    w.grant_civic(actor, museum.prereq_civic.unwrap());
     w.grant_tech(actor, TechKind::Writing);
     w.add_city_building(second, BuildingKind::AncientWalls);
     w.set_highest_melee_strength(major, 75);
@@ -63,7 +61,7 @@ fn independent(
     w.grant_tech(actor, TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
-        w.push_congress_resolution(Resolution {
+        w.add_congress_resolution(Resolution {
             target: Target::District(DistrictKind::CityCenter),
             support: true,
         });

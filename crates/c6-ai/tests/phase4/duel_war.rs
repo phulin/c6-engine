@@ -30,9 +30,7 @@ fn decay(sim: &Simulator) -> GameState {
 fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     let (mut sim, city) = scenario(&[Major, Major], |w| {
         duel(w);
-        {
-            w.grant_civic(B, CivicKind::DefensiveTactics)
-        };
+        w.grant_civic(B, CivicKind::DefensiveTactics);
         let city = found(w, B, 8);
         w.set_city_hp(city, 1);
         city
@@ -136,9 +134,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.add_envoys(B, C, 3);
         w.add_envoys(A, D, 3);
         w.set_envoys_available(A, 1);
-        {
-            w.grant_civic(B, CivicKind::DefensiveTactics)
-        };
+        w.grant_civic(B, CivicKind::DefensiveTactics);
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: C }))
         .unwrap();

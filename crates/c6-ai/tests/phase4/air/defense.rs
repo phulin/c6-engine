@@ -319,11 +319,9 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
         w.set_unit_hp(plane, 80);
         w.set_city_outer_hp(city, 100);
         w.set_city_outer_max_hp(city, 100);
-        {
-            w.set_governor_assignment(B, Victor, city);
-            w.set_governor_earned(B, Victor, AirDefenseInitiative.bit());
-            w.add_governor_site(B, Victor, city, Victor.turns_to_establish());
-        };
+        w.set_governor_assignment(B, Victor, city);
+        w.set_governor_earned(B, Victor, AirDefenseInitiative.bit());
+        w.add_governor_site(B, Victor, city, Victor.turns_to_establish());
         spawn(w, B, UnitKind::AntiairGun, 7);
         w.set_war(A, B, true);
         (plane, city)
@@ -357,13 +355,9 @@ fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
         let ace = train(w, west, UnitKind::Fighter);
         w.patrol(green, Some(plot(7)));
         w.patrol(ace, Some(plot(5)));
-        {
-            w.grant_unit_promotion(ace, promo("interceptor"));
-        };
-        {
-            w.grant_unit_promotion(plane, promo("box_formation"));
-            w.grant_unit_promotion(plane, promo("evasive_maneuvers"));
-        };
+        w.grant_unit_promotion(ace, promo("interceptor"));
+        w.grant_unit_promotion(plane, promo("box_formation"));
+        w.grant_unit_promotion(plane, promo("evasive_maneuvers"));
         w.set_terrain(plot(7), Terrain::Coast, false);
         let ship = spawn(w, B, kind_for("battleship"), 7);
         w.set_unit_formation(ship, c6_rules::MilitaryFormation::Army);

@@ -394,11 +394,9 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
         let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
         let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(carrier));
         promote(w, fighter, "interceptor");
-        {
-            w.set_unit_hp(fighter, 10);
-            w.set_unit_level(fighter, 2);
-            w.set_unit_xp(fighter, w.unit(fighter).xp_for_next_level());
-        };
+        w.set_unit_hp(fighter, 10);
+        w.set_unit_level(fighter, 2);
+        w.set_unit_xp(fighter, w.unit(fighter).xp_for_next_level());
         (fighter, sector)
     });
     issue(
@@ -464,15 +462,11 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         for key in ["dogfighting", "interceptor", "ground_crews"] {
             promote(w, old, key);
         }
-        {
-            w.set_unit_level(old, 3);
-            w.set_unit_xp(old, 150);
-            w.set_unit_hp(old, 37);
-        };
-        {
-            w.add_unit_training(old, Training::Hangar);
-            w.add_unit_training(old, Training::Airport);
-        };
+        w.set_unit_level(old, 3);
+        w.set_unit_xp(old, 150);
+        w.set_unit_hp(old, 37);
+        w.add_unit_training(old, Training::Hangar);
+        w.add_unit_training(old, Training::Airport);
         (old, home, plot)
     });
     issue(
@@ -546,11 +540,9 @@ fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
         ] {
             promote(w, unit, key);
         }
-        {
-            w.set_unit_hp(unit, 30);
-            w.set_unit_level(unit, 4);
-            w.set_unit_xp(unit, 150);
-        };
+        w.set_unit_hp(unit, 30);
+        w.set_unit_level(unit, 4);
+        w.set_unit_xp(unit, 150);
         (unit, target)
     });
     let v = view(&sim);

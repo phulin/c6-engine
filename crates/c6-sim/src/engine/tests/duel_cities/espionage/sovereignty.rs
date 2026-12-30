@@ -382,9 +382,7 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
     let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
-    {
-        w.grant_tech(CHINA, c6_core::TechKind::Writing)
-    };
+    w.grant_tech(CHINA, c6_core::TechKind::Writing);
     let center = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
     let plot = b

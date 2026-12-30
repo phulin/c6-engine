@@ -220,10 +220,8 @@ mod tests {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let unit = crate::world::spawn_unit(&mut w, BARB, c6_core::UnitKind::Warrior, CAMP, None);
-        {
-            w.set_unit_movement(unit, MovementPoints::ZERO);
-            w.set_unit_has_moved(unit, false);
-        };
+        w.set_unit_movement(unit, MovementPoints::ZERO);
+        w.set_unit_has_moved(unit, false);
         w.set_resource(PlotId::new(1), c6_core::ResourceKind::Iron);
         w.set_resource(PlotId::new(2), c6_core::ResourceKind::Horses);
         w.set_resource(PlotId::new(3), c6_core::ResourceKind::Iron);
@@ -242,14 +240,10 @@ mod tests {
 
         let major = PlayerId::new(1);
         w.set_unit_has_moved(unit, false);
-        {
-            w.grant_civic(major, c6_core::CivicKind::ForeignTrade)
-        };
+        w.grant_civic(major, c6_core::CivicKind::ForeignTrade);
         share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
-        {
-            w.grant_tech(major, c6_core::TechKind::AnimalHusbandry)
-        };
+        w.grant_tech(major, c6_core::TechKind::AnimalHusbandry);
         share_research(&mut w, BARB);
         assert!(w.state().units().get(unit).unwrap().has_moved);
         let p = w.state().players().get(BARB).unwrap();

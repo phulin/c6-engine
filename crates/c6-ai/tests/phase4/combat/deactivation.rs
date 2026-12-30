@@ -67,10 +67,8 @@ fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders(
         for uid in [older, guard, partner] {
             w.set_unit_movement(uid, MovementPoints::ZERO);
         }
-        {
-            w.set_unit_standing_order(guard, StandingOrder::Fortify);
-            w.set_unit_fortified_turns(guard, 2);
-        };
+        w.set_unit_standing_order(guard, StandingOrder::Fortify);
+        w.set_unit_fortified_turns(guard, 2);
         (actor, from, guard, partner, older)
     });
     let orders = replay_activation(&mut sim);

@@ -169,7 +169,7 @@ fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery()
                 .unit(UnitKind::Horseman)
                 .prereq_resource
                 .unwrap();
-            w.set_resource_stock(A, c6_core::ResourceKind::new((resource.index()) as u16), 1);
+            w.set_strategic_stock(A, resource, 1);
             horse
         });
         if moved {
@@ -273,10 +273,8 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
         spawn(w, B, UnitKind::Warrior, 6);
         let scout = spawn(w, A, UnitKind::Scout, 4);
         learn(w, scout, "alpine");
-        {
-            w.set_unit_level(scout, 1);
-            w.set_unit_xp(scout, 45);
-        };
+        w.set_unit_level(scout, 1);
+        w.set_unit_xp(scout, 45);
         scout
     });
     let options = view(&sim).iter_legal_promotions(unit).collect::<Vec<_>>();

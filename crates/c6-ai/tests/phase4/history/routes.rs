@@ -71,24 +71,10 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        {
-            w.grant_tech(A, TechKind::SteamPower);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                iron,
-            );
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-                coal,
-            );
-        };
-        {
-            w.grant_tech(A, TechKind::IronWorking);
-        };
+        w.grant_tech(A, TechKind::SteamPower);
+        w.set_strategic_stock(A, ResourceKind::Iron, iron);
+        w.set_strategic_stock(A, ResourceKind::Coal, coal);
+        w.grant_tech(A, TechKind::IronWorking);
         let mut branch = Simulator::from_snapshot(s);
         if reserve {
             branch
@@ -136,21 +122,9 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             found(w, owner, x);
             found(w, C, x + 4);
             found(w, owner, x + 8);
-            {
-                w.grant_tech(owner, TechKind::SteamPower);
-            };
-            {
-                w.set_resource_stock(
-                    owner,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    3,
-                );
-                w.set_resource_stock(
-                    owner,
-                    c6_core::ResourceKind::new((ResourceKind::Coal.index()) as u16),
-                    3,
-                );
-            };
+            w.grant_tech(owner, TechKind::SteamPower);
+            w.set_strategic_stock(owner, ResourceKind::Iron, 3);
+            w.set_strategic_stock(owner, ResourceKind::Coal, 3);
             for dx in [1, 3, 5, 7] {
                 w.set_route(plot(x + dx), Railroad);
             }

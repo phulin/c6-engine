@@ -13,11 +13,9 @@ fn war(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, CityId) {
         w.set_war(actor, ROME, true);
         w.change_war_score_q8(actor, ROME, 500 * 256);
         for &unit in &peace.state().players().get(actor).unwrap().units {
-            {
-                w.set_unit_movement(unit, MovementPoints::from_whole(2));
-                w.set_unit_has_moved(unit, false);
-                w.set_unit_attacks_remaining(unit, 1);
-            };
+            w.set_unit_movement(unit, MovementPoints::from_whole(2));
+            w.set_unit_has_moved(unit, false);
+            w.set_unit_attacks_remaining(unit, 1);
         }
     });
     assert_eq!(observe(&mut driver, &war).proposal().unwrap().target, id);
@@ -370,9 +368,7 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         let units = &sim.state().players().get(actor).unwrap().units;
         let sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            {
-                w.grant_tech(actor, c6_core::TechKind::Masonry)
-            };
+            w.grant_tech(actor, c6_core::TechKind::Masonry);
             w.set_city_outer_max_hp(city, 100);
             w.set_city_outer_hp(city, 100);
             w.replace_unit_kind(units[0], UnitKind::Archer);

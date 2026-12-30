@@ -118,12 +118,8 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     let [roman, chinese] = [A, B].map(|p| sim.state().players().get(p).unwrap().religion.unwrap());
     let mut sim = checkpoint(&sim, |w| {
         w.set_world_era(c6_rules::Era::Medieval);
-        {
-            {
-                w.set_congress_agenda(vec![WorldReligion]);
-                w.set_congress_next_session(31);
-            };
-        };
+        w.set_congress_agenda(vec![WorldReligion]);
+        w.set_congress_next_session(31);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
@@ -189,9 +185,7 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     use Obligation::{ChooseBelief, ChooseReligion};
     let (sim, [(city, prophet), _]) = start();
     let mut sim = checkpoint(&sim, |w| {
-        {
-            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince))
-        };
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
     });
     let define = Command::Religion(ReligionOrder::DefineReligion {
         kind: Custom2,
@@ -296,10 +290,8 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
 fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for actor in [A, B] {
-            {
-                w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
-                w.set_faith(actor, 2500);
-            };
+            w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
+            w.set_faith(actor, 2500);
         }
     });
     assert!(sim.obligations(A).is_empty());
@@ -464,9 +456,7 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
     let sim = checkpoint(&base, |w| {
         guard = spawn(w, A, UnitKind::Warrior, 3);
         w.link_escort(guard, prophet);
-        {
-            w.set_unit_movement_start(guard, c6_core::MovementPoints::from_whole(1))
-        };
+        w.set_unit_movement_start(guard, c6_core::MovementPoints::from_whole(1));
         w.record_great_person_past(c6_sim::state::great_people::Past {
             person,
             cost: 60,

@@ -24,15 +24,11 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         w.set_city_loyalty(city, 1);
         w.set_city_population(rival, 18);
         w.set_met(B, C);
-        {
-            w.set_current_tech(B, Some(TechKind::Mining));
-            w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
-        };
-        {
-            w.grant_tech(B, TechKind::IronWorking);
-            w.grant_tech(B, TechKind::Masonry);
-            w.grant_tech(B, TechKind::Castles);
-        };
+        w.set_current_tech(B, Some(TechKind::Mining));
+        w.set_current_civic(B, Some(CivicKind::CodeOfLaws));
+        w.grant_tech(B, TechKind::IronWorking);
+        w.grant_tech(B, TechKind::Masonry);
+        w.grant_tech(B, TechKind::Castles);
         assert_eq!(credit_science(w, B, 2500), Some(TechKind::Mining));
         assert_eq!(credit_culture(w, B, 2000), Some(CivicKind::CodeOfLaws));
         w.set_world_era(c6_rules::Era::Classical);
@@ -490,12 +486,10 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
             w.set_city_population(pressure, 25);
             w.set_met(B, C);
             w.set_city_loyalty(home, 1);
-            {
-                w.set_current_tech(B, Some(TechKind::Mining));
-                w.set_civic_queue(B, &[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
-                w.set_science_overflow(B, 2500);
-                w.set_culture_overflow(B, 2000);
-            };
+            w.set_current_tech(B, Some(TechKind::Mining));
+            w.set_civic_queue(B, &[CivicKind::CodeOfLaws, CivicKind::CodeOfLaws]);
+            w.set_science_overflow(B, 2500);
+            w.set_culture_overflow(B, 2000);
             Some(home)
         });
         sim.execute(A, Command::EndTurn).unwrap();
@@ -557,23 +551,15 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         // GOTM 228 has a prior Crossbowman and the City Center
         // production resolution. Newly created Free Cities start
         // without a trained unit, which changes the competing unit bid.
-        {
-            w.grant_tech(C, TechKind::Castles);
-            w.set_era(C, c6_rules::Era::Modern);
-        };
-        {
-            w.set_highest_melee_strength(C, 30);
-            w.set_highest_ranged_strength(C, 40);
-        };
+        w.grant_tech(C, TechKind::Castles);
+        w.set_era(C, c6_rules::Era::Modern);
+        w.set_highest_melee_strength(C, 30);
+        w.set_highest_ranged_strength(C, 40);
 
-        {
-            w.push_congress_resolution(c6_sim::state::congress::Resolution {
-                target: c6_sim::state::congress::Target::District(
-                    c6_core::DistrictKind::CityCenter,
-                ),
-                support: true,
-            });
-        };
+        w.add_congress_resolution(c6_sim::state::congress::Resolution {
+            target: c6_sim::state::congress::Target::District(c6_core::DistrictKind::CityCenter),
+            support: true,
+        });
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {

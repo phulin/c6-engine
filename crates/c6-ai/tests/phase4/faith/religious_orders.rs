@@ -45,10 +45,8 @@ fn religious(
     hp: i16,
 ) -> UnitId {
     let id = spawn_at(w, owner, kind, plot);
-    {
-        w.set_unit_religion(id, Some(faith));
-        w.set_unit_hp(id, hp);
-    };
+    w.set_unit_religion(id, Some(faith));
+    w.set_unit_hp(id, hp);
     id
 }
 
@@ -94,11 +92,9 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
             let civilian = spawn_at(w, B, UnitKind::Builder, WEST);
             w.set_unit_hp(civilian, 10);
             let missionary = religious(w, A, UnitKind::Missionary, EAST, ours, 10);
-            {
-                w.set_unit_acted(missionary, true);
-                w.set_unit_eligible_to_heal(missionary, false);
-                w.set_unit_has_moved(missionary, true);
-            };
+            w.set_unit_acted(missionary, true);
+            w.set_unit_eligible_to_heal(missionary, false);
+            w.set_unit_has_moved(missionary, true);
             let inq = religious(w, A, purge, PlotId::new(697), ours, 10);
             let apostle = religious(w, A, UnitKind::Apostle, PlotId::new(741), theirs, 10);
             let card = r
@@ -164,9 +160,7 @@ fn city_center_shelters_a_rival_at_peace_but_prevents_advance_at_war() {
             w.set_war(A, B, war);
             let a = religious(w, A, UnitKind::Apostle, PlotId::new(495), ours, 100);
             let d = religious(w, B, UnitKind::Apostle, PlotId::new(494), theirs, 1);
-            {
-                w.grant_unit_promotion(d, promotion("martyr").index());
-            };
+            w.grant_unit_promotion(d, promotion("martyr").index());
             (a, d, china)
         });
         let target = PlotId::new(494);
@@ -231,9 +225,7 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
             .unwrap()
             .0;
         let apostle = religious(w, A, UnitKind::Apostle, SITE, ours, 30);
-        {
-            w.grant_unit_promotion(apostle, promotion("heathen_conversion").index());
-        };
+        w.grant_unit_promotion(apostle, promotion("heathen_conversion").index());
         let warrior = spawn_at(w, barb, UnitKind::Warrior, WEST);
         let captive = spawn_at(w, barb, UnitKind::Builder, WEST);
         w.record_capture(captive, B);
@@ -279,17 +271,15 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
             .unwrap()
             .kind;
         w.complete_wonder(wonder, city, WEST);
+        for p in r
+            .promotions
+            .iter()
+            .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
         {
-            for p in r
-                .promotions
-                .iter()
-                .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
-            {
-                if ![martyr, orator, debater].contains(&p.kind) {
-                    w.record_promotion(A, (p.kind, 2));
-                }
+            if ![martyr, orator, debater].contains(&p.kind) {
+                w.record_promotion(A, (p.kind, 2));
             }
-        };
+        }
         city
     });
     let before = sim.state().rng().gameplay.call_count();
@@ -352,9 +342,7 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
         let (mut sim, a) = position(|w, _, _, ours, theirs| {
             let from = PlotId::new(495);
             if trained {
-                {
-                    w.grant_tech(A, r.embark_tech.unwrap())
-                };
+                w.grant_tech(A, r.embark_tech.unwrap());
             }
             if start_at_sea {
                 w.set_terrain(from, Terrain::Coast, false);

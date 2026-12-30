@@ -416,10 +416,8 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
         let attacker = spawn(w, A, inq, 8);
         w.set_unit_religion(attacker, Some(first));
         let defender = spawn(w, B, inq, 9);
-        {
-            w.set_unit_religion(defender, Some(second));
-            w.set_unit_hp(defender, 94)
-        };
+        w.set_unit_religion(defender, Some(second));
+        w.set_unit_hp(defender, 94);
         // This third religious unit belongs to B but flanks for A.
         let flank = spawn(w, B, UnitKind::Missionary, 10);
         w.set_unit_religion(flank, Some(first));
@@ -469,10 +467,8 @@ fn theological_pressure_uses_the_winners_final_plot_after_checking_military_esco
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
             w.set_unit_religion(attacker, Some(faith));
-            {
-                w.set_unit_religion(defender, Some(other));
-                w.set_unit_hp(defender, 1)
-            };
+            w.set_unit_religion(defender, Some(other));
+            w.set_unit_hp(defender, 1);
             if escorted {
                 spawn(w, B, UnitKind::Warrior, 8);
             }
@@ -537,21 +533,19 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
             w.set_city_population(city, 5);
             w.add_city_religion_pressure(city, rival, 400);
             let unit = spawn(w, A, kind, 8);
-            {
-                w.set_unit_religion(unit, Some(faith));
-                w.set_unit_hp(unit, 73);
-                w.set_unit_charges(unit, 1);
-                if let Some(key) = promotion {
-                    w.grant_unit_promotion(
-                        unit,
-                        r.promotions
-                            .iter()
-                            .find(|p| p.key == key)
-                            .unwrap()
-                            .kind
-                            .index(),
-                    );
-                }
+            w.set_unit_religion(unit, Some(faith));
+            w.set_unit_hp(unit, 73);
+            w.set_unit_charges(unit, 1);
+            if let Some(key) = promotion {
+                w.grant_unit_promotion(
+                    unit,
+                    r.promotions
+                        .iter()
+                        .find(|p| p.key == key)
+                        .unwrap()
+                        .kind
+                        .index(),
+                );
             };
             (unit, city, faith, rival)
         });

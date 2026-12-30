@@ -17,9 +17,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .kind;
             w.set_met(A, B);
-            {
-                w.grant_civic(B, rules.district(kind).prereq_civic.unwrap())
-            };
+            w.grant_civic(B, rules.district(kind).prereq_civic.unwrap());
             economy::complete_item(
                 w,
                 city,
@@ -39,13 +37,11 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .kind;
             w.add_city_building(city, market);
-            w.add_city_building_plot_entry(city, (market, plot(15)));
-            {
-                w.grant_tech(
-                    B,
-                    rules.unit(c6_core::UnitKind::Spearman).prereq_tech.unwrap(),
-                )
-            };
+            w.add_city_building_plot(city, market, plot(15));
+            w.grant_tech(
+                B,
+                rules.unit(c6_core::UnitKind::Spearman).prereq_tech.unwrap(),
+            );
             w.recruit_spy(
                 A,
                 Spy {

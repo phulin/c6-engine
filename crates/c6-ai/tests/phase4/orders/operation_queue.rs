@@ -172,15 +172,13 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
         w.link_escort(other, unit);
         w.set_improvement_by(plot(4), c6_core::ImprovementKind::Farm, Some(A));
         w.set_improvement_pillaged(plot(4), true);
-        {
-            w.set_unit_standing_order(
-                unit,
-                StandingOrder::MoveTo {
-                    destination: plot(6),
-                    allow_attack: false,
-                },
-            )
-        };
+        w.set_unit_standing_order(
+            unit,
+            StandingOrder::MoveTo {
+                destination: plot(6),
+                allow_attack: false,
+            },
+        );
         w.set_unit_standing_order(other, StandingOrder::Sleep);
         (unit, other)
     });

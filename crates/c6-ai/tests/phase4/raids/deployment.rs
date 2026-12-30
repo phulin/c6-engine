@@ -13,9 +13,7 @@ fn report(city: CityId) -> ScoutReport {
 fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     w.set_active_player(C);
     w.grant_tech(C, TechKind::Sailing);
-    {
-        w.grant_tech(C, TechKind::Shipbuilding)
-    };
+    w.grant_tech(C, TechKind::Shipbuilding);
     let city = found(w, A, 3);
     found(w, B, 22);
     w.place_camp(plot(16), 1);
@@ -366,11 +364,9 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
             let (tribe, scout) = camp(w, 18, 16);
             w.set_unit_movement(scout, MovementPoints::ZERO);
             let unit = spawn(w, C, UnitKind::Archer, 9);
-            {
-                w.set_unit_tribe(unit, Some(tribe));
-                w.set_unit_movement(unit, MovementPoints::from_whole(steps));
-                w.set_unit_movement_start(unit, w.unit(unit).movement);
-            };
+            w.set_unit_tribe(unit, Some(tribe));
+            w.set_unit_movement(unit, MovementPoints::from_whole(steps));
+            w.set_unit_movement_start(unit, w.unit(unit).movement);
             let turn = w.state().turn();
             w.set_tribe_last_recruit(tribe, fresh.then_some(turn));
             w.launch_tribe_expedition(
@@ -388,11 +384,9 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
                 // A spent team member can spot an opponent even though only the
                 // archer can make an attack from the original team's rear.
                 let other = spawn(w, C, UnitKind::Warrior, 13);
-                {
-                    w.set_unit_tribe(other, Some(tribe));
-                    w.set_unit_movement(other, MovementPoints::ZERO);
-                    w.set_unit_attacks_remaining(other, 0);
-                };
+                w.set_unit_tribe(other, Some(tribe));
+                w.set_unit_movement(other, MovementPoints::ZERO);
+                w.set_unit_attacks_remaining(other, 0);
                 w.add_tribe_expedition_member(tribe, other);
             }
             for x in 2..=16 {
@@ -663,9 +657,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
             w.set_active_player(C);
             let city = found(w, A, 3);
             let home = found(w, C, 15);
-            {
-                w.grant_tech(C, TechKind::Shipbuilding)
-            };
+            w.grant_tech(C, TechKind::Shipbuilding);
             let unit = spawn(w, C, UnitKind::Warrior, 9);
             w.set_city_identity_independent(
                 home,

@@ -154,9 +154,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             .unwrap()
             .kind;
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
-        {
-            w.grant_tech(host, r.unit(UnitKind::Spearman).prereq_tech.unwrap())
-        };
+        w.grant_tech(host, r.unit(UnitKind::Spearman).prereq_tech.unwrap());
         refresh(&mut w);
         let mut sim = restore(w.state());
         dispatch(&mut sim, actor, host);
@@ -168,13 +166,11 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         espionage::settle(&mut w, actor);
         let late = spawn_at(&mut w, actor, UnitKind::Warrior, positions[1]);
         for id in [early, late] {
-            {
-                w.set_unit_xp(id, w.unit(id).xp_for_next_level());
-                if held {
-                    w.set_unit_movement(id, MovementPoints::ZERO);
-                }
-                w.set_unit_attacks_remaining(id, 0);
-            };
+            w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+            if held {
+                w.set_unit_movement(id, MovementPoints::ZERO);
+            }
+            w.set_unit_attacks_remaining(id, 0);
         }
         refresh(&mut w);
         let mut sim = restore(w.state());

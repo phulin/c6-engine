@@ -50,37 +50,25 @@ fn setup() -> (Simulator, CityId, PlotId) {
     for id in [A, B] {
         w.set_lifetime_culture(id, 3_000_000);
     }
-    {
-        w.set_congress_next_session(370);
-    };
-    {
-        for t in &r.techs {
-            if !t.repeatable {
-                w.grant_tech(A, t.kind);
-            }
+    w.set_congress_next_session(370);
+    for t in &r.techs {
+        if !t.repeatable {
+            w.grant_tech(A, t.kind);
         }
-        for c in &r.civics {
-            if !c.repeatable {
-                w.grant_civic(A, c.kind);
-            }
+    }
+    for c in &r.civics {
+        if !c.repeatable {
+            w.grant_civic(A, c.kind);
         }
-    };
-    {
-        w.set_current_civic(A, None);
-        w.set_gold(A, 3_000_000);
-        w.set_resource_stock(
-            A,
-            c6_core::ResourceKind::new((ResourceKind::Aluminum.index()) as u16),
-            30,
-        );
-    };
+    }
+    w.set_current_civic(A, None);
+    w.set_gold(A, 3_000_000);
+    w.set_strategic_stock(A, ResourceKind::Aluminum, 30);
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
-    {
-        w.set_governor_earned(A, g, 1 | title.bit() | title.prerequisites());
-        w.set_governor_assignment(A, g, city);
-        w.add_governor_site(A, g, city, 5);
-    };
+    w.set_governor_earned(A, g, 1 | title.bit() | title.prerequisites());
+    w.set_governor_assignment(A, g, city);
+    w.add_governor_site(A, g, city, 5);
     w.add_city_building(
         city,
         r.buildings

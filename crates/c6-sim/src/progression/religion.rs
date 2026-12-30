@@ -740,10 +740,8 @@ pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
         world.delay_unit_death(id);
     } else {
         crate::movement::orders::clear(world, id, true);
-        {
-            world.spend_unit_charge(id);
-            world.set_unit_movement(id, MovementPoints::ZERO);
-        };
+        world.spend_unit_charge(id);
+        world.set_unit_movement(id, MovementPoints::ZERO);
     }
 }
 

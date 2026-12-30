@@ -299,13 +299,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         civic(w, "nationalism");
         civic(w, "mobilization");
         w.grant_tech(A, TechKind::IronWorking);
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                45,
-            )
-        };
+        w.set_strategic_stock(A, ResourceKind::Iron, 45);
         city
     });
     let army = Formation {
@@ -388,16 +382,8 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             w.add_city_building(city, building("military_academy"));
             civic(w, "nationalism");
             civic(w, "mobilization");
-            {
-                w.grant_tech(A, TechKind::IronWorking);
-            };
-            {
-                w.set_resource_stock(
-                    A,
-                    c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                    iron,
-                );
-            };
+            w.grant_tech(A, TechKind::IronWorking);
+            w.set_strategic_stock(A, ResourceKind::Iron, iron);
             city
         });
         for kind in [UnitKind::Warrior, UnitKind::Swordsman] {

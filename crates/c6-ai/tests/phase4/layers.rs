@@ -122,9 +122,7 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
             let source = spawn(w, B, kind, 11);
             w.set_unit_religion(mover, Some(first));
             if kind != UnitKind::Warrior {
-                {
-                    w.set_unit_religion(source, Some(if same { first } else { second }))
-                };
+                w.set_unit_religion(source, Some(if same { first } else { second }));
             }
             mover
         });
@@ -231,9 +229,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.set_unit_religion(own, Some(mine));
         w.set_unit_religion(foreign, Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
-        {
-            w.add_congress_agenda_issue(c6_sim::state::congress::Issue::WorldReligion);
-        };
+        w.add_congress_agenda_issue(c6_sim::state::congress::Issue::WorldReligion);
         (spawn(w, A, UnitKind::Warrior, 9), own, foreign, faith)
     });
     let cmd = Command::Combat(CombatOrder::Occupy(unit, Occupation::Condemn));
@@ -383,9 +379,7 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         w.set_unit_religion(attacker, Some(second));
         w.set_unit_religion(defender, Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
-        {
-            w.add_congress_agenda_issue(c6_sim::state::congress::Issue::WorldReligion);
-        };
+        w.add_congress_agenda_issue(c6_sim::state::congress::Issue::WorldReligion);
         (attacker, second)
     });
     let forecast = |sim: &Simulator| {

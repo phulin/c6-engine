@@ -118,9 +118,7 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, site, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
     let other = lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
-    {
-        w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService)
-    };
+    w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService);
     let train = |city| {
         Command::City(CityOrder::Produce {
             append: false,
@@ -355,9 +353,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
         })
         .unwrap();
     w.claim_plot_for_city(city, plot);
-    {
-        w.grant_tech(CHINA, TechKind::Rocketry)
-    };
+    w.grant_tech(CHINA, TechKind::Rocketry);
     economy::complete_item(
         &mut w,
         city,
@@ -507,12 +503,10 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
         };
         let base = preview(w.state());
-        {
-            w.push_congress_resolution(crate::state::congress::Resolution {
-                target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
-                support: true,
-            });
-        };
+        w.add_congress_resolution(crate::state::congress::Resolution {
+            target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
+            support: true,
+        });
         let pact = preview(w.state());
         assert_eq!(pact.turns, 16);
         assert!(pact.chances.unwrap().success > base.chances.unwrap().success);

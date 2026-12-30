@@ -155,9 +155,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for owner in [ROME, QIN] {
-        {
-            w.grant_civic(owner, c6_core::CivicKind::CivilService)
-        };
+        w.grant_civic(owner, c6_core::CivicKind::CivilService);
     }
     w.set_met(ROME, QIN);
     w.set_alliance_points(ROME, QIN, 320);

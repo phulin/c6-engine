@@ -235,12 +235,10 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
         let mut sim = edit(&returned, |w| {
             w.set_turn(returned.state().turn() + 1);
             for &id in units {
-                {
-                    w.set_unit_movement(id, MovementPoints::from_whole(2));
-                    w.set_unit_acted(id, false);
-                    w.set_unit_has_moved(id, false);
-                    w.set_unit_attacks_remaining(id, 1);
-                };
+                w.set_unit_movement(id, MovementPoints::from_whole(2));
+                w.set_unit_acted(id, false);
+                w.set_unit_has_moved(id, false);
+                w.set_unit_attacks_remaining(id, 1);
             }
         });
         let mut moved = false;

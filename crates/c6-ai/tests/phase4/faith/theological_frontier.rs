@@ -25,9 +25,7 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
         let a = religious(w, A, inquisitor, WEST, ours, 100);
         let same = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
         let d = religious(w, B, UnitKind::Apostle, SITE, theirs, 100);
-        {
-            w.grant_unit_promotion(d, promotion("debater").index());
-        };
+        w.grant_unit_promotion(d, promotion("debater").index());
         (a, d, same)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -145,9 +143,7 @@ fn martyr_on_attack_loses_carried_pressure_before_the_winners_conversion() {
     let (mut sim, (a, d, city, ours, theirs)) = position(|w, city, _, ours, theirs| {
         let a = religious(w, A, UnitKind::Apostle, WEST, theirs, 1);
         let d = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
-        {
-            w.grant_unit_promotion(a, promotion("martyr").index());
-        };
+        w.grant_unit_promotion(a, promotion("martyr").index());
         w.add_city_pressure_q8(city, theirs, 251 * 256 + 13);
         (a, d, city, ours, theirs)
     });
@@ -207,10 +203,8 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
                 Some(theirs)
             );
             let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
-            {
-                w.grant_unit_promotion(a, promotion("pilgrim").index());
-                w.set_unit_charges(a, 1);
-            };
+            w.grant_unit_promotion(a, promotion("pilgrim").index());
+            w.set_unit_charges(a, 1);
             w.set_unit_deferred_charges(a, 3);
             let landmark = r
                 .natural_wonders

@@ -55,9 +55,7 @@ fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
         found(w, A, 1);
         found(w, B, 15);
         w.set_met(A, B);
-        {
-            w.grant_tech(A, r.embark_tech.unwrap())
-        };
+        w.grant_tech(A, r.embark_tech.unwrap());
         for p in w
             .state()
             .board()
@@ -186,9 +184,7 @@ fn a_stranded_carrier_cannot_receive_a_patrol_at_an_illegal_location() {
     let (mut sim, (city, carrier, plane)) = scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        {
-            w.grant_civic(A, c6_core::CivicKind::EarlyEmpire)
-        };
+        w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
         w.set_gold(A, 50000);
         w.set_terrain(plot(3), Terrain::Coast, false);
         let carrier = spawn(w, B, UnitKind::AircraftCarrier, 3);

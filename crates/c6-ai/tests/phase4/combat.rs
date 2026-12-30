@@ -11,11 +11,9 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
         found(w, B, 19);
         let warrior = spawn(w, A, UnitKind::Warrior, 5);
         let rock = spawn(w, A, band, 6);
-        {
-            w.grant_unit_promotion(warrior, PromotionKind::Battlecry.index());
-            w.set_unit_level(warrior, 1);
-            w.set_unit_xp(warrior, 45);
-        };
+        w.grant_unit_promotion(warrior, PromotionKind::Battlecry.index());
+        w.set_unit_level(warrior, 1);
+        w.set_unit_xp(warrior, 45);
         w.set_unit_xp(rock, 15);
         (warrior, rock)
     });
@@ -72,13 +70,9 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             found(w, B, 20);
             let a = spawn(w, A, UnitKind::Warrior, 6);
             let b = spawn(w, A, UnitKind::Warrior, 7);
-            {
-                w.set_unit_formation(a, initial);
-                w.grant_unit_promotion(a, PromotionKind::Battlecry.index());
-            };
-            {
-                w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
-            };
+            w.set_unit_formation(a, initial);
+            w.grant_unit_promotion(a, PromotionKind::Battlecry.index());
+            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
             (a, b)
         });
         let cmd = Command::Unit(UnitOrder::MergeUnits {
@@ -248,10 +242,8 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 19);
-                {
-                    w.grant_civic(A, CivicKind::Nationalism);
-                    w.grant_civic(A, CivicKind::Mobilization);
-                };
+                w.grant_civic(A, CivicKind::Nationalism);
+                w.grant_civic(A, CivicKind::Mobilization);
                 if r.unit(kind).domain == c6_rules::Domain::Sea {
                     for x in [6, 7] {
                         w.set_terrain(plot(x), Terrain::Coast, false);
@@ -259,10 +251,8 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
                 }
                 let a = spawn(w, A, kind, 6);
                 let b = spawn(w, A, kind, 7);
-                {
-                    w.set_unit_formation(a, rank);
-                    w.set_unit_charges(a, prior);
-                };
+                w.set_unit_formation(a, rank);
+                w.set_unit_charges(a, prior);
                 w.set_unit_charges(b, other);
                 (a, b)
             });

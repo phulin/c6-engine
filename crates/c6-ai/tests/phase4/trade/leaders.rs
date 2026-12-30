@@ -5,9 +5,7 @@ use c6_rules::{Age, Channel, Era, Leader, TargetKind, Unlock, training::Training
 use c6_sim::{modifiers::Evaluation, progression::ages};
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
-    {
-        w.set_leader(A, Some(leader));
-    };
+    w.set_leader(A, Some(leader));
     {
         for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
             match u {
@@ -57,35 +55,31 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
             ],
             |w| {
                 let t = setup(w, 8);
+                for k in [
+                    TechKind::Mining,
+                    TechKind::Pottery,
+                    TechKind::Sailing,
+                    TechKind::Writing,
+                ]
+                .into_iter()
+                .take(lead)
                 {
-                    for k in [
-                        TechKind::Mining,
-                        TechKind::Pottery,
-                        TechKind::Sailing,
-                        TechKind::Writing,
-                    ]
-                    .into_iter()
-                    .take(lead)
-                    {
-                        w.grant_tech(B, k);
-                    }
-                    for k in [
-                        CivicKind::CodeOfLaws,
-                        CivicKind::Craftsmanship,
-                        CivicKind::ForeignTrade,
-                        CivicKind::StateWorkforce,
-                    ]
-                    .into_iter()
-                    .take(4 - lead)
-                    {
-                        w.grant_civic(B, k);
-                    }
-                };
+                    w.grant_tech(B, k);
+                }
+                for k in [
+                    CivicKind::CodeOfLaws,
+                    CivicKind::Craftsmanship,
+                    CivicKind::ForeignTrade,
+                    CivicKind::StateWorkforce,
+                ]
+                .into_iter()
+                .take(4 - lead)
+                {
+                    w.grant_civic(B, k);
+                }
                 for _ in 0..6 {
-                    {
-                        w.change_repeated_techs(B, 1);
-                        w.change_repeated_civics(B, 1);
-                    };
+                    w.change_repeated_techs(B, 1);
+                    w.change_repeated_civics(B, 1);
                 }
                 t
             },
@@ -173,9 +167,7 @@ fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_
     let redcoat = unit("english_redcoat");
     let (sim, first) = scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Victoria);
-        {
-            w.grant_tech(A, r.unit(redcoat).prereq_tech.unwrap())
-        };
+        w.grant_tech(A, r.unit(redcoat).prereq_tech.unwrap());
         for (x, c) in [(2, 1), (7, 2), (12, 2), (17, 3), (22, 4)] {
             w.set_continent(plot(x), c);
         }
@@ -262,12 +254,10 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             let city = found(w, A, x);
             let site = plot(x + 1);
             w.set_terrain(site, Terrain::Coast, false);
-            {
-                w.grant_tech(A, TechKind::Sailing);
-                w.grant_tech(A, TechKind::Shipbuilding);
-                if x == 10 {
-                    w.grant_civic(A, CivicKind::Mercantilism);
-                }
+            w.grant_tech(A, TechKind::Sailing);
+            w.grant_tech(A, TechKind::Shipbuilding);
+            if x == 10 {
+                w.grant_civic(A, CivicKind::Mercantilism);
             };
             complete(
                 w,

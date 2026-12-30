@@ -124,14 +124,12 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         } else {
             build
         };
-        {
-            w.grant_tech(
-                B,
-                r.building(BuildingKind::CoalPowerPlant)
-                    .prereq_tech
-                    .unwrap(),
-            )
-        };
+        w.grant_tech(
+            B,
+            r.building(BuildingKind::CoalPowerPlant)
+                .prereq_tech
+                .unwrap(),
+        );
         let mut sim = restore(&s);
         checkpoint(
             &mut sim,
@@ -166,9 +164,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         );
         w.set_active_player(A);
         w.set_turn(301);
-        {
-            w.set_congress_agenda(vec![Issue::GlobalEnergyTreaty, Issue::UrbanDevelopment]);
-        };
+        w.set_congress_agenda(vec![Issue::GlobalEnergyTreaty, Issue::UrbanDevelopment]);
         let mut sim = restore(&s);
         for actor in [A, B] {
             checkpoint(
@@ -192,9 +188,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         w.set_turn(331);
-        {
-            w.set_congress_agenda(vec![Issue::TradeTreaty]);
-        };
+        w.set_congress_agenda(vec![Issue::TradeTreaty]);
         let mut sim = restore(&s);
         for actor in [A, B] {
             submit(&mut sim, actor);

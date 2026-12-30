@@ -272,10 +272,8 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     let relic = w.state().cities().get(city).unwrap().works[3];
     assert_eq!(relic.slot.venue, Venue::Building(gallery));
     w.remove_unit(apostle);
-    {
-        w.set_dedication(ROME, PenBrushAndVoice);
-        w.set_dedication(ROME, WishYouWereHere);
-    };
+    w.set_dedication(ROME, PenBrushAndVoice);
+    w.set_dedication(ROME, WishYouWereHere);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     let before = w

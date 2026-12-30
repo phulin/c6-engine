@@ -144,9 +144,7 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
         found(w, B, 18);
         w.set_war(A, B, true);
         let scout = spawn(w, B, UnitKind::Scout, 6);
-        {
-            w.grant_unit_promotion(scout, camo.index());
-        };
+        w.grant_unit_promotion(scout, camo.index());
         (spawn(w, A, UnitKind::Horseman, 4), scout)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -267,7 +265,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             let city = found(w, B, 4);
             w.set_war(A, B, true);
             w.set_city_outer_max_hp(city, 100);
-            w.set_city_strikes_remaining(city, 1);
+            w.set_city_strikes(city, 1);
             w.set_city_outer_hp(city, 100);
             if blocked {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
@@ -327,9 +325,7 @@ fn sentry_ignores_woods_and_rainforest_but_not_hills() {
                 w.set_feature(plot(5), feature);
                 let scout = spawn(w, A, UnitKind::Scout, 4);
                 if promoted {
-                    {
-                        w.grant_unit_promotion(scout, sentry.index());
-                    };
+                    w.grant_unit_promotion(scout, sentry.index());
                 }
             });
             let viewer = PlayerView::from_simulator(&sim, A).unwrap();
@@ -374,9 +370,7 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
                     spawn(w, B, naval("submarine"), 6)
                 } else {
                     let id = spawn(w, B, UnitKind::Scout, 6);
-                    {
-                        w.grant_unit_promotion(id, camo.index());
-                    };
+                    w.grant_unit_promotion(id, camo.index());
                     id
                 };
                 (detector, hidden)

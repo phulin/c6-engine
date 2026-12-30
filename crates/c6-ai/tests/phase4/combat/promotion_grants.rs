@@ -80,10 +80,8 @@ fn full_sight_discovery_has_one_source_and_promotion_sight_precedes_xp_unlock() 
         found(w, B, 20);
         w.set_natural_wonder(plot(9), wonder);
         let unit = spawn(w, A, UnitKind::Scout, 6);
-        {
-            w.set_unit_xp(unit, 15);
-            w.grant_unit_promotion(unit, spyglass.parents[0].index());
-        };
+        w.set_unit_xp(unit, 15);
+        w.grant_unit_promotion(unit, spyglass.parents[0].index());
         unit
     });
     sim.execute(
@@ -113,17 +111,9 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
-        {
-            w.grant_tech(A, c6_core::TechKind::IronWorking);
-        };
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((c6_core::ResourceKind::Iron.index()) as u16),
-                40,
-            );
-            w.set_gold(A, 100_000);
-        };
+        w.grant_tech(A, c6_core::TechKind::IronWorking);
+        w.set_strategic_stock(A, c6_core::ResourceKind::Iron, 40);
+        w.set_gold(A, 100_000);
         spawn(w, B, UnitKind::Warrior, 4);
         spawn(w, A, UnitKind::Warrior, 3)
     });
@@ -132,17 +122,15 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
     let mut state = sim.snapshot();
     let unit = state.players().get(A).unwrap().units[0];
     assert_eq!(state.unit_grants(unit).experience_percent, 1);
-    {
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_movement(unit, MovementPoints::from_whole(2));
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_attacks_remaining(unit, 1);
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_acted(unit, false);
-    };
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_movement(unit, MovementPoints::from_whole(2));
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_attacks_remaining(unit, 1);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(unit, false);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,

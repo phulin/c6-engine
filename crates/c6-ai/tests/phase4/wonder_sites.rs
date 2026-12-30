@@ -81,11 +81,9 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         w.set_feature(plot(3), Feature::Woods);
         w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w.state(), city, k, 3));
-        {
-            w.grant_tech(A, TechKind::Mining);
-            w.grant_tech(A, rules.resource(ResourceKind::Wheat).harvest.unwrap().tech);
-            w.grant_tech(A, TechKind::Writing);
-        };
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, rules.resource(ResourceKind::Wheat).harvest.unwrap().tech);
+        w.grant_tech(A, TechKind::Writing);
         (city, other)
     });
     let item = site(k, 3);
@@ -323,16 +321,14 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_terrain(plot(6), Terrain::Grassland, false);
         w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
-        {
-            w.grant_tech(
-                A,
-                stock_rules()
-                    .resource(ResourceKind::Wheat)
-                    .harvest
-                    .unwrap()
-                    .tech,
-            )
-        };
+        w.grant_tech(
+            A,
+            stock_rules()
+                .resource(ResourceKind::Wheat)
+                .harvest
+                .unwrap()
+                .tech,
+        );
         (home, neighbor, rival)
     });
     set(&mut sim, home, site(k, 5));
@@ -770,9 +766,7 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         let city = found(w, A, 4);
         found(w, B, 17);
         unlock(w, A, artemis);
-        {
-            w.grant_tech(A, TechKind::BronzeWorking)
-        };
+        w.grant_tech(A, TechKind::BronzeWorking);
         w.grant_tech(A, TechKind::Writing);
         w.claim_plot_for_city(city, plot(6));
         w.claim_plot_for_city(city, plot(7));

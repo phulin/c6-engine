@@ -44,10 +44,8 @@ fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, plots[0], None);
-    {
-        w.set_unit_level(guard, 2);
-        w.set_unit_hp(guard, 1);
-    };
+    w.set_unit_level(guard, 2);
+    w.set_unit_hp(guard, 1);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plots[0], None);
     w.link_escort(guard, builder);
     let attacker = spawn_unit(&mut w, CHINA, UnitKind::Warrior, home, None);
@@ -164,9 +162,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     )
     .unwrap();
     w.move_unit(veteran, plots[0]);
-    {
-        w.grant_tech(ROME, c6_core::TechKind::Archery)
-    };
+    w.grant_tech(ROME, c6_core::TechKind::Archery);
     w.set_gold(ROME, 100000);
     assert_eq!(
         w.state()
@@ -198,10 +194,8 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     let other = spawn_unit(&mut w, ROME, UnitKind::Archer, plots[1], None);
     // Place an already activated resting unit beside the fresh upgrade.
     // Only the resting unit heals on the wrap before Stats reads its HP.
-    {
-        w.set_unit_hp(other, 51);
-        w.set_unit_eligible_to_heal(other, true);
-    };
+    w.set_unit_hp(other, 51);
+    w.set_unit_eligible_to_heal(other, true);
     let water = (0..w.state().board().plot_count())
         .map(|i| PlotId::new(i as u32))
         .find(|&p| w.state().board().is_navigable_water(p))
@@ -277,7 +271,7 @@ fn dead_attacker_takes_precedence_over_city_damage_and_battery_credits_its_owner
         city,
         ProductionItem::Building(c6_core::BuildingKind::AncientWalls),
     );
-    w.set_city_strikes_remaining(city, 1);
+    w.set_city_strikes(city, 1);
     let mut sim = resume(&s, CHINA, 1);
     replay(
         &mut sim,
@@ -327,10 +321,8 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
         .unwrap()
         .land_military_strength;
     let corps = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[0], None);
-    {
-        w.set_unit_formation(corps, MilitaryFormation::Corps);
-        w.set_unit_hp(corps, 51);
-    };
+    w.set_unit_formation(corps, MilitaryFormation::Corps);
+    w.set_unit_hp(corps, 51);
     let water = w
         .state()
         .board()

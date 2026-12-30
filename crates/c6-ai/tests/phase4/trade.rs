@@ -22,11 +22,9 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
                 fraction: 0,
             },
         );
-        {
-            w.set_trade_capacity(owner, 2);
-            w.set_current_tech(owner, Some(TechKind::Rocketry));
-            w.set_current_civic(owner, Some(rules.civics.last().unwrap().kind));
-        };
+        w.set_trade_capacity(owner, 2);
+        w.set_current_tech(owner, Some(TechKind::Rocketry));
+        w.set_current_civic(owner, Some(rules.civics.last().unwrap().kind));
     }
     (start, dest, spawn(w, A, UnitKind::Trader, 2))
 }
@@ -237,9 +235,7 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
                 }
             }
             if water {
-                {
-                    w.grant_tech(A, rules.unit(UnitKind::Trader).early_embark.unwrap())
-                };
+                w.grant_tech(A, rules.unit(UnitKind::Trader).early_embark.unwrap());
             } else {
                 for x in [3, 11] {
                     w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
@@ -320,9 +316,7 @@ fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_o
 #[test]
 fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
-        {
-            w.set_leader(A, Some(c6_rules::Leader::GenghisKhan))
-        };
+        w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
         setup(w, 8)
     });
     let visibility = |sim: &Simulator| {
@@ -375,9 +369,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
 fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_for_each_endpoint() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         for owner in [A, B] {
-            {
-                w.set_leader(owner, Some(c6_rules::Leader::Poundmaker))
-            };
+            w.set_leader(owner, Some(c6_rules::Leader::Poundmaker));
         }
         let t = setup(w, 12);
         w.set_improvement(plot(11), ImprovementKind::Camp);
@@ -483,9 +475,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
     let r = stock_rules();
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        {
-            w.set_dedication(A, c6_rules::Dedication::ReformTheCoinage);
-        };
+        w.set_dedication(A, c6_rules::Dedication::ReformTheCoinage);
         economy::complete_item(
             w,
             t.1,
@@ -529,9 +519,7 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
     ] {
         let (sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let result = setup(w, 6);
-            {
-                w.grant_tech(A, r.unit(UnitKind::Trader).early_embark.unwrap())
-            };
+            w.grant_tech(A, r.unit(UnitKind::Trader).early_embark.unwrap());
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if p != plot(2) && p != plot(6) {

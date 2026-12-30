@@ -10,9 +10,7 @@ pub(super) fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    {
-        w.grant_unit_promotion(id, k.index());
-    };
+    w.grant_unit_promotion(id, k.index());
 }
 pub(super) fn strength(
     w: &WorldMut<'_>,
@@ -159,7 +157,7 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
             let city = found(w, A, 3);
             found(w, B, 12);
             w.set_war(A, B, true);
-            w.set_city_strikes_remaining(city, 1);
+            w.set_city_strikes(city, 1);
             w.set_city_outer_hp(city, 100);
             w.set_city_outer_max_hp(city, 100);
             let target = spawn(w, B, UnitKind::Archer, 5);
@@ -284,9 +282,7 @@ fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
         learn(w, b, "square");
         assert_eq!(scores(w), [x, y]);
         for id in [A, B] {
-            {
-                w.grant_civic(id, r.flanking_civic.unwrap())
-            };
+            w.grant_civic(id, r.flanking_civic.unwrap());
         }
         assert_eq!(scores(w), [x + 4, y + 4]);
         w.set_unit_embarked(flank, true);
@@ -302,9 +298,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             if shore {
                 w.set_terrain(plot(4), Terrain::Coast, false);
                 w.set_unit_embarked(unit, true);
-                {
-                    w.grant_tech(A, r.embark_tech.unwrap())
-                };
+                w.grant_tech(A, r.embark_tech.unwrap());
             } else {
                 w.set_river(plot(4), c6_core::Direction::East);
             }

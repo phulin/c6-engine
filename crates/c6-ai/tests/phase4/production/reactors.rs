@@ -256,9 +256,7 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
             let other = w.state().players().get(B).unwrap().cities[0];
             plant(w, other, BuildingKind::NuclearPowerPlant, 16);
             plant(w, city, BuildingKind::NuclearPowerPlant, 3);
-            {
-                w.set_reactor_ages(21)
-            };
+            w.set_reactor_ages(21);
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) == ticket).unwrap();
         assert_eq!(
@@ -298,28 +296,24 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
             plant(w, city, k, 3);
             w.pillage_building(city, k);
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            {
-                w.propose_competition(Competition {
-                    kind: ClimateAccords,
-                    stage: Stage::Active,
-                    start: 1,
-                    end: 31,
-                    entrants: vec![Entrant {
-                        player: B,
-                        score: 0,
-                    }],
-                });
-            };
+            w.propose_competition(Competition {
+                kind: ClimateAccords,
+                stage: Stage::Active,
+                start: 1,
+                end: 31,
+                entrants: vec![Entrant {
+                    player: B,
+                    score: 0,
+                }],
+            });
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            {
-                w.add_competition_entrant_at(
-                    0,
-                    Entrant {
-                        player: A,
-                        score: 0,
-                    },
-                );
-            };
+            w.add_competition_entrant_at(
+                0,
+                Entrant {
+                    player: A,
+                    score: 0,
+                },
+            );
             city
         });
         let available = PlayerView::from_simulator(&sim, A)
@@ -347,11 +341,9 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         // The final turn of production cannot spend the building after the
         // competition has ended, even if the queue was loaded from a save.
         let mut state = sim.snapshot();
-        {
-            state
-                .world_mut(&mut c6_sim::SimRuntime::setup())
-                .set_competition_stage_at(0, Stage::Completed);
-        };
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_competition_stage_at(0, Stage::Completed);
         let mut expired = Simulator::from_snapshot(state);
         assert_ne!(credit(&mut expired, city, 100), Some(item));
         assert!(expired.state().cities().get(city).unwrap().has_building(k));

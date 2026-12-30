@@ -28,11 +28,9 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
             let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
             let worker = linked.then(|| spawn_at(w, A, UnitKind::Builder, p.sea));
             for unit in std::iter::once(guard).chain(worker) {
-                {
-                    w.set_unit_embarked(unit, true);
-                    w.set_unit_movement(unit, Mp::from_whole(4));
-                    w.set_unit_movement_start(unit, w.unit(unit).movement);
-                };
+                w.set_unit_embarked(unit, true);
+                w.set_unit_movement(unit, Mp::from_whole(4));
+                w.set_unit_movement_start(unit, w.unit(unit).movement);
             }
             (guard, worker)
         });

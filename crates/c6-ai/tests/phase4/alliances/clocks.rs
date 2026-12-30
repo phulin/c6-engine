@@ -46,18 +46,12 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         for (owner, x, leader) in [(A, 3, Leader::Trajan), (B, 15, Leader::QinShiHuang)] {
             found(w, owner, x);
-            {
-                w.set_leader(owner, Some(leader));
-                w.grant_civic(owner, CivicKind::CivilService);
-                w.grant_civic(owner, CivicKind::EarlyEmpire);
-            };
-            {
-                w.set_gold(owner, 10000);
-            };
+            w.set_leader(owner, Some(leader));
+            w.grant_civic(owner, CivicKind::CivilService);
+            w.grant_civic(owner, CivicKind::EarlyEmpire);
+            w.set_gold(owner, 10000);
         }
-        {
-            w.grant_civic(A, CivicKind::DiplomaticService)
-        };
+        w.grant_civic(A, CivicKind::DiplomaticService);
         w.grant_tech(B, TechKind::Sailing);
         w.set_met(A, B);
         w.set_alliance_points(A, B, 316);

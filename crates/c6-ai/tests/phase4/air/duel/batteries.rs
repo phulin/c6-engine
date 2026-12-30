@@ -45,7 +45,7 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
     let city = lifecycle::apply_found_city(w, A, settler, site, "Watch".into());
     w.set_city_outer_max_hp(city, 400);
     w.set_city_outer_hp(city, 400);
-    w.set_city_strikes_remaining(city, 1);
+    w.set_city_strikes(city, 1);
     w.set_highest_ranged_strength(A, 85);
     (city, reef, deck)
 }
@@ -126,12 +126,10 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
                 let drone = spawn_at(w, B, kind("drone"), reef);
                 w.link_escort(target, drone);
                 w.set_unit_embarked(drone, true);
-                {
-                    w.set_unit_embarked(target, true);
-                    w.set_unit_formation(target, MilitaryFormation::Corps);
-                    w.set_unit_fuel_penalty(target, 5);
-                    w.set_unit_hp(target, 50);
-                };
+                w.set_unit_embarked(target, true);
+                w.set_unit_formation(target, MilitaryFormation::Corps);
+                w.set_unit_fuel_penalty(target, 5);
+                w.set_unit_hp(target, 50);
             }
             (city, reef, target)
         });

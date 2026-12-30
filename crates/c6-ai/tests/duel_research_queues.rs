@@ -249,14 +249,10 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     let mut w = state.world_mut(&mut context);
     let techs = w.state().technology_node(t).prereqs;
     let civics = w.state().civic_node(c).prereqs;
-    {
-        w.set_techs(A, techs);
-        w.set_civics(A, civics);
-    };
-    {
-        w.grant_tech(A, t.kind);
-        w.grant_civic(A, c.kind);
-    };
+    w.set_techs(A, techs);
+    w.set_civics(A, civics);
+    w.grant_tech(A, t.kind);
+    w.grant_civic(A, c.kind);
     s = Simulator::from_snapshot(state);
     s.execute(A, research).unwrap();
     s.execute(A, culture).unwrap();
@@ -328,10 +324,8 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    {
-        w.set_science_overflow(A, 2500);
-        w.set_culture_overflow(A, 2000);
-    };
+    w.set_science_overflow(A, 2500);
+    w.set_culture_overflow(A, 2000);
     let mut replay =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
     let mut live = Simulator::from_snapshot(s);

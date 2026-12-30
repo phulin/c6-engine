@@ -18,10 +18,8 @@ fn equip(w: &mut WorldMut<'_>, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    {
-        w.clear_active_policies(A);
-        w.add_active_policy(A, kind);
-    };
+    w.clear_active_policies(A);
+    w.add_active_policy(A, kind);
 }
 
 #[test]
@@ -172,12 +170,8 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
             assert_eq!(bonus(&w, city, Train(UnitKind::Slinger)), n);
             assert_eq!(bonus(&w, city, Train(UnitKind::Archer)), 50);
         }
-        {
-            w.clear_active_policies(A);
-        };
-        {
-            w.set_pantheon(A, Some(forge));
-        };
+        w.clear_active_policies(A);
+        w.set_pantheon(A, Some(forge));
         for (kind, n) in [
             (UnitKind::Slinger, 25),
             (UnitKind::BatteringRam, 25),

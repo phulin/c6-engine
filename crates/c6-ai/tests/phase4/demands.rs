@@ -227,16 +227,8 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
 fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     let (s, _) = partners();
     let mut s = grant(&s, A, |w| {
-        {
-            w.set_resource_stock(
-                B,
-                c6_core::ResourceKind::new((ResourceKind::Horses.index()) as u16),
-                9,
-            )
-        };
-        {
-            w.add_free_luxury(B, ResourceKind::Silk, 2)
-        };
+        w.set_strategic_stock(B, ResourceKind::Horses, 9);
+        w.add_free_luxury(B, ResourceKind::Silk, 2);
         economy::reconcile_luxury_amenities(w);
     });
     for k in [ResourceKind::Horses, ResourceKind::Silk] {
@@ -263,15 +255,7 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     .unwrap();
     let mut stale = grant(&s, B, |w| w.set_free_luxuries(B, Vec::new()));
     reject(&mut stale, B, accept());
-    let mut stale = grant(&s, B, |w| {
-        {
-            w.set_resource_stock(
-                A,
-                c6_core::ResourceKind::new((ResourceKind::Iron.index()) as u16),
-                50,
-            )
-        }
-    });
+    let mut stale = grant(&s, B, |w| w.set_strategic_stock(A, ResourceKind::Iron, 50));
     reject(&mut stale, B, accept());
     let mut s = switch(&s, B);
     s.execute(B, accept()).unwrap();

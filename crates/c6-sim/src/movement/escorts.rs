@@ -18,11 +18,9 @@ pub(crate) fn finish_preserving_activity(world: &mut crate::WorldMut<'_>, id: Un
 
 fn finish_member(world: &mut crate::WorldMut<'_>, id: UnitId, processed: bool) {
     let spent = !world.state().units().get(id).unwrap().movement.is_zero();
-    {
-        world.set_unit_movement(id, Mp::ZERO);
-        world.set_unit_acted(id, world.unit(id).acted_this_turn | (processed));
-        world.set_unit_has_moved(id, world.unit(id).has_moved | (spent));
-    };
+    world.set_unit_movement(id, Mp::ZERO);
+    world.set_unit_acted(id, world.unit(id).acted_this_turn | (processed));
+    world.set_unit_has_moved(id, world.unit(id).has_moved | (spent));
     // BuildRoute can start with no movement. FinishMoves then does nothing.
     if spent {
         for other in world.state().escort_group(id).others(id) {
@@ -183,13 +181,11 @@ fn refresh(w: &mut crate::WorldMut<'_>, member: UnitId, joining: Option<UnitId>,
             (Some(id) != joining && u.has_moved) || below_maximum(r, s, u, super::NavView::Actual)
         });
     for id in group.members() {
-        {
-            w.set_unit_has_moved(id, moved);
-            // A fresh formation may have lost an allowance bonus.
-            // Its first-step exemption uses the synchronized balance.
-            if !moved {
-                w.set_unit_movement_start(id, w.unit(id).movement);
-            }
+        w.set_unit_has_moved(id, moved);
+        // A fresh formation may have lost an allowance bonus.
+        // Its first-step exemption uses the synchronized balance.
+        if !moved {
+            w.set_unit_movement_start(id, w.unit(id).movement);
         };
     }
 }

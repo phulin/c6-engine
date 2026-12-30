@@ -14,30 +14,26 @@ fn site(key: &str) -> ImprovementKind {
         .kind
 }
 fn grant_tech(w: &mut WorldMut<'_>, key: &str) {
-    {
-        w.grant_tech(
-            A,
-            stock_rules()
-                .techs
-                .iter()
-                .find(|t| t.key == key)
-                .unwrap()
-                .kind,
-        )
-    };
+    w.grant_tech(
+        A,
+        stock_rules()
+            .techs
+            .iter()
+            .find(|t| t.key == key)
+            .unwrap()
+            .kind,
+    );
 }
 fn grant_civic(w: &mut WorldMut<'_>, key: &str) {
-    {
-        w.grant_civic(
-            A,
-            stock_rules()
-                .civics
-                .iter()
-                .find(|c| c.key == key)
-                .unwrap()
-                .kind,
-        )
-    };
+    w.grant_civic(
+        A,
+        stock_rules()
+            .civics
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .kind,
+    );
 }
 fn legal(w: &WorldMut<'_>, builder: UnitId, kind: ImprovementKind) -> bool {
     economy::can_build_improvement(stock_rules(), w.state(), A, builder, kind).is_ok()
@@ -144,9 +140,7 @@ fn visible_resources_override_terrain_and_feature_rows_without_revealing_hidden_
         w.set_resource(p, ResourceKind::Iron);
         assert!(legal(w, u, ImprovementKind::Farm));
         assert!(!legal(w, u, ImprovementKind::Mine));
-        {
-            w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap())
-        };
+        w.grant_tech(A, r.resource(ResourceKind::Iron).reveal_tech.unwrap());
         assert!(!legal(w, u, ImprovementKind::Farm));
         assert!(legal(w, u, ImprovementKind::Mine));
         w.set_feature(p, Feature::Woods);

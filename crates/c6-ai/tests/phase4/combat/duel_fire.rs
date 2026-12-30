@@ -63,24 +63,20 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
             w.set_war(A, B, true);
             w.set_route(plot(4), tier);
             w.set_route(plot(5), tier);
-            {
-                w.set_active_policies(
-                    A,
-                    vec![
-                        r.policies
-                            .iter()
-                            .find(|p| p.key == "logistics")
-                            .unwrap()
-                            .kind,
-                    ],
-                )
-            };
+            w.set_active_policies(
+                A,
+                vec![
+                    r.policies
+                        .iter()
+                        .find(|p| p.key == "logistics")
+                        .unwrap()
+                        .kind,
+                ],
+            );
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             if full {
-                {
-                    w.set_unit_movement(gun, MovementPoints::from_whole(3));
-                    w.set_unit_movement_start(gun, w.unit(gun).movement);
-                };
+                w.set_unit_movement(gun, MovementPoints::from_whole(3));
+                w.set_unit_movement_start(gun, w.unit(gun).movement);
             }
             spawn(w, A, UnitKind::Scout, 8);
             gun
@@ -333,16 +329,12 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             found(w, A, if city { 5 } else { 1 });
             found(w, B, 16);
             w.set_war(A, B, true);
-            {
-                w.grant_tech(A, c6_core::TechKind::Shipbuilding)
-            };
+            w.grant_tech(A, c6_core::TechKind::Shipbuilding);
             w.set_terrain(plot(4), Terrain::Coast, false);
             let gun = spawn(w, A, UnitKind::Catapult, 4);
-            {
-                w.set_unit_embarked(gun, true);
-                w.set_unit_movement(gun, MovementPoints::from_whole(moves));
-                w.set_unit_movement_start(gun, w.unit(gun).movement);
-            };
+            w.set_unit_embarked(gun, true);
+            w.set_unit_movement(gun, MovementPoints::from_whole(moves));
+            w.set_unit_movement_start(gun, w.unit(gun).movement);
             if expert {
                 veteran(w, gun, &["crew_weapons", "shells", "expert_crew"]);
             }
