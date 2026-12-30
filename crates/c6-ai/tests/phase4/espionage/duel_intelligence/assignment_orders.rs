@@ -209,9 +209,7 @@ fn unavailable_orders_do_not_disclose_hidden_cities_or_foreign_agents() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
-        w.update_player_sight(actor, |p, _, _| {
-            p.discovered.remove(plot.index());
-        });
+        w.set_plot_discovered(actor, plot, false);
         let sim = restore(&state);
         let error = |order| {
             check(&sim, actor, order, false);

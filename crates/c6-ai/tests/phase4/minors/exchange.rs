@@ -157,9 +157,7 @@ fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog()
     let mut unseen = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = unseen.world_mut(&mut context);
-    w.update_player_sight(C, |p, _, _| {
-        p.visible.remove(plot(9).index());
-    });
+    w.set_plot_visible(C, plot(9), false);
     w.set_feature(plot(9), c6_rules::Feature::Woods);
     let fog = Simulator::from_snapshot(unseen);
     let vf = PlayerView::from_simulator(&fog, C).unwrap();

@@ -228,12 +228,10 @@ mod tests {
         w.set_resource(PlotId::new(1), c6_core::ResourceKind::Iron);
         w.set_resource(PlotId::new(2), c6_core::ResourceKind::Horses);
         w.set_resource(PlotId::new(3), c6_core::ResourceKind::Iron);
-        w.update_player_sight(BARB, |p, _, _| {
-            for j in 1..=2 {
-                p.discovered.insert(j);
-                p.surveyed_without_resources.insert(j);
-            }
-        });
+        for j in 1..=2 {
+                w.set_plot_discovered(BARB, c6_core::PlotId::new((j) as u32), true);
+                w.set_resource_survey(BARB, c6_core::PlotId::new((j) as u32), true);
+            };
         share_research(&mut w, BARB);
         let p = w.state().players().get(BARB).unwrap();
         assert_eq!(p.remembered[1].resource, c6_core::ResourceKind::Iron);

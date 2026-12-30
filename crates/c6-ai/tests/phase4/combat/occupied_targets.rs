@@ -184,8 +184,7 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
         plot: to,
     });
     let mut fog = sim.snapshot();
-    fog.world_mut(&mut c6_sim::SimRuntime::setup())
-        .update_player_sight(A, |p, _, _| p.visible.clear());
+    fog.world_mut(&mut c6_sim::SimRuntime::setup()).clear_visible(A);
     let hidden = Simulator::from_snapshot(fog);
     let v = PlayerView::from_simulator(&hidden, A).unwrap();
     assert!(v.visible_field_target(to).is_none());

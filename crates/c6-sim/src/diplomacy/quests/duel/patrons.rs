@@ -151,11 +151,10 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
         .unwrap();
     w.move_unit(survivor, inside);
     // The provider previously scouted the frontier. Expulsion only searches revealed land.
-    w.update_player_sight(BOLOGNA, |s, b, _| {
-        for p in b.geometry().neighborhood(inside, 4) {
-            s.discovered.insert(p.index());
-        }
-    });
+    let plots: Vec<_> = w.board().geometry().neighborhood(inside, 4).collect();
+    for p in plots {
+        w.set_plot_discovered(BOLOGNA, p, true);
+    }
     war::declare_agreed(&mut w, ROME, CHINA, WarCause::Surprise);
     assert!(w.state().is_at_war(BOLOGNA, MOHENJO));
     assert!(diplomacy::can_send_envoy(w.state(), CHINA, BOLOGNA).is_ok());

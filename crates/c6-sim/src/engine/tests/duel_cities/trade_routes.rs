@@ -22,10 +22,8 @@ fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
 fn survey(w: &mut WorldMut<'_>, plots: impl Iterator<Item = PlotId>) {
     for p in plots {
         let m = visibility::snapshot_plot_for_player(stock_rules(), w.state(), ROME, p);
-        w.update_player_sight(ROME, |s, _, _| {
-            s.discovered.insert(p.index());
-            s.remembered[p.index()] = m;
-        });
+        w.set_plot_discovered(ROME, p, true);
+            w.set_remembered_plot(ROME, p, m);
     }
 }
 
@@ -158,11 +156,9 @@ fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
         c.trading_posts.insert(ROME.index());
     });
     for visible in [false, true] {
-        w.update_player_sight(ROME, |p, _, _| {
-            if visible {
-                p.visible.insert(row(7).index());
-            }
-        });
+        if visible {
+                w.set_plot_visible(ROME, row(7), true);
+            };
         assert!(reachable(&w));
     }
     w.set_war(ROME, CHINA, true);
@@ -186,13 +182,9 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
         active: true,
         expires: 30,
     });
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.insert(row(10).index());
-    });
+    w.set_plot_visible(ROME, row(10), true);
     let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(row(10).index());
-    });
+    w.set_plot_visible(ROME, row(10), false);
     let offer = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&market))
         .unwrap();
@@ -535,13 +527,9 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     policy(&mut w, CHINA, "letters_of_marque");
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.insert(row(10).index());
-    });
+    w.set_plot_visible(ROME, row(10), true);
     let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(row(10).index());
-    });
+    w.set_plot_visible(ROME, row(10), false);
     policy(&mut w, ROME, "wisselbanken");
     policy(&mut w, ROME, "letters_of_marque");
     policy(&mut w, ROME, "trade_confederation");

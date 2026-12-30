@@ -91,11 +91,9 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     for record in &targets {
         let plot = record.plot;
         let memory = visibility::snapshot_plot_for_player(r, w.state(), BOLOGNA, plot);
-        w.update_player_sight(BOLOGNA, |p, _, _| {
-            p.visible.remove(plot.index());
-            p.discovered.insert(plot.index());
-            p.remembered[plot.index()] = memory;
-        });
+        w.set_plot_visible(BOLOGNA, plot, false);
+            w.set_plot_discovered(BOLOGNA, plot, true);
+            w.set_remembered_plot(BOLOGNA, plot, memory);
     }
     for (i, (civic, resource)) in [(a.history, a.antiquity), (a.heritage, a.shipwreck)]
         .into_iter()

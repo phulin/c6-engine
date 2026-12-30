@@ -17,11 +17,9 @@ fn setup(w: &mut WorldMut<'_>) {
             .insert(leader.district(DistrictKind::Aqueduct).index());
     });
     w.set_leader(B, Some(Leader::QinShiHuang));
-    w.update_player_sight(A, |p, b, _| {
-        for i in 0..b.plot_count() {
-            p.discovered.insert(i);
-        }
-    });
+    for i in 0..w.board().plot_count() {
+            w.set_plot_discovered(A, c6_core::PlotId::new((i) as u32), true);
+        };
 }
 
 #[test]

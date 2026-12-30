@@ -60,9 +60,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
     w.set_improvement(plot, c6_core::ImprovementKind::MissileSilo);
     w.set_war(CHINA, ROME, true);
     w.edit_arsenal(CHINA, |a| a.weapons = [1, 0]);
-    w.update_player_sight(CHINA, |p, _, _| {
-        p.discovered.insert(target.index());
-    });
+    w.set_plot_discovered(CHINA, target, true);
     let rt = SimRuntime::rebuild(w.state());
     let attack = Strike {
         launcher: Launcher::Silo(plot),

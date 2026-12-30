@@ -435,11 +435,9 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         w.set_pantheon(p0, Some(BeliefId::GodOfCraftsmen));
         let prophet = w.spawn_unit(mk(p0, UnitKind::GreatProphet, hs_plot, 1));
         w.set_met(p0, p1);
-        w.update_player_sight(p0, |p, b, _| {
-            for i in 0..b.plot_count() {
-                p.discovered.insert(i);
-            }
-        });
+        for i in 0..w.board().plot_count() {
+                w.set_plot_discovered(p0, c6_core::PlotId::new((i) as u32), true);
+            };
         (p0, p1, trader, prophet, c1)
     };
     let _ = p1;

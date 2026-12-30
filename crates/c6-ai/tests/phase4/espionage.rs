@@ -19,9 +19,7 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         {
             w.grant_civic(A, c6_core::CivicKind::DiplomaticService);
         };
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(plot(16).index());
-        });
+        w.set_plot_discovered(A, plot(16), true);
         let spy = ProductionItem::Unit(UnitKind::Spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
         economy::complete_item(w, home, spy);
@@ -427,9 +425,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
         found(w, C, 14);
         let city = found(w, minor, 20);
         w.set_met(A, minor);
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(plot(20).index());
-        });
+        w.set_plot_discovered(A, plot(20), true);
         w.edit_spies(A, |agents| agents.push(Some(Default::default())));
         w.add_envoys(A, minor, 4);
         w.add_envoys(B, minor, 5);

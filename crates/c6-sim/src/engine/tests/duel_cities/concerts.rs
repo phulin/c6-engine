@@ -135,14 +135,10 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     w.move_unit(unit, from);
     // Promotion spent the movement. A known adjacent venue can still be
     // evaluated, but the current command must remain unavailable.
-    w.update_player_sight(ROME, |p, _, _| {
-        p.discovered.remove(venue.index());
-    });
+    w.set_plot_discovered(ROME, venue, false);
     assert!(preview(r, w.state(), ROME, unit, venue).is_none());
     assert!(!nearby_activation_plots(r, w.state(), ROME, unit, 1).any(|q| q == venue));
-    w.update_player_sight(ROME, |p, _, _| {
-        p.discovered.insert(venue.index());
-    });
+    w.set_plot_discovered(ROME, venue, true);
     assert!(nearby_activation_plots(r, w.state(), ROME, unit, 1).any(|q| q == venue));
     assert!(!nearby_activation_plots(r, w.state(), ROME, unit, 0).any(|q| q == venue));
     assert_eq!(

@@ -42,9 +42,7 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
     let roman = w.state().players().get(ROME).unwrap();
     assert!(!roman.tech_boosts.contains(TechKind::Writing.index()));
     let target = w.state().cities().get(capital(&w, CHINA)).unwrap().plot;
-    w.update_player_sight(MOHENJO, |p, _, _| {
-        p.discovered.insert(target.index());
-    });
+    w.set_plot_discovered(MOHENJO, target, true);
     let plot = w.state().cities().get(capital(&w, BOLOGNA)).unwrap().plot;
     spawn_unit(&mut w, BOLOGNA, UnitKind::Archer, plot, None);
     w.edit_player(ROME, |player| player.set_gold(1_000_000));
@@ -329,9 +327,7 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
     objective(&mut w, ROME, BOLOGNA, Quest::Eureka(TechKind::Writing));
     w.add_envoys(ROME, MOHENJO, 2);
     let target = w.state().cities().get(capital(&w, CHINA)).unwrap().plot;
-    w.update_player_sight(MOHENJO, |p, _, _| {
-        p.discovered.insert(target.index());
-    });
+    w.set_plot_discovered(MOHENJO, target, true);
     let mut context = crate::SimRuntime::setup();
     diplomacy::give_free_envoy(&mut state.world_with_rules(r, &mut context), ROME, MOHENJO);
     assert_eq!(state.effective_envoys(ROME, MOHENJO), 4);

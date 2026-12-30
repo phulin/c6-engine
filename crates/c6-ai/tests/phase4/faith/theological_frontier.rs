@@ -121,10 +121,7 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
             + r.building(BuildingKind::Temple).yields.faith)
             / 100;
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .update_player_sight(A, |p, _, _| {
-            p.visible.remove(SITE.index());
-        });
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_plot_visible(A, SITE, false);
     let fog = Simulator::from_snapshot(s);
     let v = PlayerView::from_simulator(&fog, A).unwrap();
     let restricted = v

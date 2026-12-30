@@ -549,10 +549,8 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        s.discovered.remove(goal.index());
-        s.visible.remove(goal.index());
-    });
+    w.set_plot_discovered(actor, goal, false);
+        w.set_plot_visible(actor, goal, false);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let exposure = &[0; 108][..];
     let path = q
@@ -767,9 +765,7 @@ fn projected_enemy_goal(visible: bool, known_only: bool) {
     };
     spawn_unit(&mut w, PlayerId::new(1), kind, destination, None);
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |p, _, _| {
-        p.discovered.insert(destination.index());
-    });
+    w.set_plot_discovered(actor, destination, true);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
         visible,
@@ -966,10 +962,8 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     let unit = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        s.visible.remove(coast.index());
-        s.discovered.remove(coast.index());
-    });
+    w.set_plot_visible(actor, coast, false);
+        w.set_plot_discovered(actor, coast, false);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let step = q.ordered(unit, coast, Policy::MOVE).unwrap()[0];
     assert_eq!((step.embarked, step.remaining), (true, Mp::ZERO));
@@ -1010,10 +1004,8 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
         let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, start, None);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        w.update_player_sight(actor, |s, _, _| {
-            s.visible.remove(coast.index());
-            s.discovered.remove(coast.index());
-        });
+        w.set_plot_visible(actor, coast, false);
+            w.set_plot_discovered(actor, coast, false);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         assert_eq!(
             q.ordered(unit, coast, Policy::PROJECTED).unwrap()[0].plot,
@@ -1052,9 +1044,7 @@ fn exploration_prices_woods_cleared_in_fog() {
     });
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        s.visible.remove(goal.index());
-    });
+    w.set_plot_visible(actor, goal, false);
     w.set_feature(goal, Feature::None);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let path = q
@@ -1083,12 +1073,10 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
     });
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        for p in [middle, goal] {
-            s.discovered.remove(p.index());
-            s.visible.remove(p.index());
-        }
-    });
+    for p in [middle, goal] {
+            w.set_plot_discovered(actor, p, false);
+            w.set_plot_visible(actor, p, false);
+        };
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let issued = q
         .ordered(scout, goal, Policy::explore(false, false))
@@ -1139,10 +1127,8 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
-        w.update_player_sight(actor, |s, _, _| {
-            s.discovered.remove(middle.index());
-            s.visible.remove(middle.index());
-        });
+        w.set_plot_discovered(actor, middle, false);
+            w.set_plot_visible(actor, middle, false);
         let unit = w.state().units().get(scout).unwrap();
         let target = if city { middle } else { goal };
         let path = search::move_to(r, w.state(), &mut rt, unit, target).unwrap();
@@ -1177,10 +1163,8 @@ fn barbarian_exploration_prices_hidden_city_control() {
     });
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        s.discovered.remove(city.index());
-        s.visible.remove(city.index());
-    });
+    w.set_plot_discovered(actor, city, false);
+        w.set_plot_visible(actor, city, false);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let path = q
         .ordered(scout, goal, Policy::explore(false, false))
@@ -1207,9 +1191,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
     let captive = spawn_unit(&mut w, actor, UnitKind::Settler, escort_start, None);
     w.link_escort(guard, captive);
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        s.visible.remove(post.index());
-    });
+    w.set_plot_visible(actor, post, false);
     w.claim_plot_for_city(city, post);
     crate::economy::complete_item(
         &mut w,
@@ -1265,15 +1247,13 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
-        w.update_player_sight(actor, |s, _, _| {
-            assert!(s.visible.contains(enemy.index()));
+        assert!(w.state().players().get(actor).unwrap().visible.contains(enemy.index()));
             for (p, discovered) in [(middle, known_middle), (goal, known_goal)] {
-                s.visible.remove(p.index());
+                w.set_plot_visible(actor, p, false);
                 if !discovered {
-                    s.discovered.remove(p.index());
+                    w.set_plot_discovered(actor, p, false);
                 }
-            }
-        });
+            };
         let unit = w.state().units().get(scout).unwrap();
         let path = search::move_to(r, w.state(), &mut rt, unit, goal).unwrap();
         assert_eq!(path[0].plot, middle);
@@ -2080,12 +2060,10 @@ fn routes_price_roads_built_in_fog() {
     });
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    w.update_player_sight(actor, |s, _, _| {
-        for p in [middle, goal] {
-            assert!(s.discovered.contains(p.index()));
-            s.visible.remove(p.index());
-        }
-    });
+    for p in [middle, goal] {
+            assert!(w.state().players().get(actor).unwrap().discovered.contains(p.index()));
+            w.set_plot_visible(actor, p, false);
+        };
     for p in [middle, goal] {
         w.set_route(p, c6_core::RouteTier::Ancient);
     }
@@ -2295,9 +2273,7 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
     );
     for visible in [true, false] {
         if !visible {
-            w.update_player_sight(actor, |s, _, _| {
-                s.visible.remove(city.index());
-            });
+            w.set_plot_visible(actor, city, false);
         }
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         assert_eq!(q.capture_risk()[hill.index()], 0);
@@ -2370,9 +2346,7 @@ fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
     crate::visibility::refresh_all(&mut w);
     for visible in [true, false] {
         if !visible {
-            w.update_player_sight(actor, |s, _, _| {
-                s.visible.remove(plot.index());
-            });
+            w.set_plot_visible(actor, plot, false);
         }
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         let risk = q.civilian_danger();

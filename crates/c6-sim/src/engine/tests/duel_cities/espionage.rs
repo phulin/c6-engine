@@ -32,9 +32,7 @@ fn contact(w: &mut WorldMut<'_>, who: PlayerId) -> CityId {
     let city = capital(w.state(), who);
     let plot = w.state().cities().get(city).unwrap().plot;
     w.set_met(ROME, who);
-    w.update_player_sight(ROME, |p, _, _| {
-        p.discovered.insert(plot.index());
-    });
+    w.set_plot_discovered(ROME, plot, true);
     city
 }
 
@@ -629,9 +627,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     let center = w.state().cities().get(city).unwrap().plot;
     recruit(&mut w, CHINA);
     w.set_met(CHINA, ROME);
-    w.update_player_sight(CHINA, |p, _, _| {
-        p.discovered.insert(center.index());
-    });
+    w.set_plot_discovered(CHINA, center, true);
     w.set_active_player(CHINA);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, dispatch(0, city)).unwrap();

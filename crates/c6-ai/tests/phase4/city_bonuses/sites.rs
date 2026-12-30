@@ -407,13 +407,9 @@ fn named_district_adjacencies_cross_borders_and_resource_adjacencies_follow_reve
         assert_eq!(tile(w.state(), p).science, 400);
         w.set_improvement(p, site(Caguana));
         w.set_resource(plot(5), ResourceKind::Wheat);
-        w.update_player_sight(A, |s, _, _| {
-            s.discovered.remove(plot(5).index());
-        });
+        w.set_plot_discovered(A, plot(5), false);
         assert_eq!(tile(w.state(), p).culture, 200);
-        w.update_player_sight(A, |s, _, _| {
-            s.discovered.insert(plot(5).index());
-        });
+        w.set_plot_discovered(A, plot(5), true);
         assert_eq!(tile(w.state(), p).culture, 300);
         civic(w, "exploration");
         assert_eq!(tile(w.state(), p).culture, 500);

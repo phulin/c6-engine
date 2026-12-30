@@ -214,9 +214,7 @@ fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
         let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
         w.edit_arsenal(A, |a| a.weapons = [1, 0]);
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(target.index());
-        });
+        w.set_plot_discovered(A, target, true);
         (bomber, patrol, target)
     });
     let launch = Strike {

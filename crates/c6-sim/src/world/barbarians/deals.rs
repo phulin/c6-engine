@@ -389,9 +389,7 @@ mod tests {
         w.set_treasury_precise(actor, 50 * 6400 - 25, 0);
         assert!(bribe(w.state()).is_none());
         w.set_treasury(actor, 10000, 0);
-        w.update_player_sight(actor, |p, _, _| {
-            p.visible.remove(CAMP.index());
-        });
+        w.set_plot_visible(actor, CAMP, false);
         w.remember_plot(
             actor,
             CAMP,

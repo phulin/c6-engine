@@ -3,13 +3,9 @@ use c6_core::{DistrictKind, ResourceKind, TechKind};
 
 pub(super) fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::ForeignMarket {
     let plot = w.state().cities().get(port).unwrap().plot;
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.insert(plot.index());
-    });
+    w.set_plot_visible(ROME, plot, true);
     let market = trade::ForeignMarket::observe(w.rules(), w.state(), origin, port).unwrap();
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(plot.index());
-    });
+    w.set_plot_visible(ROME, plot, false);
     serde_json::from_slice(&serde_json::to_vec(&market).unwrap()).unwrap()
 }
 
@@ -199,18 +195,14 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
         );
         assert!(!trade::Search::new(r, w.state(), ROME).connected(origin, inland));
         if visible {
-            w.update_player_sight(ROME, |p, _, _| {
-                p.visible.insert(row(10).index());
-            });
+            w.set_plot_visible(ROME, row(10), true);
             survey(&mut w, std::iter::once(row(10)));
             assert!(
                 crate::economy::trade::Search::new(r, w.state(), ROME)
                     .bid(origin, port, Some(&market))
                     .is_none()
             );
-            w.update_player_sight(ROME, |p, _, _| {
-                p.visible.remove(row(10).index());
-            });
+            w.set_plot_visible(ROME, row(10), false);
         } else {
             visibility::survey_world(&mut w, ROME);
         }

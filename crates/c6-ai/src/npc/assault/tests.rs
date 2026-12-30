@@ -65,10 +65,8 @@ fn setup(sim: &Simulator, actor: PlayerId) -> (Simulator, CityId) {
             unit.plot = plot;
             w.spawn_unit(unit);
         }
-        w.update_player_sight(actor, |vis, _, _| {
-            vis.discovered.insert(site.index());
-            vis.visible.remove(site.index());
-        });
+        w.set_plot_discovered(actor, site, true);
+            w.set_plot_visible(actor, site, false);
     });
     (sim, id)
 }
@@ -262,12 +260,10 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
                 movable_on: turn,
             })
         });
-        w.update_player_sight(actor, |vis, _, _| {
-            vis.visible.remove(center.index());
-            vis.discovered.remove(center.index());
-            vis.visible.insert(plot.index());
-            vis.discovered.insert(plot.index());
-        });
+        w.set_plot_visible(actor, center, false);
+            w.set_plot_discovered(actor, center, false);
+            w.set_plot_visible(actor, plot, true);
+            w.set_plot_discovered(actor, plot, true);
     });
     let mut npc = NpcDriver::new();
     let first = observe(&mut npc, &sim);
@@ -282,10 +278,8 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
     assert!(!first.connected(key));
     let sim = edit(&sim, |w| {
         w.set_turn(turn + 1);
-        w.update_player_sight(actor, |vis, _, _| {
-            vis.visible.remove(plot.index());
-            vis.discovered.insert(center.index());
-        });
+        w.set_plot_visible(actor, plot, false);
+            w.set_plot_discovered(actor, center, true);
     });
     let next = observe(&mut npc, &sim);
     let r = next.reports.iter().find(|r| r.key == key).unwrap();

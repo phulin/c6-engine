@@ -373,10 +373,9 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
         crate::economy::envoys::lost_patronage(world, old, pid);
     }
     crate::diplomacy::opinion::religious_contact_changed(world, pid);
-    world.update_player_sight(pid, |p, _, _| {
-        p.visible.clear();
-        p.detection.clear();
-    });
+    world.clear_visible(pid);
+    world.clear_detection(pid);
+    world.reconcile_post_reports(pid, false);
     for i in contested.iter_ones() {
         let minor = PlayerId::from_index(i);
         if let Some(patron) = world.state().suzerain(minor) {

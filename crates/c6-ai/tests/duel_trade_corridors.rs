@@ -30,13 +30,11 @@ fn reveal(w: &mut WorldMut<'_>, actor: PlayerId) {
             )
         })
         .collect();
-    w.update_player_sight(actor, |p, _, _| {
-        for (i, memory) in memories.iter().copied().enumerate() {
-            p.discovered.insert(i);
-            p.visible.insert(i);
-            p.remembered[i] = memory;
-        }
-    });
+    for (i, memory) in memories.iter().copied().enumerate() {
+            w.set_plot_discovered(actor, c6_core::PlotId::new((i) as u32), true);
+            w.set_plot_visible(actor, c6_core::PlotId::new((i) as u32), true);
+            w.set_remembered_plot(actor, c6_core::PlotId::new((i) as u32), memory);
+        };
 }
 
 fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) {
@@ -144,9 +142,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let market: trade::ForeignMarket = bincode::deserialize(&saved).unwrap();
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
-        w.update_player_sight(b, |p, _, _| {
-            p.visible.remove(center.index());
-        });
+        w.set_plot_visible(b, center, false);
         let sim = reload(w.state());
         let v = PlayerView::from_simulator(&sim, b).unwrap();
         let bid = v.trade_search().bid(home, dest, Some(&market)).unwrap();
@@ -185,9 +181,7 @@ fn quotes_follow_the_live_path_and_reverse_edge_through_fog() {
     faster_rails(&mut w, &path);
     reveal(&mut w, ROME);
     let hidden = path[path.len() / 2];
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(hidden.index());
-    });
+    w.set_plot_visible(ROME, hidden, false);
     let quote = |s: &GameState| {
         let sim = reload(s);
         let v = PlayerView::from_simulator(&sim, ROME).unwrap();

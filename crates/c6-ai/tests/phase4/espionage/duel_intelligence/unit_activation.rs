@@ -195,10 +195,8 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_turn(27);
-        w.update_player_sight(barb, |p, _, _| {
-            p.discovered.clear();
-            p.discovered.insert(enemy.index());
-        });
+        w.clear_discovered(barb);
+            w.set_plot_discovered(barb, enemy, true);
         // Rome crosses a round boundary before the roll. Stage an agent
         // with sources and Guerrilla Leader, then ensure every opening
         // draw through the mission clears the resulting threshold of 9.

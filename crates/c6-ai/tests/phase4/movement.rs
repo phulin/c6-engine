@@ -128,9 +128,7 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
                     .unwrap());
         };
 
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(plot(7).index());
-        });
+        w.set_plot_discovered(A, plot(7), true);
         (
             spawn(w, A, UnitKind::MilitaryEngineer, 2),
             spawn(w, A, UnitKind::Warrior, 2),

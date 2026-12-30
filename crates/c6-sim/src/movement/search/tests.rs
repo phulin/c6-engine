@@ -37,12 +37,10 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             .in_radius(start, 6)
             .map(|(p, _)| p)
             .collect();
-        w.update_player_sight(actor, |p, _, _| {
-            for plot in &nearby {
-                p.visible.insert(plot.index());
-                p.discovered.insert(plot.index());
-            }
-        });
+        for plot in &nearby {
+                w.set_plot_visible(actor, *plot, true);
+                w.set_plot_discovered(actor, *plot, true);
+            };
         let mut nav = Navigation::default();
         for mp in [256, 257, 512, 768, 1024] {
             w.edit_unit(id, |u| {
@@ -126,11 +124,9 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
         let mut paths = PathScratch::default();
         for radius in [2, 5, 9] {
             let seen: Vec<_> = geom.in_radius(start, radius).map(|(p, _)| p).collect();
-            w.update_player_sight(actor, |p, _, _| {
-                for plot in &seen {
-                    p.discovered.insert(plot.index());
-                }
-            });
+            for plot in &seen {
+                    w.set_plot_discovered(actor, *plot, true);
+                };
             let s = w.state();
             let rt = SimRuntime::rebuild(s);
             let u = s.units().get(id).unwrap();

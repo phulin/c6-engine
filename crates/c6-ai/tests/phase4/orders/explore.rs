@@ -186,10 +186,8 @@ fn first_move_explores_current_region_before_closer_other_land() {
                 continue;
             }
             let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, tile);
-            w.update_player_sight(A, |p, _, _| {
-                p.remembered[tile.index()] = m;
-                p.discovered.insert(tile.index());
-            });
+            w.set_remembered_plot(A, tile, m);
+                w.set_plot_discovered(A, tile, true);
         }
         id
     });
@@ -241,9 +239,7 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         spawn(w, A, UnitKind::Scout, 4);
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(3 * 24 + 12);
-        });
+        w.set_plot_discovered(A, c6_core::PlotId::new((3 * 24 + 12) as u32), true);
         w.edit_climate(|c| {
             let d = &mut c.disasters;
             for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {

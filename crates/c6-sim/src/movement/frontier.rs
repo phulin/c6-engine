@@ -312,10 +312,8 @@ mod tests {
                 let mut w = state.world_mut(&mut context);
                 let center = w.state().units().get(units[0]).unwrap().plot;
                 if n == 0 {
-                    w.update_player_sight(actor, |p, _, _| {
-                        p.visible.clear();
-                        p.discovered.clear();
-                    });
+                    w.clear_visible(actor);
+                        w.clear_discovered(actor);
                 }
                 let plots: Vec<_> = w
                     .state()

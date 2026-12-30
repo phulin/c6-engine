@@ -19,12 +19,10 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
             )
         })
         .collect();
-    w.update_player_sight(C, |player, _, _| {
-        for &(p, m) in &corridor {
-            player.discovered.insert(p.index());
-            player.remembered[p.index()] = m;
-        }
-    });
+    for &(p, m) in &corridor {
+            w.set_plot_discovered(C, p, true);
+            w.set_remembered_plot(C, p, m);
+        };
     w.edit_player(C, |p| {
         p.set_current_tech(Some(c6_core::TechKind::Rocketry));
     });

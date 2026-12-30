@@ -253,7 +253,7 @@ pub(crate) fn reveal(w: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) {
         if id == actor {
             crate::visibility::reveal_resource(w, id, r.resource(resource));
         } else {
-            crate::visibility::refresh_resource(w, id, r.resource(resource), |_| {});
+            crate::visibility::refresh_resource(w, id, r.resource(resource));
         }
     }
 }

@@ -135,7 +135,7 @@ pub(crate) fn reveal_resource(
     resource: &c6_rules::ResourceDef,
 ) {
     let mut owned = Vec::new();
-    refresh_resource(w, actor, resource, |plot| owned.push(plot));
+    owned.extend(refresh_resource(w, actor, resource));
     // XP2 fires the plot signal before sending the owner notification.
     // A nested Eureka may itself complete another technology.
     for plot in owned {
@@ -150,20 +150,28 @@ pub(crate) fn refresh_resource(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     resource: &c6_rules::ResourceDef,
-    mut owned: impl FnMut(PlotId),
-) {
-    w.update_player_sight(actor, |p, board, _| {
+) -> Vec<PlotId> {
+    let mut updates = Vec::new();
+    if let Some(p) = w.players().get(actor) {
         for i in p.discovered.iter_ones() {
             let plot = PlotId::from_index(i);
-            if board.resource(plot) == Some(resource.kind) {
-                p.surveyed_without_resources.remove(i);
-                p.remembered[i].resource = resource.kind;
-                if board.owner(plot) == Some(actor) {
-                    owned(plot);
-                }
+            if w.board().resource(plot) == Some(resource.kind) {
+                let mut memory = p.remembered[i];
+                memory.resource = resource.kind;
+                updates.push((plot, memory, w.board().owner(plot) == Some(actor)));
             }
         }
-    });
+    }
+    let mut owned = Vec::new();
+    for (plot, memory, is_owned) in updates {
+        w.set_resource_survey(actor, plot, false);
+        w.set_remembered_plot(actor, plot, memory);
+        if is_owned {
+            owned.push(plot);
+        }
+    }
+    w.reconcile_post_reports(actor, false);
+    owned
 }
 
 /// GetRevealedResourceType on owned or currently visible plots.
@@ -204,16 +212,18 @@ pub(crate) fn resource_reported(
 #[inline]
 fn report(
     rules: &CompiledRules,
-    b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-    p: &crate::state::world_mut::SightEdit<'_>,
+    state: &GameState,
+    player: PlayerId,
     plot: PlotId,
 ) -> RememberedPlot {
-    let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
+    let p = state.players().get(player).expect("live observer");
+    let resources = state.resource_visibility(player).expect("live observer");
+    let b = state.board();
+    let mut memory = snapshot(rules, b, state.districts(), Some(resources), plot);
     if p.kind == crate::state::PlayerKind::CityState
         && p.visible.contains(plot.index())
         && let Some(kind) = b.resource(plot)
-        && !p.resources.sees_without_patron(rules.resource(kind))
+        && !resources.sees_without_patron(rules.resource(kind))
     {
         // UpdateSuzerain and the patron's research do not dispatch
         // UpdateRevealedAt for the donor. Keep its explicit layer until
@@ -673,13 +683,18 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
     let rules = world.rules();
     for i in observers.iter_ones() {
         let player = PlayerId::from_index(i);
-        world.update_player_sight(player, |p, b, districts| {
-            for &plot in plots {
-                if p.visible.contains(plot.index()) {
-                    p.remembered[plot.index()] = report(rules, b, districts, &p, plot);
-                }
-            }
+        let visible: Vec<_> = world.players().get(player).map_or_else(Vec::new, |p| {
+            plots
+                .iter()
+                .copied()
+                .filter(|plot| p.visible.contains(plot.index()))
+                .collect()
         });
+        for plot in visible {
+            let memory = report(rules, world.state(), player, plot);
+            world.set_remembered_plot(player, plot, memory);
+        }
+        world.reconcile_post_reports(player, false);
     }
 }
 
@@ -724,31 +739,42 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
         let mut paths = std::mem::take(paths);
         let visible = std::mem::take(visible);
         let mut detection = std::mem::take(detection);
-        world.update_player_sight(pid, |p, b, districts| {
-            if p.detection.len() != plots {
-                *p.detection = BitSet::new(plots);
-            }
-            units::detection::refresh_offsets(p.detection_offsets, &mut paths, &mut detection);
-            p.detection.clear();
-            p.detection.union_with(&detection);
-            p.discovered.union_with(&visible);
-            // A rescan or reload is not a sight transition. Only newly
-            // gained ordinary sight fills a survey's resource layer here.
-            for i in visible.difference(p.visible) {
-                p.surveyed_without_resources.remove(i);
-            }
-            for i in visible.difference(p.visible).chain(
-                all.then(|| visible.intersection(p.visible))
+        let mut offsets = world
+            .players()
+            .get(pid)
+            .map_or_else(Vec::new, |p| p.detection_offsets.clone());
+        units::detection::refresh_offsets(&mut offsets, &mut paths, &mut detection);
+        world.replace_detection(pid, detection.clone(), offsets);
+        let old_visible = world
+            .players()
+            .get(pid)
+            .map(|p| p.visible.clone())
+            .unwrap_or_default();
+        let gained: Vec<_> = visible
+            .difference(&old_visible)
+            .map(PlotId::from_index)
+            .collect();
+        let updates: Vec<_> = visible
+            .difference(&old_visible)
+            .chain(
+                all.then(|| visible.intersection(&old_visible))
                     .into_iter()
                     .flatten(),
-            ) {
-                let plot = PlotId::from_index(i);
-                let memory = report(rules, b, districts, &p, plot);
-                p.remembered[i] = memory;
-            }
-            p.visible.clear();
-            p.visible.union_with(&visible);
-        });
+            )
+            .map(PlotId::from_index)
+            .collect();
+        for plot in gained {
+            world.set_resource_survey(pid, plot, false);
+        }
+        for plot in visible.iter_ones().map(PlotId::from_index) {
+            world.set_plot_discovered(pid, plot, true);
+        }
+        for plot in updates {
+            let memory = report(rules, world.state(), pid, plot);
+            world.set_remembered_plot(pid, plot, memory);
+        }
+        world.replace_visible(pid, visible.clone());
+        world.reconcile_post_reports(pid, false);
         let rt = world.runtime_mut();
         rt.cold.remove(idx);
         rt.sight_paths[idx] = paths;

@@ -72,10 +72,8 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
         let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(i));
         w.remember_plot(A, plot(i), m);
     }
-    w.update_player_sight(A, |p, _, _| {
-        p.visible.clear();
-        p.visible.insert(plot(3).index());
-    });
+    w.clear_visible(A);
+        w.set_plot_visible(A, plot(3), true);
     w.set_terrain(plot(7), Terrain::Mountain, false);
     spawn(&mut w, B, UnitKind::Warrior, 5);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();

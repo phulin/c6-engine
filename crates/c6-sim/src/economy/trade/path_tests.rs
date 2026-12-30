@@ -84,13 +84,11 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
     w.edit_player(PlayerId::new(0), |p| {
         p.setup_facts().techs.insert(embark.index());
     });
-    w.update_player_sight(PlayerId::new(0), |s, _, _| {
-        for i in 0..SIZE as usize {
+    for i in 0..SIZE as usize {
             if noise(seed, 5000 + i as u32) % 40 != 0 {
-                s.discovered.insert(i);
+                w.set_plot_discovered(PlayerId::new(0), c6_core::PlotId::new((i) as u32), true);
             }
-        }
-    });
+        };
     (s, cities)
 }
 

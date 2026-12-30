@@ -47,15 +47,11 @@ fn camp_memory_is_separate_from_live_sight() {
     let memory = visibility::snapshot_plot_for_player(r, w.state(), major, plot);
     w.remember_plot(major, plot, memory);
     check(w.state(), true, false);
-    w.update_player_sight(major, |p, _, _| {
-        p.visible.insert(plot.index());
-    });
+    w.set_plot_visible(major, plot, true);
     check(w.state(), true, true);
-    w.update_player_sight(major, |p, _, _| p.visible.clear());
+    w.clear_visible(major);
     w.remove_camp(plot);
     check(w.state(), true, false);
-    w.update_player_sight(major, |p, _, _| {
-        p.visible.insert(plot.index());
-    });
+    w.set_plot_visible(major, plot, true);
     check(w.state(), false, false);
 }

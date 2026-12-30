@@ -270,123 +270,124 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
         // this source. The live roster can be mid-transfer at this point.
         if cold.contains(i) {
             world.runtime_mut().cold.remove(i);
-            world.update_player_sight(pid, |p, b, districts| {
-                p.detection.clear();
-                for (j, path) in paths.iter().enumerate() {
-                    if path.detected > 0 {
-                        p.detection.insert(j);
-                    }
-                    if path.visible == 0 {
-                        p.visible.remove(j);
-                        continue;
-                    }
-                    if !p.visible.contains(j) {
-                        p.surveyed_without_resources.remove(j);
-                    }
-                    p.discovered.insert(j);
-                    p.remembered[j] = report(rules, b, districts, &p, PlotId::from_index(j));
-                    p.visible.insert(j);
+            world.clear_detection(pid);
+            for (j, path) in paths.iter().enumerate() {
+                let plot = PlotId::from_index(j);
+                if path.detected > 0 {
+                    world.set_plot_detected(pid, plot, true);
                 }
-            });
+                if path.visible == 0 {
+                    world.set_plot_visible(pid, plot, false);
+                    continue;
+                }
+                let was_visible = world
+                    .players()
+                    .get(pid)
+                    .is_some_and(|p| p.visible.contains(j));
+                if !was_visible {
+                    world.set_resource_survey(pid, plot, false);
+                }
+                world.set_plot_discovered(pid, plot, true);
+                let memory = report(rules, world.state(), pid, plot);
+                world.set_remembered_plot(pid, plot, memory);
+                world.set_plot_visible(pid, plot, true);
+            }
+            world.reconcile_post_reports(pid, false);
         }
 
         let mut order = [0usize; 64];
         let mut districts_seen = Vec::new();
         let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
-        world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
-            let blocked = matches!(ch.projection, Projection::Shared { blocker: true, .. });
-            if let Projection::Shared { retained, .. } = &ch.projection {
-                for &(plot, count) in retained {
-                    detection::change(
-                        paths,
-                        p.detection,
-                        p.detection_offsets,
-                        plot.index(),
-                        count,
-                        ch.after.is_some(),
-                        blocked,
+        let pid = PlayerId::from_index(i);
+        let blocked = matches!(ch.projection, Projection::Shared { blocker: true, .. });
+        if let Projection::Shared { retained, .. } = &ch.projection {
+            for &(plot, count) in retained {
+                world.adjust_detection(pid, paths, plot, count, ch.after.is_some(), blocked);
+            }
+        }
+        // Add before removing this unit's old footprint. Other units can
+        // subsequently lose and reacquire visibility.
+        if let Some(src) = ch.after {
+            let mut touched = Vec::new();
+            ch.visit(
+                src,
+                true,
+                rules,
+                world.board(),
+                world.state().districts(),
+                |i, detected| touched.push((i, detected)),
+            );
+            for (i, detected) in touched {
+                order[src.owner.index()] += 1;
+                let plot = PlotId::from_index(i);
+                if detected {
+                    world.adjust_detection(pid, paths, plot, 1, true, blocked);
+                }
+                paths[i].visible += 1;
+                if !world
+                    .players()
+                    .get(pid)
+                    .is_some_and(|p| p.visible.contains(i))
+                {
+                    let discovery = discoveries.as_mut().and_then(|found| {
+                        found.observe(
+                            |j| {
+                                world
+                                    .players()
+                                    .get(pid)
+                                    .is_some_and(|p| p.discovered.contains(j))
+                            },
+                            world.board(),
+                            i,
+                            true,
+                            (ch.id.is_some() && src.owner == pid).then_some(ch.id),
+                        )
+                    });
+                    introductions.view(
+                        src.owner,
+                        if src.kind.is_some() { src.plot } else { plot },
+                        i,
+                        order[src.owner.index()],
+                        discovery,
                     );
+                    world.set_plot_discovered(pid, plot, true);
+                    if !matches!(ch.projection, Projection::Shared { .. }) {
+                        world.set_resource_survey(pid, plot, false);
+                    }
+                    let memory = report(rules, world.state(), pid, plot);
+                    world.set_plot_visible(pid, plot, true);
+                    if src.kind.is_some()
+                        && src.owner == pid
+                        && let Some(d) = world.board().district(plot)
+                    {
+                        districts_seen.push(d);
+                    }
+                    world.set_remembered_plot(pid, plot, memory);
                 }
             }
-            // Add before removing this unit’s old footprint. Other units
-            // can subsequently lose and reacquire visibility.
-            if let Some(src) = ch.after {
-                ch.visit(src, true, rules, b, districts, |i, detected| {
-                    order[src.owner.index()] += 1;
-                    if detected {
-                        detection::change(
-                            paths,
-                            p.detection,
-                            p.detection_offsets,
-                            i,
-                            1,
-                            true,
-                            blocked,
-                        );
-                    }
-                    paths[i].visible += 1;
-                    if !p.visible.contains(i) {
-                        let discovery = discoveries.as_mut().and_then(|found| {
-                            found.observe(
-                                |j| p.discovered.contains(j),
-                                b,
-                                i,
-                                true,
-                                (ch.id.is_some() && src.owner == p.id).then_some(ch.id),
-                            )
-                        });
-                        introductions.view(
-                            src.owner,
-                            if src.kind.is_some() {
-                                src.plot
-                            } else {
-                                PlotId::from_index(i)
-                            },
-                            i,
-                            order[src.owner.index()],
-                            discovery,
-                        );
-                        p.discovered.insert(i);
-                        let plot = PlotId::from_index(i);
-                        // A link copies the donor's current counts but only
-                        // updates resources on newly mapped ground. A later
-                        // placement crossing zero sight does update them.
-                        if !matches!(ch.projection, Projection::Shared { .. }) {
-                            p.surveyed_without_resources.remove(i);
-                        }
-                        let memory = report(rules, b, districts, &p, plot);
-                        p.visible.insert(i);
-                        let district = b.district(plot);
-                        if src.kind.is_some()
-                            && src.owner == p.id
-                            && let Some(d) = district
-                        {
-                            districts_seen.push(d);
-                        }
-                        p.remembered[i] = memory;
-                    }
-                });
+        }
+        if let Some(src) = ch.before {
+            let mut touched = Vec::new();
+            ch.visit(
+                src,
+                false,
+                rules,
+                world.board(),
+                world.state().districts(),
+                |i, detected| touched.push((i, detected)),
+            );
+            for (i, detected) in touched {
+                let plot = PlotId::from_index(i);
+                if detected {
+                    world.adjust_detection(pid, paths, plot, 1, false, blocked);
+                }
+                paths[i].visible = paths[i].visible.saturating_sub(1);
+                if paths[i].visible == 0 {
+                    world.set_plot_visible(pid, plot, false);
+                }
             }
-            if let Some(src) = ch.before {
-                ch.visit(src, false, rules, b, districts, |i, detected| {
-                    if detected {
-                        detection::change(
-                            paths,
-                            p.detection,
-                            p.detection_offsets,
-                            i,
-                            1,
-                            false,
-                            blocked,
-                        );
-                    }
-                    paths[i].visible = paths[i].visible.saturating_sub(1);
-                    if paths[i].visible == 0 {
-                        p.visible.remove(i);
-                    }
-                });
-            }
-        });
+        }
+        world.reconcile_post_reports(pid, false);
         world.runtime_mut().sight_paths[i] = row;
         if ch.id.is_some()
             && let Some(src) = ch.after

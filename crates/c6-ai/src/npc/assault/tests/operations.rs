@@ -189,10 +189,8 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
         {
             u.plot = plot;
             w.spawn_unit(u);
-            w.update_player_sight(actor, |vis, _, _| {
-                vis.discovered.insert(plot.index());
-                vis.visible.insert(plot.index());
-            });
+            w.set_plot_discovered(actor, plot, true);
+                w.set_plot_visible(actor, plot, true);
         }
     });
     observe(&mut npc, &next);
@@ -496,9 +494,7 @@ fn offscreen_component_loss_between_orders_cancels_both_duel_minors_without_a_re
                 } else {
                     w.remove_city(id);
                 }
-                w.update_player_sight(actor, |vis, _, _| {
-                    vis.visible.remove(site.index());
-                });
+                w.set_plot_visible(actor, site, false);
             });
             let mut copy = NpcDriver::from_state(
                 bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),

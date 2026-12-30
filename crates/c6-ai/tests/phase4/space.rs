@@ -403,10 +403,8 @@ fn satellite_shares_new_territory_contacts_but_keeps_old_fog_and_hidden_units() 
         });
         w.set_alliance_points(A, B, 320);
         // A remembers the old terrain. B surveys this plot for the first time.
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(plot(14).index());
-            p.remembered[plot(14).index()].terrain = Terrain::Grassland;
-        });
+        w.set_plot_discovered(A, plot(14), true);
+            w.set_remembered_terrain(A, plot(14), Terrain::Grassland);
         w.set_terrain(plot(14), Terrain::Tundra, false);
         economy::complete_item(w, city, Project(ProjectKind::EarthSatellite));
         for (who, terrain) in [(A, Terrain::Grassland), (B, Terrain::Tundra)] {

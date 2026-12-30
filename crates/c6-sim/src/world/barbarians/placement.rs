@@ -295,7 +295,7 @@ mod tests {
                 r.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
             ));
-            w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
+            w.clear_visible(PlayerId::new(1));
             let mut labels = vec![1; 240];
             labels[100..110].fill(if full { 2 } else { 0 });
             labels[110..].fill(if full { 3 } else { 2 });
@@ -332,7 +332,7 @@ mod tests {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.remove_camp(CAMP);
-        w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
+        w.clear_visible(PlayerId::new(1));
         for _ in 0..5 {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -346,15 +346,12 @@ mod tests {
                 c6_core::GovernmentKind::Chiefdom,
             ));
         }
-        w.update_player_sight(BARB, |p, _, _| {
-            for i in 0..240 {
-                p.visible.insert(i);
-            }
-        });
+        for i in 0..240 {
+                w.set_plot_visible(BARB, c6_core::PlotId::new((i) as u32), true);
+            };
         run(&mut s, 1);
         assert!(s.camps().is_empty());
-        s.world_mut(&mut context)
-            .update_player_sight(BARB, |p, _, _| p.visible.clear());
+        s.world_mut(&mut context).clear_visible(BARB);
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 1);
         let first = s.camps()[0].plot;

@@ -286,9 +286,7 @@ fn visible_transfer_discards_only_the_interrupted_march() {
         let ordered = ordered.unwrap();
         let mut sim = edit(&sim, |w| {
             w.transfer_city(first.proposal.target, QIN);
-            w.update_player_sight(actor, |vis, _, _| {
-                vis.visible.insert(first.proposal.plot.index());
-            });
+            w.set_plot_visible(actor, first.proposal.plot, true);
         });
         let mut copy = resume(&npc);
         let mut promoted = false;

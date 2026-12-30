@@ -134,9 +134,7 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
         npc.state.seat_mut(actor).check_assaults(&v);
         assert_eq!(force(&npc, actor).unwrap().units, old.units);
         let seen = edit(&hidden, |w| {
-            w.update_player_sight(actor, |vis, _, _| {
-                vis.visible.insert(goal.index());
-            })
+            w.set_plot_visible(actor, goal, true);
         });
         let mut replay = resume(&npc);
         assert_eq!(npc.decide(&seen), replay.decide(&seen));
@@ -276,10 +274,8 @@ fn an_overmatched_march_switches_before_reinforcing_and_retains_the_old_clock() 
             {
                 u.plot = plot;
                 w.spawn_unit(u);
-                w.update_player_sight(actor, |vis, _, _| {
-                    vis.discovered.insert(plot.index());
-                    vis.visible.insert(plot.index());
-                });
+                w.set_plot_discovered(actor, plot, true);
+                    w.set_plot_visible(actor, plot, true);
             }
         });
         observe(&mut npc, &next);
@@ -328,10 +324,8 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
             support.kind = UnitKind::BatteringRam;
             support.plot = p;
             ram = w.spawn_unit(support);
-            w.update_player_sight(actor, |vis, _, _| {
-                vis.discovered.insert(p.index());
-                vis.visible.insert(p.index());
-            });
+            w.set_plot_discovered(actor, p, true);
+                w.set_plot_visible(actor, p, true);
         });
         for _ in 0..90 {
             let decision = npc.decide(&sim);

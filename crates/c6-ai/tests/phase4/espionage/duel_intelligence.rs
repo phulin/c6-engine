@@ -39,9 +39,7 @@ fn setup() -> GameState {
         for actor in [A, B] {
             if actor != owner {
                 w.set_met(actor, owner);
-                w.update_player_sight(actor, |p, _, _| {
-                    p.discovered.insert(site.index());
-                });
+                w.set_plot_discovered(actor, site, true);
             }
         }
         if owner == C || owner == ZANZIBAR {

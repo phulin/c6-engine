@@ -620,11 +620,9 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     let mut state = sim.snapshot();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
-    w.update_player_sight(A, |p, _, _| {
-        for x in [10, 11, 13] {
-            p.discovered.insert(plot(x).index());
-        }
-    });
+    for x in [10, 11, 13] {
+            w.set_plot_discovered(A, plot(x), true);
+        };
     {
         w.grant_civic(B, r.border_civic.unwrap())
     };

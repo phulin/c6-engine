@@ -34,9 +34,7 @@ pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
 fn reveal(w: &mut WorldMut<'_>, city: CityId) {
     contact(w, CHINA);
     let plot = w.state().cities().get(city).unwrap().plot;
-    w.update_player_sight(ROME, |p, _, _| {
-        p.discovered.insert(plot.index());
-    });
+    w.set_plot_discovered(ROME, plot, true);
 }
 
 fn occupy(w: &mut WorldMut<'_>, city: CityId) {

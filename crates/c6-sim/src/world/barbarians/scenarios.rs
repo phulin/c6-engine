@@ -43,12 +43,10 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
         ));
     }
     // Isolate recruitment from placement. No additional land is hidden.
-    w.update_player_sight(PlayerId::new(1), |p, _, _| {
-        for i in 0..240 {
-            p.visible.insert(i);
-            p.discovered.insert(i);
-        }
-    });
+    for i in 0..240 {
+            w.set_plot_visible(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
+            w.set_plot_discovered(PlayerId::new(1), c6_core::PlotId::new((i) as u32), true);
+        };
     w.place_camp(CAMP, 1);
     s
 }
@@ -320,10 +318,8 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
         let mut log = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
         w.set_war(BARB, major, true);
-        w.update_player_sight(BARB, |obs, _, _| {
-            obs.discovered.insert(p.index());
-            obs.visible.insert(p.index());
-        });
+        w.set_plot_discovered(BARB, p, true);
+            w.set_plot_visible(BARB, p, true);
         let unit =
             super::super::spawn_unit(&mut w, BARB, UnitKind::Warrior, PlotId::new(107), Some(ID));
         let captive = super::super::spawn_unit(&mut w, major, UnitKind::Builder, p, None);
@@ -605,9 +601,7 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
         },
     )
     .unwrap();
-    w.update_player_sight(BARB, |p, _, _| {
-        p.discovered.insert(distant.index());
-    });
+    w.set_plot_discovered(BARB, distant, true);
     w.edit_tribe(ID, |t| {
         t.military_turns = 9;
         t.scout_turns = 0;
@@ -616,9 +610,7 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
     assert_eq!(s.units().len(), 0);
     let mut w = s.world_mut(&mut log);
     w.edit_tribe(ID, |t| t.military_turns = 9);
-    w.update_player_sight(BARB, |p, _, _| {
-        p.discovered.insert(coast.index());
-    });
+    w.set_plot_discovered(BARB, coast, true);
     run(&mut s, 1);
     assert_eq!(s.units().len(), 1);
     assert_eq!(s.units().iter().next().unwrap().1.plot, coast);
@@ -658,13 +650,11 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     let free = add(PlayerKind::FreeCities);
     w.set_alive(dead, false);
     for id in [major, dead, minor, free, BARB] {
-        w.update_player_sight(id, |p, _, _| {
-            p.visible.clear();
+        w.clear_visible(id);
             for i in 0..240 {
-                p.discovered.insert(i);
+                w.set_plot_discovered(id, c6_core::PlotId::new((i) as u32), true);
             }
-            p.remembered.fill(old);
-        });
+            w.fill_remembered(id, old);
     }
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
@@ -698,9 +688,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
         w.state().players().get(major).unwrap().remembered[plot.index()],
         notified
     );
-    w.update_player_sight(major, |p, _, _| {
-        p.visible.insert(plot.index());
-    });
+    w.set_plot_visible(major, plot, true);
     crate::visibility::refresh_memory(&mut w, mask, &[plot]);
     let current = w.state().players().get(major).unwrap().remembered[plot.index()];
     assert!(!current.has_camp());

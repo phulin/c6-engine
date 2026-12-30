@@ -190,9 +190,7 @@ fn projected_order_checks_new_borders_in_fog() {
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
         let mut w = sim.world_mut();
-        w.update_player_sight(ROME, |s, _, _| {
-            s.visible.remove(middle.index());
-        });
+        w.set_plot_visible(ROME, middle, false);
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
 
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
@@ -612,12 +610,10 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         w.set_route(start, RouteTier::Modern);
         w.set_route(middle, road);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
-        sim.world_mut().update_player_sight(ROME, |s, _, _| {
-            s.discovered.remove(middle.index());
-            s.visible.remove(middle.index());
-            s.discovered.insert(goal.index());
-            s.visible.insert(goal.index());
-        });
+        sim.world_mut().set_plot_discovered(ROME, middle, false);
+            sim.world_mut().set_plot_visible(ROME, middle, false);
+            sim.world_mut().set_plot_discovered(ROME, goal, true);
+            sim.world_mut().set_plot_visible(ROME, goal, true);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
@@ -643,10 +639,8 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         if terrain == Terrain::Plains && road == RouteTier::None {
             let mut w = sim.world_mut();
             w.set_terrain(goal, Terrain::Coast, false);
-            w.update_player_sight(ROME, |s, _, _| {
-                s.discovered.remove(goal.index());
-                s.visible.remove(goal.index());
-            });
+            w.set_plot_discovered(ROME, goal, false);
+                w.set_plot_visible(ROME, goal, false);
             let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
             let second = q.ordered(unit, goal, Policy::ATTACK).unwrap()[1];
             assert_eq!(

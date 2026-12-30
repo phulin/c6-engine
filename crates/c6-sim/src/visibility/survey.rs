@@ -9,7 +9,7 @@ use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 fn collect(
     w: &mut WorldMut<'_>,
     observer: PlayerId,
-    mut plots: impl Iterator<Item = usize>,
+    plots: impl Iterator<Item = usize>,
     direct: Option<&BitSet>,
     observations: &mut Vec<(usize, Observation)>,
 ) {
@@ -41,62 +41,74 @@ fn collect(
         })
         .collect();
 
-    w.update_player_sight(observer, |p, b, districts| {
-        for (order, i) in plots.by_ref().enumerate() {
-            let visible = direct.is_some_and(|sight| sight.contains(i));
-            if p.visible.contains(i) || (!visible && p.discovered.contains(i)) {
-                continue;
+    for (order, i) in plots.enumerate() {
+        let visible = direct.is_some_and(|sight| sight.contains(i));
+        let Some(p) = w.players().get(observer) else {
+            continue;
+        };
+        let already_visible = p.visible.contains(i);
+        let discovered_before = p.discovered.contains(i);
+        let remembered = p.remembered[i];
+        let Some(resources) = w.state().resource_visibility(observer) else {
+            continue;
+        };
+        if already_visible || (!visible && discovered_before) {
+            continue;
+        }
+        let plot = PlotId::from_index(i);
+        let discovery = discoveries.as_mut().and_then(|found| {
+            found.observe(
+                |j| {
+                    w.players()
+                        .get(observer)
+                        .is_some_and(|p| p.discovered.contains(j))
+                },
+                w.board(),
+                i,
+                visible,
+                None,
+            )
+        });
+        let mut meet = |owner: PlayerId| {
+            if known.insert(owner.index()) {
+                observations.push((
+                    order,
+                    if humans.contains(owner.index()) {
+                        Observation::Meet(owner, observer, plot)
+                    } else {
+                        Observation::Meet(observer, owner, plot)
+                    },
+                ));
             }
-            let plot = PlotId::from_index(i);
-            let discovery = discoveries
-                .as_mut()
-                .and_then(|found| found.observe(|j| p.discovered.contains(j), b, i, visible, None));
-            let mut meet = |owner: PlayerId| {
-                if known.insert(owner.index()) {
-                    observations.push((
-                        order,
-                        if humans.contains(owner.index()) {
-                            Observation::Meet(owner, observer, plot)
-                        } else {
-                            Observation::Meet(observer, owner, plot)
-                        },
-                    ));
+        };
+        let mut memory = snapshot(r, w.board(), w.state().districts(), Some(resources), plot);
+        if direct.is_none() {
+            w.set_resource_survey(observer, plot, true);
+        }
+        if direct.is_none() || discovered_before {
+            memory.resource = remembered.resource;
+        }
+        if !visible {
+            memory.route = remembered.route;
+            memory.pillaged_route = remembered.pillaged_route;
+        }
+        w.set_plot_discovered(observer, plot, true);
+        w.set_remembered_plot(observer, plot, memory);
+        if let Some(owner) = w.board().owner(plot) {
+            meet(owner);
+        }
+        if visible {
+            for &(at, owner) in &units {
+                if at == plot {
+                    meet(owner);
                 }
-            };
-            let mut report = snapshot(r, b, districts, Some(p.resources), plot);
-            // ChangeVisibilityCount(0) maps terrain without calling
-            // Resource::Builder::UpdateRevealedAt. AddOutgoingVisibility
-            // calls it only when copying a previously unexplored tile.
-            if direct.is_none() {
-                p.surveyed_without_resources.insert(i);
-            }
-            if direct.is_none() || p.discovered.contains(i) {
-                report.resource = p.remembered[i].resource;
-            }
-            // Mapping fog does not restore a road. Keep both movement
-            // and trade forecasts on the observer's last sight of it.
-            // A donor granting live sight supplies the ordinary snapshot.
-            if !visible {
-                report.route = p.remembered[i].route;
-                report.pillaged_route = p.remembered[i].pillaged_route;
-            }
-            p.discovered.insert(i);
-            p.remembered[i] = report;
-            if let Some(owner) = b.owner(plot) {
-                meet(owner);
-            }
-            if visible {
-                for &(at, owner) in &units {
-                    if at == plot {
-                        meet(owner);
-                    }
-                }
-            }
-            if let Some(found) = discovery {
-                observations.push((order, Observation::Discover(observer, found)));
             }
         }
-    });
+        if let Some(found) = discovery {
+            observations.push((order, Observation::Discover(observer, found)));
+        }
+    }
+    w.reconcile_post_reports(observer, false);
 }
 
 /// ChangeVisibilityCount handles the source and direct recipients before

@@ -7,9 +7,7 @@ use c6_sim::state::diplomacy::WarCause;
 
 pub(super) fn arm(w: &mut WorldMut<'_>, target: PlotId) {
     w.edit_arsenal(A, |a| a.weapons = [2, 1]);
-    w.update_player_sight(A, |p, _, _| {
-        p.discovered.insert(target.index());
-    });
+    w.set_plot_discovered(A, target, true);
 }
 
 fn launch(sim: &mut Simulator, strike: Strike, _stopped: bool) {

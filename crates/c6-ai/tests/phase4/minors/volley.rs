@@ -88,8 +88,7 @@ fn unseen_target_is_not_a_projection_and_a_lost_spotter_cancels_queued_approach(
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut context)
-        .update_player_sight(C, |p, _, _| p.visible.clear());
+        .world_mut(&mut context).clear_visible(C);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(

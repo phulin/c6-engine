@@ -44,9 +44,7 @@ fn city_founding_distinguishes_once_only_repeatable_and_discovery_conditions() {
         found(w, A, 13);
         assert_eq!(score(w.state(), A), 13);
         w.set_met(A, B);
-        w.update_player_sight(A, |p, _, _| {
-            p.discovered.insert(plot(21).index());
-        });
+        w.set_plot_discovered(A, plot(21), true);
         found(w, A, 17);
         assert_eq!(score(w.state(), A), 14);
     });
@@ -62,9 +60,7 @@ fn city_founding_distinguishes_once_only_repeatable_and_discovery_conditions() {
                 w.set_met(A, B);
             }
             if seen {
-                w.update_player_sight(A, |p, _, _| {
-                    p.discovered.insert(plot(9).index());
-                });
+                w.set_plot_discovered(A, plot(9), true);
             }
             found(w, A, x);
             assert_eq!(score(w.state(), A), expected);

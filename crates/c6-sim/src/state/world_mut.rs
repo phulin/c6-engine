@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod sight_ops;
 mod facts_ops;
 mod grants;
 mod grievances;
@@ -37,24 +38,11 @@ use crate::state::{
     reports::SightImprovement,
 };
 use c6_core::{
-    CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, RouteTier, StockRng,
+    CityId, Direction, EntityId, PlayerId, PlotId, ReligionId, RouteTier, StockRng,
     TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::Era;
 pub use war::TeamSetupError;
-
-/// A sight update can change fog and memory only.
-pub struct SightEdit<'a> {
-    pub kind: crate::state::PlayerKind,
-    pub id: PlayerId,
-    pub resources: crate::state::entities::ResourceVisibility,
-    pub visible: &'a mut c6_core::BitSet,
-    pub surveyed_without_resources: &'a mut c6_core::BitSet,
-    pub discovered: &'a mut c6_core::BitSet,
-    pub detection: &'a mut c6_core::BitSet,
-    pub detection_offsets: &'a mut Vec<(PlotId, i32)>,
-    pub remembered: &'a mut [RememberedPlot],
-}
 
 /// Dirty flags used by the simulation to reconcile an action.
 #[derive(Default, Debug, Clone)]
@@ -311,55 +299,6 @@ impl<'a> WorldMut<'a> {
             if let Some(source) = quest {
                 p.facts.ages.quest_scores.add(source, points);
             }
-        }
-    }
-
-    pub fn update_player_sight(
-        &mut self,
-        player: PlayerId,
-        mut update: impl FnMut(
-            SightEdit<'_>,
-            &crate::state::board::Board,
-            &c6_core::EntityStore<DistrictId, District>,
-        ),
-    ) {
-        let board = &self.state.board;
-        let districts = &self.state.districts;
-        let Some(resources) = self.state.resource_visibility(player) else {
-            return;
-        };
-        if let Some(p) = self.state.players.get_mut(player) {
-            let previous = self
-                .state
-                .derived
-                .warm()
-                .then(|| (p.discovered.clone(), p.visible.clone(), p.detection.clone()));
-            let sight = SightEdit {
-                kind: p.kind,
-                id: p.id,
-                resources,
-                visible: &mut p.visible,
-                surveyed_without_resources: &mut p.surveyed_without_resources,
-                discovered: &mut p.discovered,
-                detection: &mut p.detection,
-                detection_offsets: &mut p.detection_offsets,
-                remembered: &mut p.remembered,
-            };
-            update(sight, board, districts);
-            if let Some((mut old, mut visible, mut detection)) = previous {
-                let mut changed = Vec::new();
-                old.replace_diff(&p.discovered, |i| changed.push(PlotId::from_index(i)));
-                let mut sight = Vec::new();
-                visible.replace_diff(&p.visible, |i| sight.push(PlotId::from_index(i)));
-                detection.replace_diff(&p.detection, |i| sight.push(PlotId::from_index(i)));
-                for plot in sight {
-                    self.state.touch_plot(plot);
-                }
-                for plot in changed {
-                    self.state.chart_plot(plot);
-                }
-            }
-            self.reconcile_post_reports(player, false);
         }
     }
 

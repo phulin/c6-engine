@@ -49,9 +49,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     w.edit_player(ROME, |player| player.trade_capacity = 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     visibility::survey_world(&mut w, ROME);
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.insert(plot.index());
-    });
+    w.set_plot_visible(ROME, plot, true);
     let market = trade::ForeignMarket::observe(r, w.state(), origin, destination).unwrap();
     visibility::refresh_all(&mut w);
     assert!(

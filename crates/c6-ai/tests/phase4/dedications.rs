@@ -701,11 +701,9 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     // Isolate the interval before the first survey of the adjacent hex.
-    s.world_mut(&mut context).update_player_sight(A, |p, _, _| {
-        p.visible.remove(sea.index());
-        p.discovered.remove(sea.index());
-        p.remembered[sea.index()] = Default::default();
-    });
+    s.world_mut(&mut context).set_plot_visible(A, sea, false);
+        s.world_mut(&mut context).set_plot_discovered(A, sea, false);
+        s.world_mut(&mut context).set_remembered_plot(A, sea, Default::default());
     let check = |s: &GameState, amount, surveyed| {
         let bytes = serde_json::to_vec(s).unwrap();
         let restored: GameState = serde_json::from_slice(&bytes).unwrap();
@@ -749,9 +747,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     c6_sim::visibility::refresh_all(&mut s.world_with_rules(r, &mut context));
     check(&s, 100, true);
     let mut w = s.world_mut(&mut context);
-    w.update_player_sight(A, |p, _, _| {
-        p.visible.remove(sea.index());
-    });
+    w.set_plot_visible(A, sea, false);
     w.set_terrain(sea, Terrain::Grassland, false);
     check(&s, 100, true);
     // Resource removal updates the surveyed resource layer even in fog.

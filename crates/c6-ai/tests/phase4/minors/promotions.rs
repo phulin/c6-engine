@@ -44,9 +44,7 @@ fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
             let mut labels = vec![0; 192];
             labels[plot(18).index()] = region;
             w.set_camp_regions(labels);
-            w.update_player_sight(C, |p, _, _| {
-                p.discovered.insert(plot(18).index());
-            });
+            w.set_plot_discovered(C, plot(18), true);
         }
         let scout = spawn(w, C, UnitKind::Scout, 5);
         w.edit_unit(scout, |u| u.embarked = water);

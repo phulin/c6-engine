@@ -105,11 +105,9 @@ fn kind(key: &str) -> UnitKind {
 }
 fn arm(w: &mut WorldMut<'_>) {
     w.edit_arsenal(A, |a| a.weapons = [2, 1]);
-    w.update_player_sight(A, |p, _, _| {
-        for x in 1..23 {
-            p.discovered.insert(plot(x).index());
-        }
-    });
+    for x in 1..23 {
+            w.set_plot_discovered(A, plot(x), true);
+        };
 }
 fn silo(w: &mut WorldMut<'_>) -> Strike {
     found(w, A, 3);

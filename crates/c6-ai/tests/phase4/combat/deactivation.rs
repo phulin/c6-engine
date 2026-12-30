@@ -287,9 +287,7 @@ fn mountain_barrier_triples_the_rank_of_a_nearer_revealed_alternative() {
         spawn(w, C, UnitKind::Warrior, 10);
         let mover = spawn(w, C, UnitKind::Warrior, 11);
         spawn(w, C, UnitKind::Warrior, 11);
-        w.update_player_sight(C, |s, _, _| {
-            s.discovered.insert(plot(13).index());
-        });
+        w.set_plot_discovered(C, plot(13), true);
         mover
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();

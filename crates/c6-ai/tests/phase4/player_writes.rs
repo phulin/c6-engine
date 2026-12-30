@@ -83,12 +83,9 @@ fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_
             p.set_gold(2500);
         });
     }
-    s.world_mut(&mut context)
-        .update_player_sight(A, |sight, _, _| {
-            sight.discovered.insert(plot(8).index());
-            sight.visible.insert(plot(8).index());
-            sight.detection.insert(plot(8).index());
-        });
+    s.world_mut(&mut context).set_plot_discovered(A, plot(8), true);
+            s.world_mut(&mut context).set_plot_visible(A, plot(8), true);
+            s.world_mut(&mut context).set_plot_detected(A, plot(8), true);
     assert!(
         s.players()
             .get(A)

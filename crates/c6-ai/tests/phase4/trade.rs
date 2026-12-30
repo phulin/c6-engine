@@ -10,11 +10,9 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
     let dest = found(w, B, end);
     w.set_met(A, B);
     for (owner, city) in [(A, start), (B, dest)] {
-        w.update_player_sight(owner, |p, b, _| {
-            for i in 0..b.plot_count() {
-                p.discovered.insert(i);
-            }
-        });
+        for i in 0..w.board().plot_count() {
+                w.set_plot_discovered(owner, c6_core::PlotId::new((i) as u32), true);
+            };
         w.edit_city(city, |c| {
             c.queue.push(ProductionOrder {
                 item: ProductionItem::Unit(UnitKind::Warrior),

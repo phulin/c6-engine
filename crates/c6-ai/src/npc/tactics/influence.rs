@@ -218,10 +218,8 @@ mod tests {
                 }
                 let memory =
                     visibility::snapshot_plot_for_player(stock_rules(), w.state(), BARB, tile);
-                w.update_player_sight(BARB, |p, _, _| {
-                    p.remembered[tile.index()] = memory;
-                    p.discovered.insert(tile.index());
-                });
+                w.set_remembered_plot(BARB, tile, memory);
+                    w.set_plot_discovered(BARB, tile, true);
             }
             w.collect_exploration_regions(BARB);
             let sim = restore(state);

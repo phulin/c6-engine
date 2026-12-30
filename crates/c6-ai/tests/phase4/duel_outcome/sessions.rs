@@ -251,9 +251,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
             w.set_improvement(site, ImprovementKind::MissileSilo);
             w.set_war(A, B, true);
             w.edit_arsenal(A, |a| a.weapons = [1, 0]);
-            w.update_player_sight(A, |p, _, _| {
-                p.discovered.insert(target.index());
-            });
+            w.set_plot_discovered(A, target, true);
             Command::Launch(Strike {
                 device: Device::Nuclear,
                 launcher: Launcher::Silo(site),

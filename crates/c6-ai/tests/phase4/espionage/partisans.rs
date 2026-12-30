@@ -59,11 +59,9 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 }))
             });
             if reveal {
-                w.update_player_sight(C, |p, _, _| {
-                    for i in 0..192 {
-                        p.discovered.insert(i);
-                    }
-                });
+                for i in 0..192 {
+                        w.set_plot_discovered(C, c6_core::PlotId::new((i) as u32), true);
+                    };
             }
             c6_sim::progression::research::initialize(w);
             c6_sim::progression::great_people::initialize(w);
