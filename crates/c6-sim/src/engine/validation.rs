@@ -77,6 +77,21 @@ impl Dispatch<'_> {
             return Err(CommandError::PlayerEliminated);
         }
 
+        // Activation grants precede unit refresh and camp recruitment. Until
+        // research is resolved there is no valid board for unit orders.
+        if sim.awaiting_barbarian_research(actor)
+            && !matches!(
+                command,
+                Command::EndTurn
+                    | Command::ForceEndTurn
+                    | Command::Progression(
+                        super::ProgressionOrder::ChooseTech { .. }
+                            | super::ProgressionOrder::QueueTech { .. }
+                    )
+            )
+        {
+            return Err(CommandError::PendingObligation(Obligation::ChooseTech));
+        }
         let congress = sim.state.congress();
         if !congress.agenda.is_empty()
             && !matches!(command, Command::Vote(_) | Command::Congress(_))

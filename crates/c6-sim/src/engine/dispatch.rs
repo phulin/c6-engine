@@ -60,65 +60,12 @@ impl Simulator {
         self.continue_activation(actor);
     }
 
-    // Direct callers may skip the NPC's choice. Their first unit order
-    // needs validation against refreshed units and newly occupied plots.
-    // Stage only this exceptional path so an invalid order remains atomic.
-    fn direct_barbarian_order(
-        &self,
-        actor: PlayerId,
-        command: &Command,
-        cursor: Option<c6_core::StockRng>,
-    ) -> Option<(Simulator, Vec<GameEvent>)> {
-        use super::ProgressionOrder;
-        if !self.awaiting_barbarian_research(actor)
-            || matches!(
-                command,
-                Command::EndTurn
-                    | Command::ForceEndTurn
-                    | Command::Progression(
-                        ProgressionOrder::ChooseTech { .. } | ProgressionOrder::QueueTech { .. }
-                    )
-            )
-        {
-            return None;
-        }
-        let mut staged = Self::from_parts(self.rules.clone(), self.snapshot())
-            .with_runtime_verification(self.verify_runtime);
-        // A successful direct order replaces the simulator with this copy.
-        // Subsequent seats must still get their orders from the recording.
-        #[cfg(feature = "native-replay")]
-        {
-            staged.external_ai = self.external_ai;
-            staged.finished_orders = self.finished_orders;
-            staged.initial_danger = self.initial_danger.clone();
-            staged.opening_policies = self.opening_policies.clone();
-        }
-
-        if let Some(cursor) = cursor {
-            *staged.world_mut().gameplay_rng() = cursor;
-        }
-        staged.resume_barbarians(actor);
-        let events = staged.runtime.take_events();
-        Some((staged, events))
-    }
-
     /// Validate `command` against `&GameState` without mutating anything.
     pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
-        self.validate_with_draws(actor, command, None)
-    }
-
-    pub(super) fn validate_with_draws(
-        &self,
-        actor: PlayerId,
-        command: &Command,
-        cursor: Option<c6_core::StockRng>,
-    ) -> Result<(), CommandError> {
-        let staged = self.direct_barbarian_order(actor, command, cursor);
-        let sim = staged.as_ref().map_or(self, |(sim, _)| sim);
         Dispatch {
             actor,
             command,
-            access: Access::Check(sim),
+            access: Access::Check(self),
         }
         .order()
     }
@@ -138,23 +85,15 @@ impl Simulator {
         command: Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
-        let mut report = CommandReport::default();
-        if let Some((mut staged, mut events)) = self.direct_barbarian_order(actor, &command, cursor)
-        {
-            events.extend(staged.execute(actor, command)?.events);
-            *self = staged;
-            report.events = events;
-        } else {
-            Dispatch {
-                actor,
-                command: &command,
-                access: Access::Run(self, cursor),
-            }
-            .order()?;
-            report.events = self.runtime.take_events();
+        Dispatch {
+            actor,
+            command: &command,
+            access: Access::Run(self, cursor),
         }
+        .order()?;
+        let mut events = self.runtime.take_events();
         // A transfer or turn advance can update cities and villages of other seats.
-        report.events.retain(|event| match event {
+        events.retain(|event| match event {
             GameEvent::DisasterNotice(notice) => notice.recipient == actor,
             GameEvent::VolcanoActivityNotice { recipient, .. }
             | GameEvent::EruptionNotice { recipient, .. }
@@ -181,7 +120,7 @@ impl Simulator {
             GameEvent::WonderNotice(report) => report.player == actor,
             _ => true,
         });
-        Ok(report)
+        Ok(CommandReport { events })
     }
 
     pub(super) fn settle_order(&mut self, unit_order: bool) {
@@ -226,7 +165,7 @@ impl<'a> Dispatch<'a> {
         }
     }
 
-    // Only a validated order starts a report and advances the RNG.
+    // Only a validated order advances the RNG.
     pub(super) fn commit(self) -> Option<(&'a mut Simulator, bool)> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
