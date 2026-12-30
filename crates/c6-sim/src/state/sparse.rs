@@ -70,10 +70,10 @@ impl Sparse for RememberedPlot {
                 | (u32::from(self.district_complete) << 25),
             self.hills,
             self.improvement_pillaged,
-            self.resource.0.wrapping_add(1),
-            self.improvement.0.wrapping_add(1),
-            self.district_kind.0.wrapping_add(1),
-            self.wonder.0.wrapping_add(1),
+            self.resource.raw().wrapping_add(1),
+            self.improvement.raw().wrapping_add(1),
+            self.district_kind.raw().wrapping_add(1),
+            self.wonder.raw().wrapping_add(1),
             self.district_city,
         )
     }
