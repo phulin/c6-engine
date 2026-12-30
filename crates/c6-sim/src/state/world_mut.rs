@@ -409,6 +409,7 @@ impl<'a> WorldMut<'a> {
             city.territory.push(plot);
         }
         self.state.refresh_city(city_id);
+        self.state.regional_power(city_id);
         self.plot_sight(plot, before, self.state.board.sight_owners(plot));
         self.plot_changed(plot, true);
     }
@@ -449,6 +450,7 @@ impl<'a> WorldMut<'a> {
                 .retain(|&(_, city, _)| city != city_id);
         }
         // A captured or razed city also loses every visiting ambassador.
+        let mut visitors = BitMask64::EMPTY;
         for (id, p) in self.state.players.iter_mut() {
             if id == owner {
                 continue;
@@ -460,12 +462,16 @@ impl<'a> WorldMut<'a> {
                 .sites
                 .retain(|&(_, site, _)| site != city_id);
             if assigned {
+                visitors.insert(id.index());
                 p.unassign_governor(city_id);
                 self.state.waypoints.clear();
                 self.runtime
                     .changes
                     .diplomacy_changed(&mut self.state.derived, id, owner);
             }
+        }
+        for i in visitors.iter_ones() {
+            self.influence_changed(PlayerId::from_index(i), owner);
         }
         self.expel_city_spies(city_id);
         self.cancel_city_trade(city_id);

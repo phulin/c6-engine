@@ -127,7 +127,7 @@ impl WorldMut<'_> {
             c.venues.retain(|&v| v != venue);
             c.venues.push(venue);
         };
-        self.state.touch_city(id);
+        self.state.local_income(id);
     }
     pub(crate) fn increase_orbital_speed(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();

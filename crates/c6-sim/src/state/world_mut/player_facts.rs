@@ -307,6 +307,7 @@ impl WorldMut<'_> {
         if before.renewable != after.renewable {
             for id in [before.renewable, after.renewable].into_iter().flatten() {
                 crate::economy::power::free_source_changed(self, id);
+                self.state.regional_power(id);
             }
         }
         if before.ambassador == after.ambassador {

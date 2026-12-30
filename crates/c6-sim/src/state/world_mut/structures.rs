@@ -238,6 +238,24 @@ impl WorldMut<'_> {
         }
     }
 
+    fn improvement_changed(&mut self, plot: PlotId, previous: ImprovementKind) {
+        self.plot_changed(plot, true);
+        let b = &self.state.board;
+        if let Some(city) = b.city_owner(plot)
+            && [Some(previous), b.improvement(plot)]
+                .into_iter()
+                .flatten()
+                .any(|kind| {
+                    self.rules
+                        .improvements
+                        .get(kind.index())
+                        .is_some_and(|d| d.renewable_power > 0)
+                })
+        {
+            self.state.regional_power(city);
+        }
+    }
+
     pub fn set_improvement_by(
         &mut self,
         plot: PlotId,
@@ -276,7 +294,7 @@ impl WorldMut<'_> {
         let after = b.sight_owners(plot);
         self.plot_sight(plot, before, after);
         // SetImprovementType releases the old owner's sight before destruction.
-        self.plot_changed(plot, true);
+        self.improvement_changed(plot, site.kind);
     }
 
     /// XP2's improvement builder rejects structural damage on impassable
@@ -304,7 +322,7 @@ impl WorldMut<'_> {
             self.state.board.improvement_pillaged.remove(i);
         }
 
-        self.plot_changed(plot, true);
+        self.improvement_changed(plot, ImprovementKind::NONE);
     }
 
     /// OnPlotAnnexed destroys the old improvement modifier owner and
@@ -321,7 +339,7 @@ impl WorldMut<'_> {
         } else {
             board.annexed_power.retain(|&p| p != plot);
         }
-        self.plot_changed(plot, true);
+        self.improvement_changed(plot, ImprovementKind::NONE);
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
@@ -659,6 +677,7 @@ impl WorldMut<'_> {
         self.claim_plot_for_city(new_city, plot);
         if let Some(old) = previous {
             self.state.refresh_city(old);
+            self.state.regional_power(old);
         }
     }
 
