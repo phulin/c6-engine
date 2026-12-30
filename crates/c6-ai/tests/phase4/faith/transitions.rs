@@ -181,14 +181,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             w.set_religion_belief(faith, c6_rules::BeliefKind::Founder, Some(belief("religious_unity")));
             w.edit_city(relay, |c| c.found_religion(faith));
             w.edit_city(jerusalem, |c| c.add_religion_pressure(faith, 48));
-            {
-                let q = w.quests_mut();
-                q.assign(Assignment {
-                    actor: A,
-                    minor: C,
-                    objective: Quest::ConvertCapital(faith),
-                });
-            }
+            w.assign_quest(Assignment { actor: A, minor: C, objective: Quest::ConvertCapital(faith) });
             assert_eq!(
                 religion::city_pressure_q8(r, w.state(), relay, last),
                 Some((faith, 512))

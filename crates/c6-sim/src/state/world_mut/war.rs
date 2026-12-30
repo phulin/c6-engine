@@ -378,7 +378,7 @@ impl WorldMut<'_> {
                     minor: host,
                     objective,
                 };
-                self.quests_mut().finish(assignment, false);
+                self.finish_quest(assignment, false);
             }
             if let Some(p) = self.state.players.get(sender) {
                 let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];

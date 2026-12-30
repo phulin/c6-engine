@@ -48,16 +48,14 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                         .prereq_tech
                         .unwrap())
             };
-            w.edit_spies(A, |spies| {
-                spies.push(Some(Spy {
+            w.recruit_spy(A, Spy {
                     station: Some(Station {
                         owner: B,
                         city,
                         assignment: None,
                     }),
                     ..Default::default()
-                }))
-            });
+                });
             if reveal {
                 for i in 0..192 {
                         w.set_plot_discovered(C, c6_core::PlotId::new((i) as u32), true);
@@ -143,11 +141,8 @@ fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_esca
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_spies(A, |spies| {
-        let p = &mut spies[0].as_mut().unwrap().promotions;
-        p.insert(promotion("spy_guerilla_leader"));
-        p.insert(promotion("spy_linguist"));
-    });
+    w.add_spy_promotion_choice_index(A, 0, promotion("spy_guerilla_leader"));
+    w.add_spy_promotion_choice_index(A, 0, promotion("spy_linguist"));
     w.set_gameplay_rng(roll_seed(135..160)); // 12 succeeds exposed with Guerilla Leader.
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(RecruitPartisans)).unwrap();

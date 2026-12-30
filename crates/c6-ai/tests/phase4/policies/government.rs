@@ -128,7 +128,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             ready(w, B, 19);
             w.add_city_building(home, c6_core::BuildingKind::Shrine);
             w.set_met(A, B);
-            w.intelligence_mut().record(
+            w.record_contact_knowledge(
                 B,
                 A,
                 Contact {

@@ -119,14 +119,9 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
             .kind
     };
     let third = promotion(SpyEffect::Escape(4));
-    w.edit_spies(A, |agents| {
-        let spy = agents[0].as_mut().unwrap();
-        spy.rank = 2;
-        for effect in [SpyEffect::GlobalDefense(1), SpyEffect::GlobalOffense(1)] {
-            spy.promotions.insert(promotion(effect).index());
-        }
-        spy.choices.insert(third.index());
-    });
+    w.set_spy_rank(A, 0, 2);
+    for effect in [SpyEffect::GlobalDefense(1), SpyEffect::GlobalOffense(1)] { w.add_spy_promotion_choice(A, 0, promotion(effect)); }
+    w.add_spy_choice(A, 0, third);
     let mut s = restore(&state);
     dispatch(&mut s, A, B);
     until(&mut s, 1, B);

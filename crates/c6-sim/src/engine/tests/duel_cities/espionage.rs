@@ -170,9 +170,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
         .find(|p| p.spy == Some(c6_rules::SpyEffect::Offensive(Mission::FomentUnrest, 2)))
         .unwrap()
         .kind;
-    w.edit_spies(ROME, |spies| {
-        spies[0].as_mut().unwrap().choices.insert(promotion.index());
-    });
+    w.add_spy_choice(ROME, 0, promotion);
     let mut sim = loaded(w.state());
     sim.execute(
         ROME,
@@ -227,14 +225,11 @@ fn release_restores_earned_promotions_but_does_not_restore_unspent_experience() 
         .unwrap()
         .kind;
     recruit(&mut w, ROME);
-    w.edit_spies(ROME, |roster| {
-        let spy = roster[0].as_mut().unwrap();
-        spy.rank = 1;
-        spy.station = None;
-        spy.captured_by = Some(CHINA);
-        spy.promotions.insert(promotion.index());
-        spy.choices.insert(promotion.index() + 1);
-    });
+    w.set_spy_rank(ROME, 0, 1);
+    w.set_spy_station(ROME, 0, None);
+    w.set_spy_captured_by(ROME, 0, Some(CHINA));
+    w.add_spy_promotion_choice(ROME, 0, promotion);
+    w.add_spy_choice_index(ROME, 0, promotion.index() + 1);
     w.set_active_player(CHINA);
     let mut sim = loaded(&state);
     sim.execute(
@@ -525,9 +520,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             .find(|p| p.key == "spy_linguist")
             .unwrap()
             .kind;
-        w.edit_spies(ROME, |a| {
-            a[0].as_mut().unwrap().promotions.insert(linguist.index());
-        });
+        w.add_spy_promotion_choice(ROME, 0, linguist);
         assert_eq!(preview(w.state()).turns, 12);
         let card = rules
             .policies

@@ -6,7 +6,7 @@ use crate::state::GameState;
 use crate::state::{
     PlayerKind,
     disasters::Occurrence,
-    intelligence::{Knowledge, KnownDisaster},
+    intelligence::KnownDisaster,
 };
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{disasters::Source, weather::STORMS};
@@ -86,23 +86,6 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
 
 /// Discovery, including terrain now under fog, is tested only at the
 /// moment of observation. Later exploration cannot expose a past event.
-pub(super) fn discovered(
-    w: &mut WorldMut<'_>,
-    plots: &[PlotId],
-    mut update: impl FnMut(&mut Knowledge),
-) {
-    for i in 0..w.state().players().slot_count() {
-        let id = PlayerId::from_index(i);
-        if let Some(p) = w.state().players().get(id)
-            && p.alive
-            && p.kind == PlayerKind::Major
-            && plots.iter().any(|q| p.discovered.contains(q.index()))
-        {
-            update(w.intelligence_mut().observer_mut(id));
-        }
-    }
-}
-
 pub(super) fn remember(
     w: &mut WorldMut<'_>,
     plots: &[PlotId],
@@ -115,23 +98,10 @@ pub(super) fn remember(
         Source::ForestFire | Source::RainforestFire | Source::MeteorShower
     )
     .then(|| w.state().disaster_location(event.plot));
-    discovered(w, plots, |k| {
-        let fact = KnownDisaster {
-            observed,
-            event,
-            prevention,
-            location: location.clone(),
-        };
-        if let Some(old) = k
-            .disasters
-            .iter_mut()
-            .find(|d| d.event.plot == event.plot && d.event.source == event.source)
-        {
-            *old = fact;
-        } else {
-            k.disasters.push(fact);
-        }
-    });
+    let observers: Vec<_> = (0..w.state().players().slot_count()).map(PlayerId::from_index)
+        .filter(|&id| w.state().players().get(id).is_some_and(|p| p.alive && p.kind == PlayerKind::Major && plots.iter().any(|q|p.discovered.contains(q.index())))).collect();
+    let fact=KnownDisaster { observed, event, prevention, location };
+    for id in observers { w.record_disaster_sighting(id, fact.clone()); }
 }
 pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
     let s = w.state();

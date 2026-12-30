@@ -424,7 +424,7 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
             spawn(w, B, UnitKind::Warrior, 9);
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
-            w.quests_mut().assign(Assignment {
+            w.assign_quest(Assignment {
                 actor: A,
                 minor: C,
                 objective: Quest::Eureka(TechKind::Writing),

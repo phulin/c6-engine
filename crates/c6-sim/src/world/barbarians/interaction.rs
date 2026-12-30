@@ -30,7 +30,7 @@ pub(crate) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
         if p.is_some()
             && let Some(id) = tribe(w.state(), p)
         {
-            w.edit_tribe(id, |t| t.add_incite_target(owner));
+            w.add_tribe_incite_target(id, owner);
         }
     }
 }
@@ -103,11 +103,7 @@ pub(crate) fn apply(
     if let Some((id, gold)) = raid {
         w.edit_player(actor, |player| player.gold += 100 * gold);
         let turn = w.state().turn();
-        w.edit_tribe(id, |t| {
-            let c = t.clan.as_mut().unwrap();
-            c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
-            t.clan_raids.push((actor, turn));
-        });
+        w.record_clan_raid(id, actor, turn);
     } else {
         let plot = w.state().units().get(unit).unwrap().plot;
         super::disperse(w, actor, plot, Some(unit));

@@ -97,10 +97,10 @@ fn consider(w: &mut WorldMut<'_>, item: Incident) {
             continue;
         };
         if item.kind.filtered() {
-            w.intelligence_mut().candidates.push(item);
+            w.queue_gossip_candidate(item);
             return;
         }
-        w.intelligence_mut().learn(id, news);
+        w.learn_gossip(id, news);
     }
 }
 
@@ -130,10 +130,10 @@ pub(crate) fn select(w: &mut WorldMut<'_>) {
                 (std::cmp::Reverse(news.kind.level()), count)
             });
         if let Some((_, news)) = best {
-            w.intelligence_mut().learn(id, news);
+            w.learn_gossip(id, news);
         }
     }
-    w.intelligence_mut().candidates.clear();
+    w.clear_gossip_candidates();
 }
 
 /// Construction and policy checks compare zero-based era IDs. A definition

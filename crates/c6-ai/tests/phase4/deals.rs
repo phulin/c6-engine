@@ -186,7 +186,7 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
     let mut w = s.world_mut(&mut context);
     for (p, source) in [(A, Source::Printing), (B, Source::Mission)] {
         w.set_met(C, p);
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             C,
             p,
             Contact {

@@ -25,9 +25,7 @@ pub(crate) fn refresh_conversion(w: &mut WorldMut<'_>) -> Option<PlayerId> {
         let id = TribeId::from_index(n);
         let enabled = eligible(w, barb, id);
         if (clan.conversion_points >= 0) != enabled {
-            w.edit_tribe(id, |t| {
-                t.clan.as_mut().unwrap().conversion_points = if enabled { 0 } else { -1 }
-            });
+            w.set_clan_conversion_enabled(id, enabled);
         }
     }
     Some(barb)
@@ -55,18 +53,11 @@ pub(super) fn advance(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
     };
     if clan.conversion_points >= 0 && w.draw_gameplay(100) > 50 {
         let increment = ((clan.conversion_points as f32).ln() as i32).max(1);
-        w.edit_tribe(id, |t| {
-            t.clan.as_mut().unwrap().change_conversion_points(increment)
-        });
+        w.change_clan_conversion_points(id, increment);
     }
     if w.state().clan_claim_counter().is_some() {
         if !w.state().tribes()[id.index()].bribes.is_empty() {
-            w.edit_tribe(id, |t| {
-                t.bribes.retain_mut(|(_, turns)| {
-                    *turns = turns.saturating_sub(1);
-                    *turns > 0
-                })
-            });
+            w.age_tribe_bribes(id);
         }
         live::steal(w, barb, id);
     }
@@ -172,7 +163,6 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
 mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
-    use crate::state::Clan;
     use c6_core::{PlotId, StockRng};
     use c6_rules::{
         CityState, Difficulty, Terrain,
@@ -194,13 +184,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.edit_tribe(id, |t| {
-            t.clan = Some(Clan {
-                conversion_points: 116,
-                best_units: [Some(c6_core::UnitKind::Warrior); 6],
-                ..Clan::default()
-            })
-        });
+        w.form_clan(id, 116, [Some(c6_core::UnitKind::Warrior); 6]);
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
         let roll = |v| {
             (0..)
@@ -250,13 +234,7 @@ mod tests {
             )
             .unwrap();
         for (id, points) in [(id, 120), (other, 240)] {
-            w.edit_tribe(id, |t| {
-                t.clan = Some(Clan {
-                    conversion_points: points,
-                    best_units: [Some(c6_core::UnitKind::Warrior); 6],
-                    ..Clan::default()
-                })
-            });
+            w.form_clan(id, points, [Some(c6_core::UnitKind::Warrior); 6]);
         }
         // The major knows this site, so meeting the new minor also
         // rolls for a quest. An exhausted slot list draws nothing.
@@ -287,13 +265,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.edit_tribe(id, |t| {
-            t.clan = Some(Clan {
-                conversion_points: 120,
-                best_units: [Some(c6_core::UnitKind::Warrior); 6],
-                ..Clan::default()
-            })
-        });
+        w.form_clan(id, 120, [Some(c6_core::UnitKind::Warrior); 6]);
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
         let foreign =
             crate::world::spawn_unit(&mut w, major, c6_core::UnitKind::Warrior, CAMP, None);
@@ -338,13 +310,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.edit_tribe(id, |t| {
-            t.clan = Some(Clan {
-                conversion_points: 120,
-                best_units: [Some(c6_core::UnitKind::Warrior); 6],
-                ..Clan::default()
-            })
-        });
+        w.form_clan(id, 120, [Some(c6_core::UnitKind::Warrior); 6]);
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
         convert(&mut w, BARB);
         let owner = w.state().city_at_plot(CAMP).unwrap().1.owner;

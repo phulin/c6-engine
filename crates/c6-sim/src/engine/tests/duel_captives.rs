@@ -198,7 +198,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         assert!(w.state().units().get(prisoner).unwrap().escort.is_none());
         w.set_active_player(rescue);
         refresh(&mut w);
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             QIN,
             rescue,
             Contact {

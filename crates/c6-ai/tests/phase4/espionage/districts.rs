@@ -522,16 +522,14 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_spies(B, |agents| {
-        agents.push(Some(Spy {
+    w.recruit_spy(B, Spy {
             station: Some(Station {
                 city,
                 owner: B,
                 assignment: None,
             }),
             ..Default::default()
-        }))
-    });
+        });
     w.set_active_player(B);
     let mut sim = Simulator::from_snapshot(state);
     let district = sim.state().board().district(plot(15)).unwrap();

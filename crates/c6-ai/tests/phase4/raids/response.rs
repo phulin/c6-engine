@@ -37,11 +37,7 @@ fn an_earlier_courier_slot_cannot_replace_the_city_already_selected_at_activatio
         let first = found(w, A, 2);
         let second = found(w, B, 22);
         let (tribe, scout) = camp(w, 12, 13);
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 20;
-            t.delivered.push(report(A, first, 2));
-            t.report = Some(report(B, second, 22));
-        });
+        w.set_tribe_boldness(tribe, 20); w.add_tribe_delivered_report(tribe, report(A, first, 2)); w.set_tribe_report(tribe, Some(report(B, second, 22)));
         (tribe, scout, first, second)
     });
     let mut driver = NpcDriver::new();
@@ -69,18 +65,11 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
         let city = found(w, A, 2);
         found(w, B, 22);
         let (first, scout) = camp(w, 16, 17);
-        w.edit_tribe(first, |t| t.report = Some(report(A, city, 2)));
+        w.set_tribe_report(first, Some(report(A, city, 2)));
         let (id, _) = camp(w, 13, 14);
         let unit = spawn(w, C, UnitKind::Archer, 10);
         w.set_unit_tribe(unit, Some(id));
-        w.edit_tribe(id, |t| {
-            t.expedition = Some(Expedition {
-                target: report(A, city, 2),
-                assault: false,
-                members: vec![unit],
-                progress: ExpeditionProgress::Recruited,
-            })
-        });
+        w.launch_tribe_expedition(id, report(A, city, 2), false, vec![unit], ExpeditionProgress::Recruited);
         (scout, unit, spawn(w, A, UnitKind::Archer, 8))
     });
     let mut driver = NpcDriver::new();
@@ -194,16 +183,10 @@ fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
             let old = found(w, A, 2);
             let later = found(w, B, 22);
             let (tribe, scout) = camp(w, 12, 13);
-            w.edit_tribe(tribe, |t| {
-                t.boldness = 35;
-                t.delivered.push(report(B, later, 22));
-                if assault {
-                    t.raided.push(report(A, old, 2));
-                } else {
-                    t.delivered.push(report(A, old, 2));
-                    t.report = Some(report(B, later, 22));
-                }
-            });
+            w.set_tribe_boldness(tribe, 35);
+            w.add_tribe_delivered_report(tribe, report(B, later, 22));
+            if assault { w.add_tribe_raid_report(tribe, report(A, old, 2)); }
+            else { w.add_tribe_delivered_report(tribe, report(A, old, 2)); w.set_tribe_report(tribe, Some(report(B, later, 22))); }
             (tribe, old, later, scout)
         });
         let mut driver = NpcDriver::new();
@@ -248,12 +231,7 @@ fn notice_commits_the_raid_before_a_boldness_change_and_keeps_the_invasion_queue
         let old = found(w, A, 2);
         let new = found(w, B, 22);
         let (tribe, scout) = camp(w, 12, 13);
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 20;
-            t.raid_score = 10;
-            t.raided.push(report(A, old, 2));
-            t.report = Some(report(B, new, 22));
-        });
+        w.set_tribe_boldness(tribe, 20); w.set_tribe_raid_score(tribe, 10); w.add_tribe_raid_report(tribe, report(A, old, 2)); w.set_tribe_report(tribe, Some(report(B, new, 22)));
         (tribe, scout, old, new)
     });
     let mut driver = NpcDriver::new();
@@ -266,8 +244,7 @@ fn notice_commits_the_raid_before_a_boldness_change_and_keeps_the_invasion_queue
     assert_eq!(t.raid_score, 0);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_tribe(tribe, |t| t.boldness += 15);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).change_tribe_boldness(tribe, 15);
     let mut sim = resume(state);
     let muster = Command::Raid(RaidOrder::MusterRaid {
         tribe,
@@ -292,15 +269,7 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
         let (tribe, _) = camp(w, 12, 13);
         let unit = spawn(w, C, UnitKind::Warrior, 4);
         w.set_unit_tribe(unit, Some(tribe));
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 35;
-            t.expedition = Some(Expedition {
-                target: report(A, city, 2),
-                assault: false,
-                members: vec![unit],
-                progress: ExpeditionProgress::Recruited,
-            });
-        });
+        w.set_tribe_boldness(tribe, 35); w.launch_tribe_expedition(tribe, report(A, city, 2), false, vec![unit], ExpeditionProgress::Recruited);
         assert!(w.remove_camp(plot(12)));
         camp(w, 12, 11);
         (tribe, unit)
@@ -313,7 +282,7 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_tribe(tribe, |t| t.raid_score = 10);
+    w.set_tribe_raid_score(tribe, 10);
     w.move_unit(unit, plot(12));
     let mut sim = resume(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();

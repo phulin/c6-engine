@@ -102,7 +102,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         let home = found(w, A, 5);
         let nearby = found(w, A, 12);
         found(w, B, 21);
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             B,
             A,
             c6_sim::state::intelligence::Contact {

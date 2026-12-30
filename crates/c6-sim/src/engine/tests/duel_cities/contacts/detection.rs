@@ -118,21 +118,8 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
     for travel in [true, false, true] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            game.world_mut().edit_spies(ROME, |spies| {
-                let assignment = travel.then_some(Assignment {
-                    mission: Mission::Travel,
-                    completes: 50,
-                    siphon: 0,
-                });
-                *spies = vec![Some(Spy {
-                    station: Some(Station {
-                        city,
-                        owner: CHINA,
-                        assignment,
-                    }),
-                    ..Default::default()
-                })];
-            });
+            game.world_mut().clear_spies(ROME);
+            game.world_mut().recruit_spy(ROME, Spy { station: Some(Station { city, owner: CHINA, assignment: travel.then_some(Assignment { mission: Mission::Travel, completes: 50, siphon: 0 }) }), ..Default::default() });
             oracle(game);
             assert_eq!(exposed(game, guard), !travel);
         }
@@ -212,16 +199,8 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
     w.set_terrain(target, Terrain::Grassland, false);
     w.set_feature(blocker, Feature::None);
     w.set_feature(target, Feature::None);
-    w.edit_spies(ROME, |spies| {
-        *spies = vec![Some(Spy {
-            station: Some(Station {
-                city,
-                owner: CHINA,
-                assignment: None,
-            }),
-            ..Default::default()
-        })];
-    });
+    w.clear_spies(ROME);
+    w.recruit_spy(ROME, Spy { station: Some(Station { city, owner: CHINA, assignment: None }), ..Default::default() });
     assert!(
         !sim.state
             .players()
@@ -247,16 +226,10 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
         let mut restored = replay(game);
         for game in [game, &mut restored] {
             let mut w = game.world_mut();
-            w.edit_spies(ROME, |spies| spies[0].as_mut().unwrap().station = None);
-            w.edit_spies(ROME, |spies| {
-                spies[0].as_mut().unwrap().station = Some(Station {
-                    city,
-                    owner: CHINA,
-                    assignment: None,
-                })
-            });
+            w.set_spy_station(ROME, 0, None);
+            w.set_spy_station(ROME, 0, Some(Station { city, owner: CHINA, assignment: None }));
             w.set_terrain(blocker, Terrain::Mountain, false);
-            w.edit_spies(ROME, |spies| spies[0].as_mut().unwrap().station = None);
+            w.set_spy_station(ROME, 0, None);
             w.set_terrain(target, Terrain::Plains, false);
             assert!(
                 game.state

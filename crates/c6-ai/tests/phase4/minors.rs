@@ -98,10 +98,7 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let extra = spawn(w, C, UnitKind::Warrior, 12);
         let ranged = spawn(w, C, UnitKind::Archer, 13);
         let scout = spawn(w, C, UnitKind::Scout, 6);
-        w.edit_tribe(tribe, |t| {
-            t.scout = scout;
-            t.boldness = 10;
-        });
+        w.set_tribe_scout(tribe, scout); w.set_tribe_boldness(tribe, 10);;
         for uid in [guard, scout, extra, ranged] {
             w.set_unit_tribe(uid, Some(tribe));
         }
@@ -292,19 +289,12 @@ fn attach_expedition(
     for &id in &units {
         w.set_unit_tribe(id, Some(tribe));
     }
-    w.edit_tribe(tribe, |t| {
-        t.expedition = Some(c6_sim::state::Expedition {
-            target: c6_sim::state::ScoutReport {
+    w.launch_tribe_expedition(tribe, c6_sim::state::ScoutReport {
                 city,
                 plot: target,
                 owner,
                 difficulty: c6_rules::Difficulty::Prince,
-            },
-            assault,
-            members: units,
-            progress: c6_sim::state::ExpeditionProgress::AtTarget { since: 1 },
-        })
-    });
+            }, assault, units, c6_sim::state::ExpeditionProgress::AtTarget { since: 1 });
     *sim = Simulator::from_snapshot(s);
 }
 

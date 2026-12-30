@@ -480,7 +480,7 @@ pub(crate) fn unit_pillage(
             .get(actor)
             .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
     {
-        world.edit_tribe(id, |t| t.raid_score += 5);
+        world.change_tribe_raid_score(id, 5);
     }
     gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
 }

@@ -148,7 +148,7 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
     let home = capital(w.state(), CHINA);
     w.set_met(CHINA, MOHENJO);
     w.add_envoys(CHINA, MOHENJO, 2);
-    w.quests_mut().assign(Assignment {
+    w.assign_quest(Assignment {
         actor: CHINA,
         minor: MOHENJO,
         objective: Quest::TrainUnit(UnitKind::Warrior),

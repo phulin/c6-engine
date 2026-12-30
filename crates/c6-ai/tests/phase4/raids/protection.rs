@@ -5,23 +5,16 @@ use c6_sim::state::{District, Expedition, ExpeditionProgress};
 fn operation(w: &mut WorldMut<'_>, unit: UnitId, city: CityId, assault: bool) -> TribeId {
     let (id, _) = camp(w, 14, 15);
     w.set_unit_tribe(unit, Some(id));
-    w.edit_tribe(id, |t| {
-        t.expedition = Some(Expedition {
-            members: vec![unit],
-            assault,
-            target: ScoutReport {
+    w.launch_tribe_expedition(id, ScoutReport {
                 city,
                 owner: A,
                 plot: plot(3),
                 difficulty: Difficulty::Prince,
-            },
-            progress: if assault {
+            }, assault, vec![unit], if assault {
                 ExpeditionProgress::Recruited
             } else {
                 ExpeditionProgress::AtTarget { since: 1 }
-            },
-        })
-    });
+            });
     id
 }
 fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
@@ -36,7 +29,7 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         let u = spawn(w, C, UnitKind::Galley, 7);
         w.set_unit_hp(u, hp);
         let id = operation(w, u, city, assault);
-        w.edit_tribe(id, |t| t.name.kind = TribeKind::Naval);
+        w.set_tribe_kind(id, TribeKind::Naval);;
         camp(w, 18, 17);
         (id, u)
     })
@@ -79,12 +72,10 @@ fn returning_approaching_exhausted_and_unassigned_ships_cannot_be_released() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         match variant {
-            0 => w.edit_tribe(tribe, |t| t.raid_score = 10),
-            1 => w.edit_tribe(tribe, |t| {
-                t.expedition.as_mut().unwrap().progress = ExpeditionProgress::Recruited
-            }),
+            0 => w.set_tribe_raid_score(tribe, 10),
+            1 => w.set_tribe_expedition_progress(tribe, ExpeditionProgress::Recruited),
             2 => w.set_unit_movement(unit, MovementPoints::ZERO),
-            _ => w.edit_tribe(tribe, |t| t.expedition = None),
+            _ => w.cancel_tribe_expedition(tribe),
         }
         let sim = resume(s);
         assert!(sim.validate(C, &cmd).is_err());
@@ -344,13 +335,7 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_unit_movement(unit, MovementPoints::ONE);
-        w.edit_tribe(tribe, |t| {
-            if let Some(p) = phase {
-                t.expedition.as_mut().unwrap().progress = p;
-            } else {
-                t.expedition = None;
-            }
-        });
+        if let Some(p) = phase { w.set_tribe_expedition_progress(tribe, p); } else { w.cancel_tribe_expedition(tribe); }
         let sim = resume(state);
         let mut restored = NpcDriver::from_state(bincode::deserialize(&saved).unwrap());
         let cmd = choose(&sim, &mut restored);
@@ -375,9 +360,7 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
         w.set_unit_hp(wounded, 34);
         w.set_unit_tribe(wounded, Some(tribe))
     };
-    w.edit_tribe(tribe, |t| {
-        t.expedition.as_mut().unwrap().members.insert(0, wounded)
-    });
+    w.add_tribe_expedition_member(tribe, wounded);
     let sim = resume(state);
     assert!(
         sim.validate(C, &Command::Combat(CombatOrder::Pillage { unit: wounded }))

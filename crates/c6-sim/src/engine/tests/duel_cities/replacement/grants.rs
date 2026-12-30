@@ -312,7 +312,7 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
     economy::create_building(&mut w, city, BuildingKind::Factory);
     assert!(w.state().cities().get(city).unwrap().ever_generated_power);
     w.edit_city(city, |c| c.power_supplied = 2);
-    w.intelligence_mut().record(
+    w.record_contact_knowledge(
         CHINA,
         ROME,
         Contact {

@@ -180,7 +180,7 @@ pub(super) fn transfer_camp(world: &mut WorldMut<'_>, plot: PlotId) {
     }
     if let Some(unit) = prepare(world, owner, id, kind.scout(), 3) {
         let scout = world.spawn_recruit(unit, true);
-        world.edit_tribe(id, |t| t.scout = scout);
+        world.set_tribe_scout(id, scout);
     }
 }
 
@@ -227,10 +227,8 @@ impl Activation<'_, '_> {
         super::clans::refresh_conversion(w);
         let defender = self.defender(id);
         let scout = self.spawn(id, kind.scout(), 3, true);
-        self.world.edit_tribe(id, |t| {
-            t.defender = defender.unwrap_or(UnitId::NONE);
-            t.scout = scout.unwrap_or(UnitId::NONE);
-        });
+        self.world.set_tribe_defender(id, defender.unwrap_or(UnitId::NONE));
+        self.world.set_tribe_scout(id, scout.unwrap_or(UnitId::NONE));
     }
 
     fn advance(&mut self, id: TribeId) {
@@ -268,14 +266,7 @@ impl Activation<'_, '_> {
             }
         }
         let w = &mut *self.world;
-        w.edit_tribe(id, |t| {
-            t.boldness += 2;
-            t.needed = needed;
-            t.scout = scout;
-            t.scout_turns = scout_turns;
-            t.military_count = military_count;
-            t.military_turns = military_turns;
-        });
+        w.set_tribe_recruitment_state(id, needed, scout, scout_turns, military_count, military_turns, 2);
         super::raids::activate_queue(w, id);
     }
 }
@@ -365,24 +356,9 @@ pub(crate) fn combat_loss(world: &mut WorldMut<'_>, winner: UnitId, loser: UnitI
     };
     if let Some(id) = lost.tribe {
         let support = world.rules().unit(lost.kind).formation == FormationClass::Support;
-        world.edit_tribe(id, |t| {
-            if t.scout == loser {
-                t.report = None;
-                t.scout = UnitId::NONE;
-                t.scout_turns = 0;
-                t.boldness -= 5;
-            } else {
-                if !support {
-                    t.military_count -= 1;
-                }
-                if t.defender == loser {
-                    t.defender = UnitId::NONE;
-                }
-                t.boldness -= 10;
-            }
-        });
+        world.record_tribe_member_lost(id, loser, support);
     } else if let Some(id) = world.state().units().get(winner).and_then(|u| u.tribe) {
-        world.edit_tribe(id, |t| t.boldness += 15);
+        world.change_tribe_boldness(id, 15);
     }
 }
 
@@ -432,7 +408,7 @@ pub(crate) fn reprisals(world: &mut WorldMut) {
         }
 
         if let Some(defender) = a.defender(id) {
-            a.world.edit_tribe(id, |t| t.defender = defender);
+            a.world.set_tribe_defender(id, defender);
         }
     }
 }

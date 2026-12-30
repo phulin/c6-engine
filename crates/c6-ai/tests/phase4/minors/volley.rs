@@ -320,7 +320,7 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
                 )
                 .unwrap();
             let guard = spawn(w, C, UnitKind::Archer, 10);
-            w.edit_tribe(tribe, |t| t.defender = guard);
+            w.set_tribe_defender(tribe, guard);
             w.set_unit_tribe(guard, Some(tribe));
             spawn(w, A, UnitKind::Swordsman, 8);
             w.set_active_player(C);

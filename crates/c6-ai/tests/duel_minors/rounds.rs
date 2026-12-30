@@ -68,16 +68,10 @@ fn classical(w: &mut WorldMut<'_>) {
 pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
     {
-        let context = w.quests_mut();
-        if let Some(q) = context
-            .active()
-            .iter()
-            .find(|q| q.for_pair(actor, minor))
-            .copied()
-        {
-            context.finish(q, false);
+        if let Some(q) = w.state().quests().active().iter().find(|q| q.for_pair(actor, minor)).copied() {
+            w.finish_quest(q, false);
         }
-        context.assign(Assignment {
+        w.assign_quest(Assignment {
             actor,
             minor,
             objective,

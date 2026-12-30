@@ -229,7 +229,13 @@ impl WorldMut<'_> {
         self.state.placed_sight = records;
     }
 
-    fn spy_placement(&mut self, owner: PlayerId, index: u16, old: Option<Spy>, displaced: bool) {
+    pub(super) fn spy_placement(
+        &mut self,
+        owner: PlayerId,
+        index: u16,
+        old: Option<Spy>,
+        displaced: bool,
+    ) {
         if !self.runtime.is_live() {
             return;
         }
@@ -274,41 +280,6 @@ impl WorldMut<'_> {
                 crate::engine::arrivals::arrive(self, None, from, plot);
             }
             crate::visibility::units::spy(self, owner, index, from, to);
-        }
-    }
-
-    pub fn edit_spies(
-        &mut self,
-        player: PlayerId,
-        update: impl FnOnce(&mut Vec<Option<crate::state::espionage::Spy>>),
-    ) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        let before = p.espionage.spies.clone();
-        let previous = p.spy_promotion_counts();
-        update(&mut p.espionage.spies);
-        for spy in p.espionage.spies.iter_mut().flatten() {
-            if spy.on_map() {
-                self.state.placements.register(c6_rules::UnitDef::SPY);
-            } else {
-                spy.damage = 0;
-            }
-            spy.return_plot = spy
-                .station
-                .filter(|s| s.assignment.is_some_and(|a| a.mission == Mission::Travel))
-                .and_then(|s| {
-                    self.state
-                        .cities
-                        .get(s.city)
-                        .map(|c| c.plot)
-                        .or(spy.return_plot)
-                });
-        }
-        p.sync_spy_instances(&previous);
-        let len = p.espionage.spies.len().max(before.len());
-        for i in 0..len {
-            self.spy_placement(player, i as u16, before.get(i).copied().flatten(), false);
         }
     }
 

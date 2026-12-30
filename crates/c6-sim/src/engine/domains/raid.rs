@@ -71,15 +71,7 @@ impl Dispatch<'_> {
                 }
                 self.edit(|w| {
                     let turn = w.state().turn();
-                    w.edit_tribe(tribe, |t| {
-                        if let Some(e) = &mut t.expedition {
-                            e.members.retain(|&u| u != unit);
-                            if e.members.is_empty() {
-                                t.expedition = None;
-                                t.last_recruit = Some(turn);
-                            }
-                        }
-                    })
+                    w.remove_tribe_expedition_member(tribe, unit, turn)
                 })
             }
             RaidOrder::ReserveFreeCityUnit { city, unit } => {
@@ -125,7 +117,7 @@ impl Dispatch<'_> {
                 let id = movement::SpatialQueries::new(r, s, rt, actor)
                     .blocked_scout_report(scout)
                     .ok_or("scout report is not blocked")?;
-                self.edit(|w| w.edit_tribe(id, |t| t.report = None))
+                self.edit(|w| w.set_tribe_report(id, None))
             }
             RaidOrder::DeliverScoutReport { scout } => {
                 let id = crate::world::barbarians::raids::delivery(s, actor, scout)
@@ -147,11 +139,7 @@ impl Dispatch<'_> {
                     .expedition_advance(tribe)
                     .ok_or("force has not reached its objective")?;
                 self.edit(|w| {
-                    w.edit_tribe(tribe, |t| {
-                        if let Some(e) = &mut t.expedition {
-                            e.progress = progress;
-                        }
-                    });
+                    w.set_tribe_expedition_progress(tribe, progress);
                 })
             }
             RaidOrder::ReturnRaid { tribe } => {

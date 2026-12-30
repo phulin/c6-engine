@@ -4,6 +4,8 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod tribe_ops;
+mod espionage_ops;
 mod congress_ops;
 mod archaeology_ops;
 mod great_people_ops;
@@ -850,15 +852,6 @@ impl<'a> WorldMut<'a> {
         id
     }
 
-    // --- Diplomacy ---
-
-    pub fn quests_mut(&mut self) -> &mut crate::state::quests::Quests {
-        &mut self.state.quests
-    }
-
-    pub fn intelligence_mut(&mut self) -> &mut crate::state::intelligence::Intelligence {
-        &mut self.state.intelligence
-    }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         let old = self.state.diplomacy.get(a, b);

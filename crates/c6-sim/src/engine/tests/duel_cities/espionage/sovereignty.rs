@@ -182,9 +182,7 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
         .unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_spies(CHINA, |v| {
-        v[0].as_mut().unwrap().station.as_mut().unwrap().city = city
-    });
+    w.move_spy_station_city(CHINA, 0, city);
     spies::apply(
         &mut w,
         CHINA,

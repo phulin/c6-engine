@@ -136,22 +136,9 @@ fn spies_at_ground_zero_die_or_return_to_friendly_capitals_and_travelers_are_una
             active: true,
         });
         for id in [A, B, C] {
-            w.edit_spies(id, |roster| {
-                for mission in [Mission::Counterspy, Mission::Travel] {
-                    roster.push(Some(Spy {
-                        station: Some(Station {
-                            city,
-                            owner: B,
-                            assignment: Some(Assignment {
-                                mission,
-                                completes: 9,
-                                siphon: 0,
-                            }),
-                        }),
-                        ..Default::default()
-                    }));
-                }
-            });
+            for mission in [Mission::Counterspy, Mission::Travel] {
+                w.recruit_spy(id, Spy { station: Some(Station { city, owner: B, assignment: Some(Assignment { mission, completes: 9, siphon: 0 }) }), ..Default::default() });
+            }
         }
         strike
     });

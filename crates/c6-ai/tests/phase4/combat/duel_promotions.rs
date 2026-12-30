@@ -256,7 +256,7 @@ fn priority_target_and_melee_do_not_forfeit_concealment() {
 }
 
 fn intelligence(w: &mut WorldMut<'_>) {
-    w.intelligence_mut().record(
+    w.record_contact_knowledge(
         B,
         A,
         Contact {

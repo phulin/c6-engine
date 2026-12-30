@@ -70,10 +70,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .0;
     let turn = s.turn();
     let plot = s.climate().disasters.volcanoes[chosen].plot;
-    super::reports::discovered(w, &[plot], |k| {
-        k.volcanic_activity.retain(|(p, _)| *p != plot);
-        k.volcanic_activity.push((plot, activate));
-    });
+    w.record_volcanic_activity(plot, activate);
     w.activate_volcano(chosen, turn, activate);
 }
 
@@ -368,10 +365,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
                 }
             }
             if let Some((plot, owner)) = avoided {
-                super::reports::discovered(w, &[plot], |k| {
-                    k.flood_protection.retain(|(p, _, _)| *p != plot);
-                    k.flood_protection.push((plot, owner, event.severity));
-                });
+                w.record_flood_protection(plot, owner, event.severity);
             }
             damage::resolve(w, event, &exposed, &mut record, &mut impact);
         } else {

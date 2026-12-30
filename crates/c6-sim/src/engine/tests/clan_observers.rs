@@ -84,10 +84,8 @@ fn frontier() -> Frontier {
     {
         w.grant_unit_promotion(scout, spyglass.index());
     };
-    w.edit_tribe(one, |t| {
-        t.scout = scout;
-        t.bribes.push((payer, 20));
-    });
+    w.set_tribe_scout(one, scout);
+    w.set_tribe_bribe(one, payer, 20);
     visibility::refresh_all(&mut w);
     Frontier {
         state: s,
@@ -161,7 +159,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
         let mut w = sim.world_mut();
         let replacement = spawn_unit(&mut w, barb, UnitKind::Scout, PlotId::new(108), Some(two));
-        w.edit_tribe(two, |t| t.scout = replacement);
+        w.set_tribe_scout(two, replacement);
         w.move_unit(replacement, PlotId::new(107));
         assert!(sim.state().tribes()[two.index()].report.is_none());
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
@@ -318,7 +316,7 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
             w.set_unit_movement(scout, c6_core::MovementPoints::ZERO);
         };
         if assigned {
-            w.edit_tribe(two, |t| t.scout = scout);
+            w.set_tribe_scout(two, scout);
         }
         let s = sim.state();
         assert!(

@@ -101,13 +101,7 @@ pub(crate) fn grant_at_origin(
         if promotion || ctx.has_flag(c6_rules::RuleFlag::FreePromotion) {
             agent.choices = crate::progression::choices::spy(world, owner, kind);
         }
-        world.edit_spies(owner, |spies| {
-            if let Some(slot) = spies.iter_mut().find(|slot| slot.is_none()) {
-                *slot = Some(agent);
-            } else {
-                spies.push(Some(agent));
-            }
-        });
+        world.recruit_spy(owner, agent);
         record_training(world, owner, kind);
         return None;
     }

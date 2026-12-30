@@ -47,7 +47,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
     let (sim, (old, new, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             B,
             A,
             c6_sim::state::intelligence::Contact {

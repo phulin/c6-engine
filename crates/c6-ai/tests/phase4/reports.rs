@@ -6,7 +6,7 @@ use c6_sim::{ReligionOrder, progression};
 
 fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u8) {
     w.set_met(observer, subject);
-    w.intelligence_mut().record(
+    w.record_contact_knowledge(
         observer,
         subject,
         Contact {

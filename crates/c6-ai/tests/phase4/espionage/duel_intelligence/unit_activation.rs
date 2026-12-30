@@ -206,11 +206,8 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             .find(|p| p.spy == Some(SpyEffect::Offensive(Mission::RecruitPartisans, 2)))
             .unwrap()
             .kind;
-        w.edit_spies(actor, |roster| {
-            let spy = roster[0].as_mut().unwrap();
-            spy.rank = 3;
-            spy.promotions.insert(promotion.index());
-        });
+        w.set_spy_rank(actor, 0, 3);
+        w.add_spy_promotion_choice(actor, 0, promotion);
         w.add_spy_sources(actor, host, city, 40);
         w.set_gameplay_rng(
             (0..10000)

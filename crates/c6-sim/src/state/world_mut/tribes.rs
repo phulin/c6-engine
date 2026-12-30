@@ -293,21 +293,4 @@ impl WorldMut<'_> {
             .resize(self.state.players.slot_count(), 0);
         self.state.raid_cooldowns[target.index()] = turn;
     }
-
-    pub fn edit_tribe(&mut self, tribe: TribeId, edit: impl FnOnce(&mut Tribe)) {
-        if let Some(t) = self.state.tribes.get_mut(tribe.index()) {
-            let report = t.report;
-            let idle = t.muster.is_none() && t.expedition.is_none();
-            edit(t);
-            if t.report.is_some() && report != t.report {
-                self.state.placements.barbarian_sequence += 1;
-                t.report_sequence = self.state.placements.barbarian_sequence;
-            }
-            // A successful muster keeps its original operation slot.
-            if idle && (t.muster.is_some() || t.expedition.is_some()) {
-                self.state.placements.barbarian_sequence += 1;
-                t.expedition_sequence = self.state.placements.barbarian_sequence;
-            }
-        }
-    }
 }

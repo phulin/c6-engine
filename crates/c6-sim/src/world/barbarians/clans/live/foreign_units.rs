@@ -38,9 +38,7 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
     let ship = unit(137);
     let pick = |s: &GameState| best(r, s, BARB, id, RecruitTag::NavalRanged);
     assert_eq!(pick(w.state()), None);
-    w.edit_tribe(id, |t| {
-        t.clan.as_mut().unwrap().claims.insert(ship.index());
-    });
+    w.claim_clan_unit(id, ship);
     assert_eq!(pick(w.state()), Some(ship));
     {
         w.grant_tech(BARB, c6_core::TechKind::Shipbuilding)

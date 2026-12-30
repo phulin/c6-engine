@@ -145,18 +145,14 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
         .unwrap()
         .kind;
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_spies(A, |agents| {
-            for rank in [1, 2, 2] {
-                let mut agent = c6_sim::state::espionage::Spy {
-                    rank,
-                    ..Default::default()
-                };
-                agent.choices.insert(promotion.index());
-                agents.push(Some(agent));
-            }
-        });
+    {
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        for rank in [1, 2, 2] {
+            w.recruit_spy(A, c6_sim::state::espionage::Spy { rank, ..Default::default() });
+            w.add_spy_choice(A, w.state().players().get(A).unwrap().espionage.spies.len() - 1, promotion);
+        }
+    }
     for (spy, points) in [(0, 0), (1, 2), (2, 1)] {
         let before = score(&state, A);
         let mut sim = Simulator::from_snapshot(state);

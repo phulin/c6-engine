@@ -45,7 +45,7 @@ impl Sightings {
 
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, id: TribeId) {
         if self.report.is_some() {
-            w.edit_tribe(id, |t| t.report = self.report);
+            w.set_tribe_report(id, self.report);
         }
         // The manager applies the delay even if there was already a
         // scouting mission or the spotted player was a minor.
@@ -91,16 +91,7 @@ fn refresh_target(s: &GameState, mut report: ScoutReport) -> ScoutReport {
 /// pillage points, or deliver a second target. Recruitment runs later.
 fn launch(w: &mut WorldMut<'_>, id: TribeId, target: ScoutReport, assault: bool) {
     let started = w.state().turn();
-    w.edit_tribe(id, |t| {
-        if !assault {
-            t.raid_score = 0;
-        }
-        t.muster = Some(crate::state::Muster {
-            target,
-            started,
-            assault,
-        });
-    });
+    w.begin_tribe_muster(id, target, started, assault);
     let kind = if assault {
         Gossip::Invasion(target.city)
     } else {
@@ -115,27 +106,7 @@ pub(super) fn activate_queue(w: &mut WorldMut<'_>, id: TribeId) {
     if !t.alive || t.queue_checked == Some(turn) {
         return;
     }
-    let mut start = None;
-    w.edit_tribe(id, |t| {
-        t.queue_checked = Some(turn);
-        let Some(assault) = t.queued_assault() else {
-            return;
-        };
-        let idle = t.can_launch(turn);
-        let queue = if assault {
-            &mut t.raided
-        } else {
-            &mut t.delivered
-        };
-        if let Some(&target) = queue.last() {
-            if target.city.is_none() {
-                queue.pop();
-            } else if idle {
-                queue.pop();
-                start = Some((target, assault));
-            }
-        }
-    });
+    let start=w.take_queued_tribe_assault(id,turn);
     if let Some((target, assault)) = start {
         launch(w, id, refresh_target(w.state(), target), assault);
     }
@@ -151,15 +122,12 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
         .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner))
         .map(|r| refresh_target(s, r));
     let ready = t.can_launch(turn) && t.boldness >= t.name.raid_boldness();
-    w.edit_tribe(id, |t| {
-        t.report = None;
-        t.last_delivery = Some(turn);
-    });
+    w.deliver_tribe_report(id, turn);
     if let Some(report) = report {
         if ready && w.state().tribes()[id.index()].protection(report.owner) == 0 {
             launch(w, id, report, false);
         } else {
-            w.edit_tribe(id, |t| t.delivered.push(report));
+            w.add_tribe_delivered_report(id, report);
         }
     }
 }
@@ -277,33 +245,7 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
             }
         }
     }
-    w.edit_tribe(id, |t| {
-        let Some(mut m) = t.muster.take() else { return };
-        // TurnLimitDecorator stores the first update, which can follow
-        // the launch if the controller did not run in that activation.
-        if t.last_recruit.is_none_or(|last| last < m.started) {
-            m.started = turn;
-        }
-        t.last_recruit = Some(turn);
-        if needed == [0; 4] && !members.is_empty() {
-            t.expedition = Some(crate::state::Expedition {
-                target: m.target,
-                assault: m.assault,
-                members,
-                progress: ExpeditionProgress::Recruited,
-            });
-        } else {
-            if t.alive {
-                t.needed = needed;
-            }
-            // The limiter evaluates recruitment before expiry. Restoring
-            // the ordinary rate does not clear an outstanding spawn order.
-            let limit = if m.assault { 15 } else { 10 };
-            if turn.saturating_sub(m.started) < speed.adjust(limit) as u32 {
-                t.muster = Some(m);
-            }
-        }
-    });
+    w.complete_tribe_muster(id, turn, needed, members, speed);
 }
 
 /// A protected ship outside friendly waters leaves its operation.
@@ -475,10 +417,6 @@ pub(crate) fn return_raid(w: &mut WorldMut<'_>, id: TribeId) {
     if let Some(e) = &w.state().tribes()[id.index()].expedition {
         let target = refresh_target(w.state(), e.target);
         let turn = w.state().turn();
-        w.edit_tribe(id, |t| {
-            t.expedition = None;
-            t.last_recruit = Some(turn);
-            t.raided.push(target);
-        });
+        w.finish_tribe_raid(id, turn, target);
     }
 }

@@ -225,7 +225,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
             builder: met.then_some(owner),
             plot: (met && p.visible.contains(plot.index())).then_some(plot),
         };
-        w.intelligence_mut().observer_mut(id).wonders.push(fact);
+        w.record_wonder_sighting(id, fact);
     }
 
     // Orders waiting behind another item have not reserved a site. A

@@ -592,7 +592,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
         .unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.edit_spies(ROME, |agents| agents[0].as_mut().unwrap().damage = 40);
+    w.set_spy_damage(ROME, 0, 40);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     {
         w.set_unit_fortified_turns(sentry, 2);

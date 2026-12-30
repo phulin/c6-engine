@@ -47,7 +47,7 @@ fn setup(seed: u64) -> GameState {
 
 fn assign(w: &mut WorldMut<'_>, actor: PlayerId, objective: Quest) {
     w.set_met(actor, M);
-    w.quests_mut().assign(Assignment {
+    w.assign_quest(Assignment {
         actor,
         minor: M,
         objective,
@@ -146,7 +146,7 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
     assert_eq!(w.state().effective_envoys(A, M), 2);
     assert_eq!(w.state().quest(A, M), None);
     assert_eq!(w.state().quests().previous(A, M), None);
-    w.quests_mut().cleanup();
+    w.cleanup_quests();
     assert_eq!(w.state().quests().previous(A, M), Some(q));
     refresh(&mut w);
     assert!(!matches!(

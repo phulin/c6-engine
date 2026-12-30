@@ -111,7 +111,7 @@ pub(crate) fn settle_precise(world: &mut WorldMut<'_>, actor: PlayerId, net: i64
                 world.delay_unit_death(unit);
             }
             Some(UnitInstance::Spy(spy)) => {
-                world.edit_spies(actor, |roster| roster[spy as usize] = None);
+                world.remove_spy(actor, spy as usize);
             }
             None => break,
         }

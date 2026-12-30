@@ -30,7 +30,7 @@ fn report_slots_are_reused_in_reverse_release_order_after_reload() {
         found(w, B, 22);
         let camps = [7, 11, 15, 19].map(|x| camp(w, x, x + 1));
         for &(id, _) in &camps[..2] {
-            w.edit_tribe(id, |t| t.report = Some(target(city)));
+            w.set_tribe_report(id, Some(target(city)));
         }
         (city, camps)
     });
@@ -49,7 +49,7 @@ fn report_slots_are_reused_in_reverse_release_order_after_reload() {
     let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     for &(id, _) in &camps[2..] {
-        w.edit_tribe(id, |t| t.report = Some(target(city)));
+        w.set_tribe_report(id, Some(target(city)));
     }
     let mut sim = resume(state);
     let mut copy = restore(&driver);
@@ -73,10 +73,7 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
         let unit = spawn(w, C, UnitKind::Warrior, 4);
         w.set_unit_tribe(unit, Some(late));
         w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
-        w.edit_tribe(late, |t| {
-            t.boldness = 24;
-            t.delivered.push(target(city));
-        });
+        w.set_tribe_boldness(late, 24); w.add_tribe_delivered_report(late, target(city));
         (early, late, unit)
     });
     let mut driver = NpcDriver::new();
@@ -88,10 +85,7 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
     let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     let target = w.state().tribes()[late.index()].muster.unwrap().target;
-    w.edit_tribe(early, |t| {
-        t.boldness = 24;
-        t.delivered.push(target);
-    });
+    w.set_tribe_boldness(early, 24); w.add_tribe_delivered_report(early, target);
     for (x, kind) in [(7, UnitKind::Warrior), (8, UnitKind::Archer)] {
         let id = spawn(&mut w, C, kind, x);
         w.set_unit_tribe(id, Some(late));
@@ -126,14 +120,12 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
         let city = found(w, A, 3);
         let b = found(w, B, 22);
         let (report, scout) = camp(w, 6, 7);
-        w.edit_tribe(report, |t| {
-            t.report = Some(ScoutReport {
+        w.set_tribe_report(report, Some(ScoutReport {
                 city: b,
                 owner: B,
                 plot: plot(22),
                 difficulty: Difficulty::Prince,
-            })
-        });
+            }));;
         let (attack, _) = camp(w, 17, 18);
         let archers = [10, 14].map(|x| {
             let id = spawn(w, C, UnitKind::Archer, x);
@@ -143,14 +135,7 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
         for x in [8, 16] {
             spawn(w, A, UnitKind::Warrior, x);
         }
-        w.edit_tribe(attack, |t| {
-            t.expedition = Some(Expedition {
-                target: target(city),
-                assault: true,
-                members: archers.to_vec(),
-                progress: ExpeditionProgress::Assembled,
-            })
-        });
+        w.launch_tribe_expedition(attack, target(city), true, archers.to_vec(), ExpeditionProgress::Assembled);
         (scout, city, archers[0])
     });
     let mut driver = NpcDriver::new();

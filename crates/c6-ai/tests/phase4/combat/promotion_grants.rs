@@ -178,20 +178,13 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             ..Default::default()
         };
         travelling.promotions.insert(promo.index());
-        w.edit_spies(A, |spies| {
-            spies.extend([
-                Some(Spy {
+        w.recruit_spy(A, Spy {
                     rank: 3,
                     ..Default::default()
-                }),
-                Some(pending),
-                Some(travelling),
-                Some(Spy {
+                }); w.recruit_spy(A, pending); w.recruit_spy(A, travelling); w.recruit_spy(A, Spy {
                     captured_by: Some(B),
                     ..Default::default()
-                }),
-            ])
-        });
+                });
         let kind = r
             .wonders
             .iter()

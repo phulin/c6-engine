@@ -142,32 +142,18 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
                 plot: at,
             },
         );
-        w.edit_spies(ROME, |spies| {
-            spies.push(Some(Spy {
+        w.recruit_spy(ROME, Spy {
                 station: Some(Station {
                     city,
                     owner: CHINA,
                     assignment: None,
                 }),
                 ..Default::default()
-            }))
-        });
+            });
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
             let mut w = game.world_mut();
-            w.edit_spies(ROME, |spies| {
-                spies[0]
-                    .as_mut()
-                    .unwrap()
-                    .station
-                    .as_mut()
-                    .unwrap()
-                    .assignment = Some(Assignment {
-                    mission: Mission::StealTechBoost,
-                    completes: 20,
-                    siphon: 0,
-                })
-            });
+            w.set_spy_assignment(ROME, 0, Some(Assignment { mission: Mission::StealTechBoost, completes: 20, siphon: 0 }));
             if share_first {
                 w.set_emergency_access(ROME, CHINA, true);
             }

@@ -566,7 +566,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         w.set_plot_discovered(id, c6_core::PlotId::new((41) as u32), true);
     }
     for id in [actor, minor] {
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             observer,
             id,
             Contact {

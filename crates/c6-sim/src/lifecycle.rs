@@ -391,7 +391,7 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
         world.delay_unit_death(uid);
     }
     crate::diplomacy::influence::destroyed(world, pid);
-    world.quests_mut().cancel_for(pid);
+    world.cancel_quests_for(pid);
     world.forget_army(pid);
     crate::espionage::defeated(world, pid);
     ownership::reset_occupation(world, pid, None);

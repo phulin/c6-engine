@@ -44,13 +44,11 @@ fn setup<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId, CityId) -> T) -> (
     })
 }
 fn captive(w: &mut WorldMut<'_>, owner: PlayerId, jailer: PlayerId) {
-    w.edit_spies(owner, |spies| {
-        spies.push(Some(Spy {
+    w.recruit_spy(owner, Spy {
             captured_by: Some(jailer),
             rank: 2,
             ..Default::default()
-        }))
-    });
+        });
 }
 fn slot(city: CityId, building: BuildingKind, index: u8) -> Slot {
     Slot {

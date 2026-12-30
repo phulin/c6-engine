@@ -18,20 +18,9 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
             let (id, _) = camp(w, 13, 14);
             let unit = spawn(w, C, UnitKind::Warrior, 11);
             w.set_unit_tribe(unit, Some(id));
-            w.edit_tribe(id, |t| {
-                t.boldness = 25;
-                let target = ScoutReport {
-                    owner: A,
-                    city,
-                    plot: plot(3),
-                    difficulty: Difficulty::Settler,
-                };
-                if assault {
-                    t.raided.push(target)
-                } else {
-                    t.delivered.push(target)
-                }
-            });
+            let target = ScoutReport { owner: A, city, plot: plot(3), difficulty: Difficulty::Settler };
+            w.set_tribe_boldness(id, 25);
+            if assault { w.add_tribe_raid_report(id, target); } else { w.add_tribe_delivered_report(id, target); }
             (id, unit)
         });
         for turn in [1, limit, limit + 1] {
@@ -66,20 +55,12 @@ fn slow_raid_can_complete_move_child_after_minimum_except_during_city_attack() {
             let (id, _) = camp(w, 13, 14);
             let unit = spawn(w, C, UnitKind::Warrior, 6);
             w.set_unit_tribe(unit, Some(id));
-            w.edit_tribe(id, |t| {
-                t.boldness = 25;
-                t.expedition = Some(Expedition {
-                    target: ScoutReport {
+            w.set_tribe_boldness(id, 25); w.launch_tribe_expedition(id, ScoutReport {
                         owner: A,
                         city,
                         plot: plot(3),
                         difficulty,
-                    },
-                    assault: false,
-                    members: vec![unit],
-                    progress: ExpeditionProgress::AtTarget { since: 1 },
-                });
-            });
+                    }, false, vec![unit], ExpeditionProgress::AtTarget { since: 1 });
             (id, unit)
         });
         let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
@@ -129,14 +110,12 @@ fn delivery_locks_reporting_but_a_new_sighting_still_sets_the_shared_delay() {
         let city = found(w, B, 22);
         w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         let (id, scout) = camp(w, 8, 7);
-        w.edit_tribe(id, |t| {
-            t.report = Some(ScoutReport {
+        w.set_tribe_report(id, Some(ScoutReport {
                 owner: B,
                 city,
                 plot: plot(22),
                 difficulty: Difficulty::Prince,
-            })
-        });
+            }));;
         (id, scout)
     });
     sim.execute(C, Command::Raid(RaidOrder::DeliverScoutReport { scout }))
@@ -164,14 +143,12 @@ fn threatened_reporter_waits_at_damage_threshold_even_with_no_movement() {
             let city = found(w, A, 3);
             found(w, B, 22);
             let (id, scout) = camp(w, 8, 7);
-            w.edit_tribe(id, |t| {
-                t.report = Some(ScoutReport {
+            w.set_tribe_report(id, Some(ScoutReport {
                     owner: A,
                     city,
                     plot: plot(3),
                     difficulty: Difficulty::Prince,
-                })
-            });
+                }));;
             {
                 w.set_unit_hp(scout, hp);
                 w.set_unit_movement(scout, MovementPoints::ZERO);
@@ -196,19 +173,12 @@ fn designated_enemy_only_applies_to_assault_even_with_objective_in_fog() {
             let unit = spawn(w, C, UnitKind::Archer, 9);
             spawn(w, B, UnitKind::Warrior, 11);
             w.set_unit_tribe(unit, Some(id));
-            w.edit_tribe(id, |t| {
-                t.expedition = Some(Expedition {
-                    target: ScoutReport {
+            w.launch_tribe_expedition(id, ScoutReport {
                         owner: A,
                         city,
                         plot: plot(3),
                         difficulty: Difficulty::Prince,
-                    },
-                    assault,
-                    members: vec![unit],
-                    progress: ExpeditionProgress::AtTarget { since: 1 },
-                });
-            });
+                    }, assault, vec![unit], ExpeditionProgress::AtTarget { since: 1 });
             unit
         });
         assert!(

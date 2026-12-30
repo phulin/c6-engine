@@ -26,7 +26,7 @@ fn reports_are_scheduled_by_sighting_instead_of_camp_foundation() {
         let late = camp(w, 8, 9);
         let early = camp(w, 15, 16);
         [early, late].map(|(id, scout)| {
-            w.edit_tribe(id, |t| t.report = Some(target(city)));
+            w.set_tribe_report(id, Some(target(city)));
             scout
         })
     });
@@ -56,10 +56,7 @@ fn recycled_unit_slot_controls_recruitment_and_team_priority() {
         for id in [replacement, old, spare, archer] {
             w.set_unit_tribe(id, Some(tribe));
         }
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 12;
-            t.delivered.push(target(city));
-        });
+        w.set_tribe_boldness(tribe, 12); w.add_tribe_delivered_report(tribe, target(city));
         (tribe, vec![replacement, old, archer])
     });
     let cmd = choose(&sim, &mut NpcDriver::new());
@@ -103,16 +100,7 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
             .unwrap();
         let scout = spawn(w, C, UnitKind::Galley, 9);
         w.set_unit_tribe(scout, Some(tribe));
-        w.edit_tribe(tribe, |t| {
-            t.scout = scout;
-            t.report = Some(target(city));
-            t.boldness = 20;
-            t.muster = Some(c6_sim::state::Muster {
-                target: target(city),
-                started: 1,
-                assault: false,
-            });
-        });
+        w.set_tribe_scout(tribe, scout); w.set_tribe_report(tribe, Some(target(city))); w.set_tribe_boldness(tribe, 20); w.begin_tribe_muster(tribe, target(city), 1, false);
         (tribe, scout)
     });
     let cmd = Command::Raid(RaidOrder::MusterRaid {
@@ -263,16 +251,12 @@ fn fresh_notice_launches_a_raid_while_an_older_assault_waits_for_boldness() {
         let new = found(w, A, 3);
         let old = found(w, B, 22);
         let (tribe, scout) = camp(w, 12, 13);
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 16;
-            t.raided.push(ScoutReport {
+        w.set_tribe_boldness(tribe, 16); w.add_tribe_raid_report(tribe, ScoutReport {
                 city: old,
                 plot: plot(22),
                 owner: B,
                 difficulty: Difficulty::Prince,
-            });
-            t.report = Some(target(new));
-        });
+            }); w.set_tribe_report(tribe, Some(target(new)));
         (tribe, scout, old, new)
     });
     let mut ai = NpcDriver::new();

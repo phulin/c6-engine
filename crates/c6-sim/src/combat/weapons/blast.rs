@@ -137,7 +137,8 @@ fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
         }
     }
     for (owner, i, spy) in changes {
-        w.edit_spies(owner, |roster| roster[i] = spy);
+        if let Some(spy)=spy { w.set_spy_escape(owner,i,None); w.set_spy_station(owner,i,spy.station); }
+        else { w.remove_spy(owner,i); }
     }
 }
 

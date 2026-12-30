@@ -616,7 +616,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             found(w, C, 18);
             slot(w, &["flower_power"]);
             // Concert results are archived once a player has an intelligence contact.
-            w.intelligence_mut().record(
+            w.record_contact_knowledge(
                 B,
                 A,
                 c6_sim::state::intelligence::Contact {

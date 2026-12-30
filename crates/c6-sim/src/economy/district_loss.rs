@@ -195,14 +195,7 @@ fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
             city,
             crate::state::espionage::SpyFact::Aborted { citizen, mission },
         );
-        w.edit_spies(player, |spies| {
-            if let Some(spy) = spies[i].as_mut() {
-                // AbortMission also resets the pending escape and its loot.
-                spy.escape = None;
-                if let Some(station) = spy.station.as_mut() {
-                    station.assignment = None;
-                }
-            }
-        });
+        w.set_spy_escape(player,i,None);
+        w.set_spy_assignment(player,i,None);
     }
 }

@@ -4,16 +4,14 @@ use c6_sim::state::espionage::Station;
 
 fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
     let owner = w.state().cities().get(city).unwrap().owner;
-    w.edit_spies(actor, |spies| {
-        spies.push(Some(Spy {
+    w.recruit_spy(actor, Spy {
             station: Some(Station {
                 owner,
                 city,
                 assignment: None,
             }),
             ..Default::default()
-        }))
-    });
+        });
 }
 
 #[test]
@@ -160,15 +158,7 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
         .find(|p| p.spy == Some(SpyEffect::Surveillance(1)))
         .unwrap()
         .kind;
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_spies(A, |spies| {
-            spies[0]
-                .as_mut()
-                .unwrap()
-                .promotions
-                .insert(surveillance.index());
-        });
+    state.world_mut(&mut c6_sim::SimRuntime::setup()).add_spy_promotion_choice(A, 0, surveillance);
     let sim = restore(&state);
     assert_eq!(
         c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, near),

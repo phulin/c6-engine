@@ -147,19 +147,8 @@ fn clan(w: &mut WorldMut<'_>, x: u32) {
             },
         )
         .unwrap();
-    w.edit_tribe(id, |t| {
-        let c = t.clan.as_mut().unwrap();
-        c.conversion_points = 13;
-        for tech in [
-            TechKind::Archery,
-            TechKind::Sailing,
-            TechKind::Shipbuilding,
-            TechKind::BronzeWorking,
-        ] {
-            c.stolen.insert(tech.index());
-            t.theft_order.push(tech);
-        }
-    });
+    w.set_clan_conversion_points(id, 13);
+    for tech in [TechKind::Archery, TechKind::Sailing, TechKind::Shipbuilding, TechKind::BronzeWorking] { w.record_clan_stolen_tech(id, tech); }
 }
 
 #[test]
@@ -328,7 +317,7 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                 found(w, A, 2);
                 found(w, B, 18);
                 found(w, C, 22);
-                w.intelligence_mut().record(
+                w.record_contact_knowledge(
                     B,
                     A,
                     c6_sim::state::intelligence::Contact {
@@ -400,12 +389,9 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
         found(w, A, 2);
         found(w, B, 18);
         clan(w, 7);
-        w.edit_tribe(c6_core::TribeId::new(0), |t| {
-            t.theft_order = vec![TechKind::Mining];
-            let c = t.clan.as_mut().unwrap();
-            c.stolen = c6_core::BitMask128::EMPTY;
-            c.stolen.insert(TechKind::Mining.index());
-        });
+        let id = c6_core::TribeId::new(0);
+        w.clear_clan_stolen_tech(id);
+        w.record_clan_stolen_tech(id, TechKind::Mining);
         let unit = spawn(w, A, UnitKind::Warrior, 7);
         w.set_unit_xp(unit, w.unit(unit).xp_for_next_level() - 1);
         unit
@@ -443,7 +429,7 @@ fn clan_transactions_reprice_and_survive_save() {
                 w.set_unit_charges(captive, 1);
             };
             w.record_capture(captive, A);
-            w.edit_tribe(tribe, |t| t.add_incite_target(B));
+            w.add_tribe_incite_target(tribe, B);
             w.set_met(A, B);
             (guard, captive)
         },
@@ -572,10 +558,8 @@ fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
                 w.set_unit_tribe(scout, Some(tribe));
                 w.grant_unit_promotion(scout, spyglass.index());
             };
-            w.edit_tribe(tribe, |t| {
-                t.scout = scout;
-                t.bribes.push((B, 20));
-            });
+            w.set_tribe_scout(tribe, scout);
+            w.set_tribe_bribe(tribe, B, 20);;
             (scout, city)
         },
     );

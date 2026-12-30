@@ -124,15 +124,13 @@ mod tests {
             w.set_unit_tribe(scout, Some(tribe));
             w.set_unit_hp(scout, 70);
         };
-        w.edit_tribe(tribe, |t| {
-            t.scout = scout;
-            t.report = Some(c6_sim::state::ScoutReport {
-                city,
-                plot: plot(18),
-                owner: enemy,
-                difficulty: c6_rules::Difficulty::Prince,
-            });
-        });
+        w.set_tribe_scout(tribe, scout);
+        w.set_tribe_report(tribe, Some(c6_sim::state::ScoutReport {
+            city,
+            plot: plot(18),
+            owner: enemy,
+            difficulty: c6_rules::Difficulty::Prince,
+        }));
         (s, guard, worker)
     }
 
@@ -204,7 +202,7 @@ mod tests {
             w.move_unit(scout, plot(14));
             w.move_unit(guard, plot(1));
             w.move_unit(worker, plot(4));
-            w.edit_tribe(tribe, |t| t.report = None);
+            w.set_tribe_report(tribe, None);
             let mut labels = vec![2; 192];
             labels[plot(14).index()] = 1;
             if current_region {
@@ -247,7 +245,7 @@ mod tests {
         let tribe = state.units().get(scout).unwrap().tribe.unwrap();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_tribe(tribe, |t| t.report = None);
+        w.set_tribe_report(tribe, None);
         let mut labels = vec![2; 192];
         labels[plot(3).index()] = 1;
         labels[plot(6).index()] = 1;

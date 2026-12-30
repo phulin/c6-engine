@@ -260,7 +260,7 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
             w.set_unit_movement(blocker, MovementPoints::ZERO);
             let guard = spawn(w, C, UnitKind::Warrior, 10);
             w.set_unit_tribe(guard, Some(tribe));
-            w.edit_tribe(tribe, |t| t.defender = guard);
+            w.set_tribe_defender(tribe, guard);
             for x in [9, 13] {
                 let missionary = spawn(w, A, UnitKind::Missionary, x);
                 w.set_unit_religion(missionary, Some(faith));

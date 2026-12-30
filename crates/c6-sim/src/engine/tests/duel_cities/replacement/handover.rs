@@ -477,7 +477,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
     w.set_improvement(resort, resort_kind);
     w.set_improvement(fort, fort_kind);
     w.set_improvement_pillaged(resort, true);
-    w.intelligence_mut().record(
+    w.record_contact_knowledge(
         CHINA,
         ROME,
         Contact {

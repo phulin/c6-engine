@@ -277,8 +277,7 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
             (B, Mission::SiphonFunds),
             (A, Mission::Counterspy),
         ] {
-            w.edit_spies(actor, |spies| {
-                spies.push(Some(Spy {
+            w.recruit_spy(actor, Spy {
                     station: Some(Station {
                         city,
                         owner: A,
@@ -289,8 +288,7 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
                         }),
                     }),
                     ..Default::default()
-                }))
-            });
+                });
         }
         city
     });

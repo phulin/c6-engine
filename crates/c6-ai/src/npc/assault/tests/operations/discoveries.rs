@@ -68,13 +68,12 @@ fn copied(
             slingers.push(w.spawn_unit(u));
         }
         {
-            let log = w.quests_mut();
-            log.cancel_for(QIN);
+            w.cancel_quests_for(QIN);
             for (minor, objective) in [
                 (A, Quest::Eureka(TechKind::Archery)),
                 (B, Quest::Inspiration(CivicKind::Craftsmanship)),
             ] {
-                log.assign(Assignment {
+                w.assign_quest(Assignment {
                     actor: QIN,
                     minor,
                     objective,

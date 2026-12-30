@@ -252,35 +252,7 @@ impl Plan {
         }
         w.edit_player(actor, |player| player.gold -= 100 * i64::from(offer.gold));
         let turn = w.state().turn();
-        w.edit_tribe(tribe, |t| {
-            t.transactions.push(ClanTransaction {
-                player: actor,
-                turn,
-                deal: offer.deal,
-                unit: offer.unit,
-            });
-            let clan = t.clan.as_mut().unwrap();
-            clan.change_conversion_points(offer.deal.conversion());
-            match offer.deal {
-                ClanDeal::Bribe => {
-                    if let Some(v) = t.bribes.iter_mut().find(|v| v.0 == actor) {
-                        v.1 += interval
-                    } else {
-                        t.bribes.push((actor, interval))
-                    }
-                    if t.muster.is_some_and(|m| m.target.owner == actor)
-                        || t.expedition
-                            .as_ref()
-                            .is_some_and(|e| e.target.owner == actor)
-                    {
-                        t.muster = None;
-                        t.expedition = None;
-                    }
-                }
-                ClanDeal::Incite(target) => t.rampage_target = Some(target),
-                _ => {}
-            }
-        });
+        w.record_clan_transaction(tribe, ClanTransaction { player: actor, turn, deal: offer.deal, unit: offer.unit }, interval);
         if offer.deal == ClanDeal::Bribe {
             expel(w, barb, tribe, actor)
         }
@@ -452,7 +424,7 @@ mod tests {
                 },
             )
             .unwrap();
-        w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 112);
+        w.set_clan_conversion_points(id, 112);
         w.remove_camp(CAMP);
         w.set_treasury(actor, 5000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
@@ -544,17 +516,11 @@ mod tests {
             };
             let scout =
                 crate::world::spawn_unit(&mut w, BARB, UnitKind::Scout, PlotId::new(104), Some(id));
-            w.edit_tribe(id, |t| {
-                t.boldness = t.name.raid_boldness();
-                t.scout = scout;
-                t.report = Some(target);
-                t.add_incite_target(actor);
-                t.muster = Some(crate::state::Muster {
-                    target,
-                    started: 180,
-                    assault,
-                });
-            });
+            w.set_tribe_boldness(id, w.state().tribes()[id.index()].name.raid_boldness());
+            w.set_tribe_scout(id, scout);
+            w.set_tribe_report(id, Some(target));
+            w.add_tribe_incite_target(id, actor);
+            w.begin_tribe_muster(id, target, 180, assault);
             w.set_treasury(actor, 50000, 0);
             prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
                 .unwrap()

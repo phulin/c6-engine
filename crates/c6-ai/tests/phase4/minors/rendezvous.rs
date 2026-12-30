@@ -226,10 +226,10 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
         .unwrap();
     // Both are still owned by a new operation in the same phase. The
     // reserve reaches the ram with fewer moves left on its planner.
-    w.edit_tribe(tribe, |t| t.expedition = None);
+    w.cancel_tribe_expedition(tribe);;
     expedition.members.push(other);
     w.set_unit_tribe(other, Some(tribe));
-    w.edit_tribe(tribe, |t| t.expedition = Some(expedition));
+    w.launch_tribe_expedition(tribe, expedition.target, expedition.assault, expedition.members, expedition.progress);
     let replay = Simulator::from_snapshot(s);
     let next = checkpoint_order(&replay, &mut ai);
     assert_eq!(
@@ -261,15 +261,12 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
                 },
             )
             .unwrap();
-        w.edit_tribe(tribe, |t| {
-            t.boldness = 25;
-            t.raided.push(c6_sim::state::ScoutReport {
+        w.set_tribe_boldness(tribe, 25); w.add_tribe_raid_report(tribe, c6_sim::state::ScoutReport {
                 city,
                 plot: plot(2),
                 owner: A,
                 difficulty: c6_rules::Difficulty::Prince,
             });
-        });
         let guard = spawn(w, C, UnitKind::Warrior, 14);
         let ram = spawn(w, C, UnitKind::BatteringRam, 14);
         w.link_escort(guard, ram);
@@ -344,12 +341,11 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
     let mut state = sim.snapshot();
     let tribe = state.units().get(guard).unwrap().tribe.unwrap();
     let mut context = c6_sim::SimRuntime::setup();
-    state.world_mut(&mut context).edit_tribe(tribe, |t| {
-        t.scout = scout;
-        let e = t.expedition.as_mut().unwrap();
-        e.progress = c6_sim::state::ExpeditionProgress::Recruited;
-        t.report = Some(e.target);
-    });
+    let mut w = state.world_mut(&mut context);
+    w.set_tribe_scout(tribe, scout);
+    let target = w.state().tribes()[tribe.index()].expedition.as_ref().unwrap().target;
+    w.set_tribe_expedition_progress(tribe, c6_sim::state::ExpeditionProgress::Recruited);
+    w.set_tribe_report(tribe, Some(target));
     let mut sim = Simulator::from_snapshot(state);
     let mut ai = NpcDriver::new();
     let next = checkpoint_order(&sim, &mut ai);

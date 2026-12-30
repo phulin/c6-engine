@@ -303,13 +303,8 @@ fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_mission
                 plot: plot(17),
             },
         );
-        w.edit_spies(A, |spies| {
-            let spy = spies[0].as_mut().unwrap();
-            spy.promotions.insert(promotion("spy_linguist"));
-            if disguise {
-                spy.promotions.insert(promotion("spy_disguise"));
-            }
-        });
+        w.add_spy_promotion_choice_index(A, 0, promotion("spy_linguist"));
+        if disguise { w.add_spy_promotion_choice_index(A, 0, promotion("spy_disguise")); }
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
@@ -339,11 +334,8 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     apply_assign_governor(&mut w, B, Victor, city);
-    w.edit_spies(A, |spies| {
-        let spy = spies[0].as_mut().unwrap();
-        spy.rank = 1;
-        spy.promotions.insert(promotion("spy_license_to_kill"));
-    });
+    w.set_spy_rank(A, 0, 1);
+    w.add_spy_promotion_choice_index(A, 0, promotion("spy_license_to_kill"));
     // Eleven succeeds at rank one only with the two-level mission bonus.
     w.set_gameplay_rng(roll_seed(108..135));
     let mut sim = Simulator::from_snapshot(state);
@@ -382,16 +374,14 @@ fn guard_district_changes_the_weighted_result_for_the_same_draw() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_gameplay_rng(roll_seed(181..196)); // total of fourteen
-    w.edit_spies(B, |spies| {
-        spies.push(Some(Spy {
+    w.recruit_spy(B, Spy {
             station: Some(Station {
                 city,
                 owner: B,
                 assignment: None,
             }),
             ..Default::default()
-        }))
-    });
+        });
     w.set_active_player(B);
     let mut defense = Simulator::from_snapshot(s.clone());
     defense
@@ -423,7 +413,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
         let city = found(w, minor, 20);
         w.set_met(A, minor);
         w.set_plot_discovered(A, plot(20), true);
-        w.edit_spies(A, |agents| agents.push(Some(Default::default())));
+        w.recruit_spy(A, Default::default());
         w.add_envoys(A, minor, 4);
         w.add_envoys(B, minor, 5);
         w.add_envoys(C, minor, 4);
@@ -589,7 +579,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
                 c.trading_posts.insert(A.index());
             });
         }
-        w.edit_spies(A, |spies| spies[0].as_mut().unwrap().rank = rank);
+        w.set_spy_rank(A, 0, rank);
         let mut sim = Simulator::from_snapshot(s);
         sim.execute(A, operate(Mission::ListeningPost)).unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();

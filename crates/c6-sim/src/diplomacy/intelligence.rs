@@ -115,7 +115,7 @@ pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> Citiz
     }
     let index = w.draw_gameplay(candidates.iter_ones().count() as u32);
     let citizen = CitizenId(candidates.iter_ones().nth(index as usize).unwrap() as u8);
-    w.intelligence_mut().name(id, citizen);
+    w.record_citizen_name(id, citizen);
     citizen
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
                 (level > 0).then_some(id)
             }
         };
-        w.intelligence_mut().record(
+        w.record_contact_knowledge(
             observer,
             target,
             Contact {

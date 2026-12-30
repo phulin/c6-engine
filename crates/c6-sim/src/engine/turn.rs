@@ -237,13 +237,8 @@ impl Simulator {
             return;
         };
         if damage != spy.damage {
-            self.world_mut().edit_spies(actor, |roster| {
-                if damage >= Unit::MAX_HP {
-                    roster[index] = None;
-                } else {
-                    roster[index].as_mut().unwrap().damage = damage;
-                }
-            });
+            if damage >= Unit::MAX_HP { self.world_mut().remove_spy(actor,index); }
+            else { self.world_mut().set_spy_damage(actor,index,damage); }
         }
     }
 

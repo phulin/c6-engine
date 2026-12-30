@@ -12,7 +12,7 @@ use c6_rules::{Era, Terrain};
 
 fn objective(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
-    w.quests_mut().assign(Assignment {
+    w.assign_quest(Assignment {
         actor,
         minor,
         objective,
@@ -133,7 +133,7 @@ fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
         400 * 256
     );
     assert_eq!(w.state().quest(ROME, MOHENJO), None);
-    w.quests_mut().cleanup();
+    w.cleanup_quests();
     assert_eq!(
         w.state().quests().previous(ROME, MOHENJO),
         Some(Quest::ConvertCapital(religion))
@@ -393,7 +393,7 @@ fn recruiting_the_last_general_pays_the_recruiter_and_cancels_the_rival_assignme
     assert!(progression::great_people::free_person(&mut w, ROME, class));
     assert!(w.state().great_people().offer(class).is_none());
     assert!(w.state().quests().active().is_empty());
-    w.quests_mut().cleanup();
+    w.cleanup_quests();
     assert_eq!(
         w.state().quests().previous(ROME, MOHENJO),
         Some(Quest::Recruit(class))

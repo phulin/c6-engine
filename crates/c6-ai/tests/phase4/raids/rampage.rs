@@ -53,7 +53,7 @@ fn a_former_guard_advances_and_resumes_fire_across_a_save() {
         w.set_unit_movement(scout, MovementPoints::ZERO);
         let archer = spawn(w, C, UnitKind::Archer, 13);
         w.set_unit_tribe(archer, Some(t));
-        w.edit_tribe(t, |t| t.defender = archer);
+        w.set_tribe_defender(t, archer);
         spawn(w, B, UnitKind::Warrior, 15);
         (spawn(w, A, UnitKind::Warrior, 9), archer)
     });

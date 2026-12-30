@@ -23,7 +23,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             let (t, scout) = camp(w, 14, 13);
             spawn(w, A, UnitKind::Warrior, 12);
             w.set_unit_hp(scout, hp);
-            w.edit_tribe(t, |t| t.report = Some(target(city)));
+            w.set_tribe_report(t, Some(target(city)));
             scout
         });
         let mut ai = NpcDriver::new();
@@ -47,7 +47,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             let tribe = w.state().units().get(scout).unwrap().tribe.unwrap();
             w.set_unit_movement(scout, MovementPoints::ONE);
             if cancelled {
-                w.edit_tribe(tribe, |t| t.report = None);
+                w.set_tribe_report(tribe, None);
             }
             let branch = resume(state);
             let cmd = choose(&branch, &mut restore(&ai));
@@ -93,11 +93,7 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
         let guard = spawn(w, C, UnitKind::Spearman, 13);
         w.set_unit_tribe(scout, Some(t));
         w.set_unit_tribe(guard, Some(t));
-        w.edit_tribe(t, |t| {
-            t.defender = guard;
-            t.scout = scout;
-            t.report = Some(target(city));
-        });
+        w.set_tribe_defender(t, guard); w.set_tribe_scout(t, scout); w.set_tribe_report(t, Some(target(city)));;
         w.set_raid_cooldown(A, 13);
         scout
     });
@@ -122,14 +118,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         let (t, _) = camp(w, 16, 17);
         let unit = spawn(w, C, UnitKind::Warrior, 7);
         w.set_unit_tribe(unit, Some(t));
-        w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_sim::state::Expedition {
-                target: target(city),
-                assault: false,
-                members: vec![unit],
-                progress: c6_sim::state::ExpeditionProgress::Recruited,
-            })
-        });
+        w.launch_tribe_expedition(t, target(city), false, vec![unit], c6_sim::state::ExpeditionProgress::Recruited);
         (city, unit)
     });
     let mut ai = NpcDriver::new();
@@ -294,7 +283,7 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
         // The first step is by a third actor, independent of either
         // report. Both reports arrive at the same suspension point.
         let (mover_id, mover) = camp(w, 18, 16);
-        w.edit_tribe(mover_id, |t| t.report = Some(target(city)));
+        w.set_tribe_report(mover_id, Some(target(city)));
         w.set_unit_movement(first, c6_core::MovementPoints::ZERO);
         w.set_unit_movement(second, c6_core::MovementPoints::ZERO);
         (first, first_id, second, second_id, city, mover)
@@ -311,8 +300,8 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     let mut w = s.world_mut(&mut context);
     // Keep the ordinary movement batch suspended, with two new reports
     // and one newly observed attacker.
-    w.edit_tribe(first_id, |t| t.report = Some(target(city)));
-    w.edit_tribe(second_id, |t| t.report = Some(target(city)));
+    w.set_tribe_report(first_id, Some(target(city)));
+    w.set_tribe_report(second_id, Some(target(city)));
     {
         w.set_unit_hp(second, 75);
         w.set_unit_movement(second, c6_core::MovementPoints::from_whole(3))
@@ -349,7 +338,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             w.set_active_player(C);
             // Keep the target at 9 beyond the outpost's first ring.
             let (tribe, scout) = camp(w, 7, 12);
-            w.edit_tribe(tribe, |t| t.report = Some(target(city)));
+            w.set_tribe_report(tribe, Some(target(city)));
             let horse = spawn(w, C, UnitKind::Horseman, 13);
             {
                 w.set_unit_movement(horse, MovementPoints::from_whole(6));
@@ -705,7 +694,7 @@ fn wounded_scout_reports_on_arrival_before_another_shelter_check() {
         let (t, scout) = camp(w, 14, 12);
         spawn_at(w, A, UnitKind::Warrior, PlotId::new(4 * 24 + 14));
         w.set_unit_hp(scout, 65);
-        w.edit_tribe(t, |t| t.report = Some(target(city)));
+        w.set_tribe_report(t, Some(target(city)));
         scout
     });
     let report = Command::Raid(RaidOrder::DeliverScoutReport { scout });

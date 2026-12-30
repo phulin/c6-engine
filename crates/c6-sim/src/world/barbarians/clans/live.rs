@@ -140,22 +140,20 @@ pub(super) fn steal(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
                 if roll < weight {
                     // A previous steal stays in the pool until shared research
                     // catches up. Drawing it again still restarts the clock.
-                    if !clan.stolen.contains(tech.index()) {
-                        clan.stolen.insert(tech.index());
-                        w.edit_tribe(id, |t| t.theft_order.push(tech));
-                    }
                     let speed = w.state().game_speed();
                     let variance = speed.adjust(10) as u32;
-                    clan.steal_cooldown =
-                        speed.adjust(20) - (variance / 2) as i32 + w.draw_gameplay(variance) as i32;
+                    let cooldown = speed.adjust(20) - (variance / 2) as i32
+                        + w.draw_gameplay(variance) as i32;
+                    if !clan.stolen.contains(tech.index()) {
+                        w.record_clan_technology_theft(id, tech, cooldown);
+                    } else {
+                        w.set_clan_steal_cooldown(id, cooldown);
+                    }
                     break;
                 }
                 roll -= weight;
             }
         }
-    }
-    if w.state().tribes()[id.index()].clan != Some(clan) {
-        w.edit_tribe(id, |t| t.clan = Some(clan));
     }
 }
 
@@ -239,9 +237,7 @@ pub(in crate::world::barbarians) fn claims(w: &mut WorldMut<'_>, barb: PlayerId)
     let Some(&last) = choices.last() else { return };
     let draw = w.draw_gameplay(sum);
     let (unit, _) = choices.into_iter().find(|e| e.1 > draw).unwrap_or(last);
-    w.edit_tribe(id, |t| {
-        t.clan.as_mut().unwrap().claims.insert(unit.index());
-    });
+    w.claim_clan_unit(id, unit);
     w.set_clan_claim_counter(0);
 }
 

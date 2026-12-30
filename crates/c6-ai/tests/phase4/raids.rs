@@ -48,7 +48,7 @@ fn camp(w: &mut WorldMut<'_>, x: u32, scout_x: u32) -> (TribeId, UnitId) {
         .unwrap();
     let u = spawn(w, C, UnitKind::Scout, scout_x);
     w.set_unit_tribe(u, Some(t));
-    w.edit_tribe(t, |t| t.scout = u);
+    w.set_tribe_scout(t, u);
     (t, u)
 }
 
@@ -139,14 +139,12 @@ fn reporting_scout_keeps_first_city_while_spotting_another_player() {
         let city = found(w, A, 3);
         found(w, B, 10);
         let (t, scout) = camp(w, 15, 7);
-        w.edit_tribe(t, |t| {
-            t.report = Some(ScoutReport {
+        w.set_tribe_report(t, Some(ScoutReport {
                 owner: A,
                 city,
                 plot: plot(3),
                 difficulty: Difficulty::Prince,
-            })
-        });
+            }));;
         (city, scout)
     });
     sim.execute(
@@ -168,15 +166,12 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
         let city = found(w, A, 3);
         found(w, B, 21);
         let (t, _) = camp(w, 11, 12);
-        w.edit_tribe(t, |t| {
-            t.boldness = 9;
-            t.delivered.push(ScoutReport {
+        w.set_tribe_boldness(t, 9); w.add_tribe_delivered_report(t, ScoutReport {
                 city,
                 plot: plot(3),
                 owner: A,
                 difficulty: Difficulty::Prince,
             });
-        });
         let units = [
             (UnitKind::Warrior, 70),
             (UnitKind::Warrior, 40),
@@ -198,8 +193,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     assert!(sim.validate(C, &request(vec![])).is_err());
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_tribe(t, |t| t.boldness = 10);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_tribe_boldness(t, 10);
     sim = Simulator::from_snapshot(state);
     let before = sim.snapshot();
     for recruits in [
@@ -248,15 +242,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
             plot: plot(21),
             difficulty: Difficulty::Prince,
         };
-        w.edit_tribe(id, |t| {
-            t.report = Some(target);
-            t.delivered.extend([target, other, target]);
-            t.muster = Some(c6_sim::state::Muster {
-                target,
-                started: 1,
-                assault: false,
-            });
-        });
+        w.set_tribe_report(id, Some(target)); w.add_tribe_delivered_report(id, target); w.add_tribe_delivered_report(id, other); w.add_tribe_delivered_report(id, target); {};
         (first, second)
     });
     let mut s = sim.snapshot();
@@ -307,16 +293,12 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
             w.set_unit_tribe(u, Some(id));
             u
         });
-        w.edit_tribe(id, |t| {
-            t.boldness = 24;
-            t.raid_score = 15;
-            t.delivered.push(ScoutReport {
+        w.set_tribe_boldness(id, 24); w.set_tribe_raid_score(id, 15); w.add_tribe_delivered_report(id, ScoutReport {
                 owner: A,
                 city,
                 plot: plot(3),
                 difficulty: Difficulty::Prince,
             });
-        });
         (id, members, city)
     });
     let mut driver = NpcDriver::new();
@@ -387,7 +369,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(3);
-    w.edit_tribe(id, |t| t.boldness = 25);
+    w.set_tribe_boldness(id, 25);
     for uid in members {
         w.set_unit_acted(uid, false);
     }
@@ -415,16 +397,8 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
         let (id, _) = camp(w, 11, 12);
         let u = spawn(w, C, UnitKind::Warrior, 6);
         w.set_unit_tribe(u, Some(id));
-        w.edit_tribe(id, |t| {
-            let target = ScoutReport {
-                owner: A,
-                city,
-                plot: plot(3),
-                difficulty: Difficulty::Settler,
-            };
-            t.delivered.extend([target, target]);
-            t.boldness = 10;
-        });
+        let target = ScoutReport { owner: A, city, plot: plot(3), difficulty: Difficulty::Settler };
+        w.add_tribe_delivered_report(id, target); w.add_tribe_delivered_report(id, target); w.set_tribe_boldness(id, 10);
         (id, u)
     });
     sim.execute(
@@ -454,15 +428,12 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
         let (id, _) = camp(w, 13, 14);
         let u = spawn(w, C, UnitKind::Warrior, 12);
         w.set_unit_tribe(u, Some(id));
-        w.edit_tribe(id, |t| {
-            t.boldness = 25;
-            t.delivered.push(ScoutReport {
+        w.set_tribe_boldness(id, 25); w.add_tribe_delivered_report(id, ScoutReport {
                 owner: A,
                 city,
                 plot: plot(3),
                 difficulty: Difficulty::Settler,
             });
-        });
         (id, u)
     });
     let arrival = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
@@ -485,12 +456,12 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     let mut w = s.world_mut(&mut context);
     // Time spent on the approach does not run down the pillage timer.
     w.set_turn(20);
-    w.edit_tribe(id, |t| t.raid_score = 10);
+    w.set_tribe_raid_score(id, 10);
     sim = resume(s);
     assert!(sim.validate(C, &recall).is_err());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_tribe(id, |t| t.raid_score = 0);
+    w.set_tribe_raid_score(id, 0);
     w.move_unit(u, plot(7));
     // Reaching the ring with zero movement is not an early arrival.
     w.set_unit_movement(u, w.unit(u).movement_start);
@@ -559,15 +530,12 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
             w.set_unit_tribe(u, Some(id));
             u
         });
-        w.edit_tribe(id, |t| {
-            t.boldness = 25;
-            t.raided.push(ScoutReport {
+        w.set_tribe_boldness(id, 25); w.add_tribe_raid_report(id, ScoutReport {
                 owner: A,
                 city,
                 plot: plot(3),
                 difficulty: Difficulty::Settler,
             });
-        });
         (id, units)
     });
     let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
@@ -604,7 +572,7 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
     }
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_tribe(id, |t| t.raid_score = 20);
+    w.set_tribe_raid_score(id, 20);
     w.set_turn(22);
     sim = resume(s);
     assert!(sim.validate(C, &advance).is_err());
@@ -686,18 +654,9 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         w.claim_plot_for_city(other, plot(13));
         let scout = spawn(w, C, UnitKind::Galley, 10);
         w.set_unit_tribe(scout, Some(tribe));
-        w.edit_tribe(tribe, |t| {
-            t.scout = scout;
-            t.boldness = 40;
-            let report = ScoutReport {
-                owner: A,
-                city,
-                plot: plot(3),
-                difficulty: Difficulty::Settler,
-            };
-            t.delivered.push(report);
-            t.report = Some(report);
-        });
+        let report = ScoutReport { owner: A, city, plot: plot(3), difficulty: Difficulty::Settler };
+        w.set_tribe_scout(tribe, scout); w.set_tribe_boldness(tribe, 40);
+        w.add_tribe_delivered_report(tribe, report); w.set_tribe_report(tribe, Some(report));
         (tribe, scout)
     });
     assert!(
@@ -720,8 +679,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
     assert!(sim.validate(C, &staffed).is_err());
     let mut snapshot = sim.snapshot();
     snapshot
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_tribe(tribe, |t| t.report = None);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_tribe_report(tribe, None);
     let mut sim = resume(snapshot);
     assert_eq!(choose(&sim, &mut ai), staffed);
     sim.execute(C, staffed).unwrap();

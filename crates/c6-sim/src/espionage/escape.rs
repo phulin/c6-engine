@@ -209,5 +209,11 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, rou
         outcome,
         super::history::level(agent, mission),
     );
-    world.edit_spies(actor, |agents| agents[index as usize] = survivor);
+    if let Some(survivor) = survivor {
+        world.set_spy_station(actor,index as usize,survivor.station);
+        world.set_spy_captured_by(actor,index as usize,survivor.captured_by);
+        world.set_spy_choices(actor,index as usize,survivor.choices);
+        world.set_spy_escape(actor,index as usize,survivor.escape);
+        world.set_spy_moves_spent(actor,index as usize,survivor.moves_spent);
+    } else { world.remove_spy(actor,index as usize); }
 }

@@ -15,7 +15,7 @@ fn guard(w: &mut WorldMut<'_>, camp: u32, x: u32, kind: UnitKind) -> UnitId {
         .unwrap();
     let unit = spawn(w, C, kind, x);
     w.set_unit_tribe(unit, Some(tribe));
-    w.edit_tribe(tribe, |t| t.defender = unit);
+    w.set_tribe_defender(tribe, unit);
     unit
 }
 

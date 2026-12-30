@@ -11,23 +11,16 @@ fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
     for &id in members {
         w.set_unit_tribe(id, Some(tribe));
     }
-    w.edit_tribe(tribe, |t| {
-        t.expedition = Some(Expedition {
-            target: ScoutReport {
+    w.launch_tribe_expedition(tribe, ScoutReport {
                 city,
                 owner: A,
                 plot: plot(2),
                 difficulty: Difficulty::Prince,
-            },
-            members: members.to_vec(),
-            assault,
-            progress: if assault {
+            }, assault, members.to_vec(), if assault {
                 ExpeditionProgress::Assembled
             } else {
                 ExpeditionProgress::Recruited
-            },
-        })
-    });
+            });
     tribe
 }
 
@@ -125,14 +118,12 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
         let watcher = spawn(w, C, UnitKind::Warrior, 6);
         w.set_unit_movement(watcher, MovementPoints::ZERO);
         spawn(w, A, UnitKind::Warrior, 7);
-        w.edit_tribe(tribe, |t| {
-            t.report = Some(ScoutReport {
+        w.set_tribe_report(tribe, Some(ScoutReport {
                 city,
                 owner: A,
                 plot: plot(20),
                 difficulty: Difficulty::Prince,
-            })
-        });
+            }));;
         for x in 3..=13 {
             let m =
                 c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
@@ -209,10 +200,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             let unit = spawn(w, C, kind, x);
             w.set_unit_tribe(unit, Some(land));
         }
-        w.edit_tribe(land, |t| {
-            t.boldness = 24;
-            t.report = Some(target);
-        });
+        w.set_tribe_boldness(land, 24); w.set_tribe_report(land, Some(target));;
         // The galley can see its camp but cannot enter it to report.
         for x in 14..17 {
             w.set_terrain(plot(x), Terrain::Coast, false);
@@ -232,11 +220,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
         for unit in [scout, guard] {
             w.set_unit_tribe(unit, Some(sea));
         }
-        w.edit_tribe(sea, |t| {
-            t.scout = scout;
-            t.defender = guard;
-            t.report = Some(target);
-        });
+        w.set_tribe_scout(sea, scout); w.set_tribe_defender(sea, guard); w.set_tribe_report(sea, Some(target));;
         (land, target)
     });
     let mut runner = c6_ai::stock_heuristic_runner(sim);
@@ -395,10 +379,7 @@ fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_p
             let unit = spawn(w, C, UnitKind::Warrior, x);
             let tribe = mission(w, false, &[unit]);
             if returning {
-                w.edit_tribe(tribe, |t| {
-                    t.expedition.as_mut().unwrap().progress = ExpeditionProgress::Returning;
-                    t.raid_score = 10;
-                });
+                w.set_tribe_expedition_progress(tribe, ExpeditionProgress::Returning); w.set_tribe_raid_score(tribe, 10);
             }
             (tribe, unit, spawn(w, B, UnitKind::Builder, x - 1))
         });

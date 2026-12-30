@@ -97,7 +97,7 @@ fn recovering_a_missing_local_operation_delivers_the_live_report() {
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, scout) = camp(w, 14, 13);
-        w.edit_tribe(t, |t| t.report = Some(target(city)));
+        w.set_tribe_report(t, Some(target(city)));
         scout
     });
     let mut ai = NpcDriver::new();
@@ -121,14 +121,7 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
         for id in [guard, charge, near] {
             w.set_unit_tribe(id, Some(t));
         }
-        w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_sim::state::Expedition {
-                target: target(city),
-                assault: true,
-                members: vec![guard, near, charge],
-                progress: c6_sim::state::ExpeditionProgress::Recruited,
-            })
-        });
+        w.launch_tribe_expedition(t, target(city), true, vec![guard, near, charge], c6_sim::state::ExpeditionProgress::Recruited);
         for i in 0..192 {
             let p = PlotId::new(i);
             let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
@@ -167,14 +160,7 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             }
             let unit = spawn(w, C, spec, 15);
             w.set_unit_tribe(unit, Some(t));
-            w.edit_tribe(t, |t| {
-                t.expedition = Some(c6_sim::state::Expedition {
-                    target: target(city),
-                    assault: false,
-                    members: vec![unit],
-                    progress: c6_sim::state::ExpeditionProgress::Recruited,
-                })
-            });
+            w.launch_tribe_expedition(t, target(city), false, vec![unit], c6_sim::state::ExpeditionProgress::Recruited);
             for i in 0..192 {
                 let p = PlotId::new(i);
                 let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), C, p);
@@ -261,14 +247,7 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
         for id in [guard, charge, other] {
             w.set_unit_tribe(id, Some(t));
         }
-        w.edit_tribe(t, |t| {
-            t.expedition = Some(c6_sim::state::Expedition {
-                target: target(city),
-                assault: true,
-                members: vec![guard, other, charge],
-                progress: c6_sim::state::ExpeditionProgress::Recruited,
-            })
-        });
+        w.launch_tribe_expedition(t, target(city), true, vec![guard, other, charge], c6_sim::state::ExpeditionProgress::Recruited);
         (guard, charge)
     });
     let mut ai = NpcDriver::new();
@@ -372,7 +351,7 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
             .unwrap();
         let id = spawn_at(w, C, UnitKind::Galley, cell(12, 3));
         w.set_unit_tribe(id, Some(tribe));
-        w.edit_tribe(tribe, |t| t.scout = id);
+        w.set_tribe_scout(tribe, id);
         id
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -520,11 +499,10 @@ fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
             .unwrap();
         let scout = spawn(w, C, UnitKind::Scout, 7);
         w.set_unit_tribe(scout, Some(id));
-        w.edit_tribe(id, |t| {
-            t.scout = scout;
-            t.bribes.push((A, 20));
-            t.boldness = t.name.raid_boldness();
-        });
+        let boldness = w.state().tribes()[id.index()].name.raid_boldness();
+        w.set_tribe_scout(id, scout);
+        w.set_tribe_bribe(id, A, 20);
+        w.set_tribe_boldness(id, boldness);
         (city, id, scout)
     });
     sim.execute(

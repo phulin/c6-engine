@@ -144,12 +144,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     palace(&mut w, target);
     w.assign_governor(B, GovernorKind::Victor, target);
     w.add_spy_sources(A, B, target, 20);
-    w.edit_spies(A, |spies| {
-        spies.extend([Some(agent(B, target)), Some(captive(B))])
-    });
-    w.edit_spies(B, |spies| {
-        spies.extend([Some(agent(A, home)), Some(captive(A))])
-    });
+    w.recruit_spy(A, agent(B, target)); w.recruit_spy(A, captive(B));
+    w.recruit_spy(B, agent(A, home)); w.recruit_spy(B, captive(A));
     c6_sim::visibility::refresh_all(&mut w);
     let mut direct = Simulator::from_snapshot(state);
     let mut replay = restore(&direct);
@@ -232,7 +228,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
         });
         w.edit_city(successor, |c| c.population = 3);
         palace(w, capital);
-        w.edit_spies(B, |agents| agents.push(Some(agent(B, capital))));
+        w.recruit_spy(B, agent(B, capital));
         let trader = spawn(w, B, UnitKind::Trader, 10);
         w.add_trade_route(c6_sim::state::TradeRoute {
             origin: capital,
@@ -323,10 +319,8 @@ fn only_off_map_agents_resume_after_liberation() {
             completes: 4,
             siphon: 0,
         });
-        w.edit_spies(B, |spies| {
-            spies.extend([Some(agent(A, home)), Some(captive(C)), Some(traveling)])
-        });
-        w.edit_spies(A, |spies| spies.push(Some(captive(B))));
+        w.recruit_spy(B, agent(A, home)); w.recruit_spy(B, captive(C)); w.recruit_spy(B, traveling);
+        w.recruit_spy(A, captive(B));
         w.transfer_city(capital, C);
         assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         assert_eq!(
