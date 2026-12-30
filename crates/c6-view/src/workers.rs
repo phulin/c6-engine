@@ -44,9 +44,9 @@ impl PlayerView<'_> {
         Vec<ImprovementKind>,
         Option<(BuilderAction, Vec<ImprovementKind>)>,
     ) {
-        (self.worker_sites(p, None, true), self.clearing(p, true))
+        (self.worker_sites(p, None, true), self.clearing(p))
     }
-    fn clearing(&self, p: PlotId, forecast: bool) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
+    fn clearing(&self, p: PlotId) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
         if !self.visible_site(p) {
             return None;
         }
@@ -79,15 +79,10 @@ impl PlayerView<'_> {
             } else {
                 BuilderAction::HarvestResource
             };
-            if forecast {
-                self.harvest_credit(p, action)?;
-            } else {
-                economy::actions::harvest_at(self.rules(), self.sim.state(), self.actor, p, action)
-                    .ok()?;
-            }
+            self.harvest_credit(p, action)?;
             action
         };
-        let replacements = self.worker_sites(p, Some(action), forecast);
+        let replacements = self.worker_sites(p, Some(action), true);
         (!replacements.is_empty()).then_some((action, replacements))
     }
 

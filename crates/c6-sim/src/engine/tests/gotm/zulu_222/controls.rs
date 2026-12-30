@@ -362,12 +362,11 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
     economy::reconcile_luxury_amenities(&mut w);
     let city = found(&mut w, 1798);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
-    let before = economy::growth_forecast(r, w.state(), city).unwrap();
+    let before = economy::city_food_change_q8(r, w.state(), city).unwrap();
     economy::collect_strategic_resources(&mut w, actor);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
-    let after = economy::growth_forecast(r, w.state(), city).unwrap();
-    assert_eq!(before.surplus_q8, after.surplus_q8);
-    assert!(before.change_q8 < after.change_q8);
+    let after = economy::city_food_change_q8(r, w.state(), city).unwrap();
+    assert!(before < after);
 }
 
 // The T164 Neighborhood covers the T7 village. The site record survives,

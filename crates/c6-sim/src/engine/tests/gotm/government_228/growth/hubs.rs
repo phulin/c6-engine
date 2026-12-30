@@ -185,11 +185,11 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         if turn == 76 {
             assert_eq!(d["turns"][76]["civics"], 10);
             let city = w.state().city_at_plot(PlotId::new(2916)).unwrap().0;
-            let growth = |s: &GameState| economy::growth_forecast(r, s, city).unwrap();
-            assert_eq!(growth(w.state()).change_q8, 5 * 140);
+            let growth = |s: &GameState| economy::city_food_change_q8(r, s, city).unwrap();
+            assert_eq!(growth(w.state()), 5 * 140);
             let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
             crate::progression::grant_civic(&mut w, actor, feudalism);
-            assert_eq!(growth(w.state()).change_q8, 6 * 140);
+            assert_eq!(growth(w.state()), 6 * 140);
         }
         if turn == 77 {
             let drama = r
@@ -936,9 +936,7 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     p.set_culture_overflow(100000);
     assert_eq!(economy::city_housing(r, w.state(), city), 2);
     assert_eq!(
-        economy::growth_forecast(r, w.state(), city)
-            .unwrap()
-            .change_q8,
+        economy::city_food_change_q8(r, w.state(), city).unwrap(),
         256
     );
     let mut roster = Vec::new();

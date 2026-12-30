@@ -268,18 +268,13 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         );
         sim.execute(B, manage(city, p)).unwrap();
     }
-    let v = PlayerView::from_simulator(&sim, B).unwrap();
-    let loss = -v
-        .own_city(city)
-        .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
-        .unwrap()
-        .change_q8;
+    let loss = -c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
     assert!(loss > 0);
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
             .own_city(city)
-            .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
+            .and_then(|_| c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city))
             .is_none()
     );
     for delta in [-1, 0, 1] {
@@ -293,16 +288,8 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
             c.loyalty = 25;
         });
         let mut test = restore(&s);
-        let view = PlayerView::from_simulator(&test, B).unwrap();
-        let f = view
-            .own_city(city)
-            .and_then(|_| c6_sim::economy::growth_forecast(test.rules(), test.state(), city))
-            .unwrap();
-        assert_eq!(f.surplus_q8, -loss);
-        assert_eq!(f.change_q8, -loss);
-        assert_eq!(f.turns_until_growth, None);
-        // Fixed-point division erases the extra tick for a loss above one.
-        assert_eq!(f.turns_until_starvation, Some(1));
+        let f = c6_sim::economy::city_food_change_q8(test.rules(), test.state(), city).unwrap();
+        assert_eq!(f, -loss);
         let events = replay(&mut test, A, Command::EndTurn);
         assert!(!events.iter().any(|e| matches!(e, Notice::CityGrowth(_))));
         let c = test.state().cities().get(city).unwrap();
@@ -445,10 +432,8 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         let decision = if v.player().kind == PlayerKind::Major {
             let city = v.player().capital;
             if let Some(c) = v.own_city(city) {
-                let rate = v
-                    .own_city(city)
-                    .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
-                    .unwrap();
+                let rate =
+                    c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
                 let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
                 if let Some((pop, bank, change, borders, eta)) = previous[k].take() {
                     assert_eq!(c.worked_plots.len(), usize::from(c.population));
@@ -461,7 +446,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                         growths[k] += 1;
                         assert_eq!(c.population, pop + 1);
                     }
-                    if c.population == pop && rate.change_q8 == change && change >= 0 {
+                    if c.population == pop && rate == change && change >= 0 {
                         // A settler can consume a citizen before growth restores
                         // the starting population in the same activation.
                         let spent = if settler_completed[k] {
@@ -483,15 +468,13 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
             if cmd == Command::EndTurn {
                 settler_completed[k] = false;
                 let c = v.own_city(city).unwrap();
-                let f = v
-                    .own_city(city)
-                    .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
-                    .unwrap();
+                let f =
+                    c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
                 let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
                 previous[k] = Some((
                     c.population,
                     stored,
-                    f.change_q8,
+                    f,
                     c.culture_border_count,
                     v.own_city(city).and_then(|_| {
                         c6_sim::economy::border_turns(sim.rules(), sim.state(), city)
@@ -601,11 +584,8 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
-    let f = v
-        .own_city(city)
-        .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
-        .unwrap();
-    assert_eq!((f.change_q8, f.turns_until_growth), (512, Some(6)));
+    let f = c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+    assert_eq!(f, 512);
     assert_eq!(v.production_turns(city, item), Some(1));
     assert_eq!(
         v.own_city(city).and_then(|_| c6_sim::economy::border_turns(
@@ -720,14 +700,9 @@ fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
         let c = v.own_city(city).unwrap();
         assert_eq!(c.locked_plots, [lock]);
         assert_eq!(c.worked_plots, [lock, expected]);
-        let f = v
-            .own_city(city)
-            .and_then(|_| c6_sim::economy::growth_forecast(sim.rules(), sim.state(), city))
-            .unwrap();
+        let f = c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
         // Dry Rome has one free housing. Only the positive surplus is halved.
         assert_eq!(v.city_housing(city), Some(3));
-        assert_eq!(f.change_q8, delta);
-        assert_eq!(f.turns_until_starvation, (delta < 0).then_some(1));
-        assert_eq!(f.turns_until_growth, (delta > 0).then_some(48));
+        assert_eq!(f, delta);
     }
 }

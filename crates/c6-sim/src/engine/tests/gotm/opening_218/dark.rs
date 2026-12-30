@@ -485,17 +485,10 @@ pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usiz
     } else {
         assert_eq!(fourth.worked_plots, [fish, p(3321)]);
         assert_eq!(fourth.food_stored, 1800);
-        assert_eq!(
-            economy::growth_forecast(r, s, fourth.id)
-                .unwrap()
-                .turns_until_growth,
-            Some(2)
-        );
         assert_eq!(s.cities().get(capital).unwrap().food_stored, 6700);
         assert_eq!(economy::food_threshold_hundredths(7), 7700);
-        let forecast = economy::growth_forecast(r, s, capital).unwrap();
-        assert_eq!(forecast.change_q8, 9 * 256);
-        assert_eq!(forecast.turns_until_growth, Some(2));
+        let forecast = economy::city_food_change_q8(r, s, capital).unwrap();
+        assert_eq!(forecast, 9 * 256);
     }
 }
 

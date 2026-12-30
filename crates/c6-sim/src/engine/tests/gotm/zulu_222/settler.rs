@@ -40,9 +40,7 @@ pub(super) fn compare(state: &GameState, id: CityId) {
             let c = w.state().cities().get(id).unwrap();
             assert_eq!(c.population, 4);
             assert!(!c.worked_plots.contains(lost));
-            let food = economy::growth_forecast(r, w.state(), id)
-                .unwrap()
-                .change_q8;
+            let food = economy::city_food_change_q8(r, w.state(), id).unwrap();
             assert_eq!(
                 stored(c),
                 stored(original) + if purchase { 0 } else { food }

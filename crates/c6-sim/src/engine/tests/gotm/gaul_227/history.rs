@@ -314,9 +314,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             let c = w.state().cities().get(second).unwrap();
             assert_eq!(c.active_order().unwrap().progress, 7200);
             assert_eq!(
-                economy::growth_forecast(r, w.state(), second)
-                    .unwrap()
-                    .change_q8,
+                economy::city_food_change_q8(r, w.state(), second).unwrap(),
                 -256
             );
             // Keep the same supplied food account as the previous T77 branch.

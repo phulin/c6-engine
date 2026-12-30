@@ -160,9 +160,7 @@ fn check_opening(cards: Option<&Value>) {
                 matched = false;
             }
             if id == cities[0] && turn == 53 {
-                let step = economy::growth_forecast(r, w.state(), id)
-                    .unwrap()
-                    .change_q8;
+                let step = economy::city_food_change_q8(r, w.state(), id).unwrap();
                 let cost = i64::from(economy::food_threshold_hundredths(c.population)) * 256 / 100;
                 let stored = (i64::from(c.food_stored) * 64 + i64::from(c.food_fraction)) / 25;
                 assert_eq!((stored, step), (8946, 1228));
@@ -330,12 +328,7 @@ fn check_opening(cards: Option<&Value>) {
         if turn == 56 {
             let id = cities[2];
             assert_eq!(economy::city_output_whole(r, w.state(), id)[1], 4);
-            assert_eq!(
-                economy::growth_forecast(r, w.state(), id)
-                    .unwrap()
-                    .change_q8,
-                843
-            );
+            assert_eq!(economy::city_food_change_q8(r, w.state(), id).unwrap(), 843);
         }
         if turn > 37 {
             w.advance_governors(actor);
@@ -348,10 +341,10 @@ fn check_opening(cards: Option<&Value>) {
             let completed = economy::settle_city_activation(&mut w, id);
             let after = w.state().players().get(actor).unwrap().ages.scores();
             if id == cities[0] && (57..=65).contains(&turn) {
-                let forecast = economy::growth_forecast(r, w.state(), id).unwrap();
-                assert_eq!(forecast.change_q8, 4 * 307, "T{turn}");
+                let forecast = economy::city_food_change_q8(r, w.state(), id).unwrap();
+                assert_eq!(forecast, 4 * 307, "T{turn}");
                 if turn == 65 {
-                    settler::regrowth(&records[0], forecast.change_q8);
+                    settler::regrowth(&records[0], forecast);
                 }
             }
             if turn == 77 && id == cities[0] {

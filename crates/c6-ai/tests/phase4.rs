@@ -1009,7 +1009,10 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                     .find(valid),
             );
         }
-        assert_eq!(economy::district_sites(rules,sim.state(),c,v.player()).collect::<Vec<_>>(),expected);
+        assert_eq!(
+            economy::district_sites(rules, sim.state(), c, v.player()).collect::<Vec<_>>(),
+            expected
+        );
         assert!(
             expected
                 .iter()

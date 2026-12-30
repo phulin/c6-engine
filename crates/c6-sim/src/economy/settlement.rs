@@ -626,42 +626,12 @@ fn turn_food_q8(
     }
 }
 
-/// City growth at current assignments and modifiers. Production completions
-/// and other effects before the growth step may change this rate.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GrowthForecast {
-    pub surplus_q8: i64,
-    pub change_q8: i64,
-    pub turns_until_growth: Option<i32>,
-    pub turns_until_starvation: Option<i32>,
-}
-
-/// The displayed timers divide in Q8 before taking the ceiling. Starvation
-/// counts down to an empty bar. Population only falls once the bar is negative.
-pub fn growth_forecast(
-    rules: &CompiledRules,
-    state: &GameState,
-    id: CityId,
-) -> Option<GrowthForecast> {
+/// Current food rate in Q8 under the city's existing assignments.
+pub fn city_food_change_q8(rules: &CompiledRules, state: &GameState, id: CityId) -> Option<i64> {
     let c = state.cities().get(id)?;
     let opening = super::opening_yields(&mut modifiers::YieldBatch::new(rules, state), id);
     let housing = housing_growth_percent(city_housing(rules, state, id), c.population);
-    let change = turn_food_q8(rules, state, c, opening, housing);
-    let stored = Precise::from_parts(c.food_stored, c.food_fraction).0;
-    let turns = |amount: i64| {
-        let ratio = amount * 256 / (change.abs() * TICK);
-        ((ratio + 255) >> 8) as i32
-    };
-    Some(GrowthForecast {
-        surplus_q8: opening.surplus_q8(c.population),
-        change_q8: change,
-        turns_until_growth: (change > 0).then(|| {
-            let cost = i64::from(food_threshold_at_speed(c.population, state.game_speed())) * CENT;
-            turns(cost - stored)
-        }),
-        turns_until_starvation: (change < 0 && c.population >= 2)
-            .then(|| if stored == 0 { 1 } else { turns(stored) }),
-    })
+    Some(turn_food_q8(rules, state, c, opening, housing))
 }
 
 fn growth_q8(

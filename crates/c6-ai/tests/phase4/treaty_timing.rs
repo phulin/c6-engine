@@ -202,9 +202,11 @@ fn alliance_grants_access_and_sight_at_its_item_and_renewal_only_moves_the_clock
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.is_visible(plot(18)));
-        assert!(
-            !c6_sim::diplomacy::deals::can_trade_borders(sim.state(), B, A)
-        );
+        assert!(!c6_sim::diplomacy::deals::can_trade_borders(
+            sim.state(),
+            B,
+            A
+        ));
         reject(
             &mut sim,
             B,
@@ -280,7 +282,11 @@ fn denouncement_invalidates_pending_access_before_any_item_moves() {
         B,
         Command::Diplomacy(c6_sim::DiplomacyOrder::Denounce { target: A }),
     );
-    assert!(!c6_sim::diplomacy::deals::can_trade_borders(sim.state(), A, B));
+    assert!(!c6_sim::diplomacy::deals::can_trade_borders(
+        sim.state(),
+        A,
+        B
+    ));
     reject(&mut sim, B, accept(A));
     assert_eq!(sim.state().players().get(A).unwrap().gold, 10000);
 }

@@ -523,8 +523,13 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         };
         let check_works = |sim: &Simulator, count: usize| {
             assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);
-            assert_eq!(works::remaining_works(sim.state(),person).count(),count);
-            assert!(PlayerView::from_simulator(sim,B).unwrap().own_unit(creator).is_none());
+            assert_eq!(works::remaining_works(sim.state(), person).count(), count);
+            assert!(
+                PlayerView::from_simulator(sim, B)
+                    .unwrap()
+                    .own_unit(creator)
+                    .is_none()
+            );
         };
         check_works(&sim, 3);
         let first = create(&mut sim, creator);

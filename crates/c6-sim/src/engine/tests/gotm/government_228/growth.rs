@@ -230,7 +230,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
             };
         });
         let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-        let forecast = economy::growth_forecast(r, w.state(), id).unwrap();
+        let forecast = economy::city_food_change_q8(r, w.state(), id).unwrap();
         let housing = economy::city_housing(r, w.state(), id);
         let factor = match housing - i32::from(c.population) {
             2.. => 307,
@@ -240,7 +240,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         };
         let food = report(d, row)["Food"]["203"].as_i64().unwrap();
         assert_eq!(
-            forecast.change_q8,
+            forecast,
             (food - 2 * i64::from(c.population)) * factor,
             "{}",
             row["plot"]
@@ -249,15 +249,15 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         w.set_turn(204);
         w.edit_city(id, |c| c.queue.clear());
         let step = economy::settle_opening(&mut w, id, opening).unwrap();
-        assert_eq!(step.food_change_q8, forecast.change_q8);
+        assert_eq!(step.food_change_q8, forecast);
         let next = w.state().cities().get(id).unwrap();
         assert_eq!(
             i64::from(next.food_stored) * 64 + i64::from(next.food_fraction),
-            ((stored + forecast.change_q8) % threshold) * 25
+            ((stored + forecast) % threshold) * 25
         );
         assert_eq!(
             next.population,
-            c.population + u16::from(stored + forecast.change_q8 >= threshold)
+            c.population + u16::from(stored + forecast >= threshold)
         );
     }
 }

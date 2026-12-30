@@ -349,8 +349,8 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
             production = rate;
         });
     assert!(before.gold > after.gold);
-    let food = economy::growth_forecast(r, w.state(), id).unwrap();
-    assert!(food.change_q8 > 0);
+    let food = economy::city_food_change_q8(r, w.state(), id).unwrap();
+    assert!(food > 0);
     let balance = w.state().players().get(CHINA).unwrap().gold_precise();
     sim.finish_activation(ROME);
     let s = sim.state();
@@ -367,7 +367,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     );
     assert_eq!(
         i64::from(c.food_stored) * 64 + i64::from(c.food_fraction),
-        food.change_q8 * 25
+        food * 25
     );
 }
 
@@ -417,19 +417,18 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     w.change_weariness(CHINA, ROME, 600);
     diplomacy::weariness::settle(&mut w, CHINA);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 2);
-    let content = economy::growth_forecast(r, w.state(), city).unwrap();
+    let content = economy::city_food_change_q8(r, w.state(), city).unwrap();
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
-    let happy = economy::growth_forecast(r, w.state(), city).unwrap();
-    assert_eq!(content.surplus_q8, happy.surplus_q8);
-    assert_eq!(happy.change_q8, content.change_q8 * 281 / 256);
-    assert!(happy.change_q8 > content.change_q8);
+    let happy = economy::city_food_change_q8(r, w.state(), city).unwrap();
+    assert_eq!(happy, content * 281 / 256);
+    assert!(happy > content);
     sim.finish_activation(ROME);
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(
         i64::from(c.food_stored) * 64 + i64::from(c.food_fraction),
-        happy.change_q8 * 25
+        happy * 25
     );
 }
 mod galley;
