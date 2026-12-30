@@ -61,7 +61,7 @@ pub use war::TeamSetupError;
 #[derive(Default, Debug, Clone)]
 pub(crate) struct Changes {
     pub eliminated: bool,
-    pub supply_changed: bool,
+    pub supply: BitMask64,
     pub roster_changed: bool,
     pub diplomacy: c6_core::BitMask64,
 }
@@ -123,8 +123,14 @@ impl<'a> WorldMut<'a> {
     }
 
     fn extraction_changed(&mut self, plot: PlotId) {
-        self.state.refresh_deposit(plot);
-        self.runtime.changes.supply_changed = true;
+        self.runtime.changes.supply.0 |= self.state.refresh_deposit(plot).0;
+        // A Mahavihara can grant a technology even on a tile without a deposit.
+        if self.board().improvement(plot).is_some_and(|k| {
+            self.rules.improvement(k).city_state == Some(c6_rules::CityState::Nalanda)
+        }) && let Some(owner) = self.board().owner(plot)
+        {
+            self.runtime.changes.supply.insert(owner.index());
+        }
     }
 
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
@@ -1037,6 +1043,7 @@ impl<'a> WorldMut<'a> {
     }
 
     fn city_state_bonuses(&mut self, id: PlayerId) {
+        self.runtime.changes.supply.insert(id.index());
         self.empire_tables(id);
         if let Some(p) = self.state.players.get(id) {
             self.state.owned_yields(&p.cities.clone());
@@ -1066,7 +1073,9 @@ impl<'a> WorldMut<'a> {
         let old = self.state.supplying_patron(minor);
         let new = self.state.suzerain(minor);
         self.state.envoy_thresholds(sender);
+        self.runtime.changes.supply.0 |= self.state.supply_recipients(minor).0;
         self.state.refresh_privileges(minor);
+        self.runtime.changes.supply.0 |= self.state.supply_recipients(minor).0;
         if old != new {
             let cities = self.state.players.get(minor).unwrap().cities.clone();
             self.state.owned_yields(&cities);
@@ -1182,11 +1191,11 @@ impl<'a> WorldMut<'a> {
 impl Changes {
     fn diplomacy_changed(&mut self, derived: &mut super::derived::Cache, a: PlayerId, b: PlayerId) {
         derived.relations(a, b);
-        self.supply_changed = true;
 
         for id in [a, b] {
             if id.is_some() {
                 self.diplomacy.insert(id.index());
+                self.supply.insert(id.index());
             }
         }
     }

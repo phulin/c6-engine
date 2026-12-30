@@ -84,12 +84,10 @@ impl WorldMut<'_> {
                 }
                 self.state
                     .reprice_routes(|_, b| b.city_state.is_some_and(|k| k.category() == category));
-                self.runtime.changes.supply_changed = true;
             }
             Target::Trade(partner) => self
                 .state
                 .reprice_routes(|a, b| a.id != b.id && b.id == partner),
-            Target::Luxury(_) | Target::PowerPlant(_) => self.runtime.changes.supply_changed = true,
             _ => {}
         }
     }

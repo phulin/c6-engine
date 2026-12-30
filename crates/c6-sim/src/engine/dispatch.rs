@@ -85,7 +85,7 @@ impl Simulator {
     pub(super) fn finish_command(&mut self, unit_order: bool) {
         if unit_order
             && self.reconciled
-            && !self.runtime.changes.supply_changed
+            && self.runtime.changes.supply.is_empty()
             && !self.runtime.changes.roster_changed
             && !self.runtime.changes.eliminated
         {

@@ -6,7 +6,7 @@ use crate::WorldMut;
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
-use c6_core::{CityId, EntityId, PlayerId, PlotId};
+use c6_core::{BitMask64, CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
     Precise,
     fixed::{CENT, TICK},
@@ -163,28 +163,32 @@ fn production_and_growth(
 
 /// Force distribution for all living players, including after scenario setup.
 pub fn reconcile_luxury_amenities(world: &mut WorldMut<'_>) {
-    distribute(world, true);
+    distribute(world, BitMask64(u64::MAX), true);
 }
 
-/// General plot and diplomacy changes can affect supply. They
-/// do not, by themselves, redistribute the owner's existing allocations.
+/// Inventory changes have already reached each recipient. Reallocate only
+/// when the balance changed, preserving the order of simultaneous awards.
 pub(crate) fn reconcile_resource_changes(world: &mut WorldMut<'_>) {
-    super::luxuries::monopolies::record(world);
-    distribute(world, false);
+    let changes = &world.runtime().changes;
+    let players = if changes.roster_changed {
+        BitMask64(u64::MAX)
+    } else {
+        changes.supply
+    };
+    distribute(world, players, false);
 }
 
-fn distribute(world: &mut WorldMut<'_>, force: bool) {
-    let player_ids: Vec<PlayerId> = world
-        .state()
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive)
-        .map(|(id, _)| id)
-        .collect();
-
-    for pid in player_ids {
-        detach_lost_bonuses(world, pid);
-        allocate(world, pid, force);
+fn distribute(world: &mut WorldMut<'_>, players: BitMask64, force: bool) {
+    if !force {
+        super::luxuries::monopolies::record(world);
+    }
+    let count = world.players().slot_count();
+    for i in players.iter_ones().take_while(|&i| i < count) {
+        let pid = PlayerId::from_index(i);
+        if world.state().players().get(pid).is_some_and(|p| p.alive) {
+            detach_lost_bonuses(world, pid);
+            allocate(world, pid, force);
+        }
     }
 }
 
@@ -209,7 +213,7 @@ pub(crate) fn site_supply_changed(w: &mut WorldMut<'_>, plot: PlotId) {
             .get(owner)
             .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         {
-            reconcile_resource_changes(w);
+            distribute(w, s.supply_recipients(owner), false);
         } else {
             refresh_supply(w, owner);
         }

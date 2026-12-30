@@ -1229,6 +1229,7 @@ impl WorldMut<'_> {
             p.free_luxuries.push((resource, count));
             self.state.touch_player(id);
             self.state.refresh_domestic(id, resource);
+            self.runtime.changes.supply.0 |= self.state.supply_recipients(id).0;
         }
     }
 

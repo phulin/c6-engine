@@ -423,7 +423,7 @@ impl WorldMut<'_> {
             city.suspended
                 .retain(|o| o.item != crate::state::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
-            self.runtime.changes.supply_changed = true;
+            self.runtime.changes.supply.insert(city.owner.index());
             self.building_changed(city_id, kind);
             self.pillage_incident(center);
         }
@@ -456,7 +456,7 @@ impl WorldMut<'_> {
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             clear_repair(city, kind);
-            self.runtime.changes.supply_changed = true;
+            self.runtime.changes.supply.insert(city.owner.index());
             self.building_changed(id, kind);
         }
     }
@@ -498,7 +498,7 @@ impl WorldMut<'_> {
         }
         city.buildings.insert(kind.index());
         clear_repair(city, kind);
-        self.runtime.changes.supply_changed = true;
+        self.runtime.changes.supply.insert(city.owner.index());
         self.building_changed(city_id, kind);
     }
 
@@ -720,7 +720,7 @@ impl WorldMut<'_> {
             self.state.owned_yields(&[id]);
             self.state.refresh_city_trade(id);
         }
-        self.runtime.changes.supply_changed = true;
+        self.runtime.changes.supply.insert(owner.index());
     }
 
     /// Move the territorial indexes together. The caller resolves any
@@ -745,7 +745,7 @@ impl WorldMut<'_> {
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);
-                self.runtime.changes.supply_changed = true;
+                self.runtime.changes.supply.insert(c.owner.index());
             }
         }
         // XP2 attributes a park to the owner of its southern base tile.
@@ -871,7 +871,10 @@ impl WorldMut<'_> {
                 self.pillage_incident(c.plot);
             }
         }
-        self.runtime.changes.supply_changed = true;
+        self.runtime
+            .changes
+            .supply
+            .insert(self.state.cities.get(id).unwrap().owner.index());
         self.structure_changed(id);
         self.state.refresh_crossings(plot);
         self.map_changed(plot, true);
@@ -896,7 +899,7 @@ impl WorldMut<'_> {
         let owner = self.state.players.get_mut(city.owner).unwrap();
         owner.detach_wonder(plot);
         owner.refresh_specialties(id);
-        self.runtime.changes.supply_changed = true;
+        self.runtime.changes.supply.insert(city.owner.index());
         self.structure_changed(id);
         self.extraction_changed(plot);
         self.state.refresh_crossings(plot);
@@ -918,7 +921,10 @@ impl WorldMut<'_> {
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
-        self.runtime.changes.supply_changed = true;
+        self.runtime
+            .changes
+            .supply
+            .insert(self.state.cities.get(city_id).unwrap().owner.index());
         self.structure_changed(city_id);
         self.extraction_changed(plot);
         self.state.refresh_crossings(plot);

@@ -132,7 +132,7 @@ impl WorldMut<'_> {
         if !bonuses.contains(&(city, minor)) {
             bonuses.push((city, minor));
             self.state.local_income(city);
-            self.runtime.changes.supply_changed = true;
+            self.runtime.changes.supply.insert(id.index());
         }
     }
     pub fn detach_district_bonus(&mut self, id: PlayerId, minor: c6_rules::CityState) {
@@ -144,7 +144,7 @@ impl WorldMut<'_> {
         bonuses.retain(|&(_, kind)| kind != minor);
         for city in removed {
             self.state.local_income(city);
-            self.runtime.changes.supply_changed = true;
+            self.runtime.changes.supply.insert(id.index());
         }
     }
 }

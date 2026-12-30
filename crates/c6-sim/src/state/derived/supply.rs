@@ -3,7 +3,7 @@
 use super::*;
 use crate::economy::luxuries::{Supply, copies_from, extracted};
 use crate::state::{PlayerKind, diplomacy::Deal};
-use c6_core::ResourceKind;
+use c6_core::{BitMask64, ResourceKind};
 use c6_rules::{GovernorPromotion, ResourceClass};
 
 #[derive(Clone)]
@@ -80,25 +80,42 @@ impl GameState {
         Some((city.owner, k))
     }
 
-    pub(in crate::state) fn refresh_deposit(&mut self, p: PlotId) {
+    // A minor can supply both its suzerain and a visiting Amani.
+    pub(crate) fn supply_recipients(&self, id: PlayerId) -> BitMask64 {
+        let mut ids = BitMask64::bit(id.index());
+        if self.derived.warm()
+            && let Some(stock) = self.derived().supply.get(id.index())
+        {
+            for recipient in &stock.recipients {
+                ids.insert(recipient.id.index());
+            }
+        }
+        ids
+    }
+
+    pub(in crate::state) fn refresh_deposit(&mut self, p: PlotId) -> BitMask64 {
+        let mut affected = BitMask64::EMPTY;
         if !self.derived.warm() {
-            return;
+            return affected;
         }
         let current = self.deposit(p);
         let old = self.derived().deposits.get(&p).copied();
         if old == current {
-            return;
+            return affected;
         }
         if let Some((id, k)) = old {
             Arc::make_mut(&mut self.derived_mut().deposits).remove(&p);
             self.stock(id).deposits[k.index()] -= 1;
             self.refresh_domestic(id, k);
+            affected.0 |= self.supply_recipients(id).0;
         }
         if let Some((id, k)) = current {
             Arc::make_mut(&mut self.derived_mut().deposits).insert(p, (id, k));
             self.stock(id).deposits[k.index()] += 1;
             self.refresh_domestic(id, k);
+            affected.0 |= self.supply_recipients(id).0;
         }
+        affected
     }
 
     pub(in crate::state) fn refresh_resource_knowledge(&mut self, id: PlayerId) {

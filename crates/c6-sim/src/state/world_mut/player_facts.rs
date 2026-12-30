@@ -89,6 +89,12 @@ impl WorldMut<'_> {
             if id != player && self.state.supplying_patron(id) != Some(player) {
                 continue;
             }
+            if reveals
+                .iter_ones()
+                .any(|k| self.rules.resources[k].class != c6_rules::ResourceClass::Strategic)
+            {
+                self.runtime.changes.supply.0 |= self.state.supply_recipients(id).0;
+            }
             for k in reveals.iter_ones() {
                 self.state
                     .refresh_domestic(id, self.rules.resources[k].kind);

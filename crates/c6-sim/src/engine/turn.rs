@@ -86,13 +86,13 @@ impl Simulator {
         // Construction, repair, ownership and suzerainty changes can all
         // satisfy the same requirement, including on the first loaded action.
         if !self.reconciled
-            || w.runtime().changes.supply_changed
+            || !w.runtime().changes.supply.is_empty()
             || w.runtime().changes.roster_changed
         {
             diplomacy::influence::nalanda(&mut w);
         }
         // Nalanda can grant a technology and reveal a resource.
-        if w.runtime().changes.supply_changed || w.runtime().changes.roster_changed {
+        if !w.runtime().changes.supply.is_empty() || w.runtime().changes.roster_changed {
             economy::reconcile_resource_changes(&mut w);
         }
 
