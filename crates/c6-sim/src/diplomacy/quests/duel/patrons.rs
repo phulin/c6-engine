@@ -310,9 +310,9 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             assert!(w.state().is_at_war(minor, rival));
             w.unassign_governor(patron, capital(&w, minor));
         }
-        let mut events = vec![];
+        w.runtime_mut().take_events();
         war::align_minors(&mut w);
-        events.extend(w.runtime_mut().take_events());
+        let events = w.runtime_mut().take_events();
         for (former, minor, current) in seats {
             assert_eq!(w.state().suzerain(minor), Some(current));
             assert_eq!(

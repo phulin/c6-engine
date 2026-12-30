@@ -15,12 +15,11 @@ fn check(sim: &mut Simulator) -> PowerForecast {
     let mut restored =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
             .with_runtime_verification(true);
-    let mut actual_events = vec![];
-    let mut replay_events = vec![];
+    sim.runtime_mut().take_events();
     sim.finish_activation(ROME);
-    actual_events.extend(sim.runtime_mut().take_events());
+    let actual_events = sim.runtime_mut().take_events();
     restored.finish_activation(ROME);
-    replay_events.extend(restored.runtime_mut().take_events());
+    let replay_events = restored.runtime_mut().take_events();
     assert_eq!(actual_events, replay_events);
     assert_eq!(sim.state(), restored.state());
     let after = sim.state();

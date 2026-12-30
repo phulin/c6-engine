@@ -128,10 +128,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         kind: wonder("oxford_university"),
         plot: plot(3),
     };
-    let mut expected = vec![
-        activation(unit, "gustave_eiffel"),
-        GameEvent::ProductionCompleted { city, item },
-    ];
+    let mut expected = vec![activation(unit, "gustave_eiffel")];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
         if tech == TechKind::Construction {
@@ -148,6 +145,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     expected.push(moment(4, 5));
+    expected.push(GameEvent::ProductionCompleted { city, item });
     assert_eq!(report.events, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
     let p = sim.state().players().get(A).unwrap();
@@ -182,13 +180,6 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
         &events[..],
         &[
             activation(unit, "gustave_eiffel"),
-            GameEvent::ProductionCompleted {
-                city,
-                item: ProductionItem::Wonder {
-                    kind: wonder("bolshoi_theatre"),
-                    plot: plot(3)
-                },
-            },
             acquired(city, 49),
             acquired(city, 123),
             GameEvent::CivicCompleted {
@@ -205,7 +196,14 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
                 reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
                 progress_before: 0
             },
-            moment(4, 5)
+            moment(4, 5),
+            GameEvent::ProductionCompleted {
+                city,
+                item: ProductionItem::Wonder {
+                    kind: wonder("bolshoi_theatre"),
+                    plot: plot(3)
+                },
+            }
         ]
     );
     let p = sim.state().players().get(A).unwrap();
@@ -332,12 +330,12 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
         report.events,
         vec![
             activation(unit, "sergei_korolev"),
-            GameEvent::ProductionCompleted { city, item },
             GameEvent::CivicCompleted {
                 player: A,
                 civic: CivicKind::CodeOfLaws
             },
-            moment(4, 5)
+            moment(4, 5),
+            GameEvent::ProductionCompleted { city, item },
         ]
     );
     let p = sim.state().players().get(A).unwrap();
@@ -376,16 +374,7 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         })
         .collect();
     pending.sort_by_key(|d| (d.era, d.collection_index));
-    let mut expected = vec![
-        activation(unit, "gustave_eiffel"),
-        GameEvent::ProductionCompleted {
-            city,
-            item: ProductionItem::Wonder {
-                kind: wonder("great_library"),
-                plot: plot(3),
-            },
-        },
-    ];
+    let mut expected = vec![activation(unit, "gustave_eiffel")];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     let mut first = true;
     for d in pending {
@@ -422,6 +411,13 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         progress_before: 0,
     });
     expected.push(moment(4, 7));
+    expected.push(GameEvent::ProductionCompleted {
+        city,
+        item: ProductionItem::Wonder {
+            kind: wonder("great_library"),
+            plot: plot(3),
+        },
+    });
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();

@@ -61,16 +61,14 @@ fn setup() -> GameState {
 }
 fn start(w: &mut WorldMut<'_>, turn: u32) -> Vec<GameEvent> {
     w.set_turn(turn);
-    let mut events = vec![];
+    w.runtime_mut().take_events();
     borders::start(w, ROME);
-    events.extend(w.runtime_mut().take_events());
-    events
+    w.runtime_mut().take_events()
 }
 fn tick(w: &mut WorldMut<'_>) -> Vec<GameEvent> {
-    let mut events = vec![];
+    w.runtime_mut().take_events();
     statements::settle(w, CHINA);
-    events.extend(w.runtime_mut().take_events());
-    events
+    w.runtime_mut().take_events()
 }
 fn score(w: &WorldMut<'_>, kind: Opinion) -> i32 {
     w.state().diplomacy().opinion(CHINA, ROME, kind).value
@@ -419,6 +417,7 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
             w.set_representation(ROME, CHINA, Representation::Proposed(Delegation));
             assert!(start(&mut w, 10).is_empty());
         }
+        w.runtime_mut().take_events();
         let mut events = vec![];
         borders::treaties(&mut w);
         events.extend(w.runtime_mut().take_events());

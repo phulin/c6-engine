@@ -243,20 +243,11 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             })
         );
         let completions: Vec<_> = w
-            .runtime_mut()
-            .take_events()
-            .into_iter()
+            .runtime()
+            .events()
+            .iter()
             .filter_map(|e| match e {
-                crate::GameEvent::TechCompleted { player, tech } => {
-                    Some(crate::state::reports::ResearchCompletion::Technology { player, tech })
-                }
-                crate::GameEvent::CivicCompleted { player, civic } => {
-                    Some(crate::state::reports::ResearchCompletion::Civic { player, civic })
-                }
-                _ => None,
-            })
-            .filter_map(|d| match d {
-                crate::state::reports::ResearchCompletion::Technology { tech, .. } => Some(tech),
+                crate::GameEvent::TechCompleted { tech, .. } => Some(*tech),
                 _ => None,
             })
             .collect();

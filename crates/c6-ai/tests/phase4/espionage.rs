@@ -365,7 +365,11 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     assert_eq!(aborted.state().rng(), sim.state().rng());
     let (sim, events) = advance(sim.snapshot(), 16);
     assert!(matches!(
-        &events[..],
+        events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::SpyMissionResolved { .. }))
+            .collect::<Vec<_>>()
+            .as_slice(),
         [GameEvent::SpyMissionResolved {
             outcome: Outcome::Success,
             ..

@@ -106,7 +106,6 @@ fn gotm_227_excavation_reports_and_museum() {
         events.clear();
         let artifact = archaeology::extract(&mut w, A, unit, site);
         events.extend(w.runtime_mut().take_events());
-        events.extend(w.runtime_mut().take_events());
         assert_eq!(artifact.kind as u32, num(&row[3]));
         assert_eq!(artifact.origin, actor);
         assert_eq!(
@@ -142,6 +141,7 @@ fn gotm_227_excavation_reports_and_museum() {
         assert!(archaeology::choices(w.state(), A).any(|p| p == origin));
         events.clear();
         let work = archaeology::choose(&mut w, A, origin).unwrap();
+        events.extend(w.runtime_mut().take_events());
         let placed = work.artifact.unwrap();
         assert_eq!(placed.origin, origin);
         assert_eq!(work.slot.index as usize, n);
@@ -250,7 +250,6 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         events.clear();
         archaeology::extract(&mut w, actor, unit, site);
         events.extend(w.runtime_mut().take_events());
-        events.extend(w.runtime_mut().take_events());
         let news = &w.state().intelligence().occurrences()[start..];
         if q == 23 {
             let kinds: Vec<_> = news
@@ -290,6 +289,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         }
         events.clear();
         archaeology::choose(&mut w, actor, actor).unwrap();
+        events.extend(w.runtime_mut().take_events());
         if q == 26 {
             assert_eq!(
                 &events[1..],

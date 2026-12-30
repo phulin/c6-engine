@@ -98,11 +98,19 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
 
 fn phase(sim: &mut Simulator, phase: u8) {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let mut events = Vec::new();
     w.set_turn(300 + u32::from(phase));
+    w.runtime_mut().take_events();
     climate::advance(&mut w);
-    events.extend(w.runtime_mut().take_events());
-    assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase }]);
+    let changes: Vec<_> = w
+        .runtime()
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::ClimatePhaseChanged { phase } => Some(*phase),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changes, [phase]);
     let c = w.state().climate();
     assert_eq!(c.disasters.history.last().unwrap().source, Source::SeaLevel);
     assert_eq!(

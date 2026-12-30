@@ -172,7 +172,7 @@ fn gotm_228_government_moments_and_closing_score() {
         crate::progression::culture::domestic_tourists(w.state(), US),
         516
     );
-    w.runtime_mut().take_events().into_iter().for_each(drop);
+    w.runtime_mut().take_events();
     government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
     government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
     let events = w

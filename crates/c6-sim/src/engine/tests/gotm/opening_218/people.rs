@@ -92,7 +92,6 @@ fn gotm_218_opening_person_actions() {
         events.clear();
         plan.apply(&mut w, a);
         events.extend(w.runtime_mut().take_events());
-        events.extend(w.runtime_mut().take_events());
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
             let mut reports = events.iter().filter(|e| {

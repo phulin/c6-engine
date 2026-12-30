@@ -1,7 +1,7 @@
 //! Branches from the seeded Duel with exact XP2 signal and reward checks.
 use super::*;
 use crate::progression::{self, boosts};
-use crate::state::{income::TICK, reports::ResearchCompletion};
+use crate::state::income::TICK;
 use c6_core::{BuildingKind, CivicKind, DistrictKind, ImprovementKind, UnitKind};
 use c6_core::{PlotId, ResourceKind, TechKind};
 use c6_rules::{
@@ -200,20 +200,24 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
         lifecycle::ownership::transfer(&mut w, acquired, CHINA, 100);
         assert_eq!(w.state().rng().gameplay, rng);
         assert_eq!(
-            w.runtime_mut().take_events().into_iter().filter_map(|e| match e {
- crate::GameEvent::TechCompleted{player,tech} => Some(crate::state::reports::ResearchCompletion::Technology{player,tech}),
- crate::GameEvent::CivicCompleted{player,civic} => Some(crate::state::reports::ResearchCompletion::Civic{player,civic}),
- _=>None,
- }).collect::<Vec<_>>(),
+            w.runtime()
+                .events()
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    crate::GameEvent::TechCompleted { .. }
+                        | crate::GameEvent::CivicCompleted { .. }
+                ))
+                .collect::<Vec<_>>(),
             [
-                ResearchCompletion::Technology {
+                &crate::GameEvent::TechCompleted {
                     player: CHINA,
                     tech: banking
                 },
-                ResearchCompletion::Civic {
+                &crate::GameEvent::CivicCompleted {
                     player: CHINA,
                     civic: guilds.kind
-                },
+                }
             ]
         );
         let p = w.state().players().get(CHINA).unwrap();
