@@ -238,7 +238,10 @@ fn closing_accounts(
         let additions = if a.class == Class::Merchant { 512 } else { 0 };
         assert_eq!(i64::from(a.recurring_q8), a.earned_q8 + additions, "{name}");
     }
-    let offers: Vec<_> = gp::choices(r, w.state(), actor).collect();
+    let offers: Vec<_> = Class::TIMELINE
+        .into_iter()
+        .filter_map(|class| gp::quote(r, w.state(), actor, class))
+        .collect();
     assert_eq!(offers.len(), 8);
     assert!(offers.iter().all(|o| !o.can_recruit && !o.claimed_by_you));
     let next = offers
