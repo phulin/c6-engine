@@ -151,5 +151,4 @@ impl Flight {
                 .is_some_and(|p| p.visible.contains(to.index()))
             && self.plan(world, actor, id, to, true).is_ok()
     }
-
 }

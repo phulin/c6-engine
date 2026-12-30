@@ -25,8 +25,7 @@ use pending::{PendingActor, PendingStep};
 pub(super) mod routes;
 pub(crate) mod workers;
 use super::{Contracts, MinorSeat, TacticalOrder, TacticalOrder::*, orders::Mission};
-#[cfg(test)]
-use c6_core::Rng;
+
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Domain};
 use c6_sim::state::{StandingOrder, Unit};

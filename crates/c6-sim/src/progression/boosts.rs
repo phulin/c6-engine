@@ -146,7 +146,6 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     }
 }
 
-
 pub fn on_city_founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     if w.state().board().is_coastal_land(plot) {
         boost_tech(w, actor, TechKind::Sailing);

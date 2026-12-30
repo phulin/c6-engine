@@ -6,7 +6,6 @@ pub mod benefits;
 pub mod conversion;
 pub(crate) mod guru;
 
-
 /// Visible targets and HP restored, including a wounded healer itself.
 pub fn religious_healing(
     world: crate::World<'_>,

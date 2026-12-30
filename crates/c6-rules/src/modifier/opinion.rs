@@ -110,7 +110,6 @@ impl crate::Leader {
 }
 
 impl Opinion {
-
     /// XP2 Lord of Mines compares the lower cutoff as a float. Only
     /// the upper cutoff truncates and guarantees a place for rank one.
     pub fn income_rank_score(self, rank: usize, majors: usize) -> i32 {

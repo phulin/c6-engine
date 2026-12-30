@@ -32,10 +32,10 @@ fn exploration_forecast_and_choice_do_not_consult_unknown_elevations() {
             plots.push(p)
         });
         assert!(plots.contains(&plot(13)));
-        let mut rng = Rng::from_seed(42);
-        let cmd = NpcDriver::new().choose_command(&v, &mut rng);
-        assert_eq!(rng, Rng::from_seed(42));
-        assert!(matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout));
+        let cmd = NpcDriver::new().decide(sim);
+        assert!(
+            matches!(cmd.command(),Command::Movement(MovementOrder::MoveUnit{unit,..}) if *unit==scout)
+        );
         (plots, cmd)
     };
     assert_eq!(forecast(&sim), forecast(&resume(hidden)));

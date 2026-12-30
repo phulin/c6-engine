@@ -22,7 +22,7 @@ mod tactics;
 pub(crate) mod value;
 pub use tactics::{Activation, Captive};
 
-use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_sim::Command;
 use c6_sim::state::PlayerKind;
 use c6_view::PlayerView;

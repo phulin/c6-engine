@@ -353,17 +353,16 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                 spawn(w, A, UnitKind::Warrior, x)
             },
         );
-        let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let cmd = c6_ai::NpcDriver::new().choose_command(&v, &mut c6_core::Rng::from_seed(1));
+        let decision = c6_ai::NpcDriver::new().decide(&sim);
         assert_eq!(
-            cmd,
-            Command::Combat(if x == 10 {
+            decision.command(),
+            &Command::Combat(if x == 10 {
                 CombatOrder::DisperseClan { unit }
             } else {
                 CombatOrder::RaidClan { unit }
             })
         );
-        sim.execute(A, cmd).unwrap();
+        sim.execute_decision(A, decision).unwrap();
         assert!(sim.state().intelligence().has_contacts());
         use c6_sim::state::intelligence::{Gossip, Occurrence};
         assert!(!sim.state().intelligence().occurrences().iter().any(|o| {

@@ -147,25 +147,21 @@ fn provider_ticks_the_counter_then_resumes_returned_troops_under_npc_control() {
         assert!(!u.movement.is_zero() && !u.acted_this_turn);
     }
     let mut ai = NpcDriver::new();
-    let mut rng = sim.state().rng().policy;
+
     for n in 0..32 {
-        let bytes = bincode::serialize(&(sim.state(), ai.state(), rng)).unwrap();
-        let (s, seat, mut other_rng): (GameState, _, _) = bincode::deserialize(&bytes).unwrap();
+        let bytes = bincode::serialize(&(sim.state(), ai.state())).unwrap();
+        let (s, seat): (GameState, _) = bincode::deserialize(&bytes).unwrap();
         let mut restored = NpcDriver::from_state(seat);
         let mut copy = restore(&s);
-        let cmd = ai.choose_command(&view(&sim, ZANZIBAR), &mut rng);
-        assert_eq!(
-            cmd,
-            restored.choose_command(&view(&copy, ZANZIBAR), &mut other_rng)
-        );
-        assert_eq!(rng, other_rng);
+        let decision = ai.decide(&sim);
+        let replay = restored.decide(&copy);
+        assert_eq!(decision, replay);
         assert_eq!(ai.state(), restored.state());
-        assert_eq!(
-            sim.execute(ZANZIBAR, cmd.clone()).unwrap(),
-            copy.execute(ZANZIBAR, cmd.clone()).unwrap()
-        );
+        let done = decision.command() == &Command::EndTurn;
+        sim.execute_decision(ZANZIBAR, decision).unwrap();
+        copy.execute_decision(ZANZIBAR, replay).unwrap();
         assert_eq!(sim.state(), copy.state());
-        if cmd == Command::EndTurn {
+        if done {
             assert!(n > 0);
             assert_ne!(sim.state().active_player(), ZANZIBAR);
             return;

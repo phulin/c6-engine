@@ -3,7 +3,6 @@ use super::*;
 use c6_core::UnitKind;
 use c6_rules::AbilityTags as Tags;
 
-
 /// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
 fn count_adjacent_allies(
     world: crate::World<'_>,

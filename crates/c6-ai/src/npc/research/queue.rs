@@ -479,9 +479,9 @@ mod tests {
         seat.activation.review = Review::Field;
         let mut before = seat.activation.clone();
         before.research_reports_read = 1;
-        let mut rng = Rng::from_seed(101);
+
         assert!(matches!(
-            driver.choose_command(&v, &mut rng),
+            driver.decide(&sim).command(),
             Command::Progression(ProgressionOrder::ChooseTech { .. })
         ));
         assert_eq!(driver.state().seats[me.index()].activation, before);
@@ -534,19 +534,16 @@ mod tests {
             let mut cold = NpcDriver::from_state(
                 bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
             );
-            let mut rng = Rng::from_seed(42);
-            let mut restored_rng = rng;
-            let command = driver.choose_command(&v, &mut rng);
+            let decision = driver.decide(&sim);
             assert_eq!(
-                command,
-                Command::Progression(ProgressionOrder::ChooseTech { tech: expected })
+                decision.command(),
+                &Command::Progression(ProgressionOrder::ChooseTech { tech: expected })
             );
-            assert_eq!(cold.choose_command(&v, &mut restored_rng), command);
+            assert_eq!(cold.decide(&sim), decision);
             assert_eq!(driver.state(), cold.state());
-            assert_eq!(rng, Rng::from_seed(42));
-            assert_eq!(rng, restored_rng);
+
             let mut sim = Simulator::from_snapshot(sim.snapshot());
-            sim.execute(me, command).unwrap();
+            sim.execute_decision(me, decision).unwrap();
         }
 
         // Fallback rolls once, only when the civic actually completed.

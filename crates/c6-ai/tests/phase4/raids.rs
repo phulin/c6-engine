@@ -26,7 +26,7 @@ mod scouting;
 mod timing;
 use super::*;
 use c6_ai::NpcDriver;
-use c6_core::{Rng, TribeId};
+use c6_core::TribeId;
 use c6_rules::{
     Difficulty,
     barbarians::{TribeKind, TribeName},
@@ -633,11 +633,11 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
         scout
     });
     let mut ai = NpcDriver::new();
-    let mut rng = Rng::from_seed(72);
+
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let first = ai.choose_command(&view, &mut rng);
+    let first = ai.decide(&sim);
     assert!(
-        matches!(first,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout),
+        matches!(first.command(),Command::Movement(MovementOrder::MoveUnit{unit,..}) if *unit==scout),
         "{first:?}"
     );
     // Only discovered stops for the current turn are published. The
@@ -657,12 +657,10 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     w.move_unit(scout, next);
     c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(state);
-    let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut copy = rng.clone();
-    let second = ai.choose_command(&view, &mut rng);
-    assert_eq!(second, restored.choose_command(&view, &mut copy));
+    let second = ai.decide(&sim);
+    assert_eq!(second, restored.decide(&sim));
     assert!(
-        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,to}) if unit==scout && to == plot(8))
+        matches!(second.command(),Command::Movement(MovementOrder::MoveUnit{unit,to}) if *unit==scout && *to == plot(8))
     );
 }
 

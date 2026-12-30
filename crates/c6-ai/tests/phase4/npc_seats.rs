@@ -1,14 +1,14 @@
 use super::*;
 use c6_ai::{NpcDriver, npc::MinorSeat};
-use c6_core::Rng;
+
 use c6_core::{TechKind, UnitKind};
 use c6_rules::CityStateCategory;
 
 const D: PlayerId = PlayerId::new(3);
 
 fn choose(driver: &mut NpcDriver, sim: &Simulator, actor: PlayerId) -> Command {
-    let view = PlayerView::from_simulator(sim, actor).unwrap();
-    driver.choose_command(&view, &mut Rng::from_seed(42))
+    assert_eq!(sim.state().active_player(), actor);
+    driver.decide(sim).command().clone()
 }
 
 fn checkpoint(ai: &NpcDriver) -> NpcDriver {

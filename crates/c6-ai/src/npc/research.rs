@@ -1,8 +1,7 @@
 //! Evaluate the visible tree before selecting the next prerequisite.
 //! The chosen technology goal survives an activation and a checkpoint.
 use super::{MinorSeat, development::Research};
-#[cfg(test)]
-use c6_core::Rng;
+
 use c6_core::{BitMask128, CivicKind, TechKind};
 use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;

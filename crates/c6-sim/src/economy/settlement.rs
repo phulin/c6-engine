@@ -28,7 +28,6 @@ pub fn food_threshold_at_speed(pop: u16, speed: c6_rules::GameSpeed) -> i32 {
     (speed.adjust_q8(q8) >> 8) * 100
 }
 
-
 /// City::Culture drops the fractional power term before speed scaling.
 pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
     let whole = 10 + (6.0 * f64::from(k)).powf(f64::from(1.3_f32)) as i32;

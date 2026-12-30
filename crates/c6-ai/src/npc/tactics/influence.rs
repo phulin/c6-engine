@@ -251,7 +251,7 @@ mod tests {
         let seat = driver.state.seat_mut(BARB);
         seat.activation = Activation::new(s.turn());
         seat.activation.progress = Progress::Tribe;
-        let mut rng = Rng::from_seed(7);
+
         // Same actor, turn and enemy warrior. Only the first position
         // prevents the warrior reaching striking distance of the builder.
         for (index, (guard_x, worker_x, exposed, city)) in [
@@ -273,10 +273,10 @@ mod tests {
             assert_eq!(expected[plot(10).index()] > 0, exposed);
             assert_eq!(expected[plot(17).index()] > 0, city);
             let mut fresh = driver.clone();
-            let command = driver.choose_command(&v, &mut rng);
-            assert_eq!(command, fresh.choose_command(&v, &mut Rng::from_seed(7)));
+            let decision = driver.decide(&sim);
+            assert_eq!(decision, fresh.decide(&sim));
             assert!(matches!(
-                command,
+                decision.command(),
                 Command::Raid(RaidOrder::DeliverScoutReport { .. })
             ));
             assert_eq!(driver.targets.influence.values, expected);

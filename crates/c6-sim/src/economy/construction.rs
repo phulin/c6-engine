@@ -749,7 +749,6 @@ pub(crate) use grants::{
     grant_in_city, grant_meteor_unit,
 };
 
-
 pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId, kind: UnitKind) {
     let def = world.rules().unit(kind);
     // UnitCreated gossip tests Game::Stats == 1 during initialization.

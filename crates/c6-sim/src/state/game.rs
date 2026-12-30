@@ -624,7 +624,6 @@ impl GameState {
         !self.fallout.is_empty()
     }
 
-
     pub fn silo_fired(&self, plot: PlotId) -> bool {
         self.fired_silos.contains(&plot)
     }

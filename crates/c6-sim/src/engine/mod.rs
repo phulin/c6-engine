@@ -35,7 +35,6 @@ pub enum TeamMatchError {
 #[derive(Clone, Debug)]
 pub(crate) enum OpeningPolicy {
     Government(c6_core::GovernmentKind),
-    Cards(Vec<c6_core::PolicyKind>),
     Placements(Vec<crate::state::PolicyPlacement>),
     // A new government changes the interpretation of physical slot indices.
     Slots(Vec<(usize, c6_core::PolicyKind)>),
@@ -60,7 +59,6 @@ impl OpeningPolicy {
                 progression::can_adopt_government(r, s, actor, *gov)?;
                 return Ok(None);
             }
-            Self::Cards(cards) => Loadout::Auto(cards),
             Self::Placements(add) => Loadout::Edit(&[], add),
             Self::Slots(slots) => {
                 resolved = government::policy_placements(r, s, player, slots)
@@ -157,7 +155,6 @@ impl Simulator {
     pub fn replay_choice(&mut self, bound: u16) -> u32 {
         self.world_mut().gameplay_rng().below(u32::from(bound))
     }
-
 
     #[cfg(feature = "native-replay")]
     pub fn request_opening_policy_slots(

@@ -414,7 +414,6 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
-
     /// A least-turn path through known land or water to a legal stop
     /// adjacent to an undiscovered hex. Empty if already on the frontier.
     pub fn frontier(&mut self, unit: UnitId) -> Option<&[Arrival]> {
