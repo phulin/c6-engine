@@ -413,14 +413,21 @@ impl GameState {
     }
 
     pub(super) fn player_trade(&mut self, id: PlayerId) {
+        self.reprice_routes(|a, b| a.id == id || b.id == id);
+    }
+
+    pub(super) fn reprice_routes(
+        &mut self,
+        affected: impl Fn(&super::Player, &super::Player) -> bool,
+    ) {
         if !self.derived.warm() {
             return;
         }
         let mut cities = Vec::new();
         for (_, r) in self.trade_routes().iter() {
-            if [r.origin, r.destination]
-                .into_iter()
-                .any(|city| self.cities().get(city).is_some_and(|c| c.owner == id))
+            let owner = |city| self.players().get(self.cities().get(city)?.owner);
+            if let (Some(a), Some(b)) = (owner(r.origin), owner(r.destination))
+                && affected(a, b)
             {
                 cities.extend([r.origin, r.destination]);
             }
@@ -570,22 +577,6 @@ impl GameState {
         self.refresh_territory(plots, &[]);
     }
 
-    pub(super) fn refresh_trade_terms(&mut self) {
-        if !self.derived.warm() {
-            return;
-        }
-        self.derived_mut().advance();
-        self.derived_mut().floods = Default::default();
-        let mut cities = Vec::new();
-        for (_, r) in self.trade_routes().iter() {
-            cities.extend([r.origin, r.destination]);
-        }
-        cities.sort_unstable();
-        cities.dedup();
-        for id in cities {
-            self.refresh_route_total(id);
-        }
-    }
     pub(super) fn refresh_era_yields(&mut self) {
         if !self.derived.warm() {
             return;

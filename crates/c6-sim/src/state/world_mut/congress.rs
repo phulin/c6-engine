@@ -1,20 +1,37 @@
 use super::*;
 use crate::state::congress::{
-    Competition, Emergency, EmergencyKey, EmergencyReward, Entrant, Issue, Resolution, Stage, Vote,
+    Competition, Emergency, EmergencyKey, EmergencyKind, EmergencyReward, Entrant, Issue,
+    Resolution, Stage, Vote,
 };
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::CompetitionKind;
+fn trade_members(e: &Emergency) -> BitMask64 {
+    let mut members = BitMask64::EMPTY;
+    if e.stage == Stage::Active && e.key.kind == EmergencyKind::Betrayal {
+        for p in &e.entrants {
+            members.insert(p.player.index());
+        }
+    }
+    members
+}
+
 impl WorldMut<'_> {
+    fn betrayal_trade(&mut self, members: BitMask64) {
+        if members.count() > 1 {
+            self.state.reprice_routes(|a, b| {
+                a.id != b.id && members.contains(a.id.index()) && members.contains(b.id.index())
+            });
+        }
+    }
+
     pub fn set_emergency_objective_and_key(
         &mut self,
         index: usize,
         key: EmergencyKey,
         objective: Option<PlotId>,
     ) {
-        let e = &mut self.state.congress.emergencies[index];
-        e.key = key;
-        e.objective = objective;
-        self.state.refresh_trade_terms();
+        self.state.congress.emergencies[index].objective = objective;
+        self.set_emergency_key_at(index, key);
     }
     pub fn score_armed_emergency(&mut self, actor: PlayerId, target: PlayerId) {
         for e in &mut self.state.congress.emergencies {
@@ -65,10 +82,13 @@ impl WorldMut<'_> {
                         self.patron_bonus(patron);
                     }
                 }
-                self.state.refresh_trade_terms();
+                self.state
+                    .reprice_routes(|_, b| b.city_state.is_some_and(|k| k.category() == category));
                 self.runtime.changes.supply_changed = true;
             }
-            Target::Trade(_) => self.state.refresh_trade_terms(),
+            Target::Trade(partner) => self
+                .state
+                .reprice_routes(|a, b| a.id != b.id && b.id == partner),
             Target::Luxury(_) | Target::PowerPlant(_) => self.runtime.changes.supply_changed = true,
             _ => {}
         }
@@ -83,14 +103,19 @@ impl WorldMut<'_> {
         self.state.congress.competitions[index].stage = stage;
     }
     pub fn add_emergency_entrant_at(&mut self, index: usize, entrant: Entrant) {
-        self.state.congress.emergencies[index]
-            .entrants
-            .push(entrant);
-        self.state.refresh_trade_terms();
+        let e = &mut self.state.congress.emergencies[index];
+        e.entrants.push(entrant);
+        let members = trade_members(e);
+        self.betrayal_trade(members);
     }
     pub fn set_emergency_key_at(&mut self, index: usize, key: EmergencyKey) {
-        self.state.congress.emergencies[index].key = key;
-        self.state.refresh_trade_terms();
+        let e = &mut self.state.congress.emergencies[index];
+        let before = trade_members(e);
+        e.key = key;
+        let after = trade_members(e);
+        if before != after {
+            self.betrayal_trade(BitMask64(before.0 | after.0));
+        }
     }
 
     pub fn set_emergency_progress(&mut self, key: EmergencyKey, progress: u8) {
@@ -104,12 +129,20 @@ impl WorldMut<'_> {
     }
 
     pub fn set_emergencies(&mut self, values: Vec<Emergency>) {
-        self.state.congress.emergencies = values;
-        self.state.refresh_trade_terms();
+        let old = std::mem::replace(&mut self.state.congress.emergencies, values);
+        for e in old
+            .iter()
+            .chain(&self.state.congress.emergencies)
+            .map(trade_members)
+            .collect::<Vec<_>>()
+        {
+            self.betrayal_trade(e);
+        }
     }
     pub fn push_emergencies(&mut self, values: impl IntoIterator<Item = Emergency>) {
-        self.state.congress.emergencies.extend(values);
-        self.state.refresh_trade_terms();
+        for e in values {
+            self.propose_emergency(e);
+        }
     }
 
     pub fn set_congress_wants_meeting(&mut self, player: PlayerId, wants: bool) {
@@ -323,18 +356,15 @@ impl WorldMut<'_> {
     }
 
     pub fn propose_emergency(&mut self, emergency: Emergency) {
+        let members = trade_members(&emergency);
         self.state.congress.emergencies.push(emergency);
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(members);
     }
 
     pub fn reject_invalid_emergencies(&mut self, invalid: &[usize]) {
         for &i in invalid {
-            let key = {
-                let event = &mut self.state.congress.emergencies[i];
-                event.stage = Stage::Rejected;
-                event.end = event.start;
-                event.key
-            };
+            self.reject_emergency(i);
+            let key = self.state.congress.emergencies[i].key;
             let mut moved = Vec::new();
             self.state.congress.proposals.retain(|proposal| {
                 if proposal.1 == key {
@@ -400,6 +430,7 @@ impl WorldMut<'_> {
             .iter_mut()
             .find(|e| e.key == key)
             .unwrap();
+        let members = trade_members(e);
         if let Some(entrants) = entrants {
             e.stage = Stage::Approved;
             e.start = turn;
@@ -409,7 +440,7 @@ impl WorldMut<'_> {
             e.stage = Stage::Rejected;
             e.end = e.start;
         }
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(members);
     }
 
     pub fn remove_player_from_emergencies(&mut self, player: PlayerId) {
@@ -417,27 +448,32 @@ impl WorldMut<'_> {
             .congress
             .proposals
             .retain(|&(_, key)| key.target != player);
+        let mut members = BitMask64::EMPTY;
         for e in &mut self.state.congress.emergencies {
+            if e.score(player).is_some() {
+                members.0 |= trade_members(e).0;
+            }
             e.entrants.retain(|p| p.player != player);
             if e.stage == Stage::Proposed && e.key.target == player {
                 e.stage = Stage::Rejected;
                 e.end = e.start;
             }
         }
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(members);
     }
 
     pub fn remove_emergency(&mut self, index: usize) -> Emergency {
         let removed = self.state.congress.emergencies.remove(index);
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(trade_members(&removed));
         removed
     }
 
     pub fn reject_emergency(&mut self, index: usize) {
         let e = &mut self.state.congress.emergencies[index];
+        let members = trade_members(e);
         e.stage = Stage::Rejected;
         e.end = e.start;
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(members);
     }
 
     pub fn activate_emergency(&mut self, index: usize, objective: Option<PlotId>) {
@@ -445,15 +481,17 @@ impl WorldMut<'_> {
         e.stage = Stage::Active;
         e.objective = objective;
         e.success = false;
-        self.state.refresh_trade_terms();
+        let members = trade_members(e);
+        self.betrayal_trade(members);
     }
 
     pub fn complete_emergency(&mut self, index: usize, turn: u32, success: bool) {
         let e = &mut self.state.congress.emergencies[index];
+        let members = trade_members(e);
         e.stage = Stage::Completed;
         e.end = turn.saturating_sub(1);
         e.success = success;
-        self.state.refresh_trade_terms();
+        self.betrayal_trade(members);
     }
 
     pub fn apply_emergency_progress(
@@ -530,7 +568,13 @@ impl WorldMut<'_> {
     }
 
     pub fn add_emergency_reward(&mut self, reward: EmergencyReward) {
+        let target = reward.key.target;
+        let gold = !reward.success && reward.key.kind == EmergencyKind::CityState;
         self.state.congress.emergency_rewards.push(reward);
-        self.state.refresh_trade_terms();
+        if gold {
+            self.state.reprice_routes(|a, b| {
+                a.id == target && b.kind == crate::state::PlayerKind::CityState
+            });
+        }
     }
 }
