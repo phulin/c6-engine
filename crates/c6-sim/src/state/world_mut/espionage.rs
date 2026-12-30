@@ -1,18 +1,21 @@
 //! Spy roster changes and displacement on changes of sovereignty.
 use super::WorldMut;
 use crate::state::espionage::{
-    Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station,
+    Espionage, Mission, MissionRecord, Outcome, Spy, SpyFact, SpyIntel, Station,
 };
 use c6_core::{CityId, PlayerId, PlotId};
 
 impl WorldMut<'_> {
-    pub fn spy_notice(&mut self, player: PlayerId, city: CityId, kind: NoticeKind) {
+    pub fn learn_spy_fact(&mut self, player: PlayerId, city: CityId, kind: SpyFact) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.espionage.notices.push(SpyNotice {
-                turn: self.state.turn,
-                city,
-                kind,
-            });
+            Espionage::learn(
+                &mut p.espionage.intel,
+                SpyIntel {
+                    turn: self.state.turn,
+                    city,
+                    kind,
+                },
+            );
         }
     }
 
@@ -20,7 +23,19 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        p.espionage.missions.push(record);
+        // A repeat replaces the previous assessment for the same agent
+        // and posting. The current attempt must survive its escape choice.
+        let missions = &mut p.espionage.missions;
+        missions.retain(|m| {
+            !(m.citizen == record.citizen
+                && m.city == record.city
+                && m.target == record.target
+                && m.ownership_generation == record.ownership_generation
+                && m.mission == record.mission
+                && m.loot == record.loot
+                && m.plot == record.plot)
+        });
+        missions.push(record);
     }
 
     pub fn record_spy_escape(
@@ -330,14 +345,17 @@ impl WorldMut<'_> {
                 if player.capital.is_none() {
                     *entry = None;
                 } else {
-                    player.espionage.notices.push(SpyNotice {
-                        turn: self.state.turn,
-                        city,
-                        kind: NoticeKind::Fled {
-                            citizen: agent.citizen,
-                            alliance,
+                    Espionage::learn(
+                        &mut player.espionage.intel,
+                        SpyIntel {
+                            turn: self.state.turn,
+                            city,
+                            kind: SpyFact::Fled {
+                                citizen: agent.citizen,
+                                alliance,
+                            },
                         },
-                    });
+                    );
                     agent.station = Some(Station {
                         city: player.capital,
                         owner: id,

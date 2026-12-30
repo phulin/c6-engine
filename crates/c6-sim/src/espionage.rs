@@ -55,9 +55,9 @@ pub enum Order {
 }
 
 pub use crate::state::espionage::Outcome;
+mod disclosure;
 mod history;
-mod notices;
-use crate::state::espionage::{Escape, NoticeKind};
+use crate::state::espionage::{Escape, SpyFact};
 
 /// Refresh known forces, including support units that count toward border warnings.
 pub(crate) fn survey(world: &mut WorldMut<'_>, actor: PlayerId, activation: bool) {
@@ -458,15 +458,15 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
                     break;
                 };
                 progression::boost_tech(world, actor, tech);
-                world.spy_notice(
+                world.learn_spy_fact(
                     actor,
                     s.city,
-                    NoticeKind::BoostAcquired {
+                    SpyFact::BoostAcquired {
                         citizen: spy.citizen,
                         tech,
                     },
                 );
-                world.spy_notice(s.owner, s.city, NoticeKind::BoostStolen(tech));
+                world.learn_spy_fact(s.owner, s.city, SpyFact::BoostStolen(tech));
             }
         }
         Mission::BreachDam => {
@@ -655,10 +655,10 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
                 .map_or(CityId::NONE, |p| p.capital);
             if capital.is_some() {
                 restore_promotions(world, actor, spy);
-                world.spy_notice(
+                world.learn_spy_fact(
                     actor,
                     capital,
-                    NoticeKind::Diverted {
+                    SpyFact::Diverted {
                         citizen: spy.citizen,
                     },
                 );
@@ -764,10 +764,10 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     }
     s.assignment = None;
     if !valid {
-        world.spy_notice(
+        world.learn_spy_fact(
             actor,
             s.city,
-            NoticeKind::Aborted {
+            SpyFact::Aborted {
                 citizen: spy.citizen,
                 mission,
             },
@@ -805,7 +805,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             None | Some(Escape::Applied | Escape::InterruptedPartisans { .. })
         )
     {
-        let notice = notices::prepare_success(rules, world.state(), actor, s, job, spy.rank);
+        let notice = disclosure::prepare_success(rules, world.state(), actor, s, job, spy.rank);
         reward(world, actor, spy.station.unwrap(), job, spy);
         if mission == Mission::FabricateScandal {
             crate::diplomacy::war::align_minors(world);
@@ -816,7 +816,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             offer_promotion(world, actor, &mut spy);
         }
         if let Some(kind) = notice {
-            notices::send_success(world, actor, spy, s, kind);
+            disclosure::send_success(world, actor, spy, s, kind);
         }
     }
     if let Some(mut record) = record {

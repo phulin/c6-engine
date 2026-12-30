@@ -92,7 +92,7 @@ pub struct ArmyReport {
 /// agent that recruited the sources leaves or dies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Espionage {
-    pub(in crate::state) notices: Vec<SpyNotice>,
+    pub(in crate::state) intel: Vec<SpyIntel>,
     pub(in crate::state) missions: Vec<MissionRecord>,
     pub(in crate::state) armies: Vec<ArmyReport>,
     pub(in crate::state) contacts: Vec<CombatContact>,
@@ -109,8 +109,19 @@ impl Espionage {
         self.spies.iter().flatten().count() + self.stranded.len()
     }
 
-    pub fn notices(&self) -> &[SpyNotice] {
-        &self.notices
+    pub(in crate::state) fn learn(intel: &mut Vec<SpyIntel>, fact: SpyIntel) {
+        if let Some(prior) = intel
+            .iter_mut()
+            .find(|p| p.city == fact.city && p.kind == fact.kind)
+        {
+            prior.turn = fact.turn;
+        } else {
+            intel.push(fact);
+        }
+    }
+
+    pub fn intel(&self) -> &[SpyIntel] {
+        &self.intel
     }
 
     pub fn missions(&self) -> &[MissionRecord] {
@@ -176,17 +187,17 @@ pub struct MissionRecord {
     pub loot: Option<Loot>,
 }
 
-/// The private notification sent to one player at the time of an incident.
-/// A later conquest, prisoner exchange or new posting cannot change it.
+/// Last known fact for a city. The victim learns an attacker’s identity
+/// only from an interception, even after a later prisoner exchange.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpyNotice {
+pub struct SpyIntel {
     pub turn: u32,
     pub city: CityId,
-    pub kind: NoticeKind,
+    pub kind: SpyFact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NoticeKind {
+pub enum SpyFact {
     /// No perpetrator or agent identity appears in the victim's summary.
     EnemyOperation(Mission),
     FundsLost(i32),

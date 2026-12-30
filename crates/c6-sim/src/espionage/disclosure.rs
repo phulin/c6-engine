@@ -1,7 +1,7 @@
-//! Operation handlers send private notifications independently of Gossip.
+//! What each side can learn from an operation, independently of diplomacy.
 //! The police identify a civilization only after a capture or kill.
 use super::*;
-use crate::state::espionage::{NoticeKind, WorkName};
+use crate::state::espionage::{SpyFact, WorkName};
 
 pub(super) fn intercepted(
     world: &mut WorldMut<'_>,
@@ -11,11 +11,11 @@ pub(super) fn intercepted(
     captured: bool,
 ) {
     let kind = if captured {
-        NoticeKind::EnemyCaptured { owner, mission }
+        SpyFact::EnemyCaptured { owner, mission }
     } else {
-        NoticeKind::EnemyKilled { owner, mission }
+        SpyFact::EnemyKilled { owner, mission }
     };
-    world.spy_notice(at.owner, at.city, kind);
+    world.learn_spy_fact(at.owner, at.city, kind);
     crate::diplomacy::statements::detected(world, at.owner, owner);
 }
 
@@ -28,20 +28,20 @@ pub(super) fn prepare_success(
     at: Station,
     job: Assignment,
     rank: u8,
-) -> Option<NoticeKind> {
+) -> Option<SpyFact> {
     let kind = match job.mission {
-        Mission::SiphonFunds => NoticeKind::FundsLost(job.siphon),
+        Mission::SiphonFunds => SpyFact::FundsLost(job.siphon),
         Mission::GreatWorkHeist => {
             let name =
                 heist::target(rules, state, actor, at).and_then(|(work, _)| WorkName::of(work))?;
-            NoticeKind::WorkStolen(name)
+            SpyFact::WorkStolen(name)
         }
         Mission::NeutralizeGovernor => {
             let governor = state
                 .players()
                 .get(at.owner)
                 .and_then(|p| p.governor_at(at.city))?;
-            NoticeKind::GovernorNeutralized {
+            SpyFact::GovernorNeutralized {
                 governor,
                 turns: briefing::neutralization(state, rank),
             }
@@ -50,7 +50,7 @@ pub(super) fn prepare_success(
         | Mission::BreachDam
         | Mission::RecruitPartisans
         | Mission::DisruptRocketry
-        | Mission::SabotageProduction) => NoticeKind::EnemyOperation(m),
+        | Mission::SabotageProduction) => SpyFact::EnemyOperation(m),
         // Tech theft sends one per Eureka. Scandal alerts only players losing envoys.
         _ => return None,
     };
@@ -64,21 +64,19 @@ pub(super) fn send_success(
     actor: PlayerId,
     spy: Spy,
     at: Station,
-    kind: NoticeKind,
+    kind: SpyFact,
 ) {
     let citizen = spy.citizen;
     match kind {
-        NoticeKind::FundsLost(amount) => world.spy_notice(
+        SpyFact::FundsLost(amount) => {
+            world.learn_spy_fact(actor, at.city, SpyFact::FundsSiphoned { citizen, amount })
+        }
+        SpyFact::GovernorNeutralized { turns, .. } => world.learn_spy_fact(
             actor,
             at.city,
-            NoticeKind::FundsSiphoned { citizen, amount },
-        ),
-        NoticeKind::GovernorNeutralized { turns, .. } => world.spy_notice(
-            actor,
-            at.city,
-            NoticeKind::GovernorDisplaced { citizen, turns },
+            SpyFact::GovernorDisplaced { citizen, turns },
         ),
         _ => {}
     }
-    world.spy_notice(at.owner, at.city, kind);
+    world.learn_spy_fact(at.owner, at.city, kind);
 }

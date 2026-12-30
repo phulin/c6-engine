@@ -70,10 +70,10 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
         if lost > 0 {
             let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.debit_envoys(id, minor, lost);
-            w.spy_notice(
+            w.learn_spy_fact(
                 id,
                 station.city,
-                super::NoticeKind::EnemyOperation(super::Mission::FabricateScandal),
+                super::SpyFact::EnemyOperation(super::Mission::FabricateScandal),
             );
             before.resolve(w, id);
         }

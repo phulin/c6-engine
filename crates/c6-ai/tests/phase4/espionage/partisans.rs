@@ -213,8 +213,8 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         let s = after.state();
         let intel = &s.players().get(A).unwrap().espionage;
         assert!(matches!(
-            intel.notices()[0].kind,
-            c6_sim::state::espionage::NoticeKind::Aborted {
+            intel.intel()[0].kind,
+            c6_sim::state::espionage::SpyFact::Aborted {
                 mission: RecruitPartisans,
                 ..
             }

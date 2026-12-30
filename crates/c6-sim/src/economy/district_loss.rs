@@ -194,10 +194,10 @@ fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
         } else {
             mission
         };
-        w.spy_notice(
+        w.learn_spy_fact(
             player,
             city,
-            crate::state::espionage::NoticeKind::Aborted { citizen, mission },
+            crate::state::espionage::SpyFact::Aborted { citizen, mission },
         );
         w.edit_spies(player, |spies| {
             if let Some(spy) = spies[i].as_mut() {

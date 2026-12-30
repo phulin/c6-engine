@@ -260,8 +260,8 @@ fn alliance_expels_agents_immediately_preserving_last_observation_until_deactiva
     s.execute(B, Command::Deal(Accept { from: A })).unwrap();
     for (owner, host) in [(A, B), (B, A)] {
         assert_eq!(
-            view(&s, owner).player().espionage.notices()[0].kind,
-            c6_sim::state::espionage::NoticeKind::Fled {
+            view(&s, owner).player().espionage.intel()[0].kind,
+            c6_sim::state::espionage::SpyFact::Fled {
                 citizen: agent(&s, owner).citizen,
                 alliance: true
             }
@@ -394,8 +394,8 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     w.transfer_city(city, B);
     let s = restore(&state);
     assert_eq!(
-        view(&s, A).player().espionage.notices()[0].kind,
-        c6_sim::state::espionage::NoticeKind::Fled {
+        view(&s, A).player().espionage.intel()[0].kind,
+        c6_sim::state::espionage::SpyFact::Fled {
             citizen: agent(&s, A).citizen,
             alliance: false
         }

@@ -1,5 +1,5 @@
-use crate::engine::dispatch::Dispatch;
 use crate::engine::CommandError;
+use crate::engine::dispatch::Dispatch;
 use crate::progression;
 use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -23,21 +23,21 @@ impl Dispatch<'_> {
                 if !progression::concerts::can_name(r, s, actor, unit) || name.trim().is_empty() {
                     return Err("cannot name this band".into());
                 }
-                self.edit(|w|{
-            w.player_mut(actor)
-                .unwrap()
-                .tourism
-                .bands
-                .push(crate::state::works::Band {
-                    unit,
-                    name:name.clone(),
-                    level: 1,
-                    sales: 0,
-                    max_level: false,
-                    max_promotions: false,
-                    played: Vec::new(),
-                });
-})
+                self.edit(|w| {
+                    w.player_mut(actor)
+                        .unwrap()
+                        .tourism
+                        .bands
+                        .push(crate::state::works::Band {
+                            unit,
+                            name: name.clone(),
+                            level: 1,
+                            sales: 0,
+                            max_level: false,
+                            max_promotions: false,
+                            played: Vec::new(),
+                        });
+                })
             }
             CultureOrder::ChooseArtifactPlayer { player } => {
                 if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {

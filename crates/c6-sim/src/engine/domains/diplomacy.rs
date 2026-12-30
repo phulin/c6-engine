@@ -55,7 +55,6 @@ pub enum DiplomacyOrder {
     ReturnLevy {
         city_state: PlayerId,
     },
-
 }
 
 impl Dispatch<'_> {

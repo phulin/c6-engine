@@ -192,7 +192,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, rou
         Outcome::Captured | Outcome::SuccessCaptured | Outcome::Killed | Outcome::SuccessKilled
     ) {
         super::counter_yield(world, station.owner, agent.rank);
-        super::notices::intercepted(
+        super::disclosure::intercepted(
             world,
             station,
             actor,
@@ -200,7 +200,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, rou
             agent.captured_by.is_some(),
         );
     } else {
-        world.spy_notice(station.owner, station.city, super::NoticeKind::EnemyEscaped);
+        world.learn_spy_fact(station.owner, station.city, super::SpyFact::EnemyEscaped);
     }
     world.record_spy_escape(
         actor,

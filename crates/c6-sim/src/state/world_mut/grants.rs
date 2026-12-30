@@ -23,10 +23,15 @@ impl UnitGrants {
     }
 }
 impl GameState {
-
     pub fn unit_name(&self, id: UnitId) -> Option<&str> {
         let owner = self.units().get(id)?.owner;
-        self.players().get(owner)?.tourism.bands.iter().find(|b| b.unit == id).map(|b| b.name.as_str())
+        self.players()
+            .get(owner)?
+            .tourism
+            .bands
+            .iter()
+            .find(|b| b.unit == id)
+            .map(|b| b.name.as_str())
     }
     #[inline]
     pub fn unit_grants(&self, id: UnitId) -> UnitGrants {

@@ -67,7 +67,6 @@ pub enum UnitOrder {
     Delete {
         unit: UnitId,
     },
-
 }
 
 impl Dispatch<'_> {
@@ -91,8 +90,6 @@ impl Dispatch<'_> {
             })
         };
         match *command {
-
-
             UnitOrder::Delete { unit } => {
                 if !movement::orders::can_delete(r, s, actor, unit) {
                     return Err("unit cannot be disbanded".into());

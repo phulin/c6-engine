@@ -76,7 +76,13 @@ pub(super) fn result(
     // interception before rewarding the guard in its own posting city.
     if matches!(outcome, Outcome::Killed | Outcome::Captured) {
         super::counter_yield(world, s.owner, spy.rank);
-        super::notices::intercepted(world, s, actor, Some(mission), outcome == Outcome::Captured);
+        super::disclosure::intercepted(
+            world,
+            s,
+            actor,
+            Some(mission),
+            outcome == Outcome::Captured,
+        );
     }
     // Only a direct interception rewards the agent. The police check on a
     // later escape order has no counterspy attached.
@@ -89,10 +95,10 @@ pub(super) fn result(
             world.record_spy_mission(s.owner, record);
         }
         if let Some(at) = guard.station.as_mut() {
-            world.spy_notice(
+            world.learn_spy_fact(
                 s.owner,
                 at.city,
-                super::NoticeKind::CounterspyAssisted {
+                super::SpyFact::CounterspyAssisted {
                     citizen: guard.citizen,
                     mission,
                 },

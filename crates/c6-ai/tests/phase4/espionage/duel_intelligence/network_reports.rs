@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{DistrictKind, TechKind};
 use c6_sim::espionage::MissionDetail;
-use c6_sim::state::espionage::{NoticeKind, SpyNotice};
+use c6_sim::state::espionage::{SpyFact, SpyIntel};
 
 fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
     let brief = c6_sim::espionage::mission_briefing(sim.rules(), sim.state(), A, 0, mission);
@@ -40,27 +40,27 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     let amount = agent(&sim, A).station.unwrap().assignment.unwrap().siphon;
     let direct = resolve(&sim, 215);
     assert_eq!(
-        view(&direct, B).player().espionage.notices(),
-        &[SpyNotice {
+        view(&direct, B).player().espionage.intel(),
+        &[SpyIntel {
             city,
             turn: 15,
-            kind: NoticeKind::FundsLost(amount)
+            kind: SpyFact::FundsLost(amount)
         }]
     );
     assert_eq!(
-        view(&direct, A).player().espionage.notices(),
-        &[SpyNotice {
+        view(&direct, A).player().espionage.intel(),
+        &[SpyIntel {
             city,
             turn: 15,
-            kind: NoticeKind::FundsSiphoned {
+            kind: SpyFact::FundsSiphoned {
                 citizen: agent(&sim, A).citizen,
                 amount
             }
         }]
     );
     let exposed = resolve(&sim, 108);
-    assert!(view(&exposed, B).player().espionage.notices().is_empty());
-    assert!(view(&exposed, A).player().espionage.notices().is_empty());
+    assert!(view(&exposed, B).player().espionage.intel().is_empty());
+    assert!(view(&exposed, A).player().espionage.intel().is_empty());
     let mut state = exposed.snapshot();
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -83,11 +83,11 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     .unwrap();
     let sim = restore(sim.state());
     assert_eq!(
-        view(&sim, B).player().espionage.notices(),
-        &[SpyNotice {
+        view(&sim, B).player().espionage.intel(),
+        &[SpyIntel {
             city,
             turn: 15,
-            kind: NoticeKind::EnemyEscaped
+            kind: SpyFact::EnemyEscaped
         }]
     );
     assert_eq!(
@@ -107,13 +107,13 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
     sim.execute(A, operate(mission)).unwrap();
     let success = resolve(&sim, 215);
     assert_eq!(
-        view(&success, B).player().espionage.notices()[0].kind,
-        NoticeKind::EnemyOperation(mission)
+        view(&success, B).player().espionage.intel()[0].kind,
+        SpyFact::EnemyOperation(mission)
     );
     let lost = resolve(&sim, 0);
     assert_eq!(
-        view(&lost, B).player().espionage.notices()[0].kind,
-        NoticeKind::EnemyKilled {
+        view(&lost, B).player().espionage.intel()[0].kind,
+        SpyFact::EnemyKilled {
             owner: A,
             mission: Some(mission)
         }
@@ -144,15 +144,15 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
             .collect::<Vec<_>>(),
         [(0, name)]
     );
-    let notice = SpyNotice {
+    let notice = SpyIntel {
         turn: 16,
         city: capital(sim.state(), B),
-        kind: NoticeKind::EnemyCaptured {
+        kind: SpyFact::EnemyCaptured {
             owner: A,
             mission: Some(mission),
         },
     };
-    assert_eq!(view(&captured, B).player().espionage.notices(), &[notice]);
+    assert_eq!(view(&captured, B).player().espionage.intel(), &[notice]);
     let mut state = captured.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -173,7 +173,7 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
             .next()
             .is_none()
     );
-    assert_eq!(view(&sim, B).player().espionage.notices(), &[notice]);
+    assert_eq!(view(&sim, B).player().espionage.intel(), &[notice]);
     assert_eq!(agent(&sim, A).citizen, name);
     assert_eq!(
         agent(&sim, A).station.unwrap().city,
@@ -206,12 +206,12 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     sim.execute(A, operate(mission)).unwrap();
     let success = resolve(&sim, 215);
     assert_eq!(
-        view(&success, B).player().espionage.notices()[0].kind,
-        NoticeKind::BoostStolen(TechKind::Writing)
+        view(&success, B).player().espionage.intel()[0].kind,
+        SpyFact::BoostStolen(TechKind::Writing)
     );
     assert_eq!(
-        view(&success, A).player().espionage.notices()[0].kind,
-        NoticeKind::BoostAcquired {
+        view(&success, A).player().espionage.intel()[0].kind,
+        SpyFact::BoostAcquired {
             citizen: agent(&sim, A).citizen,
             tech: TechKind::Writing
         }
@@ -226,13 +226,13 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let (after, _) = advance(state, due + 1);
     let after = restore(after.state());
     assert_eq!(
-        view(&after, A).player().espionage.notices()[0].kind,
-        NoticeKind::Aborted {
+        view(&after, A).player().espionage.intel()[0].kind,
+        SpyFact::Aborted {
             citizen: agent(&sim, A).citizen,
             mission
         }
     );
-    assert!(view(&after, B).player().espionage.notices().is_empty());
+    assert!(view(&after, B).player().espionage.intel().is_empty());
     assert!(view(&after, A).player().espionage.missions().is_empty());
     assert_eq!(detail(&after, mission), None);
 }
@@ -252,22 +252,22 @@ fn guard_assistance_follows_the_host_report_and_never_names_the_intruder_to_a_th
     assert_eq!(
         host.player()
             .espionage
-            .notices()
+            .intel()
             .iter()
             .map(|n| n.kind)
             .collect::<Vec<_>>(),
         [
-            NoticeKind::EnemyCaptured {
+            SpyFact::EnemyCaptured {
                 owner: A,
                 mission: Some(mission)
             },
-            NoticeKind::CounterspyAssisted {
+            SpyFact::CounterspyAssisted {
                 citizen: guard,
                 mission
             }
         ]
     );
-    assert!(view(&sim, C).player().espionage.notices().is_empty());
+    assert!(view(&sim, C).player().espionage.intel().is_empty());
     assert!(
         sim.world()
             .players()
@@ -314,11 +314,11 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
     );
     let sim = resolve(&sim, 215);
     assert_eq!(
-        view(&sim, B).player().espionage.notices()[0].kind,
-        NoticeKind::EnemyOperation(mission)
+        view(&sim, B).player().espionage.intel()[0].kind,
+        SpyFact::EnemyOperation(mission)
     );
-    assert!(view(&sim, ZANZIBAR).player().espionage.notices().is_empty());
-    assert!(view(&sim, A).player().espionage.notices().is_empty());
+    assert!(view(&sim, ZANZIBAR).player().espionage.intel().is_empty());
+    assert!(view(&sim, A).player().espionage.intel().is_empty());
 }
 
 #[test]
@@ -343,29 +343,23 @@ fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
     let mut w = state.world_mut(&mut context);
     w.transfer_city(host, A);
     assert_eq!(
-        w.state()
-            .players()
-            .get(A)
-            .unwrap()
-            .espionage
-            .notices()
-            .len(),
+        w.state().players().get(A).unwrap().espionage.intel().len(),
         1
     );
     let (sim, _) = advance(state, sim.state().turn() + 1);
     let sim = restore(sim.state());
-    let notices = view(&sim, A).player().espionage.notices();
+    let notices = view(&sim, A).player().espionage.intel();
     assert_eq!(notices.len(), 2);
     assert_eq!(notices[0].city, host);
     assert!(matches!(
         notices[0].kind,
-        NoticeKind::Fled {
+        SpyFact::Fled {
             alliance: false,
             ..
         }
     ));
     assert_eq!(notices[1].city, home);
-    assert!(matches!(notices[1].kind, NoticeKind::Diverted { .. }));
+    assert!(matches!(notices[1].kind, SpyFact::Diverted { .. }));
     assert_eq!(notices[0].turn + 1, notices[1].turn);
     assert_eq!(
         view(&sim, A)

@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use crate::state::{
-    espionage::{Assignment, Loot, Mission, NoticeKind, Outcome, Spy, Station},
+    espionage::{Assignment, Loot, Mission, Outcome, Spy, SpyFact, Station},
     intelligence::{CitizenId, Contact, Gossip, Occurrence},
 };
 use c6_core::DistrictKind;
@@ -65,8 +65,8 @@ fn gotm_222_undetected_operations() {
                     Mission::StealTechBoost,
                     Some(Gossip::StealTechBoost),
                     Some(Loot::Boost(tech)),
-                    NoticeKind::BoostAcquired { citizen, tech },
-                    NoticeKind::BoostStolen(tech),
+                    SpyFact::BoostAcquired { citizen, tech },
+                    SpyFact::BoostStolen(tech),
                 )
             }
             "SIPHON_FUNDS" => {
@@ -75,8 +75,8 @@ fn gotm_222_undetected_operations() {
                     Mission::SiphonFunds,
                     Some(Gossip::SiphonFunds),
                     Some(Loot::Gold(amount)),
-                    NoticeKind::FundsSiphoned { citizen, amount },
-                    NoticeKind::FundsLost(amount),
+                    SpyFact::FundsSiphoned { citizen, amount },
+                    SpyFact::FundsLost(amount),
                 )
             }
             "NEUTRALIZE_GOVERNOR" => {
@@ -86,8 +86,8 @@ fn gotm_222_undetected_operations() {
                     Mission::NeutralizeGovernor,
                     None,
                     None,
-                    NoticeKind::GovernorDisplaced { citizen, turns: 7 },
-                    NoticeKind::GovernorNeutralized {
+                    SpyFact::GovernorDisplaced { citizen, turns: 7 },
+                    SpyFact::GovernorNeutralized {
                         governor: Pingala,
                         turns: 7,
                     },
@@ -134,8 +134,8 @@ fn gotm_222_undetected_operations() {
         );
         assert_eq!(history.plot, PlotId::new(num(&row["plot"])));
         assert_eq!(u32::from(history.level), num(&row["level"]));
-        assert_eq!(p.espionage.notices().last().unwrap().kind, own);
-        assert_eq!(target.espionage.notices().last().unwrap().kind, enemy);
+        assert_eq!(p.espionage.intel().last().unwrap().kind, own);
+        assert_eq!(target.espionage.intel().last().unwrap().kind, enemy);
         assert_eq!(p.gold - before, i64::from(siphon) * 100);
         if siphon > 0 {
             assert_eq!(s.cities().get(city).unwrap().siphoned_gold, siphon);
@@ -228,7 +228,7 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
         !context
-            .notices()
+            .intel()
             .iter()
             .any(|d| matches!(d, crate::Notice::CityLosingLoyalty { .. }))
     );

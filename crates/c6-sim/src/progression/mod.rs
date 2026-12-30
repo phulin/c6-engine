@@ -63,7 +63,6 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-
 /// Creation effects shared by trained, granted and upgraded units.
 pub(crate) fn unit_created(w: &mut WorldMut<'_>, id: c6_core::UnitId) {
     let s = w.state();
