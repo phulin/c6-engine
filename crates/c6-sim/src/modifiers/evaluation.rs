@@ -266,6 +266,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn promotion_effects_follow_the_unit_across_edits_and_restoration() {
+        use c6_core::{PromotionKind::*, UnitId};
+        use c6_rules::RuleFlag;
+        let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
+        let r = s.content.compiled();
+        let owner = PlayerId::new(0);
+        let id = s.players().get(owner).unwrap().units[1];
+        let mut runtime = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut runtime);
+        let peer = w.spawn_unit(*w.unit(id));
+        let read = |s: &GameState, id: UnitId| {
+            let u = s.units().get(id).unwrap();
+            let ctx = Evaluation::for_unit(r, s, u, u.plot);
+            let combat = |attacking| {
+                let mut fight = ctx;
+                fight.combat = Some(CombatEvalFacts {
+                    attacking,
+                    detached: false,
+                    method: None,
+                    opponent: None,
+                    opponent_fortified: false,
+                    opponent_is_barbarian: false,
+                    opponent_is_wounded: false,
+                    opponent_is_site: false,
+                    attacker_plot: u.plot,
+                    defender_plot: u.plot,
+                });
+                assert!(fight.table(TargetKind::Combat).is_some());
+                fight.sum_i32(TargetKind::Combat, Channel::CombatStrength)
+            };
+            (
+                ctx.sum_i32(TargetKind::Unit, Channel::ExtraAttacks),
+                ctx.has_flag(RuleFlag::MoveAfterAttack),
+                combat(true),
+                combat(false),
+            )
+        };
+        let before = read(w.state(), id);
+        let fork = w.state().clone();
+        for p in [EliteGuard, EliteGuard, Ambush, CrewWeapons] {
+            w.grant_unit_promotion(id, p.index());
+        }
+        let boosted = (before.0 + 1, true, before.2 + 20, before.3 + 27);
+        assert_eq!(read(w.state(), id), boosted);
+        assert_eq!(read(w.state(), peer), before);
+        assert_eq!(read(&fork, id), before);
+        let saved = serde_json::to_vec(w.state()).unwrap();
+        let restored: GameState = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(read(&restored, id), boosted);
+        w.transfer_unit(id, PlayerId::new(1));
+        w.replace_unit_kind(id, c6_core::UnitKind::Archer);
+        let transferred = read(w.state(), id);
+        w.clear_unit_promotions(id);
+        let reset = read(w.state(), id);
+        assert_eq!(transferred, (reset.0 + 1, true, reset.2 + 20, reset.3 + 27));
+        assert!(!reset.1);
+    }
+
+    #[test]
     fn cached_totals_match_catalog_after_edits() {
         let rules = c6_rules::stock_rules();
         let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
