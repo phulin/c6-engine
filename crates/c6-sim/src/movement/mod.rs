@@ -622,15 +622,7 @@ pub(crate) fn prepare_from(
     })
 }
 
-/// Result of applying a single validated movement step.
-#[derive(Clone, Debug, Default)]
-pub struct StepOutcome {
-    pub captured_civilians: Vec<UnitId>,
-    pub cleared_camp: bool,
-    pub claimed_village: bool,
-}
-
-pub fn apply_step(world: &mut WorldMut<'_>, plan: StepPlan) -> StepOutcome {
+pub fn apply_step(world: &mut WorldMut<'_>, plan: StepPlan) -> Vec<UnitId> {
     resolve_step(world, plan, true)
 }
 
@@ -641,7 +633,7 @@ pub(crate) fn resolve_step(
 
     plan: StepPlan,
     charge_formation: bool,
-) -> StepOutcome {
+) -> Vec<UnitId> {
     let rules = world.rules();
     if plan.parked {
         for ship in world.state().escort_group(plan.unit).others(plan.unit) {
@@ -657,18 +649,14 @@ pub(crate) fn resolve_step(
         }
     }
     let mut plan = plan;
-    let claimed_village = enter_plot(world, plan, true);
-    let cleared_camp = crate::world::barbarians::enter_camp(world, plan.to, plan.unit);
+    enter_plot(world, plan, true);
+    crate::world::barbarians::enter_camp(world, plan.to, plan.unit);
     let captured_civilians = capture::clear(world, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
     plan.triggers_zoc = is_in_enemy_zoc(world.as_world(), plan.unit, plan.to, plan.next_embarked);
     spend_move(world, plan, charge_formation, false);
-    StepOutcome {
-        captured_civilians,
-        cleared_camp,
-        claimed_village,
-    }
+    captured_civilians
 }
 
 pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
@@ -687,16 +675,15 @@ pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
     );
 }
 
-fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) -> bool {
+fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) {
     let rules = world.rules();
     let group = world.state().escort_group(plan.unit);
     // Standard 44, 142577. The warrior's sight and village reward precede
     // the second member's discovery of a sea, which consumes a naming draw.
-    let mut claimed = false;
     for id in group.members() {
         world.move_one(id, plan.to);
         if visit && world.board().has_goody(plan.to) {
-            claimed |= villages::enter(world, plan.to, id);
+            villages::enter(world, plan.to, id);
         }
     }
     for id in group.members() {
@@ -713,7 +700,6 @@ fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) -> bool {
             crate::combat::air::carrier_moved(world, id, plan.to);
         }
     }
-    claimed
 }
 
 fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, exhaust: bool) {

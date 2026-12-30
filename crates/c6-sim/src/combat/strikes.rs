@@ -286,7 +286,6 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
         crate::movement::orders::attacked(world, plan.target);
     }
     CombatOutcome {
-        claimed_village: false,
         attacker_strength: result.attacker_strength,
         defender_strength: result.defender_strength,
         defender_damage: result.defender_damage,

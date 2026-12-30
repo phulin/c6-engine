@@ -2,7 +2,7 @@
 use super::ages::{self, Moment};
 use crate::WorldMut;
 use crate::state::{GameState, Player};
-use crate::{GameEvent, economy, visibility};
+use crate::{economy, visibility};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, SpaceProject};
 
@@ -98,12 +98,7 @@ pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
     let mut p = world.player_mut(actor).unwrap();
     p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
-    let distance = p.space.expedition_distance;
-    world.notify(GameEvent::ExpeditionAdvanced {
-        player: actor,
-        distance,
-        speed,
-    });
+
     if let Some(v) = crate::lifecycle::science(world.state(), actor) {
         world.claim_victory(v);
     }

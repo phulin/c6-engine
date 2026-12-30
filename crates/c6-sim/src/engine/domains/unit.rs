@@ -114,10 +114,7 @@ impl Dispatch<'_> {
                 self.edit(|w| {
                     // A voluntary deletion grants neither salvage nor kill credit.
                     crate::lifecycle::delete_unit(w, unit);
-                    w.notify(GameEvent::UnitDisbanded {
-                        player: actor,
-                        unit,
-                    });
+
                 })
             }
             UnitOrder::BuildingProduction { unit } => {
@@ -161,11 +158,7 @@ impl Dispatch<'_> {
                     }
 
                     combat::formations::finish_merge(w, merge);
-                    w.notify(GameEvent::UnitsMerged {
-                        primary: merge.primary,
-                        reinforcement: merge.reinforcement,
-                        formation: merge.formation,
-                    });
+
                 })
             }
             UnitOrder::ActivateGreatPerson { unit } => {
@@ -219,13 +212,8 @@ impl Dispatch<'_> {
             UnitOrder::FoundCity { settler, ref name } => {
                 let plot = lifecycle::can_found_city(r, s, actor, settler)?;
                 self.edit(|w| {
-                    let city_id =
-                        lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
-                    w.notify(GameEvent::CityFounded {
-                        city: city_id,
-                        owner: actor,
-                        plot,
-                    });
+                    lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
+
                 })
             }
             UnitOrder::ImproveAdjacent {

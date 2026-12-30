@@ -84,34 +84,16 @@ impl Dispatch<'_> {
             .players()
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
-        let set_tech = |edit: Option<queue::Edit<TechKind>>, dispatch: Self| {
+        let set_tech = |edit: Option<Vec<TechKind>>, dispatch: Self| {
             dispatch.edit(|w| {
                 let Some(edit) = edit else { return };
-                let mut p = w.player_mut(actor).unwrap();
-                p.set_tech_queue(&edit.items);
-                let tech = p.current_tech;
-                if edit.report_front {
-                    w.notify(crate::GameEvent::TechSelected {
-                        player: actor,
-                        tech,
-                    });
-                }
-                w.notify(crate::GameEvent::TechQueueChanged { player: actor });
+                w.player_mut(actor).unwrap().set_tech_queue(&edit);
             })
         };
-        let set_civic = |edit: Option<queue::Edit<CivicKind>>, dispatch: Self| {
+        let set_civic = |edit: Option<Vec<CivicKind>>, dispatch: Self| {
             dispatch.edit(|w| {
                 let Some(edit) = edit else { return };
-                let mut p = w.player_mut(actor).unwrap();
-                p.set_civic_queue(&edit.items);
-                let civic = p.current_civic;
-                if edit.report_front {
-                    w.notify(crate::GameEvent::CivicSelected {
-                        player: actor,
-                        civic,
-                    });
-                }
-                w.notify(crate::GameEvent::CivicQueueChanged { player: actor });
+                w.player_mut(actor).unwrap().set_civic_queue(&edit);
             })
         };
         let loadout = match *command {
@@ -124,10 +106,7 @@ impl Dispatch<'_> {
                         p.dedications.insert(dedication as usize);
                         p.dedication_choices -= 1;
                     });
-                    w.notify(crate::GameEvent::DedicationStarted {
-                        player: actor,
-                        dedication,
-                    });
+
                     crate::traits::dedicated(w, actor, dedication);
                 });
             }

@@ -1,6 +1,5 @@
 //! Directional statements. The requester owns both the record of an incursion
 //! and the right to claim retribution when a promise is broken.
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::{
     City, GameState, PlayerKind,
@@ -38,7 +37,7 @@ pub(crate) fn denounce(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) 
     w.record_grievances(actor, target, 25, GrievanceReason::Denounced);
     use super::intelligence::gossip::{Gossip, notify};
     notify(w, Gossip::Denounced, actor, Some(target));
-    w.notify(GameEvent::Denounced { actor, target });
+
 }
 
 use crate::state::diplomacy::{PromiseKind, PromiseStatus};
@@ -87,15 +86,7 @@ pub(crate) fn request(
             .change_diplomatic_favor(-FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-    w.notify(if kind == PromiseKind::Conversion {
-        GameEvent::ConversionPromiseRequested { requester, target }
-    } else {
-        GameEvent::PromiseRequested {
-            requester,
-            target,
-            kind,
-        }
-    });
+
 }
 
 pub(crate) fn answer(
@@ -131,20 +122,7 @@ pub(crate) fn answer(
             .change_diplomatic_favor(FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-    w.notify(if kind == PromiseKind::Conversion {
-        GameEvent::ConversionPromiseAnswered {
-            requester,
-            target,
-            accepted,
-        }
-    } else {
-        GameEvent::PromiseAnswered {
-            requester,
-            target,
-            kind,
-            accepted,
-        }
-    });
+
 }
 
 pub(crate) fn majority(city: &City) -> (Option<ReligionId>, u16) {
@@ -310,33 +288,17 @@ fn process(
             h.broken_promise_on = Some(turn);
             w.set_diplomatic_history(requester, target, h);
         }
-        w.notify(if kind == PromiseKind::Conversion {
-            GameEvent::ConversionPromiseBroken { requester, target }
-        } else {
-            GameEvent::PromiseBroken {
-                requester,
-                target,
-                kind,
-            }
-        });
+
     } else if p.repeat_pending {
         p.repeat_pending = false;
-        w.notify(GameEvent::PromiseRepeated {
-            requester,
-            target,
-            kind,
-        });
+
     } else if !p.expired {
         return;
     } else if p.accepted && !p.broken {
         if kind == PromiseKind::Troops {
             super::opinion::incident(w, requester, target, Opinion::KeptPledge);
         }
-        w.notify(GameEvent::PromiseKept {
-            requester,
-            target,
-            kind,
-        });
+
     }
     w.set_promise(requester, target, kind, status);
 }

@@ -1,7 +1,6 @@
 //! Bilateral consent and settlement. A proposal never reserves assets.
 use c6_core::CivicKind;
 mod resources;
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::diplomacy::{Deal, Payment, Terms};
 use crate::state::{GameState, PlayerKind};
@@ -479,11 +478,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
             }
         }
     }
-    world.notify(GameEvent::DealChanged {
-        from,
-        to,
-        status: plan.status,
-    });
+
 }
 
 /// Advance dates without activating a player. Gold is collected only by the
@@ -681,11 +676,7 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
                     }
                 }
             }
-            world.notify(GameEvent::DealChanged {
-                from,
-                to,
-                status: Status::Expired,
-            });
+
         } else {
             i += 1;
         }

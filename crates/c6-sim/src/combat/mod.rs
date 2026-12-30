@@ -69,7 +69,6 @@ pub struct CombatOutcome {
     pub wall_damage: i32,
     pub defender_killed: bool,
     pub attacker_killed: bool,
-    pub claimed_village: bool,
     pub city_captured: Option<CityId>,
 }
 
@@ -848,7 +847,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         }
     }
 
-    let claimed_village = advance.resolve(world, advance_won, combat_prize);
+    advance.resolve(world, advance_won, combat_prize);
     if !attacker_killed {
         spend_attack(world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a
@@ -889,7 +888,6 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         wall_damage: nums.wall_damage,
         defender_killed,
         attacker_killed,
-        claimed_village,
         city_captured,
     }
 }

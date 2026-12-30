@@ -23,20 +23,14 @@ pub enum ResearchSelection<K> {
     Path(Vec<K>),
 }
 
-pub(in crate::engine) struct Edit<K> {
-    pub items: Vec<K>,
-    pub report_front: bool,
-}
-
 fn prepare<K: Copy + Eq>(
     current: impl Iterator<Item = K>,
     selection: &ResearchSelection<K>,
     mode: ResearchMode,
-    civic: bool,
     mut known: BitMask128,
     index: impl Fn(K) -> usize,
     eligible: impl Fn(K, BitMask128) -> bool,
-) -> Result<Option<Edit<K>>, CommandError> {
+) -> Result<Option<Vec<K>>, CommandError> {
     let old: Vec<_> = current.collect();
     let incoming = match selection {
         ResearchSelection::Single(item) => std::slice::from_ref(item),
@@ -93,13 +87,7 @@ fn prepare<K: Copy + Eq>(
         }
         known.insert(index(item));
     }
-    // Culture::SetProgressingCivic always sends CivicChanged on array append.
-    let report_front =
-        items.first() != old.first() || (civic && array && mode == ResearchMode::Append);
-    Ok(Some(Edit {
-        items,
-        report_front,
-    }))
+    Ok(Some(items))
 }
 
 impl Simulator {
@@ -108,12 +96,11 @@ impl Simulator {
         player: &Player,
         selection: &ResearchSelection<TechKind>,
         mode: ResearchMode,
-    ) -> Result<Option<Edit<TechKind>>, CommandError> {
+    ) -> Result<Option<Vec<TechKind>>, CommandError> {
         prepare(
             player.tech_queue(),
             selection,
             mode,
-            false,
             player.techs,
             |item| item.index(),
             |kind, known| {
@@ -127,7 +114,7 @@ impl Simulator {
         player: &Player,
         selection: &ResearchSelection<CivicKind>,
         mode: ResearchMode,
-    ) -> Result<Option<Edit<CivicKind>>, CommandError> {
+    ) -> Result<Option<Vec<CivicKind>>, CommandError> {
         if let ResearchMode::CivicCompletion { report } = mode {
             let Some(signal) = player.research_reports.get(report) else {
                 return Err(CommandError::Rule("missing discovery".into()));
@@ -148,16 +135,12 @@ impl Simulator {
             {
                 return Err(CommandError::Rule("civic unavailable at discovery".into()));
             }
-            return Ok(Some(Edit {
-                items: player.civic_queue().chain([item]).collect(),
-                report_front: false,
-            }));
+            return Ok(Some(player.civic_queue().chain([item]).collect()));
         }
         prepare(
             player.civic_queue(),
             selection,
             mode,
-            true,
             player.civics,
             |item| item.index(),
             |kind, known| {

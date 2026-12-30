@@ -2,7 +2,6 @@
 use super::{Delivery, dispatch};
 use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 use crate::{
-    GameEvent,
     diplomacy::loyalty,
     economy::{self, stockpile, treasury},
     engine, progression,
@@ -144,9 +143,6 @@ pub struct OpeningSettlement {
     pub gold_precise: i64,
     pub faith_precise: i64,
     pub bankruptcy_amenities: u16,
-    pub disbanded: Vec<crate::state::UnitInstance>,
-    pub technologies: Vec<c6_core::TechKind>,
-    pub civics: Vec<c6_core::CivicKind>,
     pub active_policies: Vec<c6_core::PolicyKind>,
 }
 
@@ -406,7 +402,7 @@ fn project(
     );
 
     let p = w.state().players().get(actor)?;
-    let mut opening = OpeningSettlement {
+    let opening = OpeningSettlement {
         unused_faith_q8: statement.unused_faith_q8,
         tourism_credits: statement.tourism.locations,
         international_tourism: statement.tourism.international,
@@ -415,27 +411,7 @@ fn project(
         faith_precise: p.faith_precise(),
         bankruptcy_amenities: p.bankruptcy_amenities,
         active_policies: p.active_policies.clone(),
-        technologies: vec![],
-        civics: vec![],
-        disbanded: vec![],
     };
-    for event in w.runtime_mut().take_events() {
-        match event {
-            GameEvent::TechCompleted { player, tech } if player == actor => {
-                opening.technologies.push(tech)
-            }
-            GameEvent::CivicCompleted { player, civic } if player == actor => {
-                opening.civics.push(civic)
-            }
-            GameEvent::UnitDisbanded { player, unit } if player == actor => opening
-                .disbanded
-                .push(crate::state::UnitInstance::Unit(unit)),
-            GameEvent::SpyDisbanded { player, spy } if player == actor => {
-                opening.disbanded.push(crate::state::UnitInstance::Spy(spy))
-            }
-            _ => {}
-        }
-    }
     progression::religion::project_pressure(&mut w, actor)?;
     // Espionage runs after treasury and before city production. A lost post
     // diverts even a future arrival immediately. Never check the actual

@@ -150,9 +150,6 @@ pub(crate) fn activate_components(
     // subsequent luxury allocation and city turns see the new
     // weariness penalties, including recovery after peace.
     diplomacy::weariness::settle(w, actor);
-    if scope == Scope::Live {
-        diplomacy::congress::report_points(w, actor);
-    }
     crate::espionage::return_spies(w, actor);
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);

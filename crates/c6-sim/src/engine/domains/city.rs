@@ -122,11 +122,7 @@ impl Dispatch<'_> {
                 lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
                 return self.edit(|w| {
                     lifecycle::ownership::resolve(w, city, disposition);
-                    w.notify(GameEvent::CaptureResolved {
-                        city,
-                        disposition,
-                        owner: w.state().cities().get(city).map(|c| c.owner),
-                    });
+
                 });
             }
             CityOrder::PurchaseGold { city, item } => {

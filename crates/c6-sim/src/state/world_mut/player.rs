@@ -1,6 +1,5 @@
 //! Mutations that coordinate multiple player fields or affect other stores.
 use super::{Output, Player, PlayerId, WorldMut};
-use crate::state::governors::GovernorEvent;
 use crate::state::reports::ResearchCompletion;
 use c6_core::Precise;
 use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
@@ -186,7 +185,7 @@ impl WorldMut<'_> {
     fn change_posting(
         &mut self,
         player: PlayerId,
-        change: impl FnOnce(&mut Player, &mut Output),
+        change: impl FnOnce(&mut Player),
     ) -> bool {
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
@@ -214,7 +213,7 @@ impl WorldMut<'_> {
         let growth = logistics(p);
         let protected = citadel(p);
         let before = posting(p);
-        change(p, &mut self.runtime.output);
+        change(p);
         let after = posting(p);
         let lost_growth = growth.filter(|_| growth != logistics(p));
         let lost_protection = protected.filter(|_| protected != citadel(p));
@@ -263,7 +262,7 @@ impl WorldMut<'_> {
     }
 
     pub fn appoint_governor(&mut self, player: PlayerId, governor: c6_rules::GovernorKind) {
-        self.change_posting(player, |p, log| p.appoint_governor(governor, log));
+        self.change_posting(player, |p| p.appoint_governor(governor));
     }
 
     pub fn assign_governor(
@@ -272,24 +271,15 @@ impl WorldMut<'_> {
         governor: c6_rules::GovernorKind,
         city: CityId,
     ) {
-        self.change_posting(player, |p, log| {
-            p.appoint_governor(governor, log);
-            p.unassign_governor(city, log);
+        self.change_posting(player, |p| {
+            p.appoint_governor(governor);
+            p.unassign_governor(city);
             let previous = p.governor_assignments[governor as usize];
             if previous.is_some() {
-                p.unassign_governor(previous, log);
+                p.unassign_governor(previous);
             }
             p.governor_assignments[governor as usize] = city;
-            if p.is_established(governor) {
-                log.events.push(crate::GameEvent::GovernorChanged {
-                    player,
-                    event: GovernorEvent::Established(governor, city),
-                });
-            }
-            log.events.push(crate::GameEvent::GovernorChanged {
-                player,
-                event: GovernorEvent::Assigned(governor, city),
-            });
+
         });
     }
 
@@ -301,22 +291,19 @@ impl WorldMut<'_> {
             &mut [CityId; c6_rules::GovernorKind::COUNT],
         ),
     ) {
-        self.change_posting(player, |p, _| {
+        self.change_posting(player, |p| {
             update(&mut p.governors, &mut p.governor_assignments)
         });
     }
     pub fn unassign_governor(&mut self, player: PlayerId, city: CityId) {
-        self.change_posting(player, |p, log| p.unassign_governor(city, log));
+        self.change_posting(player, |p| p.unassign_governor(city));
     }
     pub fn neutralize_governor(&mut self, player: PlayerId, city: CityId, turns: u8) {
-        self.change_posting(player, |p, log| {
+        self.change_posting(player, |p| {
             if let Some(g) = p.governor_at(city) {
-                p.unassign_governor(city, log);
+                p.unassign_governor(city);
                 p.governors.neutralized[g as usize] = turns;
-                log.events.push(crate::GameEvent::GovernorChanged {
-                    player,
-                    event: GovernorEvent::Neutralized(g, turns),
-                });
+
             }
         });
     }
@@ -344,10 +331,7 @@ impl PlayerEdit<'_> {
                 .sum();
             // ChangeGovernorPoints reports the requested delta and reopens
             // title review even when the lifetime limit absorbs the award.
-            self.output.events.push(crate::GameEvent::GovernorChanged {
-                player: self.player.id,
-                event: GovernorEvent::TitlesGranted(count - self.player.governor_titles),
-            });
+
             self.player.governors.considered = false;
             count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
         } else {
@@ -666,10 +650,6 @@ impl PlayerEdit<'_> {
         let p = &mut self.player;
         p.diplomatic_favor = p.diplomatic_favor.wrapping_add(amount).max(0);
         p.lifetime_favor_received = p.lifetime_favor_received.wrapping_add(amount.max(0));
-    }
-
-    pub fn record_diplomatic_victory_points(&mut self) {
-        self.player.reported_diplomatic_victory_points = self.player.diplomatic_victory_points;
     }
 
     /// Stats samples the balance once per activation. Nobel Peace uses

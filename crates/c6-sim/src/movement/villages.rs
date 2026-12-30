@@ -397,9 +397,6 @@ pub(crate) fn meteor(
         experience::recon(w, u.id, table.recon_experience);
         w.check_promotion_notification(u.id);
     }
-    w.notify(crate::GameEvent::MeteorClaimed {
-        player: owner,
-        plot,
-    });
+
     true
 }

@@ -1,25 +1,8 @@
 //! Per-governor promotions and decaying turns on site.
-use crate::state::{Player, world_mut::Output};
+use crate::state::Player;
 use c6_core::CityId;
 use c6_rules::{GovernorKind as G, GovernorPromotion};
 use serde::{Deserialize, Serialize};
-
-/// Observable changes within a command, including intermediate postings
-/// that can be removed again by an influence callback.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GovernorEvent {
-    /// Positive grant before applying the lifetime title limit.
-    TitlesGranted(u8),
-    Appointed(G),
-    Promoted(GovernorPromotion),
-    Assigned(G, CityId),
-    Established(G, CityId),
-    Removed(G, CityId),
-    Neutralized(G, u8),
-    Recovered(G),
-    /// The appointment title is earned before the separate appointment signal.
-    BasePromotion(G),
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Governors {
@@ -77,7 +60,7 @@ impl Player {
     pub fn can_appoint_governor(&self, g: G) -> bool {
         self.governor_titles > 0 && !self.has_governor(g)
     }
-    pub(in crate::state) fn appoint_governor(&mut self, g: G, log: &mut Output) {
+    pub(in crate::state) fn appoint_governor(&mut self, g: G) {
         if !self.has_governor(g) {
             self.governors.appointments.push(g);
             self.governors.considered = false;
@@ -85,14 +68,8 @@ impl Player {
             self.governors.earned[g as usize] |= 1;
             // GameSummary counts the base promotion with subsequent promotions.
             // Only the second signal counts toward the number of governors.
-            log.events.push(crate::GameEvent::GovernorChanged {
-                player: self.id,
-                event: GovernorEvent::BasePromotion(g),
-            });
-            log.events.push(crate::GameEvent::GovernorChanged {
-                player: self.id,
-                event: GovernorEvent::Appointed(g),
-            });
+
+
         }
     }
     pub fn governor_title_count(&self, g: G) -> u8 {
@@ -128,27 +105,20 @@ impl Player {
         let city = self.governor_assignments[g as usize];
         city.is_some() && self.governor_turns_remaining(g, city) == 0
     }
-    pub(in crate::state) fn unassign_governor(&mut self, city: CityId, log: &mut Output) {
+    pub(in crate::state) fn unassign_governor(&mut self, city: CityId) {
         if let Some(g) = self.governor_at(city) {
             self.governors.earned[g as usize] |= 1;
             self.governors.considered = false;
             self.governor_assignments[g as usize] = CityId::NONE;
-            log.events.push(crate::GameEvent::GovernorChanged {
-                player: self.id,
-                event: GovernorEvent::Removed(g, city),
-            });
+
         }
     }
-    pub(in crate::state) fn advance_governors(&mut self, log: &mut Output) {
+    pub(in crate::state) fn advance_governors(&mut self) {
         let mut seen = 0u8;
-        let mut established = 0u8;
         self.governors.sites.retain_mut(|(g, city, n)| {
             if self.governor_assignments[*g as usize] == *city {
                 if *n < g.turns_to_establish() {
                     *n += 1;
-                    if *n == g.turns_to_establish() {
-                        established |= 1 << (*g as usize);
-                    }
                 }
                 seen |= 1 << (*g as usize);
             } else {
@@ -165,22 +135,7 @@ impl Player {
             .chain(G::ALL.into_iter().filter(|g| !roster.contains(g)))
         {
             let city = self.governor_assignments[g as usize];
-            if established & (1 << (g as usize)) != 0 {
-                log.events.push(crate::GameEvent::GovernorChanged {
-                    player: self.id,
-                    event: GovernorEvent::Established(g, city),
-                });
-            }
-            let turns = &mut self.governors.neutralized[g as usize];
-            if *turns > 0 {
-                *turns -= 1;
-                if *turns == 0 {
-                    log.events.push(crate::GameEvent::GovernorChanged {
-                        player: self.id,
-                        event: GovernorEvent::Recovered(g),
-                    });
-                }
-            }
+            let turns=&mut self.governors.neutralized[g as usize]; *turns=turns.saturating_sub(1);
             if city.is_some() && seen & (1 << (g as usize)) == 0 {
                 self.governors.sites.push((g, city, 1));
             }

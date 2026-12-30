@@ -496,7 +496,7 @@ pub fn apply_pillage(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: PillagePlan,
-) -> Option<crate::GameEvent> {
+) {
     unit_pillage(world, plan.unit, plan.plot, plan.target);
     crate::movement::spend_unit_moves(world, plan.unit, plan.cost);
     if plan.plunder == PlunderKind::Heal {
@@ -510,11 +510,10 @@ pub fn apply_pillage(
             .unwrap()
             .change_faith(i64::from(plan.bonus_faith) * 100);
     }
-    let event = award(world, actor, plan.plunder, plan.amount);
+    award(world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {
-        return award(world, actor, kind, n).or(event);
+        award(world, actor, kind, n);
     }
-    event
 }
 
 fn award(
@@ -522,30 +521,17 @@ fn award(
     actor: PlayerId,
     kind: PlunderKind,
     n: i32,
-) -> Option<crate::GameEvent> {
+) {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => world.player_mut(actor)?.change_gold(i64::from(gain)),
-        PlunderKind::Faith => world.player_mut(actor)?.change_faith(i64::from(gain)),
+        PlunderKind::Gold => world.player_mut(actor).unwrap().change_gold(i64::from(gain)),
+        PlunderKind::Faith => world.player_mut(actor).unwrap().change_faith(i64::from(gain)),
         PlunderKind::Science => {
-            return crate::progression::instant_science(world, actor, gain).map(|tech| {
-                crate::GameEvent::TechCompleted {
-                    player: actor,
-                    tech,
-                }
-            });
+            crate::progression::instant_science(world, actor, gain);
         }
-        PlunderKind::Culture => {
-            return crate::progression::instant_culture(world, actor, gain).map(|civic| {
-                crate::GameEvent::CivicCompleted {
-                    player: actor,
-                    civic,
-                }
-            });
-        }
+        PlunderKind::Culture => {crate::progression::instant_culture(world,actor,gain);}
         PlunderKind::Heal | PlunderKind::None => {}
     }
-    None
 }
 
 pub fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {

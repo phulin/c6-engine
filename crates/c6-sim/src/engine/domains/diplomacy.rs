@@ -1,6 +1,6 @@
 use crate::diplomacy;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, GameEvent};
+use crate::engine::CommandError;
 use crate::state::diplomacy::{DiplomaticMission, Representation};
 use c6_core::{PlayerId, PlotId};
 use serde::{Deserialize, Serialize};
@@ -89,25 +89,15 @@ impl Dispatch<'_> {
                     .ok_or("diplomatic mission unavailable")?;
                 self.edit(|w| {
                     w.set_representation(actor, target, Representation::Proposed(mission));
-                    w.notify(GameEvent::MissionOffered {
-                        sender: actor,
-                        host: target,
-                        mission,
-                    });
+
                 })
             }
             DiplomacyOrder::AnswerMission { sender, accept } => {
                 let mission = diplomacy::missions::pending(s, actor, sender)
                     .ok_or("no proposed diplomatic mission")?;
                 self.edit(|w| {
-                    let established =
-                        diplomacy::missions::answer(w, sender, actor, mission, accept);
-                    w.notify(GameEvent::MissionResolved {
-                        sender,
-                        host: actor,
-                        mission,
-                        established,
-                    });
+                    diplomacy::missions::answer(w, sender, actor, mission, accept);
+
                 })
             }
             DiplomacyOrder::ProposeEmergency(key) => {

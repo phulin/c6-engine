@@ -38,12 +38,9 @@ impl WorldMut<'_> {
                 self.edit_city(id, |c| c.pending_renewables = pending);
             }
         }
-        self.change_posting(player, |p, log| {
+        self.change_posting(player, |p| {
             p.governor_titles -= 1;
-            log.events.push(crate::GameEvent::GovernorChanged {
-                player,
-                event: GovernorEvent::Promoted(promotion),
-            });
+
             p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
         });
     }

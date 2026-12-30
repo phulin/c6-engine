@@ -3,7 +3,7 @@
 use super::theology;
 use crate::WorldMut;
 use crate::state::{GameState, StandingOrder, Unit};
-use crate::{GameEvent, economy::trade};
+use crate::economy::trade;
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
 
@@ -126,12 +126,7 @@ impl Action {
                     {
                         p.change_diplomatic_favor(favor);
                     }
-                    w.notify(GameEvent::HereticCondemned {
-                        unit: id,
-                        victim: other,
-                        religion: faith,
-                        favor,
-                    });
+
                 }
                 Self::Plunder => {
                     let gold = trade::plunder(w, &unit, other);
@@ -139,11 +134,7 @@ impl Action {
                         p.change_gold(100 * i64::from(gold));
                     }
                     w.delay_unit_death(other);
-                    w.notify(GameEvent::TraderPlundered {
-                        unit: id,
-                        trader: other,
-                        gold,
-                    });
+
                 }
             }
         }

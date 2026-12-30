@@ -210,7 +210,7 @@ pub(crate) fn extract(
             crate::state::diplomacy::PromiseKind::Excavation,
         );
     }
-    w.notify(GameEvent::ArtifactExtracted { unit, artifact });
+
     // XP2 registers the gossip handler before the boost manager. A
     // completing Eureka can itself publish technology gossip.
     if w.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major {
@@ -308,7 +308,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
             v.retain(|old| old.slot != work.slot);
             v.push(work);
         });
-        super::works::report_placement(w, work.slot, GameEvent::ArtifactPlaced { work });
+        super::works::inspire_if_themed(w,work.slot);
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
         // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the
@@ -326,10 +326,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
             })
             .collect();
         for unit in retiring {
-            w.notify(GameEvent::UnitDisbanded {
-                player: actor,
-                unit,
-            });
+
             // Recompute the surviving formation before delayed destruction.
             crate::movement::change_escort(w, unit, None);
             w.delay_unit_death(unit);

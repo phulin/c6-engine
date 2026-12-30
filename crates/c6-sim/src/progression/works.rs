@@ -2,7 +2,6 @@
 mod overview;
 pub use overview::{MoveStatus, MuseumProgress, move_status, museum_progress};
 
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{
@@ -642,18 +641,10 @@ pub(super) fn create(world: &mut WorldMut<'_>, work: Work) {
     let id = work.authorship.unwrap().id;
     world.great_people_mut().created.push(id);
     world.edit_works(slot.city, |v| v.push(work));
-    report_placement(world, slot, GameEvent::GreatWorkCreated { work });
+    inspire_if_themed(world,slot);
     super::great_people::activated(world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
     super::great_people::finish_activation(world, creator, expended);
-}
-
-/// CheckForThemedBuilding dispatches the boost synchronously. Any
-/// Inspiration, dedication or completion precedes the placement report.
-pub(super) fn report_placement(world: &mut WorldMut<'_>, slot: Slot, report: GameEvent) {
-    inspire_if_themed(world, slot);
-
-    world.notify(report);
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
@@ -668,11 +659,11 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
                 world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
                 let work = Work { slot: from, ..b };
                 world.edit_works(from.city, |v| v.push(work));
-                report_placement(world, from, GameEvent::GreatWorkMoved { from: to, work });
+                inspire_if_themed(world,from);
             }
             let work = Work { slot: to, ..work };
             world.edit_works(to.city, |v| v.push(work));
-            report_placement(world, to, GameEvent::GreatWorkMoved { from, work });
+            inspire_if_themed(world,to);
         }
     }
 }

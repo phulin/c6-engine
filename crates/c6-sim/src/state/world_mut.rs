@@ -537,7 +537,7 @@ impl<'a> WorldMut<'a> {
                     p.capital = capital;
                 }
             }
-            p.unassign_governor(city_id, &mut self.runtime.output);
+            p.unassign_governor(city_id);
             p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
         // A captured or razed city also loses every visiting ambassador.
@@ -550,7 +550,7 @@ impl<'a> WorldMut<'a> {
             let old_len = p.governors.sites.len();
             p.governors.sites.retain(|&(_, site, _)| site != city_id);
             if assigned {
-                p.unassign_governor(city_id, &mut self.runtime.output);
+                p.unassign_governor(city_id);
                 self.state.waypoints.clear();
                 self.runtime.nav.reset();
                 self.runtime.output.diplomacy_changed(id, owner);

@@ -3,7 +3,6 @@ use super::{
     CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
     RaidOrder, ReligionOrder, UnitOrder,
 };
-use crate::CaptureDisposition;
 use crate::combat::CombatError;
 use crate::movement::MoveError;
 use crate::state::ProductionItem;
@@ -11,27 +10,6 @@ use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
 use serde::{Deserialize, Serialize};
 
 impl Command {
-    /// ActivateGreatPerson and FoundReligion report the individual before
-    /// applying any effects. Both publication commands use that same path.
-    pub(super) fn activation_report(&self, state: &crate::state::GameState) -> Option<GameEvent> {
-        let unit = match *self {
-            Self::Unit(UnitOrder::ActivateGreatPerson { unit })
-            | Self::GreatWork(crate::progression::works::Order::Create { creator: unit, .. })
-            | Self::Religion(
-                ReligionOrder::ActivateProphet { prophet: unit }
-                | ReligionOrder::FoundReligion { prophet: unit, .. }
-                | ReligionOrder::FoundReligionAs { prophet: unit, .. },
-            ) => unit,
-            _ => return None,
-        };
-        let person = state.great_people().individual(unit)?;
-        Some(GameEvent::GreatPersonActivated {
-            unit,
-            class: person.definition()?.class,
-            person,
-        })
-    }
-
     /// The stock request builder defaults to replacement. Only operations
     /// pass through this path. Unit commands such as renaming and promoting
     /// have their own interruption rules.
@@ -213,12 +191,6 @@ pub enum GameEvent {
         history: usize,
         event: crate::state::disasters::Occurrence,
     },
-    /// Ordered steps during one turn, including returns to earlier centers.
-    StormMoved {
-        storm: usize,
-        steps: Vec<PlotId>,
-        endpoint: PlotId,
-    },
     /// One report per protected city at the first flooding of an elevation.
     /// Only the owner's first such report earns a historic moment.
     CoastalFloodMitigated {
@@ -228,51 +200,12 @@ pub enum GameEvent {
         lowland: crate::state::climate::Lowland,
         era_score: u32,
     },
-    ClimatePhaseChanged {
-        phase: u8,
-    },
-    GreatPersonActivated {
-        unit: UnitId,
-        class: c6_rules::GreatPersonClass,
-        person: c6_rules::great_people::IndividualId,
-    },
     ConcertPerformed {
         unit: UnitId,
         plot: PlotId,
         stars: u8,
         tourism: i32,
         retired: bool,
-    },
-    HereticCondemned {
-        unit: UnitId,
-        victim: UnitId,
-        religion: c6_core::ReligionId,
-        favor: i32,
-    },
-    TraderPlundered {
-        unit: UnitId,
-        trader: UnitId,
-        gold: i32,
-    },
-    ExpeditionAdvanced {
-        player: PlayerId,
-        distance: u16,
-        speed: u16,
-    },
-    UnitsMerged {
-        primary: UnitId,
-        reinforcement: UnitId,
-        formation: c6_rules::MilitaryFormation,
-    },
-    AgeStarted {
-        player: PlayerId,
-        age: c6_rules::Age,
-        era: c6_rules::Era,
-    },
-    CaptureResolved {
-        city: CityId,
-        disposition: CaptureDisposition,
-        owner: Option<PlayerId>,
     },
     CityUnpowered {
         owner: PlayerId,
@@ -285,15 +218,6 @@ pub enum GameEvent {
         previous_owner: PlayerId,
         new_owner: PlayerId,
     },
-    TurnStarted {
-        turn: u32,
-        player: PlayerId,
-    },
-    UnitMoved {
-        unit: UnitId,
-        from: PlotId,
-        to: PlotId,
-    },
     CombatResolved {
         attacker: UnitId,
         target_plot: PlotId,
@@ -304,11 +228,6 @@ pub enum GameEvent {
         defender_killed: bool,
         attacker_killed: bool,
         city_captured: Option<CityId>,
-    },
-    CityFounded {
-        city: CityId,
-        owner: PlayerId,
-        plot: PlotId,
     },
     ProductionCompleted {
         city: CityId,
@@ -323,12 +242,6 @@ pub enum GameEvent {
     NegativeResourceRate {
         player: PlayerId,
         resource: c6_core::ResourceKind,
-    },
-    /// One positive climate payment, before unit weighting or discounts.
-    ResourceConsumed {
-        player: PlayerId,
-        resource: c6_core::ResourceKind,
-        amount: i32,
     },
     ResourceDiscovered {
         player: PlayerId,
@@ -354,15 +267,6 @@ pub enum GameEvent {
         deficit: i64,
         amenity_loss: u16,
     },
-    UnitDisbanded {
-        player: PlayerId,
-        unit: UnitId,
-    },
-    DeviceLaunched {
-        player: PlayerId,
-        strike: crate::combat::weapons::Strike,
-        intercepted: bool,
-    },
     SpyEscapeRequired {
         player: PlayerId,
         spy: u16,
@@ -377,104 +281,16 @@ pub enum GameEvent {
         mission: crate::state::espionage::Mission,
         outcome: crate::espionage::Outcome,
     },
-    CongressOpened,
-    EmergencyProposed {
-        proposer: PlayerId,
-        key: crate::state::congress::EmergencyKey,
-    },
-    EmergencyVote {
-        key: crate::state::congress::EmergencyKey,
-        passed: bool,
-    },
-    EmergencyStarted(crate::state::congress::EmergencyKey),
-    EmergencyCompleted(crate::state::congress::EmergencyKey),
-    ResolutionPassed(crate::state::congress::Resolution),
-    CompetitionVote {
-        kind: c6_rules::CompetitionKind,
-        passed: bool,
-    },
-    CompetitionStarted(c6_rules::CompetitionKind),
-    CompetitionCompleted(c6_rules::CompetitionKind),
-    DealChanged {
-        from: PlayerId,
-        to: PlayerId,
-        status: crate::diplomacy::deals::Status,
-    },
-    MissionOffered {
-        sender: PlayerId,
-        host: PlayerId,
-        mission: crate::state::diplomacy::DiplomaticMission,
-    },
-    MissionResolved {
-        sender: PlayerId,
-        host: PlayerId,
-        mission: crate::state::diplomacy::DiplomaticMission,
-        established: bool,
-    },
-    Denounced {
-        actor: PlayerId,
-        target: PlayerId,
-    },
-    ConversionPromiseRequested {
-        requester: PlayerId,
-        target: PlayerId,
-    },
-    ConversionPromiseAnswered {
-        requester: PlayerId,
-        target: PlayerId,
-        accepted: bool,
-    },
-    ConversionPromiseBroken {
-        requester: PlayerId,
-        target: PlayerId,
-    },
-    PromiseRequested {
-        requester: PlayerId,
-        target: PlayerId,
-        kind: crate::state::diplomacy::PromiseKind,
-    },
-    PromiseAnswered {
-        requester: PlayerId,
-        target: PlayerId,
-        kind: crate::state::diplomacy::PromiseKind,
-        accepted: bool,
-    },
-    PromiseBroken {
-        requester: PlayerId,
-        target: PlayerId,
-        kind: crate::state::diplomacy::PromiseKind,
-    },
-    PromiseKept {
-        requester: PlayerId,
-        target: PlayerId,
-        kind: crate::state::diplomacy::PromiseKind,
-    },
-    PromiseRepeated {
-        requester: PlayerId,
-        target: PlayerId,
-        kind: crate::state::diplomacy::PromiseKind,
-    },
     WarDeclared {
         aggressor: PlayerId,
         target: PlayerId,
-    },
-    CitySettled {
-        term: crate::state::diplomacy::CityTerm,
-        former_owner: PlayerId,
     },
     PeaceMade {
         a: PlayerId,
         b: PlayerId,
     },
-    PlayerEliminated {
-        player: PlayerId,
-    },
     /// Private notice for a living major who already revealed this plot.
     NewBarbarianCamp {
-        player: PlayerId,
-        plot: PlotId,
-    },
-    CampCleared {
         player: PlayerId,
         plot: PlotId,
     },
@@ -500,10 +316,6 @@ pub enum GameEvent {
         player: PlayerId,
         event: crate::state::reports::GovernmentEvent,
     },
-    VillageClaimed {
-        player: PlayerId,
-        plot: PlotId,
-    },
     VictoryAchieved {
         winner: PlayerId,
         kind: crate::state::VictoryKind,
@@ -514,46 +326,9 @@ pub enum GameEvent {
     ArtifactChoiceRequired {
         player: PlayerId,
     },
-    ArtifactExtracted {
-        unit: UnitId,
-        artifact: crate::state::archaeology::Artifact,
-    },
-    /// The creator may retire immediately after this placement.
-    GreatWorkCreated {
-        work: crate::state::works::Work,
-    },
-    /// The work carries its new slot. A swap reports the displaced work first.
-    GreatWorkMoved {
-        from: crate::state::works::Slot,
-        work: crate::state::works::Work,
-    },
-    ArtifactPlaced {
-        work: crate::state::works::Work,
-    },
     UnitUpgraded {
         previous: UnitId,
         replacement: UnitId,
-    },
-    TimeDefeat {
-        turn: u32,
-    },
-    ExtendedPlay {
-        player: PlayerId,
-    },
-    MeteorClaimed {
-        player: PlayerId,
-        plot: PlotId,
-    },
-    EraCountdownStarted {
-        transition_turn: u32,
-    },
-    DedicationStarted {
-        player: PlayerId,
-        dedication: c6_rules::Dedication,
-    },
-    DedicationEnded {
-        player: PlayerId,
-        dedication: c6_rules::Dedication,
     },
     /// None denotes a historic moment. Total is cumulative after this award.
     EraScoreAwarded {
@@ -561,28 +336,6 @@ pub enum GameEvent {
         points: u32,
         total: u32,
         dedication: Option<c6_rules::Dedication>,
-    },
-    SpyDisbanded {
-        player: PlayerId,
-        spy: u16,
-    },
-    TechSelected {
-        player: PlayerId,
-        tech: Option<TechKind>,
-    },
-    CivicSelected {
-        player: PlayerId,
-        civic: Option<CivicKind>,
-    },
-    TechQueueChanged {
-        player: PlayerId,
-    },
-    CivicQueueChanged {
-        player: PlayerId,
-    },
-    GovernorChanged {
-        player: PlayerId,
-        event: crate::state::governors::GovernorEvent,
     },
     /// Activation credit including carried production and item multipliers.
     /// Both amounts are in 1/6400 production. Progress includes this
@@ -616,11 +369,6 @@ pub enum GameEvent {
         recipient: PlayerId,
         contender: PlayerId,
         turns: u32,
-    },
-    /// Net change since the owner's previous Congress activation.
-    DiplomaticVictoryPointsChanged {
-        player: PlayerId,
-        change: i32,
     },
 }
 

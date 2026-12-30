@@ -32,10 +32,7 @@ impl WorldMut<'_> {
             self.state.victory_order.sole_survivor = survivor;
         }
         self.runtime.output.eliminated = true;
-        self.runtime
-            .output
-            .events
-            .push(crate::GameEvent::PlayerEliminated { player: id });
+
     }
 
     pub fn revive(&mut self, id: PlayerId) {

@@ -1,6 +1,6 @@
 //! Persistent movement orders. Only the chosen waypoints survive a checkpoint.
 //! Validate one legal stop at a time, including every intervening friendly stack.
-use super::{GameEvent, Simulator};
+use super::Simulator;
 use crate::movement::{self, MoveError, StepPlan};
 use crate::state::{StandingOrder, Unit, game::Waypoint};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
@@ -585,7 +585,7 @@ impl Simulator {
                 self.attack_mode(&cursor),
                 destination,
             ) {
-                plan.resolve(&mut self.world_mut(), actor);
+                plan.resolve(&mut self.world_mut());
                 return Transition::Complete;
             }
         }
@@ -725,7 +725,7 @@ impl Simulator {
                 spotted.extend(self.visible_enemies(actor));
             }
             let mut w = self.world_mut();
-            let outcome = movement::apply_step(&mut w, step);
+            movement::apply_step(&mut w, step);
 
             // Reveal every crossed footprint, including transit-only
             // friendly stacks. Never strand a formation on a stack.
@@ -744,23 +744,7 @@ impl Simulator {
                                             == self.rules.unit(cursor.kind).layer_mask()
                                 }))
                     });
-            self.runtime.output.events.push(GameEvent::UnitMoved {
-                unit,
-                from: step.from,
-                to: step.to,
-            });
-            if outcome.cleared_camp {
-                self.runtime.output.events.push(GameEvent::CampCleared {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
-            if outcome.claimed_village {
-                self.runtime.output.events.push(GameEvent::VillageClaimed {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
+
             // Forced relocation can clear the operation. Never restore
             // a cleared route from its old waypoints.
             if self
@@ -816,15 +800,11 @@ impl Simulator {
             && u.owner == actor
             && movement::orders::crowded(self.world(), u)
         {
-            let from = u.plot;
             let mut w = self.world_mut();
             movement::placement::relocate(&mut w, unit, to);
 
             super::turn::align_minors(&mut w);
-            self.runtime
-                .output
-                .events
-                .push(GameEvent::UnitMoved { unit, from, to });
+
             return true;
         }
         false

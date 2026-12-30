@@ -130,12 +130,7 @@ impl Plan {
                 c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
                 t.clan_raids.push((actor, turn));
             });
-        } else if super::disperse(w, actor, plot, Some(unit)) {
-            w.notify(crate::GameEvent::CampCleared {
-                player: actor,
-                plot,
-            });
-        }
+        } else { super::disperse(w, actor, plot, Some(unit)); }
     }
 }
 

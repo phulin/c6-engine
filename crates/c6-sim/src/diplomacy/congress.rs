@@ -9,7 +9,6 @@ pub(crate) mod operations;
 pub use operations::Order;
 mod rewards;
 mod targets;
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::congress::{Issue, Resolution, Vote};
 use crate::state::{GameState, PlayerKind};
@@ -34,21 +33,6 @@ pub fn selections(
 }
 
 pub const INTERVAL: u32 = 30;
-
-/// Player::Congress::DoTurn combines resolution, civic and other changes
-/// into one signed notification before espionage. Zero changes are silent.
-pub(crate) fn report_points(w: &mut WorldMut<'_>, player: PlayerId) {
-    let p = w.state().players().get(player).unwrap();
-    let change = p
-        .diplomatic_victory_points
-        .wrapping_sub(p.reported_diplomatic_victory_points);
-    if change != 0 {
-        w.player_mut(player)
-            .unwrap()
-            .record_diplomatic_victory_points();
-        w.notify(GameEvent::DiplomaticVictoryPointsChanged { player, change });
-    }
-}
 
 fn major(state: &GameState, id: PlayerId) -> bool {
     state
@@ -206,7 +190,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
             }
         }
         world.congress_mut().record_decision(turn, winner, &ballots);
-        world.notify(GameEvent::ResolutionPassed(winner));
+
     }
     crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
@@ -257,7 +241,7 @@ pub fn advance(world: &mut WorldMut<'_>) {
         session.agenda = selection;
     };
     store_favor(world);
-    world.notify(GameEvent::CongressOpened);
+
 }
 
 fn store_favor(w: &mut WorldMut<'_>) {

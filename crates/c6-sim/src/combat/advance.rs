@@ -37,7 +37,7 @@ impl Advance {
             };
         Self { order, cost, legal }
     }
-    pub fn resolve(self, w: &mut WorldMut<'_>, victory: bool, combat_prize: bool) -> bool {
+    pub fn resolve(self, w: &mut WorldMut<'_>, victory: bool, combat_prize: bool) {
         let r = w.rules();
         let AttackPlan {
             attacker,
@@ -47,10 +47,10 @@ impl Advance {
             ..
         } = self.order;
         if mode != AttackMode::Melee {
-            return false;
+            return;
         }
         let Some(u) = w.state().units().get(attacker) else {
-            return false;
+            return;
         };
         let owner = u.owner;
         // A transferred center can have a better road than the old city.
@@ -107,13 +107,9 @@ impl Advance {
                 triggers_zoc: zoc,
             };
             movement::move_and_spend(w, plan);
-            if crate::world::barbarians::enter_camp(w, to, attacker) {
-                w.notify(crate::GameEvent::CampCleared {
-                    player: owner,
-                    plot: to,
-                });
-            }
-            return movement::villages::enter(w, to, attacker);
+            crate::world::barbarians::enter_camp(w, to, attacker);
+            movement::villages::enter(w, to, attacker);
+            return;
         }
         for id in group.members() {
             // A captured combat prize stops placement only after the
@@ -122,7 +118,6 @@ impl Advance {
                 charge(w, id, cost);
             }
         }
-        false
     }
 }
 
@@ -151,7 +146,6 @@ pub(super) fn civilian(
         crate::lifecycle::destroy_unit(w, id);
     }
     let to = order.target_plot;
-    let mut claimed_village = false;
     if !w
         .runtime()
         .units_at(to)
@@ -170,14 +164,7 @@ pub(super) fn civilian(
         })
         && let Ok(step) = movement::prepare_step(w.as_world(), owner, attacker, to)
     {
-        let outcome = movement::apply_step(w, step);
-        if outcome.cleared_camp {
-            w.notify(crate::GameEvent::CampCleared {
-                player: owner,
-                plot: to,
-            });
-        }
-        claimed_village = outcome.claimed_village;
+        movement::apply_step(w, step);
     }
     super::CombatOutcome {
         attacker_strength,
@@ -187,7 +174,6 @@ pub(super) fn civilian(
         wall_damage: 0,
         defender_killed: killed,
         attacker_killed: false,
-        claimed_village,
         city_captured: None,
     }
 }

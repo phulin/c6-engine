@@ -1,5 +1,5 @@
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::engine::{CommandError, Simulator};
 use crate::movement;
 use crate::movement::search::MovementPolicy;
 use crate::state::StandingOrder;
@@ -196,24 +196,8 @@ impl Dispatch<'_> {
                             movement::orders::clear(w, member, true);
                         }
                         let Some(step) = step else { continue };
-                        let result = movement::apply_step(w, step);
-                        w.notify(GameEvent::UnitMoved {
-                            unit: step.unit,
-                            from: step.from,
-                            to: step.to,
-                        });
-                        if result.claimed_village {
-                            w.notify(GameEvent::VillageClaimed {
-                                player: actor,
-                                plot: step.to,
-                            });
-                        }
-                        if result.cleared_camp {
-                            w.notify(GameEvent::CampCleared {
-                                player: actor,
-                                plot: step.to,
-                            });
-                        }
+                        movement::apply_step(w, step);
+
                     }
                 });
             }
@@ -221,11 +205,7 @@ impl Dispatch<'_> {
                 let plan = movement::transfer::prepare(sim.world(), actor, unit, to)?;
                 return self.edit(|w| {
                     plan.apply(w);
-                    w.notify(GameEvent::UnitMoved {
-                        unit: plan.unit,
-                        from: plan.from,
-                        to: plan.to,
-                    });
+
                 });
             }
             MovementOrder::MoveToUnit { unit, target }
@@ -436,8 +416,7 @@ impl Dispatch<'_> {
             MovementOrder::Airlift { .. } | MovementOrder::Paradrop { .. }
         );
         self.apply(|sim| {
-            let outcome = {
-                let mut world = sim.world_mut();
+            let mut world = sim.world_mut();
                 if matches!(
                     command,
                     MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
@@ -451,28 +430,11 @@ impl Dispatch<'_> {
                 } else {
                     world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
                 }
-                movement::resolve_step(&mut world, step, !flight)
-            };
+                movement::resolve_step(&mut world, step, !flight);
             if ordinary {
                 sim.advance_teleports(step.unit);
             }
-            sim.runtime.output.events.push(GameEvent::UnitMoved {
-                unit: step.unit,
-                from: step.from,
-                to: step.to,
-            });
-            if outcome.cleared_camp {
-                sim.runtime.output.events.push(GameEvent::CampCleared {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
-            if outcome.claimed_village {
-                sim.runtime.output.events.push(GameEvent::VillageClaimed {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
+
         })
     }
 }
@@ -513,21 +475,7 @@ impl Simulator {
                 stranded.push(unit);
                 continue;
             };
-            let formation = s.escort_group(unit);
-            let origins = formation
-                .members()
-                .map(|id| (id, s.units().get(id).unwrap().plot))
-                .collect::<Vec<_>>();
             movement::placement::place_valid_prefix(&mut self.world_mut(), unit, to);
-
-            for (unit, from) in origins {
-                if from != to && self.state.units().get(unit).is_some_and(|u| u.plot == to) {
-                    self.runtime
-                        .output
-                        .events
-                        .push(GameEvent::UnitMoved { unit, from, to });
-                }
-            }
         }
         let mut w = self.world_mut();
         for unit in stranded {
@@ -535,10 +483,7 @@ impl Simulator {
                 // Commands::Start bypasses voluntary CanStart. Delete kills
                 // the parent immediately, while its aircraft die delayed.
                 crate::lifecycle::delete_unit(&mut w, unit);
-                w.notify(GameEvent::UnitDisbanded {
-                    player: actor,
-                    unit,
-                });
+
             }
         }
     }

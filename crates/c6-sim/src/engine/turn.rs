@@ -11,18 +11,6 @@ use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
 use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
 use c6_core::{BitMask64, EntityId, PlayerId};
 
-fn report_expiring_dedications(w: &mut crate::WorldMut<'_>) {
-    let (state, rt) = w.split();
-    let events = &mut rt.output.events;
-    for (player, p) in state.players().iter() {
-        if p.alive && p.kind == PlayerKind::Major {
-            for dedication in p.ages.dedications.iter() {
-                events.push(GameEvent::DedicationEnded { player, dedication });
-            }
-        }
-    }
-}
-
 pub(super) fn align_minors(w: &mut crate::WorldMut<'_>) {
     let touched = w.runtime().output.diplomacy;
     if touched.iter_ones().any(|i| {
@@ -45,7 +33,6 @@ fn declare_pending_victory(w: &mut crate::WorldMut<'_>) {
 
 fn declare_victory(w: &mut crate::WorldMut<'_>, v: crate::state::Victory) {
     if w.state().world_era() == c6_rules::Era::Future {
-        report_expiring_dedications(w);
         progression::ages::on_victory(w);
     }
     w.set_victory(v);
@@ -170,11 +157,7 @@ impl Simulator {
             {
                 let disposition = crate::CaptureDisposition::Keep;
                 lifecycle::ownership::resolve(&mut w, city, disposition);
-                self.runtime.output.events.push(GameEvent::CaptureResolved {
-                    city,
-                    disposition,
-                    owner: Some(actor),
-                });
+
             } else {
                 w.edit_city(city, |c| {
                     c.identity.rebelled_from = None;
@@ -442,10 +425,7 @@ impl Simulator {
     fn begin_activation(&mut self, actor: PlayerId) {
         let mut w = self.world_mut();
         diplomacy::intelligence::gossip::flush(&mut w);
-        w.notify(GameEvent::TurnStarted {
-            turn: w.state().turn(),
-            player: actor,
-        });
+
         let Some(player_kind) = w.state().players().get(actor).map(|p| p.kind) else {
             return;
         };
@@ -467,9 +447,7 @@ impl Simulator {
             w.set_phase(Phase::Finished);
             lifecycle::defeats(&mut w, true);
             self.finish_action();
-            self.runtime.output.events.push(GameEvent::TimeDefeat {
-                turn: self.state.turn(),
-            });
+
             return;
         }
         if let Some(result) = lifecycle::activation_victory(w.rules(), w.state(), actor) {

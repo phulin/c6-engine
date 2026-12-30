@@ -371,7 +371,7 @@ impl Simulator {
             Err(_) => self.finish_front_operation(id),
             Ok(None) => self.world_mut().hold_shot(id, plot, air),
             Ok(Some(plan)) => {
-                plan.resolve(&mut self.world_mut(), actor);
+                plan.resolve(&mut self.world_mut());
                 // Only Update restores INTERCEPT. A canceled or invalid
                 // order never reaches it. MoveChildren may have placed
                 // the fighter on its carrier while the order was held.

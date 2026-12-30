@@ -148,11 +148,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
             let i = current.unwrap();
             let dir = if preview {
                 current = active.next();
-                expected.push(GameEvent::StormMoved {
-                    storm: i,
-                    steps: std::mem::take(&mut steps),
-                    endpoint: p,
-                });
+
                 if turn == num(&rows[i]["turn"]) + 2 {
                     Direction::ALL[num(&rows[i]["direction"]) as usize]
                 } else {

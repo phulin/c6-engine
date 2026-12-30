@@ -172,8 +172,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
             }) else {
                 continue;
             };
-            let (from, to) = (deal.from, deal.to);
-            let power = crate::economy::power::Cardiff::alliance(s, kind);
+                let power = crate::economy::power::Cardiff::alliance(s, kind);
             w.remove_deal(index);
             if kind == Some(Alliance::Economic) {
                 for id in [a, b] {
@@ -188,11 +187,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
                 crate::movement::borders::closed(w, b, a);
                 crate::movement::borders::closed(w, a, b);
             }
-            w.notify(crate::GameEvent::DealChanged {
-                from,
-                to,
-                status: super::deals::Status::Expired,
-            });
+
         } else if kind == Some(Alliance::Research)
             && turn > period
             && turn == expires

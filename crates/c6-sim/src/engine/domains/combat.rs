@@ -77,13 +77,13 @@ impl Dispatch<'_> {
                 let air = matches!(command, AirAttack { .. });
                 let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
                 return self.edit(|w| match plan {
-                    Some(plan) => plan.resolve(w, actor),
+                    Some(plan) => plan.resolve(w),
                     None => w.hold_shot(attacker, plot, air),
                 });
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                return self.edit(|w| plan.resolve(w, actor));
+                return self.edit(|w| plan.resolve(w));
             }
             Attack {
                 attacker,
@@ -91,7 +91,7 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                return self.edit(|w| plan.resolve(w, actor));
+                return self.edit(|w| plan.resolve(w));
             }
             CityStrike { city, target } => (Site::City(city), target),
             DistrictStrike { district, target } => (Site::District(district), target),
@@ -174,7 +174,7 @@ impl crate::WorldMut<'_> {
 }
 
 impl combat::AttackPlan {
-    pub(in crate::engine) fn resolve(self, w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+    pub(in crate::engine) fn resolve(self, w: &mut crate::WorldMut<'_>) {
         let outcome = combat::apply_unit_attack(w, self);
         w.notify(GameEvent::CombatResolved {
             attacker: self.attacker,
@@ -186,20 +186,5 @@ impl combat::AttackPlan {
             attacker_killed: outcome.attacker_killed,
             city_captured: outcome.city_captured,
         });
-        if outcome.claimed_village {
-            w.notify(GameEvent::VillageClaimed {
-                player: actor,
-                plot: self.target_plot,
-            });
-        }
-        if let combat::CombatTarget::City(city) = self.target
-            && w.state().cities().get(city).is_none()
-        {
-            w.notify(GameEvent::CaptureResolved {
-                city,
-                disposition: crate::CaptureDisposition::Raze,
-                owner: None,
-            });
-        }
     }
 }

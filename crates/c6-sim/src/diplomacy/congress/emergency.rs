@@ -2,7 +2,6 @@
 //! records the contacts at the incident, then rechecks invitees at the session.
 pub(crate) mod hostile;
 use super::major;
-use crate::GameEvent;
 use crate::WorldMut;
 use crate::state::diplomacy::WarCause;
 use crate::state::{
@@ -220,10 +219,7 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
 pub(crate) fn submit(w: &mut WorldMut<'_>, actor: PlayerId, key: EmergencyKey) {
     w.player_mut(actor).unwrap().change_diplomatic_favor(-30);
     w.congress_mut().proposals.push((actor, key));
-    w.notify(GameEvent::EmergencyProposed {
-        proposer: actor,
-        key,
-    });
+
 }
 
 pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
@@ -273,7 +269,7 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
     if w.state().congress().agenda.is_empty() {
         return false;
     }
-    w.notify(GameEvent::CongressOpened);
+
     true
 }
 
@@ -316,7 +312,7 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
         ballots,
     );
     super::ballots::refund_discussion(w, issue, ballots, passed);
-    w.notify(GameEvent::EmergencyVote { key, passed });
+
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
@@ -408,7 +404,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             }
             let members = w.state().congress().emergencies[index].entrants.clone();
             signal(w, Some(key), &members, true);
-            w.notify(GameEvent::EmergencyStarted(key));
+
             continue;
         }
         let (success, forced) = hostile::goal(s, e);
@@ -440,7 +436,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             hostile::reward(w, key, entrants.clone(), success);
         }
         signal(w, Some(key), &entrants, false);
-        w.notify(GameEvent::EmergencyCompleted(key));
+
     }
     let s = w.state();
     let mut updates = Vec::new();

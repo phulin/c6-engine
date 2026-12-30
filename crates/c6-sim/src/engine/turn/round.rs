@@ -1,5 +1,5 @@
 //! XP2 game components run in order once per roster wrap.
-use super::{GameEvent, Simulator, diplomacy, progression, report_expiring_dedications};
+use super::{Simulator, diplomacy, progression};
 
 impl Simulator {
     /// One world turn, before Congress ballots or any player activation.
@@ -44,26 +44,7 @@ impl Simulator {
         let mut w = self.world_mut();
         diplomacy::decay_grievances(&mut w);
 
-        // Report the last outgoing awards before expiring dedications.
-
-        let scheduled = w.state().era_transition_turn();
-        if scheduled.is_some_and(|t| w.state().turn() >= t) {
-            report_expiring_dedications(&mut w);
-        }
-        let ages = progression::ages::begin_round(&mut w);
-        if scheduled.is_none()
-            && let Some(transition_turn) = w.state().era_transition_turn()
-        {
-            w.notify(GameEvent::EraCountdownStarted { transition_turn });
-        }
-        for (player, age) in ages {
-            w.notify(GameEvent::AgeStarted {
-                player,
-                age,
-                era: w.state().world_era(),
-            });
-        }
-
+        progression::ages::begin_round(&mut w);
         diplomacy::congress::emergency::settle(&mut w);
         diplomacy::congress::competitions::settle(&mut w);
 

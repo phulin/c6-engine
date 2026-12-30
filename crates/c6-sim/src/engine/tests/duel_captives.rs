@@ -132,7 +132,7 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
         context.clear_reports();
         let mut w = s.world_mut(&mut context);
         let outcome = movement::apply_step(&mut w, plan);
-        let replacement = outcome.captured_civilians[0];
+        let replacement = outcome[0];
         assert_eq!(w.state().captured_from(replacement), Some(victim));
         assert!(w.state().units().get(founder).is_none() && w.state().units().get(guard).is_none());
         assert_eq!(
@@ -200,7 +200,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
             TO,
         )
         .unwrap();
-        let prisoner = movement::apply_step(&mut w, plan).captured_civilians[0];
+        let prisoner = movement::apply_step(&mut w, plan)[0];
         assert!(w.state().units().get(old).is_none());
         assert_eq!(w.state().captured_from(prisoner), Some(QIN));
         assert_eq!(w.state().barbarian_captures()[0].civilian, prisoner);
@@ -307,7 +307,7 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     let step = movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, unit, TO)
         .unwrap();
     let outcome = movement::apply_step(&mut w, step);
-    assert!(outcome.captured_civilians.is_empty());
+    assert!(outcome.is_empty());
     assert_eq!(w.state().units().slot_count(), slots + 1);
     assert!(w.state().units().get(old).is_none());
     assert_eq!(w.state().units().get(unit).unwrap().plot, TO);
@@ -330,7 +330,7 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
         TO,
     )
     .unwrap();
-    let prisoner = movement::apply_step(&mut w, plan).captured_civilians[0];
+    let prisoner = movement::apply_step(&mut w, plan)[0];
     assert!(!w.state().players().get(MINOR).unwrap().alive);
     assert!(w.state().units().get(original).is_none());
     w.link_escort(raider, prisoner);

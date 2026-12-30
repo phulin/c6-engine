@@ -4,10 +4,7 @@ use crate::state::{
     City, GameState, PlayerKind,
     diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
 };
-use crate::{
-    GameEvent,
-    lifecycle::{self, ownership},
-};
+use crate::lifecycle::{self, ownership};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::Era;
 
@@ -326,7 +323,7 @@ pub(super) fn settle(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, items: &[Ci
                 exchange(w, id, term.occupier, former_owner);
             }
         }
-        w.notify(GameEvent::CitySettled { term, former_owner });
+
     }
 }
 

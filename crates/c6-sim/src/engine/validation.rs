@@ -54,10 +54,7 @@ impl Dispatch<'_> {
             if matches!(command, Command::OneMoreTurn) && sim.state.can_extend_game(actor) {
                 if let Some((sim, _)) = self.commit() {
                     sim.world_mut().set_phase(Phase::Decisions);
-                    sim.runtime
-                        .output
-                        .events
-                        .push(super::GameEvent::ExtendedPlay { player: actor });
+
                     if sim.state.congress().agenda.is_empty() {
                         sim.settle_order(false);
                     } else {

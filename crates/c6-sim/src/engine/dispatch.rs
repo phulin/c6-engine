@@ -38,12 +38,8 @@ impl Simulator {
             });
             return;
         }
-        let intercepted = combat::weapons::apply(&mut world, actor, strike);
-        self.runtime.output.events.push(GameEvent::DeviceLaunched {
-            player: actor,
-            strike,
-            intercepted,
-        });
+        combat::weapons::apply(&mut world, actor, strike);
+
     }
 
     pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
@@ -175,7 +171,6 @@ impl Simulator {
             | GameEvent::EnterpriseOpportunity { player, .. }
             | GameEvent::TradeRouteAvailable { player }
             | GameEvent::NegativeResourceRate { player, .. }
-            | GameEvent::ResourceConsumed { player, .. }
             | GameEvent::ResourceDiscovered { player, .. }
             | GameEvent::Government { player, .. } => *player == actor,
             GameEvent::Builder(report) => report.player == actor,
@@ -302,8 +297,5 @@ impl Simulator {
             crate::movement::orders::clear(&mut self.world_mut(), id, true);
         }
 
-        if let Some(report) = command.activation_report(&self.state) {
-            self.runtime.output.events.push(report);
-        }
     }
 }

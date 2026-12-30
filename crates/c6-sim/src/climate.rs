@@ -5,10 +5,7 @@ use crate::state::{
     PlayerKind,
     climate::{Climate, Consumption, Deforestation, Fuel},
 };
-use crate::{
-    GameEvent,
-    modifiers::{EvalContext, sum_i32},
-};
+use crate::modifiers::{EvalContext, sum_i32};
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
 
@@ -88,11 +85,7 @@ pub(crate) fn consume(
             counter.raw_q8 += raw;
         }
     };
-    world.notify(crate::GameEvent::ResourceConsumed {
-        player: owner,
-        resource,
-        amount,
-    });
+
 }
 
 pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
@@ -212,7 +205,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
                     PlotId::NONE,
                 ));
         };
-        world.notify(GameEvent::ClimatePhaseChanged { phase });
+
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
     // City::TurnManager assigns citizens after loyalty, unless population,
