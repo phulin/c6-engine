@@ -9,20 +9,16 @@ use c6_rules::{
     great_people::actions::{Action, Building, Effect, Luxury, Site, Surrounding, Technology},
 };
 
-pub struct Activation(Plan);
-
-enum Plan {
+pub enum Activation {
     CreateWork(crate::state::works::Work),
-    SpendCharge(ChargedAction),
-}
-
-struct ChargedAction {
-    unit: UnitId,
-    action: Action,
-    district: Option<DistrictId>,
-    city: Option<CityId>,
-    count: i32,
-    target: Option<UnitId>,
+    SpendCharge {
+        unit: UnitId,
+        action: Action,
+        district: Option<DistrictId>,
+        city: Option<CityId>,
+        count: i32,
+        target: Option<UnitId>,
+    },
 }
 
 pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option<Activation> {
@@ -32,8 +28,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
     // ActivateGreatPerson uses the action counter to select its branch.
     // Creators (including Sun Tzu) have zero charges even before publication.
     if u.charges == 0 {
-        return progression::works::creation(r, s, actor, unit)
-            .map(|work| Activation(Plan::CreateWork(work)));
+        return progression::works::creation(r, s, actor, unit).map(Activation::CreateWork);
     }
     if u.owner != actor || u.movement.is_zero() {
         return None;
@@ -223,14 +218,14 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             host = Some(d.city);
         }
     }
-    Some(Activation(Plan::SpendCharge(ChargedAction {
+    Some(Activation::SpendCharge {
         unit,
         action,
         district,
         city: host,
         target,
         count,
-    })))
+    })
 }
 
 pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
@@ -256,313 +251,332 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 
 impl Activation {
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
-        match self.0 {
-            Plan::CreateWork(work) => progression::works::create(w, work),
-            Plan::SpendCharge(plan) => plan.apply(w, actor),
-        }
-    }
-}
-
-impl ChargedAction {
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
-        let r = w.rules();
-        use Effect::*;
-        // An engineer who finishes a wonder with the last activation
-        // is already expended before the wonder's modifiers take effect.
-        let expended = w.state().units().get(self.unit).unwrap().charges == 1;
-        w.edit_unit(self.unit, |u| u.charges -= 1);
-        // ScaleByGameSpeed applies to each modifier argument before effect-specific counts.
-        let speed = w.state().game_speed();
-        for &effect in self.action.effects {
-            let p = w.state().players().get(actor).unwrap();
-            let plot = w.state().units().get(self.unit).unwrap().plot;
-            let city = || self.city.unwrap();
-            let replacement = |base| {
-                p.unique_buildings
-                    .iter_ones()
-                    .find_map(|i| {
-                        (r.buildings[i].replaces == Some(base)).then_some(r.buildings[i].kind)
-                    })
-                    .unwrap_or(base)
-            };
-            match effect {
-                Eurekas(..) | AllEurekas(_) => {
-                    let (lo, hi, n) = match effect {
-                        Eurekas(lo, hi, n) => (lo, hi, Some(n)),
-                        AllEurekas(era) => (era, era, None),
-                        _ => unreachable!(),
-                    };
-                    progression::boosts::eurekas(w, actor, lo, hi, n);
-                }
-                Inspirations(lo, hi, n) => {
-                    progression::boosts::inspirations(w, actor, lo, hi, Some(n));
-                }
-                Eureka(tech) | BoostOrGrant(tech) => {
-                    let k = match tech {
-                        Technology::Chemistry => TechKind::Chemistry,
-                        Technology::Printing => TechKind::Printing,
-                        Technology::Rocketry => TechKind::Rocketry,
-                        Technology::Mathematics => TechKind::Mathematics,
-                        Technology::Computers => TechKind::Computers,
-                        Technology::Engineering => TechKind::Engineering,
-                        Technology::CelestialNavigation => TechKind::CelestialNavigation,
-                    };
-                    if matches!(effect, BoostOrGrant(_)) && p.tech_boosts.contains(k.index()) {
-                        progression::grant_technology(w, actor, k);
-                    } else {
-                        progression::boost_tech(w, actor, k);
-                    }
-                }
-                CampusWelfare => {
-                    let cities = p.cities.clone();
-                    for id in cities {
-                        w.edit_city(id, |c| c.engineers.happiness_yields = true);
-                    }
-                }
-                ScienceCulture(n) => {
-                    let amount = speed.adjust(n) * 100;
-                    progression::instant_science(w, actor, amount);
-                    progression::instant_culture(w, actor, amount);
-                }
-                FreeEnvoysHere(n) => {
-                    let host = w.state().board().owner(plot).unwrap();
-                    for _ in 0..n {
-                        crate::diplomacy::give_free_envoy(w, actor, host);
-                    }
-                }
-                TakeSuzerainty => {
-                    let minor = w.state().board().owner(plot).unwrap();
-                    crate::diplomacy::influence::take_suzerainty(w, actor, minor);
-                }
-                AbsorbMinor(amount) => {
-                    if let Some(id) = self.city {
-                        // A direct gift keeps current loyalty. Only a deal item
-                        // performs the extra expulsion sweep over all plots.
-                        let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
-                        crate::lifecycle::ownership::transfer(w, id, actor, 100);
-                        w.edit_city(id, |c| {
-                            c.owner_before_occupation = Some(actor);
-                            c.set_loyalty_q8(loyalty);
-                            c.military_loyalty += amount;
-                        });
-                    }
-                }
-                AdjacencyTourism => {
-                    if let Some(c) = self.city.and_then(|id| w.state().cities().get(id)) {
-                        let districts: Vec<_> = c
-                            .districts
-                            .iter()
-                            .copied()
-                            .filter(|&id| {
-                                w.state().districts().get(id).is_some_and(|d| d.completed)
+        match self {
+            Self::CreateWork(work) => progression::works::create(w, work),
+            Self::SpendCharge {
+                unit,
+                action,
+                district,
+                city: host,
+                count,
+                target,
+            } => {
+                let r = w.rules();
+                use Effect::*;
+                // An engineer who finishes a wonder with the last activation
+                // is already expended before the wonder's modifiers take effect.
+                let expended = w.state().units().get(unit).unwrap().charges == 1;
+                w.edit_unit(unit, |u| u.charges -= 1);
+                // ScaleByGameSpeed applies to each modifier argument before effect-specific counts.
+                let speed = w.state().game_speed();
+                for &effect in action.effects {
+                    let p = w.state().players().get(actor).unwrap();
+                    let plot = w.state().units().get(unit).unwrap().plot;
+                    let city = || host.unwrap();
+                    let replacement = |base| {
+                        p.unique_buildings
+                            .iter_ones()
+                            .find_map(|i| {
+                                (r.buildings[i].replaces == Some(base))
+                                    .then_some(r.buildings[i].kind)
                             })
-                            .collect();
-                        w.great_people_mut().adjacency_tourism.extend(districts);
-                    }
-                }
-                NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
-                ReinforceDistricts => {
-                    if let Some(id) = self.city {
-                        super::military::reinforce_districts(w, actor, id, UnitKind::Musketman);
-                    }
-                }
-                Grant(building) => {
-                    let base = match building {
-                        Building::Library => BuildingKind::Library,
-                        Building::University => BuildingKind::University,
-                        Building::Market => BuildingKind::Market,
-                        Building::Bank => BuildingKind::Bank,
-                        Building::AncientWalls => BuildingKind::AncientWalls,
-                        Building::MedievalWalls => BuildingKind::MedievalWalls,
-                        Building::Shipyard => BuildingKind::Shipyard,
-                        Building::Lighthouse => BuildingKind::Lighthouse,
-                        Building::Workshop => BuildingKind::Workshop,
-                        Building::Factory => BuildingKind::Factory,
+                            .unwrap_or(base)
                     };
-                    let k = replacement(base);
-                    economy::construction::grant_building(w, city(), k);
-                }
-                ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
-                HousingAmenities(h, a) => w.edit_city(city(), |c| {
-                    c.engineers.housing += h;
-                    c.engineers.amenities += a;
-                }),
-                Appeal(a) => w.edit_city(city(), |c| c.engineers.appeal += a),
-                RegionalProduction | RegionalEntertainment => {
-                    w.edit_district(self.district.unwrap(), |d| {
-                        d.extra_regional_range += 3;
-                        if matches!(effect, RegionalProduction) {
-                            d.extra_regional_production += 2;
-                        } else {
-                            d.extra_regional_entertainment += 1;
+                    match effect {
+                        Eurekas(..) | AllEurekas(_) => {
+                            let (lo, hi, n) = match effect {
+                                Eurekas(lo, hi, n) => (lo, hi, Some(n)),
+                                AllEurekas(era) => (era, era, None),
+                                _ => unreachable!(),
+                            };
+                            progression::boosts::eurekas(w, actor, lo, hi, n);
                         }
-                    })
-                }
-                Annex => {
-                    let s = w.state();
-                    // GrantPlot uses Cities::FindClosest. Equal distances keep the first local slot.
-                    let closest = p.cities_in_slot_order().min_by_key(|&id| {
-                        s.board()
-                            .geometry()
-                            .distance(plot, s.cities().get(id).unwrap().plot)
-                    });
-                    if let Some(id) = closest {
-                        crate::economy::borders::annex(w, id, plot);
-                    }
-                }
-                Gold(n) => w
-                    .player_mut(actor)
-                    .unwrap()
-                    .change_gold(i64::from(speed.adjust(n)) * 100),
-                GovernorTitle => {
-                    let p = w.player_mut(actor).unwrap();
-                    p.set_governor_titles(p.governor_titles.saturating_add(1));
-                }
-                Envoys(n) => {
-                    let p = w.player_mut(actor).unwrap();
-                    p.set_envoys_available(p.envoys_available.saturating_add(n));
-                }
-                TradeCapacity => {
-                    let p = w.player_mut(actor).unwrap();
-                    p.trade_capacity = p.trade_capacity.saturating_add(1);
-                }
-                IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
-                Trader => {
-                    economy::construction::grant_in_city(w, city(), UnitKind::Trader);
-                }
-                BankSlots => {
-                    let bank = replacement(BuildingKind::Bank);
-                    w.edit_city(city(), |c| {
-                        // ChangeExtraGreatWorkSlots stores the bonus even if
-                        // the separate free building grant failed.
-                        c.medici_bank = Some(bank);
-                        if c.has_building(bank) {
-                            let venue = crate::state::works::Venue::Building(bank);
-                            c.venues.retain(|&v| v != venue);
-                            c.venues.push(venue);
+                        Inspirations(lo, hi, n) => {
+                            progression::boosts::inspirations(w, actor, lo, hi, Some(n));
                         }
-                    });
-                }
-                GrantLuxury(..) | CopyResource => {
-                    let (k, n) = match effect {
-                        GrantLuxury(k, n) => (
-                            match k {
-                                Luxury::Perfume => ResourceKind::Perfume,
-                                Luxury::Cosmetics => ResourceKind::Cosmetics,
-                                Luxury::Jeans => ResourceKind::Jeans,
-                                Luxury::Toys => ResourceKind::Toys,
-                            },
-                            n,
-                        ),
-                        CopyResource => (w.state().board().resource(plot).unwrap(), 1),
-                        _ => unreachable!(),
-                    };
-                    w.player_mut(actor).unwrap().free_luxuries.push((k, n));
-                    economy::allocate_luxuries(w, actor);
-                }
-                Retire(legacy) => {
-                    use c6_rules::great_people::actions::Legacy::*;
-                    // Each Mausoleum activation attaches a permanent modifier.
-                    // Boolean grants (e.g. the culture bomb) remain idempotent.
-                    let bonus = if p.gp_bonuses.contains(legacy as usize) {
-                        match legacy {
-                            WorkshopCulture => AdditionalWorkshopCulture,
-                            FactoryProduction => AdditionalFactoryProduction,
-                            RocketEngineering => AdditionalRocketEngineering,
-                            SpaceEngineering => AdditionalSpaceEngineering,
-                            _ => legacy,
-                        }
-                    } else {
-                        legacy
-                    };
-                    w.retire_person(actor, bonus);
-                }
-                Technologies(n) => progression::grant_random_technologies(w, actor, n),
-                Relic => progression::works::relic(
-                    w,
-                    actor,
-                    self.unit,
-                    crate::state::works::RelicSource::Unspecified,
-                ),
-                AirSlot => w.great_people_mut().extra_air_slot = self.district,
-                Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
-                Convert => super::military::convert(w, actor, plot),
-                Form(rank) => {
-                    let unit = self.target.unwrap();
-                    crate::combat::formations::set_rank(w, unit, rank);
-                }
-                Promote => progression::experience::promote(w, self.target.unwrap()),
-                TrainingAbility(ability) => {
-                    let id = self.target.unwrap();
-                    if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
-                        w.edit_unit_grants(id, |g| g.training.insert(ability));
-                    }
-                }
-                Spawn(kind, promote) => super::military::reinforce(w, actor, plot, kind, promote),
-                Faith(n) => w
-                    .player_mut(actor)
-                    .unwrap()
-                    .change_faith(i64::from(speed.adjust(n)) * 100),
-                AdjacencyScience => {
-                    w.great_people_mut().holy_science = Some(self.district.unwrap())
-                }
-                RevealOil => {
-                    if w.player_mut(actor)
-                        .unwrap()
-                        .revealed_resources
-                        .insert(ResourceKind::Oil.index())
-                    {
-                        crate::visibility::reveal_resource(w, actor, r.resource(ResourceKind::Oil));
-                    }
-                }
-                SurroundingScience(n) | ArtifactScience(n) => {
-                    let n = speed.adjust(n);
-                    let (amount, reps) = if matches!(effect, ArtifactScience(_)) {
-                        (n * self.count, 1)
-                    } else {
-                        (n, self.count)
-                    };
-                    for _ in 0..reps {
-                        progression::instant_science(w, actor, amount * 100);
-                    }
-                }
-                Production(_) | PurchaseProduction | WonderProduction(..) => {
-                    let city = city();
-                    let amount = match effect {
-                        Production(n) => speed.adjust(n),
-                        WonderProduction(early, late) => {
-                            let kind = w.state().board().wonder_site(plot).unwrap().kind;
-                            speed.adjust(if r.wonder(kind).era <= c6_rules::Era::Classical {
-                                early
+                        Eureka(tech) | BoostOrGrant(tech) => {
+                            let k = match tech {
+                                Technology::Chemistry => TechKind::Chemistry,
+                                Technology::Printing => TechKind::Printing,
+                                Technology::Rocketry => TechKind::Rocketry,
+                                Technology::Mathematics => TechKind::Mathematics,
+                                Technology::Computers => TechKind::Computers,
+                                Technology::Engineering => TechKind::Engineering,
+                                Technology::CelestialNavigation => TechKind::CelestialNavigation,
+                            };
+                            if matches!(effect, BoostOrGrant(_))
+                                && p.tech_boosts.contains(k.index())
+                            {
+                                progression::grant_technology(w, actor, k);
                             } else {
-                                late
+                                progression::boost_tech(w, actor, k);
+                            }
+                        }
+                        CampusWelfare => {
+                            let cities = p.cities.clone();
+                            for id in cities {
+                                w.edit_city(id, |c| c.engineers.happiness_yields = true);
+                            }
+                        }
+                        ScienceCulture(n) => {
+                            let amount = speed.adjust(n) * 100;
+                            progression::instant_science(w, actor, amount);
+                            progression::instant_culture(w, actor, amount);
+                        }
+                        FreeEnvoysHere(n) => {
+                            let host = w.state().board().owner(plot).unwrap();
+                            for _ in 0..n {
+                                crate::diplomacy::give_free_envoy(w, actor, host);
+                            }
+                        }
+                        TakeSuzerainty => {
+                            let minor = w.state().board().owner(plot).unwrap();
+                            crate::diplomacy::influence::take_suzerainty(w, actor, minor);
+                        }
+                        AbsorbMinor(amount) => {
+                            if let Some(id) = host {
+                                // A direct gift keeps current loyalty. Only a deal item
+                                // performs the extra expulsion sweep over all plots.
+                                let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
+                                crate::lifecycle::ownership::transfer(w, id, actor, 100);
+                                w.edit_city(id, |c| {
+                                    c.owner_before_occupation = Some(actor);
+                                    c.set_loyalty_q8(loyalty);
+                                    c.military_loyalty += amount;
+                                });
+                            }
+                        }
+                        AdjacencyTourism => {
+                            if let Some(c) = host.and_then(|id| w.state().cities().get(id)) {
+                                let districts: Vec<_> = c
+                                    .districts
+                                    .iter()
+                                    .copied()
+                                    .filter(|&id| {
+                                        w.state().districts().get(id).is_some_and(|d| d.completed)
+                                    })
+                                    .collect();
+                                w.great_people_mut().adjacency_tourism.extend(districts);
+                            }
+                        }
+                        NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
+                        ReinforceDistricts => {
+                            if let Some(id) = host {
+                                super::military::reinforce_districts(
+                                    w,
+                                    actor,
+                                    id,
+                                    UnitKind::Musketman,
+                                );
+                            }
+                        }
+                        Grant(building) => {
+                            let base = match building {
+                                Building::Library => BuildingKind::Library,
+                                Building::University => BuildingKind::University,
+                                Building::Market => BuildingKind::Market,
+                                Building::Bank => BuildingKind::Bank,
+                                Building::AncientWalls => BuildingKind::AncientWalls,
+                                Building::MedievalWalls => BuildingKind::MedievalWalls,
+                                Building::Shipyard => BuildingKind::Shipyard,
+                                Building::Lighthouse => BuildingKind::Lighthouse,
+                                Building::Workshop => BuildingKind::Workshop,
+                                Building::Factory => BuildingKind::Factory,
+                            };
+                            let k = replacement(base);
+                            economy::construction::grant_building(w, city(), k);
+                        }
+                        ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
+                        HousingAmenities(h, a) => w.edit_city(city(), |c| {
+                            c.engineers.housing += h;
+                            c.engineers.amenities += a;
+                        }),
+                        Appeal(a) => w.edit_city(city(), |c| c.engineers.appeal += a),
+                        RegionalProduction | RegionalEntertainment => {
+                            w.edit_district(district.unwrap(), |d| {
+                                d.extra_regional_range += 3;
+                                if matches!(effect, RegionalProduction) {
+                                    d.extra_regional_production += 2;
+                                } else {
+                                    d.extra_regional_entertainment += 1;
+                                }
                             })
                         }
-                        PurchaseProduction => {
-                            let order = w
-                                .state()
-                                .cities()
-                                .get(city)
-                                .unwrap()
-                                .active_order()
-                                .unwrap();
-                            let remaining = order.cost / 100 - order.progress / 100;
-                            i64::from(remaining).min(p.gold / 200) as i32
+                        Annex => {
+                            let s = w.state();
+                            // GrantPlot uses Cities::FindClosest. Equal distances keep the first local slot.
+                            let closest = p.cities_in_slot_order().min_by_key(|&id| {
+                                s.board()
+                                    .geometry()
+                                    .distance(plot, s.cities().get(id).unwrap().plot)
+                            });
+                            if let Some(id) = closest {
+                                crate::economy::borders::annex(w, id, plot);
+                            }
                         }
-                        _ => unreachable!(),
-                    };
-                    if let Some(item) = economy::grant_production(w, city, amount) {
-                        w.observe(crate::Observation::ProductionCompleted { city, item });
-                    }
-                    if effect == PurchaseProduction {
-                        w.player_mut(actor)
+                        Gold(n) => w
+                            .player_mut(actor)
                             .unwrap()
-                            .change_gold(-200 * i64::from(amount));
+                            .change_gold(i64::from(speed.adjust(n)) * 100),
+                        GovernorTitle => {
+                            let p = w.player_mut(actor).unwrap();
+                            p.set_governor_titles(p.governor_titles.saturating_add(1));
+                        }
+                        Envoys(n) => {
+                            let p = w.player_mut(actor).unwrap();
+                            p.set_envoys_available(p.envoys_available.saturating_add(n));
+                        }
+                        TradeCapacity => {
+                            let p = w.player_mut(actor).unwrap();
+                            p.trade_capacity = p.trade_capacity.saturating_add(1);
+                        }
+                        IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
+                        Trader => {
+                            economy::construction::grant_in_city(w, city(), UnitKind::Trader);
+                        }
+                        BankSlots => {
+                            let bank = replacement(BuildingKind::Bank);
+                            w.edit_city(city(), |c| {
+                                // ChangeExtraGreatWorkSlots stores the bonus even if
+                                // the separate free building grant failed.
+                                c.medici_bank = Some(bank);
+                                if c.has_building(bank) {
+                                    let venue = crate::state::works::Venue::Building(bank);
+                                    c.venues.retain(|&v| v != venue);
+                                    c.venues.push(venue);
+                                }
+                            });
+                        }
+                        GrantLuxury(..) | CopyResource => {
+                            let (k, n) = match effect {
+                                GrantLuxury(k, n) => (
+                                    match k {
+                                        Luxury::Perfume => ResourceKind::Perfume,
+                                        Luxury::Cosmetics => ResourceKind::Cosmetics,
+                                        Luxury::Jeans => ResourceKind::Jeans,
+                                        Luxury::Toys => ResourceKind::Toys,
+                                    },
+                                    n,
+                                ),
+                                CopyResource => (w.state().board().resource(plot).unwrap(), 1),
+                                _ => unreachable!(),
+                            };
+                            w.player_mut(actor).unwrap().free_luxuries.push((k, n));
+                            economy::allocate_luxuries(w, actor);
+                        }
+                        Retire(legacy) => {
+                            use c6_rules::great_people::actions::Legacy::*;
+                            // Each Mausoleum activation attaches a permanent modifier.
+                            // Boolean grants (e.g. the culture bomb) remain idempotent.
+                            let bonus = if p.gp_bonuses.contains(legacy as usize) {
+                                match legacy {
+                                    WorkshopCulture => AdditionalWorkshopCulture,
+                                    FactoryProduction => AdditionalFactoryProduction,
+                                    RocketEngineering => AdditionalRocketEngineering,
+                                    SpaceEngineering => AdditionalSpaceEngineering,
+                                    _ => legacy,
+                                }
+                            } else {
+                                legacy
+                            };
+                            w.retire_person(actor, bonus);
+                        }
+                        Technologies(n) => progression::grant_random_technologies(w, actor, n),
+                        Relic => progression::works::relic(
+                            w,
+                            actor,
+                            unit,
+                            crate::state::works::RelicSource::Unspecified,
+                        ),
+                        AirSlot => w.great_people_mut().extra_air_slot = district,
+                        Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
+                        Convert => super::military::convert(w, actor, plot),
+                        Form(rank) => {
+                            let unit = target.unwrap();
+                            crate::combat::formations::set_rank(w, unit, rank);
+                        }
+                        Promote => progression::experience::promote(w, target.unwrap()),
+                        TrainingAbility(ability) => {
+                            let id = target.unwrap();
+                            if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
+                                w.edit_unit_grants(id, |g| g.training.insert(ability));
+                            }
+                        }
+                        Spawn(kind, promote) => {
+                            super::military::reinforce(w, actor, plot, kind, promote)
+                        }
+                        Faith(n) => w
+                            .player_mut(actor)
+                            .unwrap()
+                            .change_faith(i64::from(speed.adjust(n)) * 100),
+                        AdjacencyScience => {
+                            w.great_people_mut().holy_science = Some(district.unwrap())
+                        }
+                        RevealOil => {
+                            if w.player_mut(actor)
+                                .unwrap()
+                                .revealed_resources
+                                .insert(ResourceKind::Oil.index())
+                            {
+                                crate::visibility::reveal_resource(
+                                    w,
+                                    actor,
+                                    r.resource(ResourceKind::Oil),
+                                );
+                            }
+                        }
+                        SurroundingScience(n) | ArtifactScience(n) => {
+                            let n = speed.adjust(n);
+                            let (amount, reps) = if matches!(effect, ArtifactScience(_)) {
+                                (n * count, 1)
+                            } else {
+                                (n, count)
+                            };
+                            for _ in 0..reps {
+                                progression::instant_science(w, actor, amount * 100);
+                            }
+                        }
+                        Production(_) | PurchaseProduction | WonderProduction(..) => {
+                            let city = city();
+                            let amount = match effect {
+                                Production(n) => speed.adjust(n),
+                                WonderProduction(early, late) => {
+                                    let kind = w.state().board().wonder_site(plot).unwrap().kind;
+                                    speed.adjust(
+                                        if r.wonder(kind).era <= c6_rules::Era::Classical {
+                                            early
+                                        } else {
+                                            late
+                                        },
+                                    )
+                                }
+                                PurchaseProduction => {
+                                    let order = w
+                                        .state()
+                                        .cities()
+                                        .get(city)
+                                        .unwrap()
+                                        .active_order()
+                                        .unwrap();
+                                    let remaining = order.cost / 100 - order.progress / 100;
+                                    i64::from(remaining).min(p.gold / 200) as i32
+                                }
+                                _ => unreachable!(),
+                            };
+                            if let Some(item) = economy::grant_production(w, city, amount) {
+                                w.observe(crate::Observation::ProductionCompleted { city, item });
+                            }
+                            if effect == PurchaseProduction {
+                                w.player_mut(actor)
+                                    .unwrap()
+                                    .change_gold(-200 * i64::from(amount));
+                            }
+                        }
                     }
                 }
+                super::activated(w, unit);
+                super::finish_activation(w, unit, expended);
             }
         }
-        super::activated(w, self.unit);
-        super::finish_activation(w, self.unit, expended);
     }
 }

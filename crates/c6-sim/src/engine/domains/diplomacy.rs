@@ -216,3 +216,80 @@ impl Dispatch<'_> {
         }
     }
 }
+
+impl Dispatch<'_> {
+    pub(in crate::engine) fn congress(
+        self,
+        order: crate::CongressOrder,
+    ) -> Result<(), CommandError> {
+        use crate::state::congress::{Resolution, Target, Vote};
+        use diplomacy::congress::{self, Order::*};
+        let id = self.actor;
+        let sim = self.sim();
+        let s = sim.state();
+        let turn = s.turn();
+        let (choice, count) = match order {
+            IndicateDesire(wants) => {
+                return self.edit(|w| w.congress_mut().delegate_mut(id).wants_meeting = wants);
+            }
+            Consider => {
+                return self.edit(|w| w.congress_mut().delegate_mut(id).considered = Some(turn));
+            }
+            SubmitTurn => {
+                let in_session = !s.congress().agenda.is_empty();
+                return self.edit(|w| {
+                    let d = w.congress_mut().delegate_mut(id);
+                    d.completed = Some(turn);
+                    d.submitted = in_session;
+                });
+            }
+            SelectDiscussion(key) => {
+                if !congress::emergency::can_call(s) {
+                    return Err("special session unavailable".into());
+                }
+                return self.edit(|w| congress::emergency::submit(w, id, key));
+            }
+            SelectResolution(choice) | VoteResolution { choice, .. } => {
+                let issue = choice.target.issue();
+                if !congress::selections(sim.rules(), s, id, issue).contains(&choice.target) {
+                    return Err("unavailable resolution target".into());
+                }
+                let VoteResolution { votes, .. } = order else {
+                    let votes = s.congress().ballot(id, issue).map_or(0, |v| v.votes);
+                    return self.edit(|w| w.congress_mut().set_ballot(id, Vote { choice, votes }));
+                };
+                (choice, votes)
+            }
+            VoteDiscussion {
+                participants,
+                votes,
+            } => {
+                let target = congress::operations::discussion(s, participants)
+                    .ok_or("unknown discussion")?;
+                (
+                    Resolution {
+                        target,
+                        support: votes > 0,
+                    },
+                    votes,
+                )
+            }
+        };
+        let favor = s.players().get(id).unwrap().diplomatic_favor;
+        let scale = s.game_speed().adjust(5);
+        let limit = (((4.0 * favor.max(0) as f32 / scale as f32 + 1.0).sqrt() + 1.0) * 0.5) as u32;
+        let votes = count.unsigned_abs().min(limit) as u16;
+        let mut vote = Vote { choice, votes };
+        let cost = vote.cost(s.game_speed());
+        // The resolution setter clamps negative votes to zero *after*
+        // computing the charge. Discussion counts retain their sign.
+        if count < 0 && !matches!(choice.target, Target::Emergency(_) | Target::Competition(_)) {
+            vote.votes = 0;
+        }
+
+        self.edit(|w| {
+            w.player_mut(id).unwrap().change_diplomatic_favor(-cost);
+            w.congress_mut().set_ballot(id, vote);
+        })
+    }
+}

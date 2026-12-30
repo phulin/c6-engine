@@ -166,10 +166,7 @@ impl Dispatch<'_> {
                 let transfer = works::prepare_move(r, s, actor, *from, *to)?;
                 self.edit(|w| transfer.apply(w))
             }
-            Command::Congress(order) => {
-                let op = diplomacy::congress::operations::prepare(r, s, actor, *order)?;
-                self.edit(|w| diplomacy::congress::operations::apply(w, actor, op))
-            }
+            Command::Congress(order) => self.congress(*order),
             Command::Vote(vote) => {
                 diplomacy::congress::validate_with_rules(r, s, actor, *vote)?;
                 if let Some(sim) = self.commit() {
