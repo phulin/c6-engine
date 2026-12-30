@@ -31,6 +31,7 @@ pub mod transfer;
 pub(crate) mod villages;
 pub(crate) mod zoc;
 pub use navigation::NavView;
+#[cfg(feature = "native-replay")]
 pub(crate) use tactics::CivilianDanger;
 pub use tactics::{
     AttackPosition, NavalContact, ObservedStop, PlannedPosition, ReachPlan, SpatialQueries,
