@@ -1,8 +1,8 @@
 //! Mutations that coordinate multiple player fields or affect other stores.
 use super::{Player, PlayerId, WorldMut};
 use crate::state::reports::ResearchCompletion;
-use c6_core::{EntityId, Precise};
 use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
+use c6_core::{EntityId, Precise};
 mod moments;
 mod promotion;
 mod research;
@@ -114,7 +114,8 @@ impl WorldMut<'_> {
         if minor && let Some(patron) = self.state.suzerain(id) {
             self.patron_bonus(patron);
         }
-        self.refresh_player_effects(id);
+        self.state.envoy_thresholds(id);
+        self.city_state_bonuses(id);
     }
 
     pub fn retain_district_bonus(

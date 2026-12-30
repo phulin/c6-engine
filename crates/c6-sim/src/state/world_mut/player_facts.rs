@@ -5,7 +5,7 @@ impl WorldMut<'_> {
     pub fn set_techs(&mut self, player: PlayerId, known: BitMask128) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.set_techs(known);
-            self.refresh_player_effects(player);
+            self.research_changed(player);
         }
     }
 
@@ -15,7 +15,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.techs.insert(tech.index());
         if changed {
-            self.refresh_player_effects(player);
+            self.research_changed(player);
         }
         changed
     }
@@ -23,7 +23,7 @@ impl WorldMut<'_> {
     pub fn set_civics(&mut self, player: PlayerId, known: BitMask128) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.set_civics(known);
-            self.refresh_player_effects(player);
+            self.research_changed(player);
         }
     }
 
@@ -33,7 +33,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.insert(civic.index());
         if changed {
-            self.refresh_player_effects(player);
+            self.research_changed(player);
         }
         changed
     }
@@ -55,6 +55,7 @@ impl WorldMut<'_> {
     pub fn set_capital(&mut self, player: PlayerId, city: CityId) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.capital = city;
+            self.state.envoy_thresholds(player);
             self.refresh_player_effects(player);
         }
     }
@@ -98,7 +99,7 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.civics.remove(civic.index());
         if changed {
-            self.refresh_player_effects(player);
+            self.research_changed(player);
         }
         changed
     }
@@ -203,7 +204,7 @@ impl WorldMut<'_> {
 
 #[derive(Clone, Copy)]
 pub(super) struct GovernorPosting {
-    merchant_post: CityId,
+    posts: [(CityId, bool, u8); GovernorKind::COUNT],
     renewable: Option<CityId>,
     growth: Option<CityId>,
     protected: Option<CityId>,
@@ -213,16 +214,21 @@ pub(super) struct GovernorPosting {
 impl WorldMut<'_> {
     pub(super) fn governor_posting(&self, player: PlayerId) -> Option<GovernorPosting> {
         let p = self.state.players.get(player)?;
-        use GovernorPromotion::{
-            Affluence, CitadelOfGod, ForeignInvestor, RenewableEnergy, SurplusLogistics,
-        };
-        let merchant_post = p.facts.governor_assignments[RenewableEnergy.governor() as usize];
+        use GovernorPromotion::{Affluence, CitadelOfGod, ForeignInvestor, SurplusLogistics};
+
         let growth_city = p.facts.governor_assignments[SurplusLogistics.governor() as usize];
         let protected_city = p.facts.governor_assignments[CitadelOfGod.governor() as usize];
         let imports = p.facts.governors.earned[GovernorKind::Amani as usize]
             & (Affluence.bit() | ForeignInvestor.bit());
         Some(GovernorPosting {
-            merchant_post,
+            posts: GovernorKind::ALL.map(|g| {
+                let i = g as usize;
+                (
+                    p.governor_assignments[i],
+                    p.is_established(g),
+                    p.governors.earned[i],
+                )
+            }),
             renewable: crate::economy::power::renewable_host(self, player),
             growth: p
                 .has_established_promotion(growth_city, SurplusLogistics)
@@ -249,19 +255,19 @@ impl WorldMut<'_> {
         let lost_protection = before
             .protected
             .filter(|city| after.protected != Some(*city));
-        let merchant_moved = before.merchant_post
-            != p.facts.governor_assignments[GovernorPromotion::RenewableEnergy.governor() as usize];
+        let merchant = GovernorPromotion::RenewableEnergy.governor() as usize;
+        let merchant_post = before.posts[merchant].0;
+        let merchant_moved = merchant_post != p.facts.governor_assignments[merchant];
         if merchant_moved
             && self
                 .state
                 .cities
-                .get(before.merchant_post)
+                .get(merchant_post)
                 .is_some_and(|c| !c.pending_renewables.is_empty())
         {
-            if let Some(c) = self.state.cities.get_mut(before.merchant_post) {
+            if let Some(c) = self.state.cities.get_mut(merchant_post) {
                 c.pending_renewables.clear();
             }
-            self.state.refresh_city(before.merchant_post);
         }
         if let Some(city) = lost_protection
             && self
@@ -273,15 +279,31 @@ impl WorldMut<'_> {
             if let Some(c) = self.state.cities.get_mut(city) {
                 c.inherited_religion.protected = false;
             }
-            self.state.refresh_city(city);
         }
         if let Some(city) = lost_growth {
             if let Some(c) = self.state.cities.get_mut(city) {
                 c.growth_rounding_q8 -= 1;
             }
-            self.state.refresh_city(city);
         }
-        self.refresh_player_effects(player);
+        self.state.touch_player(player);
+        for (old, new) in before.posts.into_iter().zip(after.posts) {
+            if old == new {
+                continue;
+            }
+            for site in [Some(old.0), (old.0 != new.0).then_some(new.0)]
+                .into_iter()
+                .flatten()
+            {
+                if self
+                    .state
+                    .cities
+                    .get(site)
+                    .is_some_and(|c| c.owner == player)
+                {
+                    self.state.refresh_city(site);
+                }
+            }
+        }
         if before.renewable != after.renewable {
             for id in [before.renewable, after.renewable].into_iter().flatten() {
                 crate::economy::power::free_source_changed(self, id);

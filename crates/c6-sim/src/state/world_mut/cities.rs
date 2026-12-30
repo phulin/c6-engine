@@ -8,7 +8,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.set_population(population);
         }
-        self.state.refresh_city(id);
+        self.state.population_changed(id);
     }
 
     pub fn set_city_hp(&mut self, id: CityId, hp: i16) {
@@ -485,7 +485,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.erased_building_cards = value;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn set_city_erased_building_percent(
@@ -496,14 +496,14 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.erased_building_percent = value;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn set_city_erased_consulate_faith(&mut self, id: CityId, value: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.erased_consulate_faith = value;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn set_city_ever_generated_power(&mut self, id: CityId, value: bool) {
@@ -559,7 +559,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.medici_bank = value;
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn set_city_military_loyalty(&mut self, id: CityId, value: i16) {
@@ -626,7 +626,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.pending_renewables = value;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn set_city_power_supplied(&mut self, id: CityId, value: u16) {
@@ -736,7 +736,7 @@ impl WorldMut<'_> {
                     .clamp(0, i32::from(u16::MAX)) as u16,
             );
         }
-        self.state.refresh_city(id);
+        self.state.population_changed(id);
     }
 
     pub fn set_city_building_present(
@@ -752,7 +752,7 @@ impl WorldMut<'_> {
                 city.buildings.remove(kind.index());
             }
         }
-        self.structure_changed(id);
+        self.building_changed(id, kind);
     }
 
     pub fn set_city_building_pillaged(
@@ -768,7 +768,7 @@ impl WorldMut<'_> {
                 city.pillaged_buildings.remove(kind.index());
             }
         }
-        self.structure_changed(id);
+        self.building_changed(id, kind);
     }
 
     pub fn set_city_building_era(
@@ -783,7 +783,7 @@ impl WorldMut<'_> {
                 city.building_eras.push((kind, era));
             }
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn add_city_building_plot(
@@ -912,13 +912,13 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.engineers.districts = districts;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
     pub fn set_city_engineer_happiness_yields(&mut self, id: CityId, enabled: bool) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.engineers.happiness_yields = enabled;
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn adjust_city_military_loyalty(&mut self, id: CityId, amount: i16) {
@@ -1033,13 +1033,13 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.works.clear();
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn add_city_venue(&mut self, id: CityId, venue: crate::state::works::Venue) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.venues.push(venue);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn clear_city_workers(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1100,7 +1100,7 @@ impl WorldMut<'_> {
             c.set_population(population);
             c.food_stored = food;
         }
-        self.state.refresh_city(id);
+        self.state.population_changed(id);
     }
 
     pub fn set_city_liberation(
@@ -1268,14 +1268,14 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.pending_renewables.retain(|&s| s != source);
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn add_city_building_legacy(&mut self, id: CityId, legacy: usize) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.building_legacies.insert(legacy);
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
 
     pub fn adjust_city_foreign_route_traffic(&mut self, id: CityId, adding: bool) {
@@ -1286,7 +1286,7 @@ impl WorldMut<'_> {
                 c.foreign_routes_passing_through.saturating_sub(1)
             };
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub fn keep_city_accession(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1815,7 +1815,7 @@ impl WorldMut<'_> {
                 c.building_plots.retain(|&(k, _)| k != kind);
             }
         }
-        self.state.refresh_city(id);
+        self.state.local_income(id);
     }
     pub fn remove_city_district_dependencies(&mut self, id: CityId, dependent: BitMask128) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1917,7 +1917,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.works.extend(works);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 }
 
@@ -1947,7 +1947,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.works.push(work);
         }
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
 
     pub fn append_city_suspended_order(&mut self, id: CityId, order: ProductionOrder) {

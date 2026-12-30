@@ -42,7 +42,7 @@ impl WorldMut<'_> {
             for source in sources {
                 p.retain_specialty_requirement(city, source, threshold);
             }
-            self.refresh_player_effects(id);
+            self.state.local_income(city);
         }
     }
 
@@ -410,14 +410,14 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_tech(p, def);
             p.district_discounts = None;
-            self.refresh_player_effects(id);
+            self.research_changed(id);
         }
     }
     pub fn record_completed_civic(&mut self, id: PlayerId, def: &c6_rules::CivicDef) {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_civic(p, def);
             p.district_discounts = None;
-            self.refresh_player_effects(id);
+            self.research_changed(id);
         }
     }
     pub fn finish_civic(&mut self, id: PlayerId, civic: CivicKind, opens: bool) {
@@ -738,7 +738,7 @@ impl WorldMut<'_> {
     pub fn set_additional_policy_slots(&mut self, id: PlayerId, value: Vec<PolicySlotKind>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_additional_policy_slots(value);
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn remove_policy(&mut self, id: PlayerId, position: usize) {
@@ -774,7 +774,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_policy_adjacency(city, card, value);
-            self.refresh_player_effects(id);
+            self.state.local_income(city);
         }
     }
     pub fn change_reserved_resource(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
@@ -1152,11 +1152,15 @@ impl WorldMut<'_> {
     }
     pub fn set_tourism_dominance(&mut self, id: PlayerId, target: PlayerId, dominant: bool) {
         if let Some(p) = self.state.players.get_mut(id) {
+            if p.tourism.dominant_over.contains(target.index()) == dominant {
+                return;
+            }
             if dominant {
                 p.tourism.dominant_over.insert(target.index());
             } else {
                 p.tourism.dominant_over.remove(target.index());
             }
+            self.state.dominant_trade(id, target);
             self.state.touch_player(id);
         }
     }
@@ -1270,7 +1274,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.retain_specialty_requirement(city, source, threshold);
-            self.refresh_player_effects(id);
+            self.state.local_income(city);
         }
     }
     pub fn change_influence_points(&mut self, id: PlayerId, delta: i32) {
@@ -1337,7 +1341,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_tech(value);
-        self.refresh_player_effects(id);
+        self.research_changed(id);
     }
     pub fn complete_civic(&mut self, id: PlayerId, value: CivicKind) {
         self.state
@@ -1345,7 +1349,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_civic(value);
-        self.refresh_player_effects(id);
+        self.research_changed(id);
     }
 
     pub fn extend_active_policies(
@@ -1456,7 +1460,7 @@ impl WorldMut<'_> {
             .expect("live player")
             .revealed_resources
             .insert(kind.index());
-        self.refresh_player_effects(id);
+        self.research_changed(id);
         inserted
     }
 

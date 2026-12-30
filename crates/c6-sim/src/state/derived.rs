@@ -381,16 +381,30 @@ impl GameState {
             }
         }
         self.derived_mut().effects = effects;
-        self.refresh_envoys(id);
-        for &cid in &cities {
-            self.regional_source(cid);
-        }
         self.refresh_territory(plots, &cities);
         for cid in cities {
             self.refresh_sites(cid, None);
         }
-        self.refresh_resource_knowledge(id);
-        self.refresh_privileges(id);
+    }
+
+    pub(super) fn regional_reach(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let Some(p) = self.players().get(id) else {
+            return;
+        };
+        for city in p.cities.clone() {
+            if !self.derived().recipients[city.index()].is_empty()
+                || self.cities().get(city).is_some_and(|c| {
+                    c.buildings
+                        .iter_ones()
+                        .any(|i| self.content.compiled().buildings[i].regional.is_some())
+                })
+            {
+                self.regional_source(city);
+            }
+        }
     }
 
     fn refresh_territory(&mut self, mut plots: Vec<PlotId>, cities: &[CityId]) {
@@ -439,6 +453,14 @@ impl GameState {
         self.mark_territory(&mut plots, self.cities().get(id).unwrap());
         self.refresh_territory(plots, &[id]);
         self.refresh_sites(id, None);
+    }
+
+    pub(super) fn population_changed(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.local_income(id);
+        self.refresh_city_trade(id);
     }
 
     fn city_tables(&mut self, id: CityId) {
@@ -573,6 +595,28 @@ impl GameState {
         if self.derived.warm() {
             self.touch_player(sender);
             self.refresh_envoys(sender);
+        }
+    }
+
+    pub(super) fn dominant_trade(&mut self, owner: PlayerId, partner: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let Some(p) = self.players().get(owner) else {
+            return;
+        };
+        for origin in p.cities.clone() {
+            if self.derived().trade.at(origin).iter().any(|&id| {
+                self.trade_routes().get(id).is_some_and(|r| {
+                    r.origin == origin
+                        && self
+                            .cities()
+                            .get(r.destination)
+                            .is_some_and(|c| c.owner == partner)
+                })
+            }) {
+                self.refresh_route_total(origin);
+            }
         }
     }
 

@@ -7,7 +7,7 @@ impl WorldMut<'_> {
             c.works.push(work);
         }
         self.record_work_identity(work);
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
 
     pub fn replace_work(&mut self, slot: Slot, work: Work) {
@@ -17,14 +17,14 @@ impl WorldMut<'_> {
             c.works.push(work);
         }
         self.record_work_identity(work);
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
 
     pub fn remove_work(&mut self, slot: Slot) -> Option<Work> {
         let c = self.state.cities.get_mut(slot.city)?;
         let index = c.works.iter().position(|work| work.slot == slot)?;
         let work = c.works.remove(index);
-        self.state.refresh_city(slot.city);
+        self.state.touch_city(slot.city);
         Some(work)
     }
 
@@ -41,7 +41,7 @@ impl WorldMut<'_> {
                 true
             }
         });
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
         removed
     }
 
@@ -58,7 +58,7 @@ impl WorldMut<'_> {
                 true
             }
         });
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
         removed
     }
 
@@ -66,7 +66,7 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(city) {
             c.works.reverse();
         }
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
 
     pub fn set_artifact_kind_at(&mut self, city: CityId, index: usize, kind: u8) {
@@ -79,7 +79,7 @@ impl WorldMut<'_> {
         {
             artifact.kind = kind;
         }
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
     pub fn set_artifact_era_at(&mut self, city: CityId, index: usize, era: c6_rules::Era) {
         if let Some(artifact) = self
@@ -91,7 +91,7 @@ impl WorldMut<'_> {
         {
             artifact.site.era = era;
         }
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
     pub fn set_artifact_origin_at(&mut self, city: CityId, index: usize, origin: PlayerId) {
         if let Some(artifact) = self
@@ -103,7 +103,7 @@ impl WorldMut<'_> {
         {
             artifact.origin = origin;
         }
-        self.state.refresh_city(city);
+        self.state.touch_city(city);
     }
 
     fn record_work_identity(&mut self, work: Work) {

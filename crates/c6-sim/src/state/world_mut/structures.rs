@@ -25,11 +25,30 @@ fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
 }
 
 impl WorldMut<'_> {
+    pub(super) fn building_changed(&mut self, city: CityId, kind: BuildingKind) {
+        let def = self.rules.building(kind);
+        if def.regional.is_some() {
+            self.state.regional_source(city);
+        }
+        if !def.empire_modifiers.is_empty()
+            || def
+                .modifiers
+                .iter()
+                .any(|m| m.target == c6_rules::TargetKind::Player)
+        {
+            if let Some(c) = self.state.cities.get(city) {
+                self.refresh_player_effects(c.owner);
+            }
+        } else {
+            self.state.refresh_city(city);
+        }
+    }
+
     pub(super) fn structure_changed(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             let owner = c.owner;
             self.state.touch_city(city);
-            self.refresh_player_effects(owner);
+            self.city_membership_changed(owner);
         }
     }
     pub fn create_relic(
@@ -307,7 +326,7 @@ impl WorldMut<'_> {
                 .retain(|o| o.item != crate::state::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
             self.runtime.changes.supply_changed = true;
-            self.structure_changed(city_id);
+            self.building_changed(city_id, kind);
             self.pillage_incident(center);
         }
     }
@@ -340,8 +359,8 @@ impl WorldMut<'_> {
             city.building_eras.retain(|&(id, _)| id != kind);
             clear_repair(city, kind);
             self.runtime.changes.supply_changed = true;
+            self.building_changed(id, kind);
         }
-        self.structure_changed(id);
     }
 
     /// A voluntary move replaces the original-capital target for conquest,
@@ -362,6 +381,7 @@ impl WorldMut<'_> {
         player.facts.capital = to;
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
+        self.state.envoy_thresholds(owner);
         self.refresh_player_effects(owner);
         self.set_city_is_original_capital(original, false);
         self.set_city_is_original_capital(to, true);
@@ -379,7 +399,7 @@ impl WorldMut<'_> {
         city.buildings.insert(kind.index());
         clear_repair(city, kind);
         self.runtime.changes.supply_changed = true;
-        self.structure_changed(city_id);
+        self.building_changed(city_id, kind);
     }
 
     pub fn insert_district(&mut self, mut district: District) -> DistrictId {

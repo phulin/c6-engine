@@ -278,6 +278,9 @@ impl<'a> WorldMut<'a> {
             p.cumulative_tourism.resize(n, 0);
         }
         self.refresh_player_effects(id);
+        self.state.envoy_thresholds(id);
+        self.state.refresh_resource_knowledge(id);
+        self.state.refresh_privileges(id);
         self.runtime.changes.roster_changed = true;
         id
     }
@@ -372,7 +375,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.refresh_player_effects(owner);
+        self.city_membership_changed(owner);
         self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
         self.plot_changed(plot, true);
@@ -466,7 +469,7 @@ impl<'a> WorldMut<'a> {
         }
         self.expel_city_spies(city_id);
         self.cancel_city_trade(city_id);
-        self.refresh_player_effects(owner);
+        self.city_membership_changed(owner);
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
@@ -581,7 +584,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.refresh_player_effects(new_owner);
+        self.city_membership_changed(new_owner);
         self.plot_changed(plot, true);
     }
 
@@ -966,13 +969,34 @@ impl<'a> WorldMut<'a> {
             .diplomacy_changed(&mut self.state.derived, host, visitor);
     }
 
+    fn city_membership_changed(&mut self, id: PlayerId) {
+        self.state.envoy_thresholds(id);
+        self.state.regional_reach(id);
+        self.refresh_player_effects(id);
+        if self
+            .state
+            .players
+            .get(id)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+        {
+            self.state.refresh_privileges(id);
+        }
+    }
+
+    fn city_state_bonuses(&mut self, id: PlayerId) {
+        self.refresh_player_effects(id);
+        self.state.refresh_privileges(id);
+        self.state.regional_reach(id);
+    }
+
     fn patron_bonus(&mut self, patron: PlayerId) {
-        self.refresh_player_effects(patron);
+        self.state.envoy_thresholds(patron);
+        self.city_state_bonuses(patron);
         if let Some(ally) = self
             .state
             .ally_at_level(patron, c6_rules::Alliance::Economic, 3)
         {
-            self.refresh_player_effects(ally);
+            self.city_state_bonuses(ally);
         }
     }
 
@@ -985,9 +1009,8 @@ impl<'a> WorldMut<'a> {
         let old = self.state.supplying_patron(minor);
         let new = self.state.suzerain(minor);
         self.state.envoy_thresholds(sender);
-        if old == new {
-            self.state.refresh_privileges(minor);
-        } else {
+        self.state.refresh_privileges(minor);
+        if old != new {
             self.state.refresh_player(minor);
             for id in old.into_iter().chain(new) {
                 self.patron_bonus(id);
@@ -1005,7 +1028,7 @@ impl<'a> WorldMut<'a> {
             {
                 self.influence_changed(sender, minor);
                 if self.state.receives_suzerain_bonus(sender, minor) {
-                    self.refresh_player_effects(sender);
+                    self.city_state_bonuses(sender);
                 }
             }
         }
@@ -1013,8 +1036,8 @@ impl<'a> WorldMut<'a> {
 
     fn partners_changed(&mut self, a: PlayerId, b: PlayerId) {
         self.contact_changed(a, b);
-        self.refresh_player_effects(a);
-        self.refresh_player_effects(b);
+        self.city_state_bonuses(a);
+        self.city_state_bonuses(b);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
@@ -1104,6 +1127,22 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
+    fn research_changed(&mut self, id: PlayerId) {
+        self.refresh_player_effects(id);
+        if !self.state.derived.warm() {
+            return;
+        }
+        self.state.refresh_resource_knowledge(id);
+        // City-states borrow only the current patron's resource reveals.
+        for i in 0..self.state.players.slot_count() {
+            let minor = PlayerId::from_index(i);
+            if self.state.supplying_patron(minor) == Some(id) {
+                self.state.refresh_resource_knowledge(minor);
+                self.state.refresh_player(minor);
+            }
+        }
+    }
+
     fn refresh_player_effects(&mut self, id: PlayerId) {
         self.state.refresh_player(id);
         if let Some(map) = self.runtime.map.get_mut()

@@ -43,7 +43,7 @@ impl WorldMut<'_> {
         let c = self.state.cities.get_mut(id).unwrap();
         c.building_plots.push((palace, c.plot));
         c.venues.push(crate::state::works::Venue::Building(palace));
-        self.state.refresh_city(id);
+        self.building_changed(id, palace);
     }
     pub(crate) fn restore_building_site(
         &mut self,
@@ -66,7 +66,7 @@ impl WorldMut<'_> {
             c.venues
                 .push(crate::state::works::Venue::Building(replacement));
         };
-        self.state.refresh_city(id);
+        self.building_changed(id, replacement);
     }
     pub(crate) fn adjust_wonder_rounding(&mut self, id: CityId, start: Era, end: Era, ticks: i32) {
         let c = self.state.cities.get_mut(id).unwrap();
@@ -109,13 +109,13 @@ impl WorldMut<'_> {
     pub(crate) fn grant_extra_district(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
         c.engineers.districts += 1;
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn grant_engineer_housing(&mut self, id: CityId, h: i16, a: i16) {
         let c = self.state.cities.get_mut(id).unwrap();
         c.engineers.housing += h;
         c.engineers.amenities += a;
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn grant_bank_slots(&mut self, id: CityId, bank: BuildingKind) {
         let c = self.state.cities.get_mut(id).unwrap();
@@ -127,7 +127,7 @@ impl WorldMut<'_> {
             c.venues.retain(|&v| v != venue);
             c.venues.push(venue);
         };
-        self.state.refresh_city(id);
+        self.state.touch_city(id);
     }
     pub(crate) fn increase_orbital_speed(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
