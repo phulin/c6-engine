@@ -1,7 +1,7 @@
 //! Input and output adapter for scripts/native/map_replay.py. Only setup
 //! metadata enters the simulator. Native plot observations stay in Python.
 use c6_core::{EntityId, PlotId};
-use c6_rules::{CityState, CityStatePool, Feature, Leader, stock_rules};
+use c6_rules::{CityState, Content, Feature, Leader};
 use c6_sim::world::{
     CityStateSelection, MapOptions, MatchConfig, Rainfall, ResourceAbundance, SeaLevel,
     StartPosition, Temperature, WorldAge, generate,
@@ -25,45 +25,41 @@ struct Setup {
 
 fn main() {
     let input: Setup = serde_json::from_reader(std::io::stdin()).expect("map replay setup");
-    let rules = stock_rules();
-    let mut rules = (**rules).clone();
     let [vikings, maya_gran_colombia, babylon] = input.pool;
-    let mut pool = CityStatePool::default();
-    if !input.installed {
-        pool = CityStatePool {
+    let content = if input.installed {
+        Content::INSTALLED
+    } else {
+        Content {
             vikings,
             maya_gran_colombia,
             babylon,
-        };
-        // Keep the stable wonder IDs used by Board::landmark. An empty
-        // terrain mask precludes all anchors and selection draws.
-        for def in &mut rules.rules.natural_wonders {
-            if let Some(i) = input
-                .wonders
-                .iter()
-                .position(|&order| order == def.site.order)
-            {
-                def.site.order = i as u8;
-            } else {
-                def.site.valid.0 = 0;
-            }
+            khmer_indonesia: input.wonders.contains(&12),
+            australia: input.wonders.contains(&16),
+            rise_and_fall: input.wonders.contains(&17),
+            ..Default::default()
         }
-        let catalog = &mut rules.rules;
-        let position = |d: &c6_rules::resources::Distribution| {
-            input
-                .resources
+    };
+    let rules = content.compiled();
+    let mut wonders: Vec<_> = c6_core::NaturalWonderKind::ALL
+        .iter()
+        .copied()
+        .filter(|&kind| content.natural_wonder_enabled(kind))
+        .map(|kind| rules.natural_wonders[kind.index()].site.order)
+        .collect();
+    wonders.sort_unstable();
+    if !input.installed {
+        assert_eq!(input.wonders, wonders, "unsupported map wonder order");
+        assert!(
+            rules
+                .distribution
                 .iter()
-                .position(|key| key == &catalog.resources[d.kind.index()].key)
-        };
-        catalog.distribution.retain(|d| position(d).is_some());
-        catalog.distribution.sort_by_key(position);
-        assert_eq!(
-            catalog.distribution.len(),
-            input.resources.len(),
-            "unsupported map resources"
+                .map(|d| &rules.resource(d.kind).key)
+                .eq(&input.resources),
+            "unsupported map resource order"
         );
     }
     let cfg = MatchConfig {
+        content,
         seed: input.seed.into(),
         map_seed: input.map_seed.into(),
         city_states: input.city_states,
@@ -109,7 +105,6 @@ fn main() {
     };
     let minors = CityStateSelection {
         seats: &input.seats,
-        pool,
         ..Default::default()
     };
     let mut state = generate(
@@ -122,10 +117,8 @@ fn main() {
         },
     )
     .unwrap();
-    // Map generation places the units. Match initialization then publishes sight.
-    c6_sim::visibility::refresh_all(
-        &mut state.world_with_rules(&rules, &mut c6_sim::SimRuntime::setup()),
-    );
+    // Compute starting sight after placing the units.
+    c6_sim::visibility::refresh_all(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     let b = state.board();
     let plots: Vec<_> = (0..b.plot_count())
         .map(|i| {
@@ -190,7 +183,7 @@ fn main() {
     println!(
         "{}",
         json!({"players":players,"plots":plots,"starts":starts,"city_states":cities,
-        "wonder_count":rules.natural_wonders.iter().filter(|w| w.site.valid.0!=0).count(),
-        "resource_count":rules.distribution.len(),"pool_size":pool.identities().count()})
+        "wonder_count":wonders.len(),
+        "resource_count":rules.distribution.len(),"pool_size":content.city_states().count()})
     );
 }

@@ -14,7 +14,7 @@ pub use calendar::Calendar;
 pub mod catalog;
 mod city_states;
 pub mod resources;
-pub use city_states::{CityState, CityStateCategory, CityStatePool, EnvoyBuilding};
+pub use city_states::{CityState, CityStateCategory, EnvoyBuilding};
 mod concerts;
 pub mod congress;
 pub use congress::CompetitionKind;

@@ -261,7 +261,7 @@ fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
 
 #[test]
 fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
-    use crate::world::{CityStatePool, CityStateSelection, MapOptions, StartPosition, generate};
+    use crate::world::{MapOptions, StartPosition, generate};
     use c6_rules::Leader;
     let state = generate(
         MatchConfig {
@@ -270,10 +270,6 @@ fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
         },
         crate::StockSetup {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
-            minors: CityStateSelection {
-                pool: CityStatePool::EXPANSIONS,
-                ..Default::default()
-            },
             options: MapOptions {
                 starts: StartPosition::Balanced,
                 ..Default::default()

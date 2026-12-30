@@ -16,7 +16,8 @@ fn at(rng: StockRng) -> (u32, u32) {
 fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
     use CityState::*;
     let minors = CityStateSelection::default();
-    let pool = minors.pool.identities().collect::<Vec<_>>();
+    let content = c6_rules::Content::INSTALLED;
+    let pool = content.city_states().collect::<Vec<_>>();
     // The Vikings rows precede XP1. Lisbon and Jakarta, among others,
     // retain their base collection positions under their new names.
     assert_eq!(
@@ -79,11 +80,17 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
         seats: &[None, None],
         ..minors
     };
-    assert_eq!(explicit.resolve(2, &mut rng).unwrap(), [pool[12], pool[28]]);
+    assert_eq!(
+        explicit.resolve_slots(content, 2, &mut rng).unwrap().0,
+        [pool[12], pool[28]]
+    );
     assert_eq!(at(rng), (48, 3025925713));
     // The count-only resolver adds participants from a fresh second shuffle.
     let mut rng = StockRng::from_seed(1);
-    assert_eq!(minors.resolve(2, &mut rng).unwrap(), [pool[42], pool[18]]);
+    assert_eq!(
+        minors.resolve_slots(content, 2, &mut rng).unwrap().0,
+        [pool[42], pool[18]]
+    );
     assert_eq!(at(rng), (96, 2077067425));
     let r = stock_rules();
     let neutral = generate(MatchConfig::default(), Default::default()).unwrap();

@@ -1,12 +1,17 @@
 use super::*;
 use c6_core::UnitKind;
-use c6_rules::{CityState, CityState::*, CityStateCategory};
+use c6_rules::{CityState, CityState::*, CityStateCategory, Content};
 use c6_sim::MovementOrder;
-use c6_sim::{CityStatePool, CityStateSelection, CityStateSelectionError as Error, MatchConfig};
+use c6_sim::{CityStateSelection, CityStateSelectionError as Error, MatchConfig};
 
-fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Error> {
+fn setup(
+    content: Content,
+    count: u8,
+    selection: CityStateSelection<'_>,
+) -> Result<GameState, Error> {
     c6_sim::world::generate(
         MatchConfig {
+            content,
             seed: 77,
             map_seed: 123,
             city_states: count,
@@ -63,28 +68,28 @@ fn seats(s: &GameState) -> Vec<CityState> {
 fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw() {
     for (pool, n, seed, expected) in [
         (
-            CityStatePool::EXPANSIONS,
+            Content::default(),
             30,
             387832273,
             [Cahokia, Kandy, LaVenta, Geneva, NanMadol, Brussels],
         ),
         (
-            CityStatePool {
+            Content {
                 vikings: false,
-                ..Default::default()
+                ..Content::INSTALLED
             },
             42,
             1013804921,
             [Lahore, Kabul, Vilnius, BuenosAires, Kandy, LaVenta],
         ),
         (
-            CityStatePool::default(),
+            Content::INSTALLED,
             48,
             1017170669,
             [MexicoCity, Bologna, Mitla, Venice, Brussels, Mogadishu],
         ),
     ] {
-        let cities = pool.identities().collect::<Vec<_>>();
+        let cities = pool.city_states().collect::<Vec<_>>();
         assert_eq!(cities.len(), n);
         for &category in &CityStateCategory::ALL {
             assert_eq!(
@@ -92,24 +97,10 @@ fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw
                 n / 6
             );
         }
-        let s = setup(
-            6,
-            CityStateSelection {
-                pool,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let s = setup(pool, 6, Default::default()).unwrap();
         assert_eq!(seats(&s), expected);
         assert_eq!(check_research_after_shuffle(&s, n, 2), seed);
-        let all = setup(
-            48,
-            CityStateSelection {
-                pool,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let all = setup(pool, 48, Default::default()).unwrap();
         let active = seats(&all);
         assert_eq!(active.len(), n);
         assert!(cities.iter().all(|city| active.contains(city)));
@@ -119,14 +110,14 @@ fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw
 
 #[test]
 fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
-    let random = setup(3, Default::default()).unwrap();
+    let random = setup(Content::INSTALLED, 3, Default::default()).unwrap();
     let selection = CityStateSelection {
         seats: &[Some(Akkad), None, Some(Kabul)],
         excluded: &[Wolin, Akkad],
         ..Default::default()
     };
-    let explicit = setup(3, selection).unwrap();
-    assert_eq!(explicit, setup(3, selection).unwrap());
+    let explicit = setup(Content::INSTALLED, 3, selection).unwrap();
+    assert_eq!(explicit, setup(Content::INSTALLED, 3, selection).unwrap());
     let picked = seats(&explicit);
     assert_eq!(picked[0], Akkad);
     assert_eq!(picked[2], Kabul);
@@ -158,7 +149,7 @@ fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
 
 #[test]
 fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
-    let none = setup(0, Default::default()).unwrap();
+    let none = setup(Content::INSTALLED, 0, Default::default()).unwrap();
     assert!(seats(&none).is_empty());
     check_research_after_shuffle(&none, 48, 1);
     let fixed = CityStateSelection {
@@ -166,12 +157,16 @@ fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
         excluded: &CityState::ALL,
         ..Default::default()
     };
-    let s = setup(3, fixed).unwrap();
+    let s = setup(Content::INSTALLED, 3, fixed).unwrap();
     check_research_after_shuffle(&s, 0, 1);
     assert_eq!(seats(&s), [Kabul]);
-    assert_eq!(setup(1, fixed), Err(Error::TooManySeats));
+    assert_eq!(
+        setup(Content::INSTALLED, 1, fixed),
+        Err(Error::TooManySeats)
+    );
     assert_eq!(
         setup(
+            Content::INSTALLED,
             2,
             CityStateSelection {
                 seats: &[Some(Kabul), Some(Kabul)],
@@ -182,10 +177,10 @@ fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
     );
     assert_eq!(
         setup(
+            Content::default(),
             1,
             CityStateSelection {
                 seats: &[Some(Wolin)],
-                pool: CityStatePool::EXPANSIONS,
                 ..Default::default()
             }
         ),

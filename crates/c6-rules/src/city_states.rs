@@ -201,31 +201,8 @@ impl CityState {
     };
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct CityStatePool {
-    pub vikings: bool,
-    pub maya_gran_colombia: bool,
-    pub babylon: bool,
-}
-
-impl Default for CityStatePool {
-    fn default() -> Self {
-        Self {
-            vikings: true,
-            maya_gran_colombia: true,
-            babylon: true,
-        }
-    }
-}
-
-impl CityStatePool {
-    pub const EXPANSIONS: Self = Self {
-        vikings: false,
-        maya_gran_colombia: false,
-        babylon: false,
-    };
-
-    pub fn identities(self) -> impl Iterator<Item = CityState> {
+impl crate::Content {
+    pub fn city_states(self) -> impl Iterator<Item = CityState> {
         use CityState::*;
         CityState::DRAW_ORDER
             .into_iter()

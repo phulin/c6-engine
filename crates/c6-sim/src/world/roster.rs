@@ -1,7 +1,6 @@
 //! XP2 random city-state resolution for player slots and count-only setups.
 use c6_core::{BitMask64, StockRng};
 use c6_rules::CityState;
-pub use c6_rules::CityStatePool;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CityStateSelection<'a> {
@@ -10,7 +9,6 @@ pub struct CityStateSelection<'a> {
     pub seats: &'a [Option<CityState>],
     /// Only the random pool is filtered.
     pub excluded: &'a [CityState],
-    pub pool: CityStatePool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,17 +19,9 @@ pub enum CityStateSelectionError {
 }
 
 impl CityStateSelection<'_> {
-    #[cfg(test)]
-    pub(super) fn resolve(
-        self,
-        count: usize,
-        rng: &mut StockRng,
-    ) -> Result<Vec<CityState>, CityStateSelectionError> {
-        self.resolve_slots(count, rng).map(|(active, _)| active)
-    }
-
     pub(super) fn resolve_slots(
         self,
+        content: c6_rules::Content,
         count: usize,
         rng: &mut StockRng,
     ) -> Result<(Vec<CityState>, Vec<CityState>), CityStateSelectionError> {
@@ -40,7 +30,7 @@ impl CityStateSelection<'_> {
             return Err(TooManySeats);
         }
         let mut used = BitMask64::EMPTY;
-        let mut candidates: Vec<_> = self.pool.identities().collect();
+        let mut candidates: Vec<_> = content.city_states().collect();
         for &city in self.seats.iter().flatten() {
             if !candidates.contains(&city) {
                 return Err(Unavailable(city));

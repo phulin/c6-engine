@@ -28,7 +28,7 @@ mod roster;
 mod setup;
 mod starts;
 mod terrain;
-pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
+pub use roster::{CityStateSelection, CityStateSelectionError};
 pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
 pub use starts::StartPosition;
 pub use terrain::{SeaLevel, Temperature, WorldAge};
@@ -152,9 +152,10 @@ pub(crate) fn resolve_minors(
     count: u8,
     barbarians: bool,
 ) -> Result<Vec<c6_rules::CityState>, CityStateSelectionError> {
-    let (roster, mut candidates) = setup
-        .minors
-        .resolve_slots(count as usize, world.gameplay_rng())?;
+    let (roster, mut candidates) =
+        setup
+            .minors
+            .resolve_slots(world.rules().content, count as usize, world.gameplay_rng())?;
     if setup.barbarian_clans && barbarians {
         // The last two slots belong to Free Cities and Barbarians.
         candidates.truncate(62usize.saturating_sub(majors as usize + roster.len()));

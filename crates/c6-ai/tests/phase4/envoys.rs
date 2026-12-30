@@ -70,16 +70,18 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
 #[test]
 fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
     let r = stock_rules();
-    let old = c6_rules::catalog::build_stock_rules_with_content(Content {
+    let old = Content {
         ethiopia: false,
-        ..Default::default()
-    });
+        ..Content::INSTALLED
+    }
+    .compiled();
     assert!(
-        old.districts
-            .iter()
-            .all(|d| d.role != DistrictRole::DiplomaticQuarter)
+        !old.content
+            .district_enabled(DistrictKind::DiplomaticQuarter)
     );
-    assert_eq!(old.buildings.len() + 2, r.buildings.len());
+    assert!(!old.content.building_enabled(BuildingKind::Consulate));
+    assert!(!old.content.building_enabled(BuildingKind::Chancery));
+    assert_eq!(old.buildings.len(), r.buildings.len());
     scenario(&[Major, Minor, Minor], |w| {
         let city = found(w, A, 2);
         minor(w, B, CityState::Hattusa);
@@ -98,7 +100,7 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
             w.add_city_building(city, building(key));
         }
         let before = economy::city_yields(r, w.state(), city);
-        let old_before = economy::city_yields(&old, w.state(), city);
+        let old_before = economy::city_yields(old, w.state(), city);
         for (n, science, gold, old_science, old_gold) in
             [(1, 2, 6, 2, 4), (2, 4, 14, 4, 8), (3, 7, 26, 6, 12)]
         {
@@ -106,7 +108,7 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
                 w.add_envoys(A, id, n);
             }
             let diff = economy::city_yields(r, w.state(), city) - before;
-            let legacy = economy::city_yields(&old, w.state(), city) - old_before;
+            let legacy = economy::city_yields(old, w.state(), city) - old_before;
             assert_eq!(diff, Yields::whole(0, 0, gold, science, 0, 0));
             assert_eq!(legacy, Yields::whole(0, 0, old_gold, old_science, 0, 0));
         }

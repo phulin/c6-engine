@@ -32,9 +32,9 @@ pub use engine::{
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{
-    CityStatePool, CityStateSelection, CityStateSelectionError, MapOptions, MapProfile, MapScript,
-    MapSettings, MapSize, MatchConfig, Rainfall, ResourceAbundance, SeaLevel, SeatDifficulty,
-    StartPosition, StockSetup, Temperature, WorldAge,
+    CityStateSelection, CityStateSelectionError, MapOptions, MapProfile, MapScript, MapSettings,
+    MapSize, MatchConfig, Rainfall, ResourceAbundance, SeaLevel, SeatDifficulty, StartPosition,
+    StockSetup, Temperature, WorldAge,
 };
 
 pub use runtime::World;
