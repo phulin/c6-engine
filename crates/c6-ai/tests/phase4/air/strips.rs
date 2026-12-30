@@ -9,7 +9,7 @@ fn permit(w: &mut WorldMut<'_>) {
         .improvement(ImprovementKind::Airstrip)
         .prereq_tech
         .unwrap();
-    w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
+    w.grant_tech(A, tech);
 }
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
@@ -330,9 +330,9 @@ fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
         let (mut sim, (city, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             w.edit_player(A, |player| player.set_gold(50000));
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::EarlyEmpire.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::EarlyEmpire)
+            };
             let plane = if patrol {
                 let home = found(w, B, 8);
                 let plane = spawn(w, B, UnitKind::Fighter, 8);
@@ -370,9 +370,9 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
             let city = found(w, A, 2);
             found(w, B, 16);
             w.edit_player(A, |player| player.set_gold(50000));
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::EarlyEmpire.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::EarlyEmpire)
+            };
             for p in w.state().board().geometry().neighbors_raw(plot(4)) {
                 if p != plot(3) && p != plot(5) {
                     w.set_terrain(p, Terrain::Mountain, false);
@@ -406,9 +406,9 @@ fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
         let city = found(w, A, 2);
         found(w, B, 10);
         w.edit_player(A, |player| player.set_gold(50000));
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(CivicKind::EarlyEmpire.index())
-        });
+        {
+            w.grant_civic(A, CivicKind::EarlyEmpire)
+        };
         w.set_terrain(plot(6), Terrain::Coast, false);
         let carrier = spawn(w, B, UnitKind::AircraftCarrier, 6);
         let plane = spawn(w, B, UnitKind::Fighter, 6);

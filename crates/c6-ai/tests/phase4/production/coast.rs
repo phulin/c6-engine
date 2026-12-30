@@ -180,9 +180,9 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     let item = Building(barrier.kind);
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(barrier.prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(A, barrier.prereq_tech.unwrap())
+        };
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);

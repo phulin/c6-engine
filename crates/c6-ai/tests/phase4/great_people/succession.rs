@@ -80,7 +80,7 @@ fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
     w.change_person_points(B, G::Scientist, 5900);
     settle_great_people(&mut w, B);
     let normal = ages::thresholds(w.state().players().get(A).unwrap()).0;
-    w.edit_age(A, |a| a.era_score = normal - 1);
+    w.set_era_score(A, normal - 1);
     let first = w.state().great_people().offer(G::Scientist).unwrap();
     assert_eq!(first.claimant, Some(B));
     let sim = replay(s, &[Command::GreatPerson(Pass(first.person))]);
@@ -291,7 +291,7 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         let c = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
+        w.set_leader(A, Some(Leader::QinShiHuang));
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.edit_player(A, |player| player.set_gold(110000));
         c
@@ -388,7 +388,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         let city = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
+        w.set_leader(A, Some(Leader::QinShiHuang));
         w.set_terrain(plot(10), Terrain::Coast, false);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let kind = r

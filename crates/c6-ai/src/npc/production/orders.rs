@@ -323,7 +323,7 @@ mod tests {
         let tech = r.unit(c6_core::UnitKind::Archer).prereq_tech.unwrap();
         with_city(
             |w, p, id| {
-                w.edit_player_facts(p, |facts| facts.techs.insert(tech.index()));
+                w.grant_tech(p, tech);
                 w.edit_city(id, |c| c.queue.clear());
             },
             |eval| {

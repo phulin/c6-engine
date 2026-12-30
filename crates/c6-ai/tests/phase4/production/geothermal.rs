@@ -19,9 +19,9 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
         w.set_terrain(plot(2), Terrain::Grassland, true);
         w.set_feature(plot(2), Feature::GeothermalFissure);
         assert!(economy::can_build_improvement(r, w.state(), A, builder, plant.kind).is_err());
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(plant.prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(A, plant.prereq_tech.unwrap())
+        };
         assert!(
             economy::can_build_improvement(
                 r,
@@ -66,11 +66,11 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
     assert_eq!(read(&mut w), (4, 200, 300));
     let promo = GovernorPromotion::RenewableEnergy;
     let g = promo.governor();
-    w.edit_governors(A, |governors, assigned| {
-        assigned[g as usize] = city;
-        governors.earned[g as usize] = promo.bit() | 1;
-        governors.sites.push((g, city, g.turns_to_establish()));
-    });
+    {
+        w.set_governor_assignment(A, g, city);
+        w.set_governor_earned(A, g, promo.bit() | 1);
+        w.add_governor_site(A, g, city, g.turns_to_establish());
+    };
     assert_eq!(read(&mut w), (6, 200, 300));
     w.set_improvement_pillaged(plot(2), true);
     assert_eq!(read(&mut w), (0, 100, 100));

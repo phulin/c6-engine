@@ -191,9 +191,9 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         let tank = unit("tank");
         let next = ProductionItem::Unit(tank.kind);
         if waiting {
-            w.edit_player_facts(owner, |facts| {
-                facts.techs.insert(tank.prereq_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(owner, tank.prereq_tech.unwrap())
+            };
             queue(&mut w, next, true);
             assert_eq!(
                 economy::stockpile::available(
@@ -203,9 +203,9 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 oil
             );
         }
-        w.edit_player_facts(owner, |facts| {
-            facts.techs.insert(artillery.prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(owner, artillery.prereq_tech.unwrap())
+        };
         assert_eq!(economy::credit_production(&mut w, city, 200), None);
         let c = w.state().cities().get(city).unwrap();
         if oil > 0 {

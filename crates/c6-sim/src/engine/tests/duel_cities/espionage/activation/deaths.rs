@@ -66,7 +66,7 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_active_player(actor);
-        w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Archery.index()));
+        w.grant_tech(actor, TechKind::Archery);
         w.edit_player(actor, |player| player.set_gold(100000));
         let free = spawn_unit(&mut w, actor, UnitKind::Scout, sites[0], None);
         let source = spawn_unit(&mut w, actor, UnitKind::Slinger, sites[1], None);
@@ -115,8 +115,8 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
         .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
         .unwrap()
         .kind;
-    w.edit_player_facts(ROME, |facts| facts.civics.insert(civic.index()));
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
+    w.grant_civic(ROME, civic);
+    w.grant_tech(ROME, TechKind::Mining);
     w.set_feature(sites[0], Feature::Woods);
     w.set_resource(sites[0], ResourceKind::NONE);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, sites[0], None);

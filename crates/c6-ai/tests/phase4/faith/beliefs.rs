@@ -25,7 +25,7 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                         plot: plot(3),
                     },
                 );
-                w.edit_player_facts(A, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
+                w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
                 (
                     spawn(w, A, UnitKind::GreatProphet, 3),
                     [

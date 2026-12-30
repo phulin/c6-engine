@@ -465,9 +465,9 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let r = stock_rules();
     for (name, sea) in [("horatio_nelson", true), ("georgy_zhukov", false)] {
         let (mut sim, c, gp) = recruit(name, |w, _| {
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(r.flanking_civic.unwrap().index())
-            });
+            {
+                w.grant_civic(A, r.flanking_civic.unwrap())
+            };
             let k = if sea {
                 UnitKind::Galley
             } else {
@@ -616,9 +616,9 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(TechKind::Shipbuilding.index())
-        });
+        {
+            w.grant_tech(A, TechKind::Shipbuilding)
+        };
         spawn(w, A, kind("indonesian_jong"), 4);
         let knight = spawn(w, A, UnitKind::Knight, 4);
         w.edit_unit(knight, |u| u.embarked = true);
@@ -713,8 +713,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
         (Era::Renaissance, 0),
     ] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_player_facts(A, |facts| facts.era = era);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_era(A, era);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(

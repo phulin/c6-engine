@@ -27,9 +27,9 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     w.set_met(ROME, minor);
     for actor in [ROME, CHINA, minor] {
         w.edit_player(actor, |player| player.trade_capacity = 4);
-        w.edit_player_facts(actor, |facts| {
-            facts.techs.insert(r.trader_embark_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(actor, r.trader_embark_tech.unwrap())
+        };
         visibility::survey_world(&mut w, actor);
     }
     let incoming = dispatch(&mut w, port, home);
@@ -179,11 +179,11 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let capital = capital(w.state(), ROME);
-    w.edit_governors(ROME, |gov, posts| {
-        posts[Magnus as usize] = capital;
-        gov.earned[Magnus as usize] = 1 | SurplusLogistics.bit();
-        gov.sites.push((Magnus, capital, 5));
-    });
+    {
+        w.set_governor_assignment(ROME, Magnus, capital);
+        w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
+        w.add_governor_site(ROME, Magnus, capital, 5);
+    };
     w.edit_city(origin, |c| {
         c.population = 2;
         c.worked_plots.clear();

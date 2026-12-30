@@ -9,15 +9,15 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
         .leader(leader)
         .unwrap()
         .district(DistrictKind::CommercialHub);
-    w.edit_player_facts(A, |p| {
-        p.leader = leader;
-    });
+    {
+        w.set_leader(A, leader);
+    };
     w.edit_player(A, |p| {
         p.unique_districts.insert(kind.index());
     });
-    w.edit_player_facts(A, |p| {
-        p.techs.insert(TechKind::Currency.index());
-    });
+    {
+        w.grant_tech(A, TechKind::Currency);
+    };
     w.edit_player(A, |p| {
         p.set_faith(19_000);
     });
@@ -132,7 +132,7 @@ fn district_discount_adds_to_government_before_rounding() {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = mali(w);
             w.edit_city(city, |c| c.population = 4);
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+            w.grant_tech(A, TechKind::Writing);
             set_gov(w, government);
             title(w, city, promotion, 5);
             city

@@ -114,10 +114,10 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
             p.diplomatic_favor = 100;
             p.set_government(GovernmentKind::Autocracy);
         });
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(counter.prereq_civic.unwrap().index());
-            p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
-        });
+        {
+            w.grant_civic(A, counter.prereq_civic.unwrap());
+            w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
+        };
         let slot = |index, policy| PolicyPlacement {
             position: PolicyPosition {
                 slot: PolicySlotKind::Wildcard,

@@ -281,10 +281,10 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
         });
         w.add_city_building(a, BuildingKind::Monument);
         w.complete_wonder(rules.wonders[0].kind, a, plot(1));
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
-            p.techs.insert(c6_core::TechKind::Rocketry.index());
-        });
+        {
+            w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
+            w.grant_tech(A, c6_core::TechKind::Rocketry);
+        };
     });
     let expected = initial + 2 + 1 + 16 + 3 + 2;
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);

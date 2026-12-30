@@ -132,7 +132,7 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 spawn(w, A, UnitKind::Settler, 2);
                 spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
-                    w.edit_player_facts(A, |facts| facts.era = Era::Classical);
+                    w.set_era(A, Era::Classical);
                 }
                 w.set_turn(duration - 11);
             });
@@ -160,9 +160,9 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             found(w, A, 3);
             found(w, B, 19);
             w.set_turn(4);
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(CivicKind::CodeOfLaws.index());
-            });
+            {
+                w.grant_civic(A, CivicKind::CodeOfLaws);
+            };
             w.edit_player(A, |p| {
                 p.last_policy_change = Some(1);
                 *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
@@ -273,9 +273,9 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 });
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
-                w.edit_player_facts(A, |p| {
-                    p.techs.insert(TechKind::Pottery.index());
-                });
+                {
+                    w.grant_tech(A, TechKind::Pottery);
+                };
                 w.edit_player(A, |p| {
                     p.set_gold(unit_gold * 100);
                     p.set_faith(faith * 100);
@@ -349,9 +349,9 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             w.add_city_building(city, BuildingKind::Barracks);
             let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
             w.add_city_building(city, armory);
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::IronWorking.index());
-            });
+            {
+                w.grant_tech(A, TechKind::IronWorking);
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Iron.index()] = 26;
                 p.set_gold(7000);

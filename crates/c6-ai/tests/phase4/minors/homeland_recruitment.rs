@@ -79,7 +79,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
+        w.grant_tech(C, TechKind::Irrigation);
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);
@@ -217,7 +217,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
+        w.grant_tech(C, TechKind::Irrigation);
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.hp = 90);

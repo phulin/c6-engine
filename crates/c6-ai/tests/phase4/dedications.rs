@@ -10,13 +10,13 @@ use c6_sim::state::ProductionItem;
 use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
 
 fn dedicate(w: &mut WorldMut<'_>, age: Age, choices: &[Dedication]) {
-    w.edit_age(A, |p| {
-        p.age = age;
-        p.dedications = Default::default();
+    {
+        w.set_age(A, age);
+        w.clear_dedications(A);
         for &d in choices {
-            p.dedications.insert(d as usize);
+            w.set_dedication(A, d);
         }
-    });
+    };
 }
 
 fn score(w: &WorldMut<'_>) -> u32 {
@@ -62,9 +62,9 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.edit_player_facts(A, |facts| facts.era = Future);
+            w.set_era(A, Future);
             dedicate(w, Age::Dark, &[FreeInquiry]);
-            w.edit_age(A, |p| p.era_score = 25);
+            w.set_era_score(A, 25);
             ages::advance(w, era);
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -180,7 +180,7 @@ fn golden_quests_require_the_georgian_trait() {
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
-                w.edit_player_facts(A, |facts| facts.leader = leader);
+                w.set_leader(A, leader);
                 dedicate(w, age, &[FreeInquiry]);
                 assert!(!progression::boost_tech(w, A, TechKind::Mining));
                 assert!(progression::boost_tech(w, A, TechKind::Archery));
@@ -357,7 +357,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             found(w, A, 2);
             found(w, B, 16);
             dedicate(w, Age::Dark, &[]);
-            w.edit_age(A, |p| p.era_score = 25);
+            w.set_era_score(A, 25);
             ages::advance(w, era);
         });
         for dedication in [SkyAndStars, AutomatonWarfare, BodyguardOfLies] {
@@ -390,9 +390,9 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let mut w = state.world_mut(&mut context);
         for (resource, x) in [(ResourceKind::Uranium, 1), (ResourceKind::Aluminum, 3)] {
             let def = r.resource(resource);
-            w.edit_player_facts(A, |facts| {
-                facts.techs.insert(def.reveal_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(A, def.reveal_tech.unwrap())
+            };
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }

@@ -39,11 +39,11 @@ fn act(unit: UnitId, action: BuilderAction) -> Command {
 
 fn magnus(w: &mut WorldMut<'_>, city: CityId) {
     let g = GovernorKind::Magnus;
-    w.edit_governors(ROME, |gov, posts| {
-        gov.earned[g as usize] = 1;
-        posts[g as usize] = city;
-        gov.sites.push((g, city, 5));
-    });
+    {
+        w.set_governor_earned(ROME, g, 1);
+        w.set_governor_assignment(ROME, g, city);
+        w.add_governor_site(ROME, g, city, 5);
+    };
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
             TechKind::AnimalHusbandry,
             TechKind::Masonry,
         ] {
-            w.edit_player_facts(CHINA, |facts| facts.techs.insert(tech.index()));
+            w.grant_tech(CHINA, tech);
         }
         let mut sim = load(w.state());
         let item = ProductionItem::Wonder {
@@ -248,9 +248,9 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     w.set_feature(plot, Feature::Rainforest);
     w.set_resource(plot, ResourceKind::NONE);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(TechKind::BronzeWorking.index())
-    });
+    {
+        w.grant_tech(ROME, TechKind::BronzeWorking)
+    };
     magnus(&mut w, city);
     let mut sim = load(w.state());
     let preview = |s: &GameState| {
@@ -303,10 +303,10 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     let (plot, poor) = (sites[0], sites[1]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(TechKind::AnimalHusbandry.index())
-    });
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
+    {
+        w.grant_tech(ROME, TechKind::AnimalHusbandry)
+    };
+    w.grant_tech(ROME, TechKind::Mining);
     w.set_terrain(poor, Terrain::Tundra, false);
     w.set_feature(poor, Feature::None);
     w.set_resource(poor, ResourceKind::NONE);
@@ -381,10 +381,10 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
     let unit = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 2);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
-    w.edit_player_facts(ROME, |facts| {
-        facts.civics.insert(r.forest_planting.unwrap().index())
-    });
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
+    {
+        w.grant_civic(ROME, r.forest_planting.unwrap())
+    };
+    w.grant_tech(ROME, TechKind::Mining);
     let mut sim = load(w.state());
     for owner in [ROME, CHINA] {
         let city = capital(sim.state(), owner);

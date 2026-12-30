@@ -107,9 +107,9 @@ fn market_economy_counts_local_resources_visible_to_the_destination() {
             w.set_resource(plot(9), ResourceKind::Iron);
             w.claim_plot_for_city(t.1, plot(12));
             w.set_resource(plot(12), ResourceKind::Silk);
-            w.edit_player_facts(if revealed { B } else { A }, |facts| {
-                facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
-            });
+            {
+                w.grant_tech(if revealed { B } else { A }, c6_core::TechKind::BronzeWorking)
+            };
             t
         });
         send(&mut sim, trader, dest);
@@ -195,7 +195,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     use c6_sim::progression::culture::{player_tourism_per_turn, settle_tourism};
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        w.edit_player_facts(B, |facts| facts.leader = Some(c6_rules::Leader::Cleopatra));
+        w.set_leader(B, Some(c6_rules::Leader::Cleopatra));
         policies(w, B, &["online_communities"]);
         for (i, city, x) in [(0, t.0, 3), (1, t.0, 1), (2, t.1, 7), (3, t.1, 9)] {
             w.complete_wonder(stock_rules().wonders[i].kind, city, plot(x));

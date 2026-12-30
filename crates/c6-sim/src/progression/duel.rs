@@ -149,7 +149,7 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
     ages::begin_round(&mut w);
     assert_eq!(w.state().era_transition_turn(), Some(82));
     let golden = ages::thresholds(w.state().players().get(QIN).unwrap()).1;
-    w.edit_age(QIN, |a| a.era_score = golden);
+    w.set_era_score(QIN, golden);
     w.set_turn(81);
     assert!(ages::begin_round(&mut w).is_empty());
     congress::advance(&mut w);

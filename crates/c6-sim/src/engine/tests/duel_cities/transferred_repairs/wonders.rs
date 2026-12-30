@@ -114,7 +114,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
         plot: sites[0],
     };
     let civic = r.wonder(library).prereq_civic.unwrap();
-    w.edit_player_facts(CHINA, |facts| facts.civics.insert(civic.index()));
+    w.grant_civic(CHINA, civic);
     assert!(economy::can_produce(r, w.state(), id, repair).is_err());
     w.add_city_building(id, c6_core::BuildingKind::Library);
     assert_eq!(price(w.state(), id, repair), 10000);
@@ -150,9 +150,9 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     let item = Wonder { kind: k, plot };
     let bologna = PlayerId::new(3);
     w.add_envoys(ROME, bologna, 3);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(c6_core::TechKind::Machinery.index())
-    });
+    {
+        w.grant_tech(ROME, c6_core::TechKind::Machinery)
+    };
     let science = |s: &GameState| {
         economy::envoys::Schedule::new(r, s, ROME)
             .yields(r, s.cities().get(id).unwrap(), None)
@@ -264,11 +264,9 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     w.set_terrain(plot, c6_rules::Terrain::Desert, false);
     w.set_feature(plot, c6_rules::Feature::None);
     w.set_resource(plot, ResourceKind::NONE);
-    w.edit_player_facts(ROME, |facts| {
-        facts
-            .techs
-            .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index())
-    });
+    {
+        w.grant_tech(ROME, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap())
+    };
     let item = Wonder {
         kind: WonderKind::Pyramids,
         plot,
@@ -408,11 +406,9 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
         kind: WonderKind::Pyramids,
         plot: plots[1],
     };
-    w.edit_player_facts(CHINA, |facts| {
-        facts
-            .techs
-            .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index())
-    });
+    {
+        w.grant_tech(CHINA, r.wonder(WonderKind::Pyramids).prereq_tech.unwrap())
+    };
     queue(&mut w, city, repair, false);
     assert_eq!(price(w.state(), city, repair), 5500);
     let roster = w.state().players().get(CHINA).unwrap().units.clone();

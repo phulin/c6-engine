@@ -361,7 +361,7 @@ mod appeal_tests {
                 let wonder = r.wonders.iter().find(|w| w.bridge).unwrap();
                 w.complete_wonder(wonder.kind, city, PlotId::new(45));
             }
-            w.edit_player_facts(actor, |facts| facts.era = era);
+            w.set_era(actor, era);
             let site = PlotId::new(56);
             for p in w.state().board().geometry().neighbors_raw(site) {
                 if p != center {

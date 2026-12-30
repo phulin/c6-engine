@@ -1,0 +1,496 @@
+use super::WorldMut;
+use c6_core::{BitMask128, CityId, CivicKind, PlayerId, TechKind};
+use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
+impl WorldMut<'_> {
+    pub fn set_techs(&mut self, player: PlayerId, known: BitMask128) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.set_techs(known);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn grant_tech(&mut self, player: PlayerId, tech: TechKind) -> bool {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return false;
+        };
+        let changed = p.facts.techs.insert(tech.index());
+        if changed {
+            self.refresh_player_effects(player);
+        }
+        changed
+    }
+
+    pub fn set_civics(&mut self, player: PlayerId, known: BitMask128) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.set_civics(known);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn grant_civic(&mut self, player: PlayerId, civic: CivicKind) -> bool {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return false;
+        };
+        let changed = p.facts.civics.insert(civic.index());
+        if changed {
+            self.refresh_player_effects(player);
+        }
+        changed
+    }
+
+    pub fn set_era(&mut self, player: PlayerId, era: Era) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.era = era;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_leader(&mut self, player: PlayerId, leader: Option<Leader>) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.leader = leader;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_capital(&mut self, player: PlayerId, city: CityId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.capital = city;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_pantheon(&mut self, player: PlayerId, belief: Option<c6_core::BeliefId>) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.pantheon = belief;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_religion(&mut self, player: PlayerId, religion: Option<c6_core::ReligionId>) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.religion = religion;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_age(&mut self, player: PlayerId, age: Age) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        let old = p.facts.ages.age;
+        p.facts.ages.age = age;
+        self.refresh_player_effects(player);
+        if old != age {
+            self.refresh_age_opinions(player);
+        }
+    }
+
+    pub fn change_era_score(&mut self, player: PlayerId, delta: u32) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.era_score = p.facts.ages.era_score.saturating_add(delta);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn remove_civic(&mut self, player: PlayerId, civic: CivicKind) -> bool {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return false;
+        };
+        let changed = p.facts.civics.remove(civic.index());
+        if changed {
+            self.refresh_player_effects(player);
+        }
+        changed
+    }
+
+    pub fn set_era_score(&mut self, player: PlayerId, score: u32) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.era_score = score;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_dedication(&mut self, player: PlayerId, dedication: Dedication) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.dedications.insert(dedication as usize);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn clear_dedications(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.dedications = Default::default();
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn decrement_dedication_choice(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.dedication_choices = p.facts.ages.dedication_choices.saturating_sub(1);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_era_start_shift(&mut self, player: PlayerId, shift: i32) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.era_start_shift = shift;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_age_threshold_adjustment(&mut self, player: PlayerId, adjustment: i16) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.age_threshold_adjustment = adjustment;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn adjust_age_threshold(&mut self, player: PlayerId, adjustment: i16) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.age_threshold_adjustment = p
+                .facts
+                .ages
+                .age_threshold_adjustment
+                .saturating_add(adjustment);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_era_start_score(&mut self, player: PlayerId, score: u32) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.era_start_score = score;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn set_dedication_choices(&mut self, player: PlayerId, choices: u8) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.dedication_choices = choices;
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn choose_dedication(&mut self, player: PlayerId, dedication: Dedication) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.dedications.insert(dedication as usize);
+            p.facts.ages.dedication_choices = p.facts.ages.dedication_choices.saturating_sub(1);
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn snapshot_era_scores(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.previous_scores = [p.facts.ages.scores(), p.facts.ages.previous_scores[0]];
+            self.refresh_player_effects(player);
+        }
+    }
+
+    pub fn advance_player_age(&mut self, player: PlayerId, age: Age, cities: usize, choices: u8) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            let old = p.facts.ages.age;
+            let a = &mut p.facts.ages;
+            a.era_start_shift = cities.saturating_sub(1) as i32;
+            a.age = age;
+            a.era_start_score = a.previous_scores[0].total;
+            a.age_threshold_adjustment += match age {
+                Age::Dark => -5,
+                Age::Golden | Age::Heroic => 5,
+                Age::Normal => 0,
+            };
+            a.dedications = Default::default();
+            a.dedication_choices = choices.min(if age == Age::Heroic { 3 } else { 1 });
+            self.refresh_player_effects(player);
+            if old != age {
+                self.refresh_age_opinions(player);
+            }
+        }
+    }
+
+    pub fn end_player_age(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            let old = p.facts.ages.age;
+            p.facts.ages.dedications = Default::default();
+            p.facts.ages.age = Age::Normal;
+            self.refresh_player_effects(player);
+            if old != Age::Normal {
+                self.refresh_age_opinions(player);
+            }
+        }
+    }
+
+    pub fn record_park_created(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.facts.ages.has_created_park = true;
+            self.refresh_player_effects(player);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct GovernorPosting {
+    merchant_post: CityId,
+    growth: Option<CityId>,
+    protected: Option<CityId>,
+    ambassador: Option<(CityId, i32, u8)>,
+}
+
+impl WorldMut<'_> {
+    pub(super) fn governor_posting(&self, player: PlayerId) -> Option<GovernorPosting> {
+        let p = self.state.players.get(player)?;
+        use GovernorPromotion::{
+            Affluence, CitadelOfGod, ForeignInvestor, RenewableEnergy, SurplusLogistics,
+        };
+        let merchant_post = p.facts.governor_assignments[RenewableEnergy.governor() as usize];
+        let growth_city = p.facts.governor_assignments[SurplusLogistics.governor() as usize];
+        let protected_city = p.facts.governor_assignments[CitadelOfGod.governor() as usize];
+        let imports = p.facts.governors.earned[GovernorKind::Amani as usize]
+            & (Affluence.bit() | ForeignInvestor.bit());
+        Some(GovernorPosting {
+            merchant_post,
+            growth: p
+                .has_established_promotion(growth_city, SurplusLogistics)
+                .then_some(growth_city),
+            protected: p
+                .has_established_promotion(protected_city, CitadelOfGod)
+                .then_some(protected_city),
+            ambassador: p
+                .ambassador()
+                .map(|(city, multiplier)| (city, multiplier, imports)),
+        })
+    }
+
+    pub(super) fn finish_governor_change(
+        &mut self,
+        player: PlayerId,
+        before: GovernorPosting,
+    ) -> bool {
+        let Some(p) = self.state.players.get(player) else {
+            return false;
+        };
+        let after = self.governor_posting(player).unwrap();
+        let lost_growth = before.growth.filter(|city| after.growth != Some(*city));
+        let lost_protection = before
+            .protected
+            .filter(|city| after.protected != Some(*city));
+        let merchant_moved = before.merchant_post
+            != p.facts.governor_assignments[GovernorPromotion::RenewableEnergy.governor() as usize];
+        if merchant_moved
+            && self
+                .state
+                .cities
+                .get(before.merchant_post)
+                .is_some_and(|c| !c.pending_renewables.is_empty())
+        {
+            if let Some(c) = self.state.cities.get_mut(before.merchant_post) {
+                c.pending_renewables.clear();
+            }
+            self.state.refresh_city(before.merchant_post);
+        }
+        if let Some(city) = lost_protection
+            && self
+                .state
+                .cities
+                .get(city)
+                .is_some_and(|c| c.inherited_religion.protected)
+        {
+            if let Some(c) = self.state.cities.get_mut(city) {
+                c.inherited_religion.protected = false;
+            }
+            self.state.refresh_city(city);
+        }
+        if let Some(city) = lost_growth {
+            if let Some(c) = self.state.cities.get_mut(city) {
+                c.growth_rounding_q8 -= 1;
+            }
+            self.state.refresh_city(city);
+        }
+        self.refresh_player_effects(player);
+        if before.ambassador == after.ambassador {
+            return false;
+        }
+        let mut previous = None;
+        for (city, ..) in [before.ambassador, after.ambassador].into_iter().flatten() {
+            if let Some(c) = self.state.cities.get(city)
+                && c.owner != player
+                && previous != Some(c.owner)
+            {
+                self.state.waypoints.clear();
+                self.runtime
+                    .changes
+                    .diplomacy_changed(&mut self.state.derived, player, c.owner);
+                previous = Some(c.owner);
+            }
+        }
+        true
+    }
+
+    pub fn set_governor_assignment(
+        &mut self,
+        player: PlayerId,
+        governor: GovernorKind,
+        city: CityId,
+    ) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        self.state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governor_assignments[governor as usize] = city;
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn set_governor_earned(&mut self, player: PlayerId, governor: GovernorKind, earned: u8) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        self.state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .earned[governor as usize] = earned;
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn set_governor_promotion(
+        &mut self,
+        player: PlayerId,
+        governor: GovernorKind,
+        promotion: GovernorPromotion,
+        enabled: bool,
+    ) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        let bits = &mut self
+            .state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .earned[governor as usize];
+        if enabled {
+            *bits |= promotion.bit();
+        } else {
+            *bits &= !promotion.bit();
+        }
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn add_governor_earned_bits(&mut self, player: PlayerId, governor: GovernorKind, bits: u8) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        self.state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .earned[governor as usize] |= bits;
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn add_governor_site(
+        &mut self,
+        player: PlayerId,
+        governor: GovernorKind,
+        city: CityId,
+        turns: u8,
+    ) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        self.state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .sites
+            .push((governor, city, turns));
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn ensure_governor_site(
+        &mut self,
+        player: PlayerId,
+        governor: GovernorKind,
+        city: CityId,
+        turns: u8,
+    ) {
+        if self.state.players.get(player).is_some_and(|p| {
+            p.facts
+                .governors
+                .sites
+                .iter()
+                .any(|site| site.0 == governor)
+        }) {
+            return;
+        }
+        self.add_governor_site(player, governor, city, turns);
+    }
+
+    pub fn set_governor_site_turns(&mut self, player: PlayerId, governor: GovernorKind, turns: u8) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        if let Some(site) = self
+            .state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .sites
+            .iter_mut()
+            .find(|site| site.0 == governor)
+        {
+            site.2 = turns;
+        }
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn set_first_governor_site_turns(&mut self, player: PlayerId, turns: u8) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        if let Some(site) = self
+            .state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .sites
+            .first_mut()
+        {
+            site.2 = turns;
+        }
+        self.finish_governor_change(player, before);
+    }
+
+    pub fn set_governor_neutralized(
+        &mut self,
+        player: PlayerId,
+        governor: GovernorKind,
+        turns: u8,
+    ) {
+        let Some(before) = self.governor_posting(player) else {
+            return;
+        };
+        self.state
+            .players
+            .get_mut(player)
+            .unwrap()
+            .facts
+            .governors
+            .neutralized[governor as usize] = turns;
+        self.finish_governor_change(player, before);
+    }
+}

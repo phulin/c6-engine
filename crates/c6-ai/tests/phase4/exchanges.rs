@@ -574,9 +574,9 @@ fn babylon_writing_keeps_its_origin_but_printing_follows_the_new_owner() {
         let a = found(w, A, 3);
         let b = found(w, B, 17);
         w.set_met(A, B);
-        w.edit_player_facts(B, |facts| {
-            facts.techs.insert(c6_core::TechKind::Printing.index())
-        });
+        {
+            w.grant_tech(B, c6_core::TechKind::Printing)
+        };
         (
             a,
             b,

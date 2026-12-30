@@ -153,11 +153,11 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
         w.transfer_city(china, A);
         w.edit_city(china, |c| c.occupied = true);
         let g = GovernorKind::Moksha;
-        w.edit_governors(A, |gov, posts| {
-            posts[g as usize] = china;
-            gov.earned[g as usize] = 1 | GovernorPromotion::PatronSaint.bit();
-            gov.sites.push((g, china, g.turns_to_establish()));
-        });
+        {
+            w.set_governor_assignment(A, g, china);
+            w.set_governor_earned(A, g, 1 | GovernorPromotion::PatronSaint.bit());
+            w.add_governor_site(A, g, china, g.turns_to_establish());
+        };
         let wonder = r
             .wonders
             .iter()

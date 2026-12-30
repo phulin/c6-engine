@@ -30,9 +30,9 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
     let r = stock_rules();
     let (mut sim, city) = duel(|w, rome, _| {
         for project in r.projects.iter().filter(|p| p.weapon.is_some()) {
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(project.prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, project.prereq_tech.unwrap());
+            };
         }
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Uranium.index()] = 30;

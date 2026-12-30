@@ -41,10 +41,10 @@ fn setup() -> (Simulator, CityId) {
         found(w, C, 20);
         w.add_city_building(city, d.museum);
         w.edit_player(A, |player| player.set_gold(1_000_000));
-        w.edit_player_facts(A, |facts| facts.civics.insert(d.history.index()));
-        w.edit_age(A, |a| {
-            a.dedications.insert(Dedication::WishYouWereHere as usize);
-        });
+        w.grant_civic(A, d.history);
+        {
+            w.set_dedication(A, Dedication::WishYouWereHere);
+        };
         site(w, 3, A, false);
         site(w, 11, B, false);
         site(w, 10, C, false);
@@ -305,7 +305,7 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let mut state = sim.state().clone();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
-    w.edit_player_facts(A, |facts| facts.civics.insert(d.heritage.index()));
+    w.grant_civic(A, d.heritage);
     w.set_war(A, B, true);
     sim = Simulator::from_snapshot(state);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -625,24 +625,23 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
             p.discovered.insert(plot(x).index());
         }
     });
-    w.edit_player_facts(B, |facts| {
-        facts.civics.insert(r.border_civic.unwrap().index())
-    });
+    {
+        w.grant_civic(B, r.border_civic.unwrap())
+    };
     spawn(&mut w, C, UnitKind::Warrior, 10);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3)]);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     w.set_war(A, B, true);
-    w.edit_player_facts(A, |facts| {
-        facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
-    });
+    {
+        w.grant_tech(A, c6_core::TechKind::Shipbuilding)
+    };
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut log)
-        .edit_player_facts(A, |facts| facts.civics.insert(d.heritage.index()));
+        .world_mut(&mut log).grant_civic(A, d.heritage);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11), plot(13)]);
 }

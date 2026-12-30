@@ -74,9 +74,9 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 w.edit_player(A, |p| {
                     p.set_gold(50000);
                 });
-                w.edit_player_facts(A, |p| {
-                    p.techs.insert(TechKind::IronWorking.index());
-                });
+                {
+                    w.grant_tech(A, TechKind::IronWorking);
+                };
                 w.edit_player(A, |p| {
                     p.strategic_stock[ResourceKind::Iron.index()] = 20;
                 });
@@ -137,9 +137,9 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         w.edit_player(A, |p| {
             p.set_gold(100000);
         });
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(next.prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, next.prereq_tech.unwrap());
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
         });
@@ -174,9 +174,9 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
             w.edit_player(A, |player| {
                 player.set_gold(50000);
             });
-            w.edit_player_facts(A, |player| {
-                player.techs.insert(TechKind::IronWorking.index());
-            });
+            {
+                w.grant_tech(A, TechKind::IronWorking);
+            };
             w.edit_player(A, |player| {
                 player.strategic_stock[ResourceKind::Iron.index()] = 20;
             });

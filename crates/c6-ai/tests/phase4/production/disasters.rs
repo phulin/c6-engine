@@ -175,7 +175,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             let id = w.state().board().district(plot(1)).unwrap();
             w.edit_district(id, |d| d.pillaged = breached);
             if egypt {
-                w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Cleopatra));
+                w.set_leader(A, Some(Leader::Cleopatra));
             }
             w.set_improvement(plot(3), ImprovementKind::Farm);
             w.edit_climate(|climate| climate.phase = 4);
@@ -306,11 +306,11 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
             if protected {
                 let promotion = c6_rules::GovernorPromotion::ReinforcedMaterials;
                 let g = promotion.governor();
-                w.edit_governors(A, |gov, assignments| {
-                    gov.earned[g as usize] = 1 | promotion.bit();
-                    assignments[g as usize] = city;
-                    gov.sites.push((g, city, g.turns_to_establish()));
-                });
+                {
+                    w.set_governor_earned(A, g, 1 | promotion.bit());
+                    w.set_governor_assignment(A, g, city);
+                    w.add_governor_site(A, g, city, g.turns_to_establish());
+                };
             }
             (city, spawn(w, A, UnitKind::Warrior, 3))
         });

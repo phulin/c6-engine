@@ -8,9 +8,9 @@ const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
-    w.edit_player_facts(host, |facts| {
-        facts.civics.insert(CivicKind::EarlyEmpire.index())
-    });
+    {
+        w.grant_civic(host, CivicKind::EarlyEmpire)
+    };
 }
 fn foreign(s: &GameState, unit: UnitId, host: PlayerId) -> bool {
     s.board().owner(s.units().get(unit).unwrap().plot) == Some(host)
@@ -421,9 +421,9 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
                         .kind,
                 );
             });
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(card.prereq_civic.unwrap().index());
-            });
+            {
+                w.grant_civic(A, card.prereq_civic.unwrap());
+            };
             w.edit_player(A, |p| {
                 p.set_gold(1_000_000);
             });
@@ -653,9 +653,9 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
                 w.set_war(A, B, true);
                 w.set_turn(12);
             }
-            w.edit_player_facts(A, |facts| {
-                facts.techs.insert(r.embark_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(A, r.embark_tech.unwrap())
+            };
             w.set_terrain(plot(11), Terrain::Coast, false);
             let guard = spawn(w, A, UnitKind::Warrior, 11);
             w.edit_unit(guard, |u| {

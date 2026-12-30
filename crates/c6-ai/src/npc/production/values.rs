@@ -742,9 +742,9 @@ mod assaults {
             with_city(
                 |w, actor, city| {
                     if masonry {
-                        w.edit_player_facts(actor, |facts| {
-                            facts.techs.insert(c6_core::TechKind::Masonry.index())
-                        });
+                        {
+                            w.grant_tech(actor, c6_core::TechKind::Masonry)
+                        };
                     }
                     w.edit_city(city, |c| c.production_overflow = overflow);
                 },
@@ -771,9 +771,9 @@ mod assaults {
     fn retained_reinforcement_must_still_be_available_and_match_the_request() {
         with_city(
             |w, actor, _| {
-                w.edit_player_facts(actor, |facts| {
-                    facts.techs.insert(c6_core::TechKind::Masonry.index())
-                });
+                {
+                    w.grant_tech(actor, c6_core::TechKind::Masonry)
+                };
             },
             |eval| {
                 let request = |previous| {

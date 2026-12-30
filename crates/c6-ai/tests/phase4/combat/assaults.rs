@@ -241,11 +241,11 @@ fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
                     },
                 });
             }
-            w.edit_governors(C, |gov, posts| {
-                posts[Victor as usize] = home;
-                gov.earned[Victor as usize] = 1 | GarrisonCommander.bit();
-                gov.sites.push((Victor, home, Victor.turns_to_establish()));
-            });
+            {
+                w.set_governor_assignment(C, Victor, home);
+                w.set_governor_earned(C, Victor, 1 | GarrisonCommander.bit());
+                w.add_governor_site(C, Victor, home, Victor.turns_to_establish());
+            };
             w.claim_plot_for_city(home, plot(7));
             economy::complete_item(w, city, Building(BuildingKind::AncientWalls));
             economy::complete_item(

@@ -108,7 +108,7 @@ fn passed_claim() -> Simulator {
         view(&sim, ROME).game_speed(),
     )
     .1;
-    w.edit_age(ROME, |ages| ages.era_score = golden - 5);
+    w.set_era_score(ROME, golden - 5);
     w.change_person_points(ROME, Scientist, 4800);
     w.change_person_points(QIN, Scientist, 5900);
     w.add_city_building(view(&sim, QIN).player().capital, BuildingKind::Library);

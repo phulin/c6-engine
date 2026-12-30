@@ -55,13 +55,13 @@ fn setup() -> GameState {
                 fraction: 0,
             })
         });
-        w.edit_player_facts(owner, |p| {
+        {
             for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
-                p.civics.insert(civic.kind.index());
+                w.grant_civic(owner, civic.kind);
             }
-            p.civics.insert(CivicKind::CivilService.index());
-            p.civics.insert(CivicKind::CodeOfLaws.index());
-        });
+            w.grant_civic(owner, CivicKind::CivilService);
+            w.grant_civic(owner, CivicKind::CodeOfLaws);
+        };
         w.edit_player(owner, |p| {
             p.active_policies_mut()
                 .extend([PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
@@ -105,9 +105,9 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
-        w.edit_player_facts(owner, |facts| {
-            facts.techs.insert(TechKind::Printing.index())
-        });
+        {
+            w.grant_tech(owner, TechKind::Printing)
+        };
         w.set_representation(
             owner,
             target,

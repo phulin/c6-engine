@@ -399,10 +399,10 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
         found(w, B, 21);
         w.set_active_player(C);
         {
-            w.edit_player_facts(C, |p| {
-                p.techs.insert(TechKind::AnimalHusbandry.index());
-                p.techs.insert(TechKind::Mining.index());
-            });
+            {
+                w.grant_tech(C, TechKind::AnimalHusbandry);
+                w.grant_tech(C, TechKind::Mining);
+            };
             w.edit_player(C, |p| {
                 p.set_current_tech(Some(TechKind::Pottery));
             });

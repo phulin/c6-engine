@@ -34,10 +34,9 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
             if extract {
                 w.set_resource(plot(2), ResourceKind::Coal);
             }
-            w.edit_player_facts(A, |p| {
-                p.techs
-                    .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Coal.index()] = coal;
                 p.strategic_stock[ResourceKind::Oil.index()] = oil;
@@ -154,13 +153,12 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
             let city = if host_bonus { host } else { remote };
             let promotion = GovernorPromotion::Industrialist;
             let g = promotion.governor();
-            w.edit_governors(A, |gov, assignments| {
-                gov.earned[g as usize] = 1 | promotion.bit();
-                assignments[g as usize] = city;
+            {
+                w.set_governor_earned(A, g, 1 | promotion.bit());
+                w.set_governor_assignment(A, g, city);
 
-                gov.sites
-                    .push((g, city, g.turns_to_establish() - u8::from(!established)));
-            });
+                w.add_governor_site(A, g, city, g.turns_to_establish() - u8::from(!established));
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Coal.index()] = 1;
             });
@@ -206,11 +204,11 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
         w.add_city_building(last, BuildingKind::ResearchLab);
         let promotion = GovernorPromotion::Industrialist;
         let g = promotion.governor();
-        w.edit_governors(A, |gov, assignments| {
-            gov.earned[g as usize] = 1 | promotion.bit();
-            assignments[g as usize] = first;
-            gov.sites.push((g, first, g.turns_to_establish()));
-        });
+        {
+            w.set_governor_earned(A, g, 1 | promotion.bit());
+            w.set_governor_assignment(A, g, first);
+            w.add_governor_site(A, g, first, g.turns_to_establish());
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Coal.index()] = 2;
         });

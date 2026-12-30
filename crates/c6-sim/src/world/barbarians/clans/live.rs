@@ -391,9 +391,9 @@ mod tests {
                 steal(&mut w, BARB, id);
             }
         }
-        w.edit_player_facts(major, |facts| {
-            facts.techs.insert(c6_core::TechKind::Masonry.index())
-        });
+        {
+            w.grant_tech(major, c6_core::TechKind::Masonry)
+        };
         world::barbarians::activate_research(&mut w, BARB);
         let calls = w.state().rng().gameplay.call_count();
         steal(&mut w, BARB, id);

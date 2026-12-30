@@ -446,7 +446,7 @@ fn record_event(
         world.edit_player(actor, |player| player.tourism.first_concert = Some(debut));
     }
     if matches!(moment, Moment::Park { .. }) {
-        world.edit_age(actor, |p| p.has_created_park = true);
+        world.record_park_created(actor);
     }
     if let Some((person, plot, kind)) = recruitment {
         let state = world.state();
@@ -547,9 +547,7 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
             .get(id)
             .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            world.edit_age(id, |a| {
-                a.previous_scores = [a.scores(), a.previous_scores[0]]
-            });
+            world.snapshot_era_scores(id);
         }
     }
     let ages: Vec<_> = world
@@ -578,20 +576,7 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
     for &(id, age) in &ages {
         super::government::expire_dedications(world, id);
         let cities = world.state().players().get(id).unwrap().cities.len();
-        world.edit_age(id, |p| {
-            // All other per-era shifts (government, amenities and research)
-            // are zero in stock XP2 beyond the initial Ancient adjustment.
-            p.era_start_shift = cities.saturating_sub(1) as i32;
-            p.age = age;
-            p.era_start_score = p.previous_scores[0].total;
-            p.age_threshold_adjustment += match age {
-                Age::Dark => -5,
-                Age::Golden | Age::Heroic => 5,
-                Age::Normal => 0,
-            };
-            p.dedications = Default::default();
-            p.dedication_choices = options.min(if age == Age::Heroic { 3 } else { 1 });
-        });
+        world.advance_player_age(id, age, cities, options);
     }
     // Golden callbacks see the new age and no previous dedications.
     // The world-era change itself follows all personal transitions.
@@ -618,10 +603,7 @@ pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
             super::government::expire_dedications(world, id);
-            world.edit_age(id, |p| {
-                p.dedications = Default::default();
-                p.age = Age::Normal;
-            });
+            world.end_player_age(id);
         }
     }
 }

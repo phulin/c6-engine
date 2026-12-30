@@ -7,9 +7,9 @@ use c6_sim::{modifiers::Evaluation, movement};
 fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
-    w.edit_player_facts(A, |p| {
-        p.leader = Some(Leader::Dido);
-    });
+    {
+        w.set_leader(A, Some(Leader::Dido));
+    };
     w.edit_player(A, |p| {
         p.unique_units.insert(leader.unit(UnitKind::Galley).index());
         p.unique_districts
@@ -192,7 +192,7 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
     ] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
+            w.grant_tech(A, TechKind::Sailing);
             w.edit_city(city, |c| c.population = 3);
             port(w, city, 3, pillaged);
         });
@@ -244,7 +244,7 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
     for pillaged in [false, true] {
         let (mut sim, city) = setup(|w, city| {
             dido(w);
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+            w.grant_tech(A, TechKind::Writing);
             w.edit_city(city, |c| c.population = 5);
             economy::complete_item(
                 w,
@@ -289,9 +289,9 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         found(w, A, 2);
         found(w, B, 17);
         dido(w);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(TechKind::Shipbuilding.index())
-        });
+        {
+            w.grant_tech(A, TechKind::Shipbuilding)
+        };
         w.set_terrain(plot(7), Terrain::Coast, false);
         spawn(w, A, UnitKind::Settler, 6)
     });

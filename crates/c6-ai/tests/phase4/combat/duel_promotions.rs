@@ -296,9 +296,9 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
                 u.hp = 60;
                 u.xp = 150;
             });
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(c6_core::CivicKind::Nationalism.index())
-            });
+            {
+                w.grant_civic(A, c6_core::CivicKind::Nationalism)
+            };
             intelligence(w);
             (a, b, k)
         });
@@ -354,9 +354,9 @@ fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops(
             }
         });
         intelligence(w);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(r.unit(spec).prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, r.unit(spec).prereq_tech.unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_gold(200_000);
         });

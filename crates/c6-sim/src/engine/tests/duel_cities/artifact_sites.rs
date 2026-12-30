@@ -24,8 +24,8 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    w.edit_player_facts(ROME, |facts| facts.era = Era::Modern);
-    w.edit_player_facts(CHINA, |facts| facts.era = Era::Medieval);
+    w.set_era(ROME, Era::Modern);
+    w.set_era(CHINA, Era::Medieval);
     let mut targets = vec![];
     for (water, kind) in [(false, UnitKind::Warrior), (true, UnitKind::Galley)] {
         let b = w.state().board();
@@ -274,10 +274,10 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     let relic = w.state().cities().get(city).unwrap().works[3];
     assert_eq!(relic.slot.venue, Venue::Building(gallery));
     w.remove_unit(apostle);
-    w.edit_age(ROME, |a| {
-        a.dedications.insert(PenBrushAndVoice as usize);
-        a.dedications.insert(WishYouWereHere as usize);
-    });
+    {
+        w.set_dedication(ROME, PenBrushAndVoice);
+        w.set_dedication(ROME, WishYouWereHere);
+    };
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     let before = w

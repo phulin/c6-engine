@@ -10,9 +10,9 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        w.edit_player_facts(actor, |p| {
-            p.leader = Some(leader);
-        });
+        {
+            w.set_leader(actor, Some(leader));
+        };
         w.edit_player(actor, |p| {
             p.set_human_difficulty(Some(Difficulty::Prince));
             p.set_government(GovernmentKind::ClassicalRepublic);

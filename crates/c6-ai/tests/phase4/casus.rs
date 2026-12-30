@@ -88,7 +88,7 @@ fn canada_bans_surprise_in_both_directions_including_minor_targets() {
     for owner in [A, B] {
         let mut sim = pair(|w| {
             w.set_met(A, C);
-            w.edit_player_facts(owner, |facts| facts.leader = Some(Leader::Laurier));
+            w.set_leader(owner, Some(Leader::Laurier));
         });
         assert!(!view(&sim).can_declare_war(B));
         assert_eq!(view(&sim).can_declare_war(C), owner != A);
@@ -116,12 +116,12 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
         (Age::Heroic, true, true),
     ] {
         let mut sim = pair(|w| {
-            w.edit_player_facts(A, |p| {
-                p.ages.age = age;
+            {
+                w.set_age(A, age);
                 if dedication {
-                    p.ages.dedications.insert(Dedication::ToArms as usize);
+                    w.set_dedication(A, Dedication::ToArms);
                 }
-            })
+            }
         });
         assert!(sim.execute(A, war(GoldenAge)).is_err());
         sim.execute(
@@ -162,12 +162,12 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
                 found(w, A, 7);
             }
             spawn(w, A, UnitKind::Warrior, 3);
-            w.edit_player_facts(A, |p| {
+            {
                 if leader {
-                    p.leader = Some(Leader::Chandragupta);
+                    w.set_leader(A, Some(Leader::Chandragupta));
                 }
-                p.civics.insert(CivicKind::MilitaryTraining.index());
-            });
+                w.grant_civic(A, CivicKind::MilitaryTraining);
+            };
         });
         sim.execute(
             A,
@@ -209,11 +209,11 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
             w.edit_player(A, |p| {
                 p.set_government(gov("democracy"));
             });
-            w.edit_player_facts(A, |p| {
-                p.era = era;
-                p.civics.insert(CivicKind::Nationalism.index());
-                p.civics.insert(CivicKind::Ideology.index());
-            });
+            {
+                w.set_era(A, era);
+                w.grant_civic(A, CivicKind::Nationalism);
+                w.grant_civic(A, CivicKind::Ideology);
+            };
         });
         sim.execute(
             A,
@@ -233,9 +233,9 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
 fn protectorate_needs_actual_suzerainty_and_an_active_attack() {
     for (envoys, war_on_minor) in [(2, true), (3, true), (3, false)] {
         let mut sim = pair(|w| {
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::DefensiveTactics.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::DefensiveTactics)
+            };
             w.set_met(A, C);
             w.add_envoys(A, C, envoys);
             if war_on_minor {
@@ -280,10 +280,10 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
                     ..Default::default()
                 },
             });
-            w.edit_player_facts(A, |p| {
-                p.leader = Some(Leader::RobertTheBruce);
-                p.civics.insert(CivicKind::DefensiveTactics.index());
-            });
+            {
+                w.set_leader(A, Some(Leader::RobertTheBruce));
+                w.grant_civic(A, CivicKind::DefensiveTactics);
+            };
         });
         assert!(!c6_sim::diplomacy::statements::can_denounce(
             sim.state(),
@@ -336,10 +336,10 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
             w.edit_player(A, |p| {
                 p.diplomatic_favor = 30;
             });
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(CivicKind::DiplomaticService.index());
-                p.civics.insert(CivicKind::EarlyEmpire.index());
-            });
+            {
+                w.grant_civic(A, CivicKind::DiplomaticService);
+                w.grant_civic(A, CivicKind::EarlyEmpire);
+            };
         }
         [6, 11, 16].map(|x| {
             found(w, A, x);

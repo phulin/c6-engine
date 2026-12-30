@@ -75,15 +75,13 @@ fn stage<T>(
         BuildingKind::MedievalWalls,
         BuildingKind::RenaissanceWalls,
     ];
-    w.edit_player_facts(B, |facts| {
-        facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
-    });
+    {
+        w.grant_tech(B, c6_core::TechKind::BronzeWorking)
+    };
     for wall in walls {
-        w.edit_player_facts(B, |facts| {
-            facts
-                .techs
-                .insert(r.building(wall).prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(B, r.building(wall).prereq_tech.unwrap())
+        };
     }
     economy::complete_item(&mut w, city, Building(walls[0]));
     economy::complete_item(

@@ -510,9 +510,9 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
         let home = v.own_city(v.player().capital).unwrap();
         let mut slingers = Vec::new();
         let mut sim = edit(&war, |w| {
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(c6_core::TechKind::Archery.index());
-            });
+            {
+                w.grant_tech(actor, c6_core::TechKind::Archery);
+            };
             w.edit_player(actor, |p| {
                 p.set_gold(0);
             });

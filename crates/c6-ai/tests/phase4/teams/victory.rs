@@ -21,9 +21,9 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
                 spawn(w, A, UnitKind::Settler, 3),
                 spawn(w, B, UnitKind::Settler, 15),
             ];
-            w.edit_player_facts(B, |facts| {
-                facts.techs.insert(c6_core::TechKind::Archery.index())
-            });
+            {
+                w.grant_tech(B, c6_core::TechKind::Archery)
+            };
             units
         });
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());

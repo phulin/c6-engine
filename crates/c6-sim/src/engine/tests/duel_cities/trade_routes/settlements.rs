@@ -111,11 +111,11 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let destination = capital(w.state(), ROME);
-    w.edit_governors(ROME, |gov, posts| {
-        posts[Magnus as usize] = destination;
-        gov.earned[Magnus as usize] = 1 | SurplusLogistics.bit();
-        gov.sites.push((Magnus, destination, 5));
-    });
+    {
+        w.set_governor_assignment(ROME, Magnus, destination);
+        w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
+        w.add_governor_site(ROME, Magnus, destination, 5);
+    };
     let k = r
         .wonders
         .iter()

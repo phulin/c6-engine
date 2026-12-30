@@ -225,13 +225,13 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 3);
         let two = found(w, A, 11);
-        w.edit_age(A, |a| {
-            a.dedications.insert(Dedication::Monumentality as usize);
-        });
         {
-            w.edit_player_facts(A, |p| {
-                p.leader = Some(Leader::Seondeok);
-            });
+            w.set_dedication(A, Dedication::Monumentality);
+        };
+        {
+            {
+                w.set_leader(A, Some(Leader::Seondeok));
+            };
             w.edit_player(A, |p| {
                 p.unique_districts.insert(kind.index());
             });
@@ -371,9 +371,9 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
                 .production
         };
         assert_eq!(production(w), 0);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::BronzeWorking)
+        };
         assert_eq!(production(w), 100);
         w.set_improvement(z, ImprovementKind::Mine);
         assert_eq!(production(w), 200);
@@ -393,7 +393,7 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
     for (leader, n) in [(None, 1), (Some(Leader::Pedro), 3), (Some(Leader::Hojo), 2)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
-            w.edit_player_facts(A, |facts| facts.leader = leader);
+            w.set_leader(A, leader);
             let target = plot(4);
             let mut a = w
                 .state()
@@ -435,10 +435,10 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
         found(w, A, 3);
         found(w, B, 17);
         if let Some(tech) = solar.prereq_tech {
-            w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
+            w.grant_tech(A, tech);
         }
         if let Some(civic) = solar.prereq_civic {
-            w.edit_player_facts(A, |facts| facts.civics.insert(civic.index()));
+            w.grant_civic(A, civic);
         }
         [2, 4].map(|x| {
             w.add_fertility(plot(x), Yields::whole(1, 0, 0, 0, 0, 0));

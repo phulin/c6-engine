@@ -220,7 +220,7 @@ fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     assert!(choices[6].contains(&Quest::Inspiration(CivicKind::Craftsmanship)));
     assert!(choices[7].contains(&Quest::Recruit(GreatPersonClass::Prophet)));
     assert!(!choices[7].contains(&Quest::Recruit(GreatPersonClass::Musician)));
-    w.edit_player_facts(A, |facts| facts.era = Era::Classical);
+    w.set_era(A, Era::Classical);
     let choices = pool(w.state());
     assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
     assert!(choices[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
@@ -452,7 +452,7 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
         A,
         r.leader(Some(c6_rules::Leader::Seondeok)).unwrap(),
     );
-    w.edit_player_facts(A, |facts| facts.era = Era::Renaissance);
+    w.set_era(A, Era::Renaissance);
     let mut options = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
     let units = &mut options[3];
     selection::order_targets(r, units);

@@ -106,11 +106,9 @@ fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
             spawn(w, C, UnitKind::Warrior, 7);
             spawn(w, C, UnitKind::Warrior, 9);
             if urban {
-                w.edit_player_facts(A, |facts| {
-                    facts
-                        .techs
-                        .insert(stock_rules().urban_defenses.unwrap().0.index())
-                });
+                {
+                    w.grant_tech(A, stock_rules().urban_defenses.unwrap().0)
+                };
             }
             (
                 city,

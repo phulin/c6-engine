@@ -360,10 +360,10 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Mining.index());
-            p.techs.insert(TechKind::Pottery.index());
-        });
+        {
+            w.grant_tech(A, TechKind::Mining);
+            w.grant_tech(A, TechKind::Pottery);
+        };
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), ResourceKind::Wheat);
         (
@@ -646,11 +646,11 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         );
         w.add_city_building(city, building("stable"));
         w.set_terrain(plot(1), Terrain::Desert, false);
-        w.edit_player_facts(A, |p| {
+        {
             for t in &rules.techs {
-                p.techs.insert(t.kind.index());
+                w.grant_tech(A, t.kind);
             }
-        });
+        };
         city
     });
     let can = |item| {
@@ -765,17 +765,17 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         found(w, A, 2);
         spawn(w, B, UnitKind::Settler, 20);
         w.set_world_era(Era::Classical);
-        w.edit_player_facts(A, |p| {
-            p.ages.age = Age::Dark;
-        });
+        {
+            w.set_age(A, Age::Dark);
+        };
         w.edit_player(A, |p| {
             p.set_government(gov("monarchy"));
             p.influence_points = 14_500;
         });
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(CivicKind::PoliticalPhilosophy.index());
-            p.civics.insert(civic("suffrage").index());
-        });
+        {
+            w.grant_civic(A, CivicKind::PoliticalPhilosophy);
+            w.grant_civic(A, civic("suffrage"));
+        };
         w.edit_player(A, |p| {
             *p.active_policies_mut() = vec![leader, monasticism];
             p.set_current_civic(Some(civic("ideology")));
@@ -843,9 +843,9 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         w.edit_player(A, |p| {
             p.policy_unlocked_this_turn = true;
         });
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(CivicKind::PoliticalPhilosophy.index());
-        });
+        {
+            w.grant_civic(A, CivicKind::PoliticalPhilosophy);
+        };
         w.edit_player(A, |p| {
             p.set_government(GovernmentKind::Oligarchy);
         });
@@ -978,14 +978,14 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         found(w, B, 18);
         w.edit_city(city, |c| c.population = 12);
         w.set_terrain(plot(2), Terrain::Coast, false);
-        w.edit_player_facts(A, |p| {
+        {
             for t in &rules.techs {
-                p.techs.insert(t.kind.index());
+                w.grant_tech(A, t.kind);
             }
             for c in &rules.civics {
-                p.civics.insert(c.kind.index());
+                w.grant_civic(A, c.kind);
             }
-        });
+        };
         city
     });
     for reserved in [false, true] {

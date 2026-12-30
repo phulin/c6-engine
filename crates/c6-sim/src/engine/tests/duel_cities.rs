@@ -76,9 +76,9 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         let housing = economy::city_housing(r, w.state(), id);
         let before = economy::city_yields(r, w.state(), id);
         if owner == ROME {
-            w.edit_player_facts(owner, |facts| {
-                facts.techs.insert(c6_core::TechKind::Pottery.index())
-            });
+            {
+                w.grant_tech(owner, c6_core::TechKind::Pottery)
+            };
         }
         let item = ProductionItem::Building(building);
         economy::can_produce(r, w.state(), id, item).unwrap();
@@ -307,11 +307,11 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
     let id = capital(&s, ROME);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_governors(ROME, |gov, posts| {
-        posts[Magnus as usize] = id;
-        gov.earned[Magnus as usize] = 1 | SurplusLogistics.bit();
-        gov.sites.push((Magnus, id, 5));
-    });
+    {
+        w.set_governor_assignment(ROME, Magnus, id);
+        w.set_governor_earned(ROME, Magnus, 1 | SurplusLogistics.bit());
+        w.add_governor_site(ROME, Magnus, id, 5);
+    };
     w.edit_city(id, |c| {
         c.weariness_amenities = 2;
         c.loyalty = 75;
@@ -615,9 +615,9 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
     let id = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player_facts(CHINA, |facts| {
-        facts.pantheon = Some(c6_core::BeliefId::ReligiousSettlements)
-    });
+    {
+        w.set_pantheon(CHINA, Some(c6_core::BeliefId::ReligiousSettlements))
+    };
     // 384 ticks short, 358 base, 411 with the 15% bonus.
     w.edit_city(id, |c| c.culture_stored = 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));

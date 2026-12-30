@@ -138,9 +138,9 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
                 w.edit_player(owner, |p| {
                     p.set_gold(100000);
                 });
-                w.edit_player_facts(owner, |p| {
-                    p.techs.insert(c6_core::TechKind::Archery.index());
-                });
+                {
+                    w.grant_tech(owner, c6_core::TechKind::Archery);
+                };
             }
             let unit = spawn(w, A, UnitKind::Slinger, 3);
             w.transfer_unit(unit, B);
@@ -210,7 +210,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
                         .unwrap(),
                 );
             });
-            w.edit_player_facts(A, |p| {
+            {
                 for kind in pairs
                     .map(|(_, k)| k)
                     .into_iter()
@@ -218,13 +218,13 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
                 {
                     let def = r.district(kind);
                     if let Some(tech) = def.prereq_tech {
-                        p.techs.insert(tech.index());
+                        w.grant_tech(A, tech);
                     }
                     if let Some(civic) = def.prereq_civic {
-                        p.civics.insert(civic.index());
+                        w.grant_civic(A, civic);
                     }
                 }
-            });
+            };
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -333,10 +333,9 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             );
             let d = w.state().board().district(plot(13)).unwrap();
             w.transfer_city(city, A);
-            w.edit_player_facts(A, |p| {
-                p.techs
-                    .insert(r.district(kind).prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
+            };
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
                 w.edit_player(A, |p| {
@@ -374,10 +373,9 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
             w.edit_player(A, |p| {
                 p.city_state = Some(c6_rules::CityState::Cahokia);
             });
-            w.edit_player_facts(A, |p| {
-                p.techs
-                    .insert(r.district(kind).prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, r.district(kind).prereq_tech.unwrap());
+            };
             city
         });
         set(

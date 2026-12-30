@@ -17,17 +17,15 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     w.add_city_building(city, BuildingKind::Factory);
     economy::complete_item(w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
-    w.edit_player_facts(owner, |player| {
+    {
         for k in [
             BuildingKind::CoalPowerPlant,
             BuildingKind::OilPowerPlant,
             BuildingKind::NuclearPowerPlant,
         ] {
-            player
-                .techs
-                .insert(r.building(k).prereq_tech.unwrap().index());
+            w.grant_tech(owner, r.building(k).prereq_tech.unwrap());
         }
-    })
+    }
 }
 
 fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {

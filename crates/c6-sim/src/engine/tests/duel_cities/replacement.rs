@@ -151,9 +151,9 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         economy::create_building(&mut w, city, kind);
     }
     w.edit_player(CHINA, |player| player.trade_capacity = 1);
-    w.edit_player_facts(CHINA, |facts| {
-        facts.pantheon = Some(BeliefId::ReligiousSettlements)
-    });
+    {
+        w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements))
+    };
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, site, None);
     works::relic(
         &mut w,
@@ -339,7 +339,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     w.set_war(CHINA, minor, true);
     w.complete_wonder(WonderKind::Pyramids, city, monument);
     economy::wonders::set_damage(&mut w, monument, true);
-    w.edit_player_facts(minor, |facts| facts.techs.insert(TechKind::Masonry.index()));
+    w.grant_tech(minor, TechKind::Masonry);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| {
         c.population = 6;

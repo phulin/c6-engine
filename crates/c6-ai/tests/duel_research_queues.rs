@@ -253,10 +253,10 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
         p.set_techs(techs);
         p.set_civics(civics);
     });
-    w.edit_player_facts(A, |p| {
-        p.techs.insert(t.kind.index());
-        p.civics.insert(c.kind.index());
-    });
+    {
+        w.grant_tech(A, t.kind);
+        w.grant_civic(A, c.kind);
+    };
     s = Simulator::from_snapshot(state);
     s.execute(A, research).unwrap();
     s.execute(A, culture).unwrap();

@@ -38,10 +38,10 @@ impl WorldMut<'_> {
                 self.edit_city(id, |c| c.pending_renewables = pending);
             }
         }
-        self.change_posting(player, |p| {
-            p.governor_titles -= 1;
-
-            p.facts.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
-        });
+        let before = self.governor_posting(player).unwrap();
+        let p = self.state.players.get_mut(player).unwrap();
+        p.governor_titles -= 1;
+        p.facts.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
+        self.finish_governor_change(player, before);
     }
 }

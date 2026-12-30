@@ -66,7 +66,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     let mut w = state.world_mut(&mut context);
     unlock(&mut w);
     w.set_world_era(Era::Industrial);
-    w.edit_player_facts(ROME, |facts| facts.ages.age = c6_rules::Age::Dark);
+    w.set_age(ROME, c6_rules::Age::Dark);
     policy(&mut w, ROME, "elite_forces");
     assert_eq!(bill(w.state()), 0);
     let troops: Vec<_> = plots
@@ -159,7 +159,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
     w.edit_player(ROME, |player| player.set_gold(100000));
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Archery.index()));
+    w.grant_tech(ROME, TechKind::Archery);
     spawn_unit(&mut w, minor, UnitKind::Slinger, plot, None);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());

@@ -14,13 +14,12 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
             let mut w = state.world_mut(&mut context);
             let promotion = c6_rules::GovernorPromotion::BlackMarketeer;
             let g = promotion.governor();
-            w.edit_governors(A, |gov, assignments| {
-                gov.earned[g as usize] = 1 | promotion.bit();
-                assignments[g as usize] = city;
+            {
+                w.set_governor_earned(A, g, 1 | promotion.bit());
+                w.set_governor_assignment(A, g, city);
 
-                gov.sites
-                    .push((g, city, g.turns_to_establish() - u8::from(!established)));
-            });
+                w.add_governor_site(A, g, city, g.turns_to_establish() - u8::from(!established));
+            };
         }
         let mut sim = Simulator::from_snapshot(state);
         assert!(
@@ -97,9 +96,9 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
                 p.set_current_tech(Some(TechKind::Rocketry));
                 p.set_current_civic(Some(r.civics.last().unwrap().kind));
             });
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::IronWorking.index());
-            });
+            {
+                w.grant_tech(A, TechKind::IronWorking);
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Iron.index()] = stock;
             });
@@ -135,17 +134,16 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 w.edit_player(A, |p| {
                     p.set_gold(100_000);
                 });
-                w.edit_player_facts(A, |p| {
-                    p.techs
-                        .insert(r.unit(UnitKind::Infantry).prereq_tech.unwrap().index());
-                    p.techs.insert(TechKind::IronWorking.index());
-                });
+                {
+                    w.grant_tech(A, r.unit(UnitKind::Infantry).prereq_tech.unwrap());
+                    w.grant_tech(A, TechKind::IronWorking);
+                };
                 w.edit_player(A, |p| {
                     p.strategic_stock[ResourceKind::Iron.index()] = 20;
                 });
-                w.edit_player_facts(A, |p| {
-                    p.leader = Some(c6_rules::Leader::Matthias);
-                });
+                {
+                    w.set_leader(A, Some(c6_rules::Leader::Matthias));
+                };
                 if let Some(key) = key {
                     w.edit_player(A, |p| {
                         p.active_policies_mut()

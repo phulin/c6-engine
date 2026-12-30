@@ -131,7 +131,7 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     for p in [farm, campus] {
         climate::coast::claim(&mut w, city, p);
     }
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Writing.index()));
+    w.grant_tech(ROME, TechKind::Writing);
     w.set_improvement(farm, ImprovementKind::Farm);
     w.set_route(farm, RouteTier::Railroad);
     economy::complete_item(
@@ -384,7 +384,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     climate::coast::claim(&mut w, city, plot);
     w.set_feature(plot, c6_rules::Feature::Woods);
     w.set_met(ROME, PlayerId::new(4));
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
+    w.grant_tech(ROME, TechKind::Mining);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
     w.edit_climate(|climate| climate.removed_features = threshold - 2);
@@ -420,9 +420,9 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_resource(plot, ResourceKind::NONE);
     w.set_feature(plot, c6_rules::Feature::None);
-    w.edit_player_facts(ROME, |facts| {
-        facts.civics.insert(r.forest_planting.unwrap().index())
-    });
+    {
+        w.grant_civic(ROME, r.forest_planting.unwrap())
+    };
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;
@@ -499,12 +499,11 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     w.set_improvement(farm, ImprovementKind::Farm);
     let promotion = GovernorPromotion::ReinforcedMaterials;
     let governor = promotion.governor();
-    w.edit_governors(ROME, |gov, assignments| {
-        gov.earned[governor as usize] = 1 | promotion.bit();
-        assignments[governor as usize] = city;
-        gov.sites
-            .push((governor, city, governor.turns_to_establish()));
-    });
+    {
+        w.set_governor_earned(ROME, governor, 1 | promotion.bit());
+        w.set_governor_assignment(ROME, governor, city);
+        w.add_governor_site(ROME, governor, city, governor.turns_to_establish());
+    };
     economy::reconcile_luxury_amenities(&mut w);
     let wheat = |s: &GameState| {
         s.players()

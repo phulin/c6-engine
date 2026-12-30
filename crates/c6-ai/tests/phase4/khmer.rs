@@ -8,9 +8,9 @@ use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 fn khmer(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Jayavarman)).unwrap();
-    w.edit_player_facts(A, |p| {
-        p.leader = Some(leader.leader);
-    });
+    {
+        w.set_leader(A, Some(leader.leader));
+    };
     w.edit_player(A, |p| {
         p.unique_buildings
             .insert(leader.building(BuildingKind::Temple).index());
@@ -39,9 +39,9 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
         khmer(w);
         let city = found(w, A, 3);
         found(w, B, 18);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(r.unit(domrey).prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, r.unit(domrey).prereq_tech.unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_gold(100000);
         });
@@ -114,8 +114,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
     assert_eq!(sim.state().board().city_owner(plot(5)), Some(home));
     let mut baseline = sim.snapshot();
     baseline
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| facts.leader = None);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_leader(A, None);
     let diff =
         economy::city_yields(r, sim.state(), home) - economy::city_yields(r, &baseline, home);
     assert_eq!((diff.faith, diff.food), (200, 300));
@@ -217,16 +216,15 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
                 plot: plot(4),
             },
         );
-        w.edit_player_facts(A, |p| {
-            p.civics
-                .insert(r.building(prasat).prereq_civic.unwrap().index());
-        });
+        {
+            w.grant_civic(A, r.building(prasat).prereq_civic.unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_faith(100000);
         });
-        w.edit_player_facts(A, |p| {
-            p.pantheon = Some(BeliefId::GodOfCraftsmen);
-        });
+        {
+            w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
+        };
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
         w.add_city_building(city, BuildingKind::Shrine);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
@@ -249,11 +247,10 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.population = 20);
     assert_eq!(tourism(&state), base);
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::Flight.index())
-        });
+    {
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, c6_core::TechKind::Flight)
+        };
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -311,9 +308,9 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         let other = found(w, A, 10);
         let foreign = found(w, B, 18);
         w.claim_plot_for_city(home, plot(5));
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(wat.prereq_civic.unwrap().index())
-        });
+        {
+            w.grant_civic(A, wat.prereq_civic.unwrap())
+        };
         assert!(economy::can_produce(r, w.state(), home, item).is_err());
         build(
             w,

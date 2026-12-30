@@ -43,9 +43,9 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(TechKind::AnimalHusbandry.index())
-    });
+    {
+        w.grant_tech(ROME, TechKind::AnimalHusbandry)
+    };
     grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
@@ -54,15 +54,15 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Archery.index()));
+    w.grant_tech(ROME, TechKind::Archery);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 6000);
     w.set_turn(27);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
     w.set_turn(31);
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Mining.index()));
+    w.grant_tech(ROME, TechKind::Mining);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
     w.set_turn(40);
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Pottery.index()));
+    w.grant_tech(ROME, TechKind::Pottery);
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
@@ -96,17 +96,17 @@ fn recorded() {
                 1 => Era::Classical,
                 _ => panic!("unexpected era at {key:?}"),
             });
-            w.edit_age(ROME, |a| {
-                a.age = if poll.dark_age {
+            {
+                w.set_age(ROME, if poll.dark_age {
                     Age::Dark
                 } else {
                     Age::Normal
-                }
-            });
+                })
+            };
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
                 let kind = r.techs.iter().find(|t| t.key == name).unwrap().kind;
-                w.edit_player_facts(ROME, |facts| facts.techs.insert(kind.index()));
+                w.grant_tech(ROME, kind);
             }
             for civic in &poll.civics {
                 let name = civic.strip_prefix("CIVIC_").unwrap().to_ascii_lowercase();
@@ -114,7 +114,7 @@ fn recorded() {
                 if start == 1 {
                     grant_civic(&mut w, ROME, kind);
                 } else {
-                    w.edit_player_facts(ROME, |facts| facts.civics.insert(kind.index()));
+                    w.grant_civic(ROME, kind);
                 }
             }
             match key {

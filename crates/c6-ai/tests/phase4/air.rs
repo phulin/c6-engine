@@ -209,10 +209,9 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             for _ in 0..used {
                 train(w, city, plane);
             }
-            w.edit_player_facts(A, |p| {
-                p.techs
-                    .insert(rules.unit(plane).prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, rules.unit(plane).prereq_tech.unwrap());
+            };
             w.edit_player(A, |p| {
                 p.set_gold(1_000_000);
                 p.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 10;

@@ -543,7 +543,7 @@ fn automatic_theme_applies_to_full_two_slot_wonder_only() {
     let (mut s, (home, writer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 20);
-        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Kristina));
+        w.set_leader(A, Some(c6_rules::Leader::Kristina));
         w.complete_wonder(wonder("great_library"), home, plot(4));
         (home, creator(w, 4, "homer"))
     });
@@ -560,7 +560,7 @@ fn automatic_theme_applies_to_full_two_slot_wonder_only() {
     create(&mut s, writer);
     assert_eq!(output(&s), (800, 8));
     s = advance(&s, s.state().turn() + 1, |w| {
-        w.edit_player_facts(A, |facts| facts.leader = None)
+        w.set_leader(A, None)
     });
     assert_eq!(output(&s), (400, 4));
 }
@@ -693,7 +693,7 @@ fn museum_progress_uses_artist_order_and_counts_every_slot_for_automatic_themes(
     create(&mut sim, artist);
     assert_eq!(progress(&sim).matching, 1);
     sim = advance(&sim, turn + 2, |w| {
-        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Kristina));
+        w.set_leader(A, Some(c6_rules::Leader::Kristina));
         w.edit_unit(artist, |u| u.movement = u.movement_start);
     });
     assert_eq!(progress(&sim).matching, 2);

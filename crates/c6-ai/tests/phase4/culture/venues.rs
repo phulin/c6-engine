@@ -33,10 +33,10 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         found(w, C, 20);
         for (rival, era) in [(B, Era::Modern), (C, Era::Industrial)] {
             w.set_met(A, rival);
-            w.edit_player_facts(rival, |p| {
-                p.era = era;
-                p.civics.insert(civic("the_enlightenment").index());
-            });
+            {
+                w.set_era(rival, era);
+                w.grant_civic(rival, civic("the_enlightenment"));
+            };
         }
         let studio = building("film_studio");
         let mall = building("shopping_mall");
@@ -64,13 +64,13 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
             });
         }
         assert_eq!(income(w), 14);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
+        w.grant_tech(A, TechKind::Printing);
         assert_eq!(income(w), 16);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Computers.index()));
+        w.grant_tech(A, TechKind::Computers);
         assert_eq!(income(w), 20);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(civic("environmentalism").index())
-        });
+        {
+            w.grant_civic(A, civic("environmentalism"))
+        };
         assert_eq!(income(w), 24);
         w.pillage_building(city, BuildingKind::Amphitheater);
         assert_eq!(income(w), 24, "displayed works survive pillage");
@@ -100,15 +100,15 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
         // Four Faith plus 10% gives 1,126 ticks before display rounding.
         assert_eq!(faith(w), 439);
         assert_eq!(income(w), 0);
-        w.edit_age(A, |a| a.age = Age::Golden);
+        w.set_age(A, Age::Golden);
         assert_eq!(income(w), 0);
         // The two grants combine before the multiplier and round only once.
         assert_eq!(faith(w), 879);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(civic("conservation").index())
-        });
+        {
+            w.grant_civic(A, civic("conservation"))
+        };
         for (age, n) in [(Age::Golden, 7), (Age::Heroic, 7), (Age::Normal, 4)] {
-            w.edit_age(A, |a| a.age = age);
+            w.set_age(A, age);
             assert_eq!(income(w), n);
         }
         w.pillage_building(city, wall);
@@ -139,7 +139,7 @@ fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_fea
         );
         assert_eq!(output(w, plot(3)), ice);
         assert_eq!(income(w), 0);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Flight.index()));
+        w.grant_tech(A, TechKind::Flight);
         assert_eq!(income(w), 2);
         w.set_improvement(p, ImprovementKind::Plantation);
         assert_eq!(
@@ -196,10 +196,10 @@ fn transferred_park_preserves_founder_dedication_and_sums_signed_appeal_before_s
             city,
             plots,
         });
-        w.edit_age(B, |a| {
-            a.age = Age::Golden;
-            a.dedications.insert(Dedication::WishYouWereHere as usize);
-        });
+        {
+            w.set_age(B, Age::Golden);
+            w.set_dedication(B, Dedication::WishYouWereHere);
+        };
         w.transfer_city(city, A);
         assert_eq!(income(w), 20);
     });
@@ -215,7 +215,7 @@ fn transferred_park_preserves_founder_dedication_and_sums_signed_appeal_before_s
     assert_eq!(income(&w), -2);
     w.set_feature(plots[1], Feature::Woods);
     assert_eq!(income(&w), 8);
-    w.edit_age(B, |a| a.age = Age::Normal);
+    w.set_age(B, Age::Normal);
     assert_eq!(income(&w), 4);
 }
 
@@ -240,9 +240,9 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
                 .kind;
             w.complete_wonder(cristo, remote, plot(13));
             if case != "early" {
-                w.edit_player_facts(A, |facts| {
-                    facts.civics.insert(civic("professional_sports").index())
-                });
+                {
+                    w.grant_civic(A, civic("professional_sports"))
+                };
             }
             if case == "foreign" {
                 w.transfer_territory(foreign, p);

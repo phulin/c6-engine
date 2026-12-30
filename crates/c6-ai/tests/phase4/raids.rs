@@ -666,9 +666,9 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
 fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        w.edit_player_facts(C, |facts| {
-            facts.techs.insert(c6_core::TechKind::Sailing.index())
-        });
+        {
+            w.grant_tech(C, c6_core::TechKind::Sailing)
+        };
         let city = found(w, A, 3);
         let other = found(w, B, 16);
         w.place_camp(plot(13), 1);

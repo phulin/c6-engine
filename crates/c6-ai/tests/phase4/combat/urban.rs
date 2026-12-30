@@ -37,11 +37,9 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
             c.outer_hp = 37;
         });
         for wall in [BuildingKind::AncientWalls, BuildingKind::MedievalWalls] {
-            w.edit_player_facts(A, |facts| {
-                facts
-                    .techs
-                    .insert(r.building(wall).prereq_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(A, r.building(wall).prereq_tech.unwrap())
+            };
         }
         steel(w, A);
         (city, found(w, A, 13))
@@ -179,14 +177,11 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         found(w, B, 20);
         let fort = ground::fort(w, city);
         w.add_city_building(city, BuildingKind::AncientWalls);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(
-                r.building(BuildingKind::MedievalWalls)
+        {
+            w.grant_tech(A, r.building(BuildingKind::MedievalWalls)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            )
-        });
+                    .unwrap())
+        };
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 75;

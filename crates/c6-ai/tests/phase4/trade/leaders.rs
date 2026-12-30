@@ -5,9 +5,9 @@ use c6_rules::{Age, Channel, Era, Leader, TargetKind, Unlock, training::Training
 use c6_sim::{modifiers::Evaluation, progression::ages};
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
-    w.edit_player_facts(A, |p| {
-        p.leader = Some(leader);
-    });
+    {
+        w.set_leader(A, Some(leader));
+    };
     w.edit_player(A, |p| {
         for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
             match u {
@@ -57,7 +57,7 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
             ],
             |w| {
                 let t = setup(w, 8);
-                w.edit_player_facts(B, |p| {
+                {
                     for k in [
                         TechKind::Mining,
                         TechKind::Pottery,
@@ -67,7 +67,7 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
                     .into_iter()
                     .take(lead)
                     {
-                        p.techs.insert(k.index());
+                        w.grant_tech(B, k);
                     }
                     for k in [
                         CivicKind::CodeOfLaws,
@@ -78,9 +78,9 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
                     .into_iter()
                     .take(4 - lead)
                     {
-                        p.civics.insert(k.index());
+                        w.grant_civic(B, k);
                     }
-                });
+                };
                 for _ in 0..6 {
                     w.edit_player(B, |p| {
                         p.repeated_techs += 1;
@@ -104,15 +104,14 @@ fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         choose(w, Leader::Peter);
-        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.grant_tech(B, TechKind::Mining);
         t
     });
     let before = economy::trade::route_yields(r, sim.state(), origin, dest);
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, origin), before);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Mining);
     let after = economy::trade::route_yields(r, &s, origin, dest);
     assert_eq!(before.science - after.science, 100);
 }
@@ -155,7 +154,7 @@ fn capacity_accumulates_on_consecutive_golden_and_heroic_entries_only() {
             (Era::Industrial, 100, Age::Heroic, 3),
         ] {
             for owner in [A, B] {
-                w.edit_player_facts(owner, |facts| facts.ages.era_score += add);
+                w.change_era_score(owner, add);
             }
             ages::advance(w, era);
             ages::advance(w, era);
@@ -173,11 +172,9 @@ fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_
     let redcoat = unit("english_redcoat");
     let (sim, first) = scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Victoria);
-        w.edit_player_facts(A, |facts| {
-            facts
-                .techs
-                .insert(r.unit(redcoat).prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(A, r.unit(redcoat).prereq_tech.unwrap())
+        };
         for (x, c) in [(2, 1), (7, 2), (12, 2), (17, 3), (22, 4)] {
             w.set_continent(plot(x), c);
         }
@@ -264,13 +261,13 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             let city = found(w, A, x);
             let site = plot(x + 1);
             w.set_terrain(site, Terrain::Coast, false);
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::Sailing.index());
-                p.techs.insert(TechKind::Shipbuilding.index());
+            {
+                w.grant_tech(A, TechKind::Sailing);
+                w.grant_tech(A, TechKind::Shipbuilding);
                 if x == 10 {
-                    p.civics.insert(CivicKind::Mercantilism.index());
+                    w.grant_civic(A, CivicKind::Mercantilism);
                 }
-            });
+            };
             complete(
                 w,
                 city,

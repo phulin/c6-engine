@@ -13,7 +13,7 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
         ("ada_lovelace", TechKind::Computers),
     ] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+            w.grant_tech(A, TechKind::Writing);
             economy::complete_item(
                 w,
                 city,
@@ -123,9 +123,9 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
     ] {
         let (mut sim, city, unit) = setup(key, None, |w, _| {
             w.set_river(plot(3), c6_core::Direction::East);
-            w.edit_player_facts(A, |facts| {
-                facts.techs.insert(r.wonder(k).prereq_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(A, r.wonder(k).prereq_tech.unwrap())
+            };
         });
         let item = ProductionItem::Wonder {
             kind: k,
@@ -200,7 +200,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         }
     }
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, _| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Rocketry.index()));
+        w.grant_tech(A, TechKind::Rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -355,17 +355,17 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
     let mut w = state.world_mut(&mut context);
     let g = GovernorKind::Magnus;
     {
-        w.edit_governors(A, |gov, assignments| {
-            assignments[g as usize] = target;
-            gov.sites.push((g, target, g.turns_to_establish()));
-            gov.earned[g as usize] = GovernorPromotion::Industrialist.bit();
-        });
+        {
+            w.set_governor_assignment(A, g, target);
+            w.add_governor_site(A, g, target, g.turns_to_establish());
+            w.set_governor_earned(A, g, GovernorPromotion::Industrialist.bit());
+        };
     }
     let industrialist = economy::city_yields(r, w.state(), target);
     assert_eq!(industrialist.production - before.production, 100);
-    w.edit_governors(A, |gov, _| {
-        gov.earned[g as usize] |= GovernorPromotion::VerticalIntegration.bit()
-    });
+    {
+        w.add_governor_earned_bits(A, g, GovernorPromotion::VerticalIntegration.bit())
+    };
     let vertical = economy::city_yields(r, w.state(), target);
     assert_eq!(vertical.production - industrialist.production, 700);
     assert_eq!(vertical.science, before.science);
@@ -453,14 +453,11 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     use c6_rules::great_people::actions::Legacy;
     let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(
-                r.project(ProjectKind::Exoplanet)
+        {
+            w.grant_tech(A, r.project(ProjectKind::Exoplanet)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         w.edit_player(A, |p| {
             p.space.space_stage = 3;
         });

@@ -45,9 +45,9 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
             p.set_faith(5000);
             p.policy_unlocked_this_turn = true;
         });
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(CivicKind::PoliticalPhilosophy.index());
-        });
+        {
+            w.grant_civic(A, CivicKind::PoliticalPhilosophy);
+        };
     });
     let belief = BeliefId::ReligiousSettlements;
     sim.execute(
@@ -135,10 +135,10 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         found(w, C, 20);
         contact(w, B, A, 4);
         contact(w, C, A, 3);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Rocketry.index());
-            p.techs.insert(unlock.prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, TechKind::Rocketry);
+            w.grant_tech(A, unlock.prereq_tech.unwrap());
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Uranium.index()] = 2 * device.cost();
         });
@@ -270,7 +270,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, C, A, 3);
         contact(w, C, B, 1);
         contact(w, B, C, 1);
-        w.edit_player_facts(C, |facts| facts.era = Era::Industrial);
+        w.set_era(C, Era::Industrial);
         for (city, kind) in [
             (a, UnitKind::Archer),
             (b, UnitKind::Archer),

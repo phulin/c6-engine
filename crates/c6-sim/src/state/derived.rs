@@ -710,6 +710,10 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         assert_eq!(snapshot(s), snapshot(&fresh));
     };
     check(w.state());
+    w.grant_tech(actor, c6_core::TechKind::Mining);
+    check(w.state());
+    w.grant_tech(actor, c6_core::TechKind::Masonry);
+    check(w.state());
     w.build_improvement(plot, ImprovementKind::Farm, Some(actor));
     check(w.state());
     w.damage_improvement(plot);

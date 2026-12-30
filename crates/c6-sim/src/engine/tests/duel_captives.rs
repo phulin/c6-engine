@@ -50,7 +50,7 @@ fn field() -> GameState {
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.edit_player_facts(owner, |facts| facts.leader = leader);
+        w.set_leader(owner, leader);
     }
     let plot = PlotId::new(13);
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
@@ -176,9 +176,9 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let mut w = s.world_mut(&mut context);
         let old = spawn_unit(&mut w, QIN, UnitKind::Settler, TO, None);
         spawn_unit(&mut w, QIN, UnitKind::Settler, PlotId::new(82), None);
-        w.edit_player_facts(QIN, |facts| {
-            facts.techs.insert(r.embark_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(QIN, r.embark_tech.unwrap())
+        };
         let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
         let unit = spawn_unit(&mut w, rescue, UnitKind::Warrior, FROM, None);
         let rt = refresh(&mut w);
@@ -273,7 +273,7 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
         .kind;
     let unit = spawn_unit(&mut w, ROME, ship, FROM, None);
     let old = spawn_unit(&mut w, BARB, UnitKind::Builder, TO, None);
-    w.edit_player_facts(QIN, |facts| facts.techs.insert(TechKind::Sailing.index()));
+    w.grant_tech(QIN, TechKind::Sailing);
     w.record_capture(old, QIN);
     w.edit_unit(old, |u| u.embarked = true);
     let rt = refresh(&mut w);
@@ -356,7 +356,7 @@ fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
         w.link_escort(guard, builder);
         w.edit_unit(guard, |u| u.movement = MovementPoints::ONE);
         w.record_capture(builder, MINOR);
-        w.edit_player_facts(MINOR, |facts| facts.techs.insert(TechKind::Sailing.index()));
+        w.grant_tech(MINOR, TechKind::Sailing);
         let new = if capture {
             let captor = spawn_unit(&mut w, ROME, UnitKind::Warrior, TO, None);
             movement::capture::replace(&mut w, captor, builder)

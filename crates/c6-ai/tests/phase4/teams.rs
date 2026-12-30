@@ -263,9 +263,9 @@ mod wars {
             spawn(w, D, UnitKind::Settler, 21);
             w.set_met(A, B);
             for p in [B, D] {
-                w.edit_player_facts(p, |facts| {
-                    facts.civics.insert(CivicKind::CivilService.index())
-                });
+                {
+                    w.grant_civic(p, CivicKind::CivilService)
+                };
             }
         });
         let mut sim = reload(&sim, B, 1);
@@ -372,10 +372,10 @@ mod wars {
         use c6_rules::{Age, Dedication};
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
-            w.edit_player_facts(A, |player| {
-                player.ages.age = Age::Golden;
-                player.ages.dedications.insert(Dedication::ToArms as usize);
-            });
+            {
+                w.set_age(A, Age::Golden);
+                w.set_dedication(A, Dedication::ToArms);
+            };
         });
         sim.execute(
             A,
@@ -492,9 +492,9 @@ mod wars {
             setup(w);
             w.set_met(C, B);
             w.set_alive(D, false);
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::ForeignTrade.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::ForeignTrade)
+            };
             let mut h = w.state().diplomacy().get(A, B).history;
             h.denounced_on = Some(1);
             w.set_diplomatic_history(A, B, h);
@@ -550,9 +550,9 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         let home = found(w, A, 2);
         found(w, B, 18);
         let city = found(w, C, 11);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(CivicKind::DiplomaticService.index())
-        });
+        {
+            w.grant_civic(A, CivicKind::DiplomaticService)
+        };
         economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(UnitKind::Spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);

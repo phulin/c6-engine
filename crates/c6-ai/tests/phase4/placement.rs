@@ -11,7 +11,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+        w.grant_tech(A, TechKind::Writing);
         w.set_war(A, B, true);
         (city, spawn(w, B, UnitKind::Warrior, 3))
     });
@@ -164,14 +164,14 @@ fn district(key: &str) -> DistrictKind {
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
     let d = stock_rules().district(kind);
-    w.edit_player_facts(owner, |p| {
+    {
         if let Some(t) = d.prereq_tech {
-            p.techs.insert(t.index());
+            w.grant_tech(owner, t);
         }
         if let Some(c) = d.prereq_civic {
-            p.civics.insert(c.index());
+            w.grant_civic(owner, c);
         }
-    });
+    };
     if d.unique {
         w.edit_player(owner, |p| {
             p.unique_districts.insert(kind.index());
@@ -390,12 +390,12 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
         unlock(w, A, DistrictKind::Campus);
         w.set_feature(plot(3), Feature::Woods);
         assert!(!legal(w, city, DistrictKind::Campus, 3));
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.grant_tech(A, TechKind::Mining);
         assert!(legal(w, city, DistrictKind::Campus, 3));
         w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w, city, DistrictKind::Campus, 3));
         let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
-        w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
+        w.grant_tech(A, tech);
         assert!(legal(w, city, DistrictKind::Campus, 3));
         city
     });
@@ -443,7 +443,7 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     let mut w = s.world_mut(&mut context);
     assert!(legal(&w, two, DistrictKind::Campus, 10));
     let reveal = rules.resource(ResourceKind::Iron).reveal_tech.unwrap();
-    w.edit_player_facts(A, |facts| facts.techs.insert(reveal.index()));
+    w.grant_tech(A, reveal);
     assert_eq!(
         w.state().board().resource(plot(3)),
         Some(ResourceKind::Iron)
@@ -462,11 +462,11 @@ fn maori_harvest_restriction_applies_to_districts_and_builders() {
         unlock(w, A, DistrictKind::Campus);
         w.set_resource(plot(3), ResourceKind::Wheat);
         let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
-        w.edit_player_facts(A, |facts| facts.techs.insert(tech.index()));
+        w.grant_tech(A, tech);
         let builder = spawn(w, A, UnitKind::Builder, 3);
         assert!(legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Kupe));
+        w.set_leader(A, Some(Leader::Kupe));
         assert!(!legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_err());
     });
@@ -478,7 +478,7 @@ fn forest_required_for_mbanza_survives_placement_and_more_can_be_built() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Mvemba));
+        w.set_leader(A, Some(Leader::Mvemba));
         unlock(w, A, kind);
         assert!(!legal(w, city, kind, 3));
         w.set_feature(plot(3), Feature::Rainforest);
@@ -565,9 +565,9 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         let first = economy::production_cost_hundredths(rules, w.state(), A, site(kind, 3));
         complete(w, city, kind, 3);
         for i in 0..rules.techs.len() {
-            w.edit_player_facts(A, |facts| {
-                facts.techs.insert(TechKind::new(i as u16).index())
-            });
+            {
+                w.grant_tech(A, TechKind::new(i as u16))
+            };
         }
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));

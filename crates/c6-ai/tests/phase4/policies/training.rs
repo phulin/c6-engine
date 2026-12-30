@@ -175,9 +175,9 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
         w.edit_player(A, |p| {
             p.active_policies_mut().clear();
         });
-        w.edit_player_facts(A, |p| {
-            p.pantheon = Some(forge);
-        });
+        {
+            w.set_pantheon(A, Some(forge));
+        };
         for (kind, n) in [
             (UnitKind::Slinger, 25),
             (UnitKind::BatteringRam, 25),

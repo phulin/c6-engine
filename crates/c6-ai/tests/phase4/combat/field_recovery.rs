@@ -160,9 +160,9 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
 fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or_recovery() {
     let (mut sim, (primary, reinforcement)) = scenario(&[Major, Major], |w| {
         duel(w);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(c6_core::CivicKind::Nationalism.index())
-        });
+        {
+            w.grant_civic(A, c6_core::CivicKind::Nationalism)
+        };
         let a = spawn(w, A, UnitKind::Warrior, 7);
         let b = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(a, |u| {

@@ -51,9 +51,9 @@ fn declare() -> (Simulator, CityId) {
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_world_era(Era::Medieval);
-    w.edit_player_facts(ROME, |facts| {
-        facts.civics.insert(CivicKind::DefensiveTactics.index())
-    });
+    {
+        w.grant_civic(ROME, CivicKind::DefensiveTactics)
+    };
     let city = outpost(&mut w);
     w.edit_city(city, |c| c.population = 6);
     let mut sim = resume(&state, CHINA, 1);

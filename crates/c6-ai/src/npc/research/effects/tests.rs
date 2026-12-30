@@ -201,10 +201,10 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         (Information, "advanced_flight", false),
         (Information, "lasers", true),
     ] {
-        w.edit_player_facts(me, |p| {
-            p.era = era;
-            p.techs.insert(tech(unlock).index());
-        });
+        {
+            w.set_era(me, era);
+            w.grant_tech(me, tech(unlock));
+        };
         w.edit_player(me, |p| {
             p.highest_melee_strength = 1;
         });

@@ -40,9 +40,9 @@ fn capture(breached_camp: bool) {
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
     traits::initialize(&mut w, owner, leader);
     for player in [owner, defender] {
-        w.edit_player_facts(player, |facts| {
-            facts.techs.insert(r.urban_defenses.unwrap().0.index())
-        });
+        {
+            w.grant_tech(player, r.urban_defenses.unwrap().0)
+        };
     }
     let center = PlotId::new(2602);
     let camp = PlotId::new(2530);

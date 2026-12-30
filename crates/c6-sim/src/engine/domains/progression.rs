@@ -118,11 +118,7 @@ impl Dispatch<'_> {
                     return Err("dedication unavailable".into());
                 }
                 return self.edit(|w| {
-                    w.edit_age(actor, |p| {
-                        p.dedications.insert(dedication as usize);
-                        p.dedication_choices -= 1;
-                    });
-
+                    w.choose_dedication(actor, dedication);
                     crate::traits::dedicated(w, actor, dedication);
                 });
             }

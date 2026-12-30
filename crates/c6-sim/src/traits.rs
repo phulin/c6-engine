@@ -7,7 +7,7 @@ use c6_rules::{Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {
-    w.edit_player_facts(owner, |facts| facts.leader = Some(def.leader));
+    w.set_leader(owner, Some(def.leader));
     w.edit_player(owner, |p| {
         for &u in &def.unlocks {
             match u {
@@ -308,7 +308,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                 }
             }
             (Event::Start, Grant::StartTech(k)) => {
-                w.edit_player_facts(owner, |facts| facts.techs.insert(k.index()));
+                w.grant_tech(owner, k);
                 w.edit_player(owner, |player| player.district_discounts = None);
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {

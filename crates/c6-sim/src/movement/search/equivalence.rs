@@ -23,9 +23,7 @@ fn solo_and_group_loops_agree_on_every_label() {
         let id = state.players().get(actor).unwrap().units[1];
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_player_facts(actor, |facts| facts
-            .techs
-            .insert(r.embark_tech.unwrap().index()));
+        w.grant_tech(actor, r.embark_tech.unwrap());
         if seed % 3 == 0 {
             for i in 0..w.state().board().plot_count() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);

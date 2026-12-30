@@ -21,12 +21,11 @@ fn promote(unit: UnitId, key: &str) -> Command {
 }
 fn moksha(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let g = GovernorKind::Moksha;
-    w.edit_governors(A, |gov, posts| {
-        posts[g as usize] = city;
-        gov.earned[g as usize] =
-            1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit();
-        gov.sites.push((g, city, turns));
-    });
+    {
+        w.set_governor_assignment(A, g, city);
+        w.set_governor_earned(A, g, 1 | Title::LayingOnOfHands.bit() | Title::CitadelOfGod.bit() | Title::PatronSaint.bit());
+        w.add_governor_site(A, g, city, turns);
+    };
 }
 fn produce(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -361,9 +360,9 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
             belief("feed_the_world"),
         );
         moksha(w, home, 5);
-        w.edit_governors(A, |gov, _| {
-            gov.earned[GovernorKind::Moksha as usize] |= Title::GrandInquisitor.bit()
-        });
+        {
+            w.add_governor_earned_bits(A, GovernorKind::Moksha, Title::GrandInquisitor.bit())
+        };
         let attacker = spawn(w, A, UnitKind::Apostle, 4);
         let defender = spawn(w, B, UnitKind::Missionary, 3);
         w.edit_unit(attacker, |u| u.religion = Some(majority));

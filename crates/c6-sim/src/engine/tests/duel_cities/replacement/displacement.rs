@@ -112,9 +112,9 @@ fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_pat
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(r.embark_tech.unwrap().index())
-    });
+    {
+        w.grant_tech(ROME, r.embark_tech.unwrap())
+    };
     w.set_terrain(ring[0], Terrain::Coast, false);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, ring[0], None);
     let charge = spawn_unit(&mut w, ROME, UnitKind::Builder, ring[0], None);

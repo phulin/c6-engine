@@ -80,8 +80,6 @@ impl Influence {
     /// same-turn returns). Each attachment emits its own token signal.
     /// A tie can end a levy before the second attachment takes the lead.
     pub(crate) fn arrive(self, w: &mut WorldMut<'_>, actor: PlayerId) {
-        let index = GovernorKind::Amani as usize;
-        let multiplier = GovernorPromotion::Puppeteer.bit();
         if w.state()
             .players()
             .get(actor)
@@ -92,10 +90,20 @@ impl Influence {
             // Only the established effect is staged. Restore the earned
             // title even if a nested declaration forces the governor out.
             let minor = self.minor;
-            w.edit_governors(actor, |g, _| g.earned[index] &= !multiplier);
+            w.set_governor_promotion(
+                actor,
+                c6_rules::GovernorKind::Amani,
+                GovernorPromotion::Puppeteer,
+                false,
+            );
             self.resolve(w, actor);
             let before = Self::before(w.state(), minor, actor);
-            w.edit_governors(actor, |g, _| g.earned[index] |= multiplier);
+            w.set_governor_promotion(
+                actor,
+                c6_rules::GovernorKind::Amani,
+                GovernorPromotion::Puppeteer,
+                true,
+            );
             before.resolve(w, actor);
         } else {
             self.resolve(w, actor);

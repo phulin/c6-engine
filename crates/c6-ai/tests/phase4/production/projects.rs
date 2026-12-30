@@ -77,11 +77,11 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
 #[test]
 fn festival_scales_price_and_three_point_awards_independently() {
     let (mut sim, city, k) = project("theater_square_festival", |w, _| {
-        w.edit_player_facts(A, |p| {
+        {
             for i in 0..31 {
-                p.civics.insert(c6_core::CivicKind::new(i as u16).index());
+                w.grant_civic(A, c6_core::CivicKind::new(i as u16));
             }
-        })
+        }
     });
     let progress = 3100 / sim.rules().civics.len() as i32;
     let price = (25 + 350 * progress / 100) * 100;
@@ -102,7 +102,7 @@ fn festival_scales_price_and_three_point_awards_independently() {
 fn carnivals_grant_an_amenity_only_while_active_and_five_point_awards() {
     for key in ["carnival", "water_carnival"] {
         let (mut sim, city, k) = project(key, |w, _| {
-            w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Pedro))
+            w.set_leader(A, Some(c6_rules::Leader::Pedro))
         });
         let active = economy::city_net_amenities(sim.rules(), sim.state(), city);
         assert_eq!(credit(&mut sim, city, 2500), Some(Project(k)));

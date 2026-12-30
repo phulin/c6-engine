@@ -321,11 +321,11 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
         });
-        w.edit_governors(B, |gov, assignments| {
-            assignments[Victor as usize] = city;
-            gov.earned[Victor as usize] = AirDefenseInitiative.bit();
-            gov.sites.push((Victor, city, Victor.turns_to_establish()));
-        });
+        {
+            w.set_governor_assignment(B, Victor, city);
+            w.set_governor_earned(B, Victor, AirDefenseInitiative.bit());
+            w.add_governor_site(B, Victor, city, Victor.turns_to_establish());
+        };
         spawn(w, B, UnitKind::AntiairGun, 7);
         w.set_war(A, B, true);
         (plane, city)
@@ -431,7 +431,7 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
     let (mut sim, (plane, ace, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
-        w.edit_player_facts(B, |facts| facts.leader = Some(c6_rules::Leader::Tomyris));
+        w.set_leader(B, Some(c6_rules::Leader::Tomyris));
         let plane = train(w, home, UnitKind::Fighter);
         w.edit_unit(plane, |u| u.hp = 1);
         let ace = train(w, base, UnitKind::Fighter);
@@ -455,7 +455,7 @@ fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
     let (mut sim, (bomber, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
-        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Gorgo));
+        w.set_leader(A, Some(c6_rules::Leader::Gorgo));
         let bomber = train(w, home, UnitKind::Bomber);
         let ace = train(w, base, UnitKind::Fighter);
         w.edit_unit(ace, |u| u.hp = 1);

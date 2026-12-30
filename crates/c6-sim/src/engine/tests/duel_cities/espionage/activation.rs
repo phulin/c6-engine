@@ -302,7 +302,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         },
     );
     let tech = TechKind::Mining;
-    w.edit_player_facts(CHINA, |facts| facts.techs.insert(tech.index()));
+    w.grant_tech(CHINA, tech);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -359,7 +359,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         w.edit_player(actor, |player| player.set_governor_titles(2));
         w.appoint_governor(actor, Victor);
         w.promote_governor(actor, GarrisonCommander);
-        w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
+        w.set_governor_neutralized(actor, Victor, 1);
         let order = assign(Victor, city);
         assert!(loaded(w.state()).validate(actor, &order).is_err());
         let mut sim = activate(state, actor);
@@ -576,7 +576,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     coast::claim(&mut w, city, plot);
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Writing.index()));
+    w.grant_tech(ROME, TechKind::Writing);
     economy::complete_item(
         &mut w,
         city,

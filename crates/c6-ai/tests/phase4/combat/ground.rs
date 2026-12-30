@@ -254,12 +254,12 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
                 });
                 if victor {
                     let g = GovernorKind::Victor;
-                    w.edit_governors(A, |gov, assignments| {
-                        assignments[g as usize] = city;
+                    {
+                        w.set_governor_assignment(A, g, city);
 
-                        gov.earned[g as usize] = 1 | GovernorPromotion::DefenseLogistics.bit();
-                        gov.sites.push((g, city, g.turns_to_establish()));
-                    });
+                        w.set_governor_earned(A, g, 1 | GovernorPromotion::DefenseLogistics.bit());
+                        w.add_governor_site(A, g, city, g.turns_to_establish());
+                    };
                 }
             }
             spawn(w, B, UnitKind::Warrior, 8);

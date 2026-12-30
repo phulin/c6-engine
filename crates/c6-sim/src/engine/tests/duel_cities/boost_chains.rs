@@ -39,9 +39,9 @@ fn third_mine_unlocks_craftsmanship_wheel_iron_and_apprenticeship() {
         let plot = sites[2];
         w.set_resource(plot, ResourceKind::Iron);
         w.set_improvement(plot, ImprovementKind::Mine);
-        w.edit_player_facts(owner, |facts| {
-            facts.techs.insert(TechKind::BronzeWorking.index())
-        });
+        {
+            w.grant_tech(owner, TechKind::BronzeWorking)
+        };
         let mut hidden = s.clone();
         let mut w = s.world_mut(&mut context);
         progression::constructed_improvement(&mut w, plot);
@@ -231,9 +231,9 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
             let before = p.ages.era_score;
             before
         });
-        w.edit_age(owner, |a| {
-            a.dedications.insert(Dedication::FreeInquiry as usize);
-        });
+        {
+            w.set_dedication(owner, Dedication::FreeInquiry);
+        };
         boosts::wonder(&mut w, owner, Era::Classical);
         let mut expected = vec![];
         if owner == CHINA {
@@ -314,9 +314,9 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
         w.insert_district(d);
     }
     w.add_city_building(acquired, BuildingKind::Library);
-    w.edit_age(ROME, |a| {
-        a.dedications.insert(Dedication::FreeInquiry as usize);
-    });
+    {
+        w.set_dedication(ROME, Dedication::FreeInquiry);
+    };
     lifecycle::ownership::transfer(&mut w, acquired, ROME, 100);
     assert!(w.state().board().district(plots[3]).is_none());
 }
@@ -461,7 +461,7 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for t in r.techs.iter().filter(|t| t.kind != TechKind::Flight) {
-        w.edit_player_facts(ROME, |facts| facts.techs.insert(t.kind.index()));
+        w.grant_tech(ROME, t.kind);
     }
     crate::economy::complete_item(
         &mut w,

@@ -16,10 +16,9 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        w.edit_player_facts(A, |p| {
-            p.civics
-                .insert(c6_core::CivicKind::DiplomaticService.index());
-        });
+        {
+            w.grant_civic(A, c6_core::CivicKind::DiplomaticService);
+        };
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });
@@ -595,11 +594,11 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut w = s.world_mut(&mut context);
         let unit = spawn(&mut w, A, UnitKind::Warrior, 7);
         let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
-        w.edit_player_facts(A, |facts| facts.leader = leader);
+        w.set_leader(A, leader);
         if printing {
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Printing.index()));
+            w.grant_tech(A, TechKind::Printing);
         }
-        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Printing.index()));
+        w.grant_tech(B, TechKind::Printing);
         if post {
             w.edit_city(target, |c| {
                 c.trading_posts.insert(A.index());
@@ -661,7 +660,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
     let rules = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Catherine));
+        w.set_leader(A, Some(c6_rules::Leader::Catherine));
         let home = found(w, A, 2);
         found(w, B, 16);
         home
@@ -789,17 +788,16 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
     for golden in [false, true] {
         let (sim, city) = training();
         let mut state = sim.snapshot();
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_age(A, |p| {
-                p.dedications
-                    .insert(c6_rules::Dedication::BodyguardOfLies as usize);
-                p.age = if golden {
+        {
+                state
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_dedication(A, c6_rules::Dedication::BodyguardOfLies);
+                state
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_age(A, if golden {
                     c6_rules::Age::Golden
                 } else {
                     c6_rules::Age::Dark
-                };
-            });
+                });
+            };
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();

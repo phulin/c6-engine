@@ -16,9 +16,9 @@ fn buy(sim: &mut Simulator, city: CityId) {
 fn frontier(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 18);
-    w.edit_player_facts(A, |p| {
-        p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
-    });
+    {
+        w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
+    };
     w.edit_player(A, |p| {
         p.set_gold(100000);
     });
@@ -94,9 +94,9 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
     let r = stock_rules();
     let (mut sim, (city, guard, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = frontier(w);
-        w.edit_player_facts(B, |facts| {
-            facts.techs.insert(r.embark_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(B, r.embark_tech.unwrap())
+        };
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(6), Terrain::Coast, false);
         for p in w.state().board().geometry().neighbors_raw(plot(4)) {
@@ -157,7 +157,7 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
     for pillaged in [None, Some(true), Some(false)] {
         let (mut sim, (city, artist)) = scenario(&[PlayerKind::Major; 2], |w| {
             let leader = Some(Leader::Peter);
-            w.edit_player_facts(A, |facts| facts.leader = leader);
+            w.set_leader(A, leader);
             let city = found(w, A, 10);
             assert_eq!(w.state().cities().get(city).unwrap().territory.len(), 12);
             assert_eq!(w.state().cities().get(city).unwrap().plots_acquired, 11);

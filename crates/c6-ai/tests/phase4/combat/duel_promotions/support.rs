@@ -156,17 +156,14 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
             |w, [from, to, enemy]| {
                 if water {
                     w.set_terrain(to, Terrain::Coast, false);
-                    w.edit_player_facts(A, |facts| {
-                        facts.techs.insert(
-                            stock_rules()
+                    {
+                        w.grant_tech(A, stock_rules()
                                 .techs
                                 .iter()
                                 .find(|t| t.key == "shipbuilding")
                                 .unwrap()
-                                .kind
-                                .index(),
-                        )
-                    });
+                                .kind)
+                    };
                 }
                 let unit = spawn_at(w, A, kind("machine_gun"), from);
                 let battery = spawn_at(w, A, kind("antiair_gun"), from);

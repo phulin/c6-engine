@@ -23,9 +23,9 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
-    w.edit_player_facts(owner, |p| {
-        p.leader = Some(leader);
-    });
+    {
+        w.set_leader(owner, Some(leader));
+    };
     w.edit_player(owner, |p| {
         for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
             match unlock {

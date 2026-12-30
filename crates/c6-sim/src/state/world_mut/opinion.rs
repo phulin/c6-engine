@@ -2,18 +2,6 @@ use crate::state::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::state::WorldMut<'_> {
-    pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::state::AgeProgress)) {
-        let Some(p) = self.state.players.get_mut(id) else {
-            return;
-        };
-        let old = p.facts.ages.age;
-        update(&mut p.facts.ages);
-        if old != p.facts.ages.age {
-            self.refresh_age_opinions(id);
-        }
-        self.refresh_player_effects(id);
-    }
-
     /// A positive first meeting answer writes history after PlayersMet.
     /// Each subsequent contact of the visitor samples all previous hosts.
     pub fn sample_friendly_meetings(&mut self, owner: PlayerId) {
@@ -199,7 +187,7 @@ impl crate::state::WorldMut<'_> {
 }
 
 impl crate::state::WorldMut<'_> {
-    fn refresh_age_opinions(&mut self, other: PlayerId) {
+    pub(super) fn refresh_age_opinions(&mut self, other: PlayerId) {
         for i in 0..self.state.players.slot_count() {
             let owner = PlayerId::new(i as u32);
             if owner != other && self.state.diplomacy.has_met(owner, other) {

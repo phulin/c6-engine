@@ -91,13 +91,11 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        world.edit_player_facts(A, |player| {
+        {
             for kind in [UnitKind::BatteringRam, UnitKind::Galley, UnitKind::Bomber] {
-                player
-                    .techs
-                    .insert(r.unit(kind).prereq_tech.unwrap().index());
+                world.grant_tech(A, r.unit(kind).prereq_tech.unwrap());
             }
-        })
+        }
     }
     sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -178,9 +176,9 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
         let (mut sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Valletta);
             if key == "tsikhe" {
-                w.edit_player_facts(A, |p| {
-                    p.leader = Some(Leader::Tamar);
-                });
+                {
+                    w.set_leader(A, Some(Leader::Tamar));
+                };
                 w.edit_player(A, |p| {
                     p.unique_buildings.insert(kind.index());
                 });
@@ -195,9 +193,9 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                 p.set_faith(cost);
             });
             if let Some(t) = r.building(kind).prereq_tech {
-                w.edit_player_facts(A, |p| {
-                    p.techs.insert(t.index());
-                });
+                {
+                    w.grant_tech(A, t);
+                };
             }
             city
         });
@@ -247,15 +245,12 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         );
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(c6_core::TechKind::Computers.index());
-            p.techs.insert(
-                r.building(BuildingKind::Barracks)
+        {
+            w.grant_tech(A, c6_core::TechKind::Computers);
+            w.grant_tech(A, r.building(BuildingKind::Barracks)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_faith(20_000);
         });

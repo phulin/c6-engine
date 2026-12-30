@@ -21,9 +21,9 @@ fn setup(embassy: bool) -> Simulator {
             w.edit_player(id, |player| player.set_gold(10000));
         }
         if embassy {
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::DiplomaticService.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::DiplomaticService)
+            };
         }
         let kind = r
             .districts

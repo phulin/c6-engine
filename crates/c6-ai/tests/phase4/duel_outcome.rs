@@ -183,18 +183,18 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         w.set_turn(500);
         w.set_active_player(last);
         for id in [A, B] {
-            w.edit_player_facts(id, |p| {
-                p.ages.era_score = 10;
-            });
+            {
+                w.set_era_score(id, 10);
+            };
             w.edit_player(id, |p| {
                 p.save_score(500, if id == A { 0 } else { 99 });
             });
         }
-        w.edit_player_facts(C, |facts| facts.ages.era_score = 1000);
+        w.set_era_score(C, 1000);
         if ahead {
-            w.edit_player_facts(B, |facts| {
-                facts.techs.insert(c6_core::TechKind::Archery.index())
-            });
+            {
+                w.grant_tech(B, c6_core::TechKind::Archery)
+            };
         }
         if diplomacy {
             w.edit_player(A, |player| player.diplomatic_victory_points = 20);

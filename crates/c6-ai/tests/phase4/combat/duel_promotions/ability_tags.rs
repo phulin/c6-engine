@@ -19,9 +19,9 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
         .unwrap();
     let (mut sim, (primary, reinforcement, defender, mid)) = duel_on(
         |w, [from, mid, to]| {
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(c6_core::CivicKind::Nationalism.index())
-            });
+            {
+                w.grant_civic(A, c6_core::CivicKind::Nationalism)
+            };
             let primary = spawn_at(w, A, kind("warrior_monk"), mid);
             let defender = spawn_at(w, B, kind("warrior"), from);
             let start = w

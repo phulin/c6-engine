@@ -38,14 +38,14 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
-        w.edit_player_facts(A, |p| {
+        {
             for i in 0..30 {
-                p.civics.insert(CivicKind::new(i as u16).index());
+                w.grant_civic(A, CivicKind::new(i as u16));
             }
             for i in 0..12 {
-                p.techs.insert(TechKind::new(i as u16).index());
+                w.grant_tech(A, TechKind::new(i as u16));
             }
-        })
+        }
     });
     // 30/61 civics floors to 49%. Aqueducts scale but never get the specialty discount.
     assert_eq!(cost(sim.state(), site(kind("aqueduct"), 3)), 19400);
@@ -54,9 +54,9 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for i in 0..rules.techs.len() {
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(TechKind::new(i as u16).index())
-        });
+        {
+            w.grant_tech(A, TechKind::new(i as u16))
+        };
     }
     assert_eq!(cost(w.state(), site(DistrictKind::Campus, 3)), 54000);
     assert_eq!(cost(w.state(), site(kind("dam"), 3)), 81000);
@@ -70,7 +70,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
         let two = found(w, A, 7);
         let third = found(w, A, 12);
         found(w, B, 20);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+        w.grant_tech(A, TechKind::Writing);
         research(w, TechKind::Astrology);
         build(w, one, DistrictKind::Campus, 3);
         build(w, two, DistrictKind::Campus, 8);
@@ -112,10 +112,10 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
         let two = found(w, A, 7);
         found(w, A, 12);
         found(w, B, 20);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(CivicKind::StateWorkforce.index())
-        });
+        w.grant_tech(A, TechKind::Writing);
+        {
+            w.grant_civic(A, CivicKind::StateWorkforce)
+        };
         build(w, one, DistrictKind::Campus, 3);
         two
     });
@@ -239,16 +239,16 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
         found(w, A, 12);
         found(w, B, 19);
         {
-            w.edit_player_facts(A, |p| {
-                p.leader = Some(c6_rules::Leader::Seondeok);
-            });
+            {
+                w.set_leader(A, Some(c6_rules::Leader::Seondeok));
+            };
             w.edit_player(A, |p| {
                 p.unique_districts.insert(seowon.index());
             });
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::Writing.index());
-                p.techs.insert(TechKind::Astrology.index());
-            });
+            {
+                w.grant_tech(A, TechKind::Writing);
+                w.grant_tech(A, TechKind::Astrology);
+            };
         }
         build(w, one, seowon, 3);
         build(w, two, seowon, 8);
@@ -264,15 +264,15 @@ fn thanh_receives_but_does_not_raise_the_specialty_discount() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.edit_player_facts(A, |p| {
-            p.leader = Some(c6_rules::Leader::LadyTrieu);
-        });
+        {
+            w.set_leader(A, Some(c6_rules::Leader::LadyTrieu));
+        };
         w.edit_player(A, |p| {
             p.unique_districts.insert(thanh.index());
         });
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Writing.index());
-        });
+        {
+            w.grant_tech(A, TechKind::Writing);
+        };
         w.set_feature(plot(4), c6_rules::Feature::Woods);
         build(w, city, DistrictKind::Campus, 4);
         research(w, TechKind::BronzeWorking);
@@ -294,7 +294,7 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
         let city = found(w, A, 2);
         let others = [7, 12, 17].map(|x| found(w, A, x));
         found(w, B, 21);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+        w.grant_tech(A, TechKind::Writing);
         research(w, TechKind::Astrology);
         (city, others)
     });

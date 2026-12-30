@@ -132,7 +132,7 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             found(w, A, 2);
             found(w, B, 10);
             if harald {
-                w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Harald));
+                w.set_leader(A, Some(Leader::Harald));
             }
             if war {
                 w.set_war(A, B, true);

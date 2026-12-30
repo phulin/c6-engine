@@ -225,14 +225,11 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
         assert!(w.state().board().has_fresh_water(plot(7)));
         let unit = spawn(w, A, UnitKind::Warrior, 5);
         w.edit_unit(unit, |u| u.hp = 10);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(
-                r.district(DistrictKind::Campus)
+        {
+            w.grant_tech(A, r.district(DistrictKind::Campus)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_current_tech(Some(c6_core::TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));

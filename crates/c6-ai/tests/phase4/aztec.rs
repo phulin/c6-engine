@@ -12,9 +12,9 @@ fn eagle() -> UnitKind {
 }
 fn aztec(w: &mut WorldMut<'_>) {
     let r = stock_rules();
-    w.edit_player_facts(A, |p| {
-        p.leader = Some(Leader::Montezuma);
-    });
+    {
+        w.set_leader(A, Some(Leader::Montezuma));
+    };
     w.edit_player(A, |p| {
         p.unique_units.insert(eagle().index());
         p.unique_buildings.insert(
@@ -81,9 +81,9 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         aztec(w);
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(def.prereq_civic.unwrap().index())
-        });
+        {
+            w.grant_civic(A, def.prereq_civic.unwrap())
+        };
         economy::complete_item(
             w,
             city,
@@ -108,7 +108,7 @@ fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId))
         }
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+        w.grant_tech(A, TechKind::Writing);
         (city, spawn(w, A, kind, 4))
     });
     sim.execute(
@@ -344,7 +344,7 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
         let city = found(w, A, 3);
         found(w, B, 19);
         w.set_terrain(plot(5), Terrain::Mountain, false);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Engineering.index()));
+        w.grant_tech(A, TechKind::Engineering);
         (city, spawn(w, A, UnitKind::MilitaryEngineer, 4))
     });
     let item = District {

@@ -207,9 +207,9 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         |w| {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
-            w.edit_player_facts(C, |facts| {
-                facts.leader = Some(c6_rules::Leader::EleanorFrance)
-            });
+            {
+                w.set_leader(C, Some(c6_rules::Leader::EleanorFrance))
+            };
             let rival = found(w, C, 10);
             w.edit_city(rival, |c| c.population = 30);
             w.set_met(B, C);
@@ -277,7 +277,7 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         (1, true, B, false),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.edit_player_facts(A, |facts| facts.leader = Some(c6_rules::Leader::Dido));
+            w.set_leader(A, Some(c6_rules::Leader::Dido));
             w.set_continent(plot(2), 1);
             w.set_continent(plot(10), continent);
             if coastal {
@@ -325,9 +325,9 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.edit_player_facts(A, |facts| {
-            facts.religion = Some(c6_core::ReligionId::new(0))
-        });
+        {
+            w.set_religion(A, Some(c6_core::ReligionId::new(0)))
+        };
         city
     });
     let mut state = sim.snapshot();
@@ -430,7 +430,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         });
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
-        w.edit_player_facts(A, |facts| facts.civics.insert(CivicKind::new(0).index()));
+        w.grant_civic(A, CivicKind::new(0));
         assert_eq!(
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
@@ -460,11 +460,11 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             let post = found(w, A, 1);
             let other = found(w, A, 1 + distance);
             found(w, B, 21);
-            w.edit_governors(A, |gov, assignments| {
-                assignments[Victor as usize] = post;
-                gov.earned[Victor as usize] = 1 | GarrisonCommander.bit();
-                gov.sites.push((Victor, post, 2));
-            });
+            {
+                w.set_governor_assignment(A, Victor, post);
+                w.set_governor_earned(A, Victor, 1 | GarrisonCommander.bit());
+                w.add_governor_site(A, Victor, post, 2);
+            };
             (post, other)
         });
         let mut state = sim.snapshot();
@@ -498,11 +498,11 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
             let post = found(w, C, 11);
             let city = found(w, free, 21);
             w.edit_city(city, |c| c.loyalty = 50);
-            w.edit_governors(A, |gov, assignments| {
-                assignments[Amani as usize] = post;
-                gov.earned[Amani as usize] = 1 | Emissary.bit();
-                gov.sites.push((Amani, post, 4));
-            });
+            {
+                w.set_governor_assignment(A, Amani, post);
+                w.set_governor_earned(A, Amani, 1 | Emissary.bit());
+                w.add_governor_site(A, Amani, post, 4);
+            };
             (post, city)
         },
     );
@@ -565,9 +565,9 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                 w.set_met(B, C);
                 w.set_met(C, D);
                 if enforce {
-                    w.edit_player_facts(C, |facts| {
-                        facts.civics.insert(CivicKind::EarlyEmpire.index())
-                    });
+                    {
+                        w.grant_civic(C, CivicKind::EarlyEmpire)
+                    };
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
                 w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);
@@ -599,7 +599,7 @@ fn capital_loss_suspends_age_pressure_and_claimants_follow_source_order() {
             let capital = found(w, B, 21);
             let source = found(w, B, 5);
             w.edit_city(source, |c| c.population = 4);
-            w.edit_age(B, |a| a.age = c6_rules::Age::Dark);
+            w.set_age(B, c6_rules::Age::Dark);
             found(w, C, 14);
             w.set_met(A, B);
             w.set_met(A, C);

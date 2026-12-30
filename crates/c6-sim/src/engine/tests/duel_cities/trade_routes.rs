@@ -52,11 +52,9 @@ fn crossing() -> (GameState, CityId, CityId, CityId, UnitId) {
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    w.edit_player_facts(ROME, |facts| {
-        facts
-            .techs
-            .insert(stock_rules().trader_embark_tech.unwrap().index())
-    });
+    {
+        w.grant_tech(ROME, stock_rules().trader_embark_tech.unwrap())
+    };
 }
 
 fn checkpoint(s: &GameState) -> Simulator {
@@ -107,7 +105,7 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let mut w = s.world_mut(&mut context);
     let start = w.state().turn();
     w.set_world_era(Era::Industrial);
-    w.edit_player_facts(ROME, |facts| facts.era = Era::Classical);
+    w.set_era(ROME, Era::Classical);
     for step in 2..=68 {
         w.set_turn(start + step - 1);
         trade::settle_routes(&mut w, ROME);
@@ -362,7 +360,7 @@ fn flooded_road_keeps_damage_at_equal_tier_but_an_upgrade_replaces_it() {
         (Era::Ancient, RouteTier::None),
         (Era::Classical, RouteTier::Classical),
     ] {
-        w.edit_player_facts(ROME, |facts| facts.era = era);
+        w.set_era(ROME, era);
         let mut sim = checkpoint(w.state());
         send(&mut sim, trader, dest);
         assert_eq!(sim.state().units().get(trader).unwrap().plot, low);

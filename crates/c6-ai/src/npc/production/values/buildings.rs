@@ -172,15 +172,12 @@ mod tests {
                 w.edit_player(p, |player| {
                     player.city_state = Some(CityState::Geneva);
                 });
-                w.edit_player_facts(p, |player| {
-                    player.techs.insert(c6_core::TechKind::Writing.index());
-                    player.techs.insert(
-                        r.building(c6_core::BuildingKind::University)
+                {
+                    w.grant_tech(p, c6_core::TechKind::Writing);
+                    w.grant_tech(p, r.building(c6_core::BuildingKind::University)
                             .prereq_tech
-                            .unwrap()
-                            .index(),
-                    );
-                });
+                            .unwrap());
+                };
 
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plots = w.state().board().geometry().neighbors_raw(center);
@@ -245,9 +242,9 @@ mod tests {
     fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
         with_city(
             |w, p, city| {
-                w.edit_player_facts(p, |player| {
-                    player.techs.insert(c6_core::TechKind::Writing.index());
-                });
+                {
+                    w.grant_tech(p, c6_core::TechKind::Writing);
+                };
                 w.edit_player(p, |player| {
                     player.city_state = Some(CityState::Geneva);
                 });

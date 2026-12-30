@@ -21,10 +21,10 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            w.edit_player_facts(id, |p| {
-                p.civics.insert(CivicKind::EarlyEmpire.index());
-                p.civics.insert(CivicKind::CivilService.index());
-            });
+            {
+                w.grant_civic(id, CivicKind::EarlyEmpire);
+                w.grant_civic(id, CivicKind::CivilService);
+            };
         }
         w.edit_player(A, |player| player.set_gold(10000));
         w.edit_player(B, |player| {

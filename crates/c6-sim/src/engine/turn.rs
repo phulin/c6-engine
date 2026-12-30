@@ -496,13 +496,13 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
     w.set_turn(61);
     w.set_world_era(Era::Classical);
     let dedication = Dedication::FreeInquiry;
-    w.edit_age(player, |p| {
-        p.age = Age::Dark;
-        p.dedications.insert(dedication as usize);
-        p.era_start_shift = 0;
-        p.age_threshold_adjustment = -5;
-        p.era_score = 22;
-    });
+    {
+        w.set_age(player, Age::Dark);
+        w.set_dedication(player, dedication);
+        w.set_era_start_shift(player, 0);
+        w.set_age_threshold_adjustment(player, -5);
+        w.set_era_score(player, 22);
+    };
     w.schedule_era_transition(121);
     w.set_turn(121);
     for _ in 0..2 {

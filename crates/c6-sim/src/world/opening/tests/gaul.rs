@@ -269,8 +269,7 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
         (UnitKind::BatteringRam, false, 13 * 256),
     ] {
         let mut s = opening();
-        s.world_mut(&mut crate::SimRuntime::setup())
-            .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Masonry.index()));
+        s.world_mut(&mut crate::SimRuntime::setup()).grant_tech(A, TechKind::Masonry);
         assert_eq!(
             s.players()
                 .get(A)
@@ -342,8 +341,8 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         let mut state = opening();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_player_facts(A, |facts| facts.leader = leader);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.set_leader(A, leader);
+        w.grant_tech(A, TechKind::Mining);
         let home = apply_found_city(&mut w, A, UnitId::NONE, at(3, 4), String::new());
         let foreign = apply_found_city(&mut w, b, UnitId::NONE, at(9, 4), String::new());
         let site = at(6, 4);
@@ -391,7 +390,7 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     let host = apply_found_city(&mut w, minor, settler, at(9, 4), String::new());
     w.set_met(A, minor);
     w.add_envoys(A, minor, 3);
-    w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+    w.grant_tech(A, TechKind::Mining);
     let site = at(8, 4);
     w.set_terrain(site, Terrain::Grassland, true);
     let builder = spawn_unit(&mut w, A, UnitKind::Builder, site, None);

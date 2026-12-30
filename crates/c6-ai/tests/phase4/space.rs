@@ -61,7 +61,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let required = r.project(kind).prereq_tech.unwrap();
         assert_eq!(r.tech(required).key, tech);
-        w.edit_player_facts(A, |facts| facts.techs.insert(required.index()));
+        w.grant_tech(A, required);
         economy::can_produce(r, w.state(), city, item).unwrap();
         economy::complete_item(&mut w, city, item);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -96,14 +96,11 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         let city = spaceport(w, A, 3);
         found(w, B, 18);
         w.add_city_building(city, c6_core::BuildingKind::CoalPowerPlant);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(
-                r.project(ProjectKind::LagrangeLaser)
+        {
+            w.grant_tech(A, r.project(ProjectKind::LagrangeLaser)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            )
-        });
+                    .unwrap())
+        };
         city
     });
     let mut s = sim.snapshot();
@@ -210,14 +207,11 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
             p.space.expedition_distance = 24;
             p.strategic_stock[ResourceKind::Aluminum.index()] = 60;
         });
-        w.edit_player_facts(B, |p| {
-            p.techs.insert(
-                r.project(ProjectKind::TerrestrialLaser)
+        {
+            w.grant_tech(B, r.project(ProjectKind::TerrestrialLaser)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         for city in [target, other] {
             economy::complete_item(w, city, Project(ProjectKind::LagrangeLaser));
         }
@@ -310,9 +304,9 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
         let city = found(w, A, 3);
         found(w, B, 19);
         assert!(economy::can_produce(r, w.state(), city, item(4)).is_err());
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::Rocketry.index())
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::Rocketry)
+        };
         w.set_terrain(plot(2), Terrain::Grassland, true);
         assert!(economy::can_produce(r, w.state(), city, item(2)).is_err());
         city
@@ -359,11 +353,11 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
             w.add_envoys(A, C, 3);
             let title = c6_rules::GovernorPromotion::CitadelOfGod;
             let g = title.governor();
-            w.edit_governors(A, |gov, posts| {
-                gov.earned[g as usize] = 1 | title.bit() | title.prerequisites();
-                posts[g as usize] = id;
-                gov.sites.push((g, id, 5));
-            });
+            {
+                w.set_governor_earned(A, g, 1 | title.bit() | title.prerequisites());
+                w.set_governor_assignment(A, g, id);
+                w.add_governor_site(A, g, id, 5);
+            };
             w.edit_player(A, |player| player.space.space_stage = 4);
             let p = w.state().players().get(A).unwrap();
             let before = (

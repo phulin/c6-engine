@@ -282,7 +282,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             let enemy = found(w, B, 10);
             w.set_war(A, B, true);
             if harald {
-                w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Harald));
+                w.set_leader(A, Some(Leader::Harald));
             }
             if let Some(k) = imp {
                 w.set_improvement(plot(9), k);
@@ -357,7 +357,7 @@ fn research() -> ProductionItem {
 fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, UnitId) {
     let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_player_facts(A, |facts| facts.leader = leader);
+        w.set_leader(A, leader);
         let home = found(w, A, 2);
         let city = found(w, A, 9);
         found(w, B, 19);
@@ -400,10 +400,9 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
     ] {
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_player_facts(A, |facts| {
-                facts.techs.insert(c6_core::TechKind::Writing.index())
-            });
+        {
+                s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, c6_core::TechKind::Writing)
+            };
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);

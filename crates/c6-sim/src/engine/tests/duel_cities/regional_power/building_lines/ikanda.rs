@@ -41,7 +41,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     }
     w.edit_district(site, |d| d.pillaged = true);
     let end = income(w.state());
-    w.edit_player_facts(CHINA, |facts| facts.leader = None);
+    w.set_leader(CHINA, None);
     assert_eq!(income(w.state()), base);
     (end.0 - base.0, end.1 - base.1)
 }
@@ -63,7 +63,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_player_facts(CHINA, |facts| facts.leader = Some(Leader::Shaka));
+    w.set_leader(CHINA, Some(Leader::Shaka));
     w.edit_player(CHINA, |player| player.set_human_difficulty(None));
     let kind = r
         .leader(Some(Leader::Shaka))

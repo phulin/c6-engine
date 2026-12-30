@@ -49,9 +49,9 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             .unwrap();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(TechKind::Archery.index());
-            });
+            {
+                w.grant_tech(actor, TechKind::Archery);
+            };
             w.edit_player(actor, |p| {
                 p.set_gold(0);
             });
@@ -75,11 +75,9 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
         // priority-three tree starts and fails to find any free unit.
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_player_facts(actor, |facts| {
-                facts
-                    .civics
-                    .insert(c6_core::CivicKind::Craftsmanship.index())
-            });
+            {
+                w.grant_civic(actor, c6_core::CivicKind::Craftsmanship)
+            };
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
@@ -128,10 +126,10 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
         let mut pair = Vec::new();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(TechKind::Archery.index());
-                p.techs.insert(TechKind::Machinery.index());
-            });
+            {
+                w.grant_tech(actor, TechKind::Archery);
+                w.grant_tech(actor, TechKind::Machinery);
+            };
             w.edit_player(actor, |p| {
                 p.set_gold(0);
             });
@@ -221,9 +219,9 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
         let mut old = UnitId::NONE;
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 2);
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(TechKind::Archery.index());
-            });
+            {
+                w.grant_tech(actor, TechKind::Archery);
+            };
             w.edit_player(actor, |p| {
                 p.set_gold(50000);
             });

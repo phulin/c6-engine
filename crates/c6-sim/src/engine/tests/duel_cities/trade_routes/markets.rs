@@ -29,13 +29,13 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     w.set_resource(row(11), ResourceKind::Iron);
     w.set_resource(row(13), ResourceKind::Silk);
     assert_eq!(w.state().board().city_owner(row(13)), Some(inland));
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(TechKind::BronzeWorking.index())
-    });
+    {
+        w.grant_tech(ROME, TechKind::BronzeWorking)
+    };
     let first = observe(&mut w, origin, port);
-    w.edit_player_facts(CHINA, |facts| {
-        facts.techs.insert(TechKind::BronzeWorking.index())
-    });
+    {
+        w.grant_tech(CHINA, TechKind::BronzeWorking)
+    };
     policy(&mut w, ROME, "market_economy");
     let old = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&first))
@@ -87,9 +87,9 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     unlock(&mut w);
     policy(&mut w, ROME, "wisselbanken");
     let start = w.state().turn();
-    w.edit_player_facts(CHINA, |facts| {
-        facts.civics.insert(r.border_civic.unwrap().index())
-    });
+    {
+        w.grant_civic(CHINA, r.border_civic.unwrap())
+    };
     w.add_deal(Deal {
         from: ROME,
         to: CHINA,
@@ -293,10 +293,10 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     district.pillaged = false;
     district.completed = false;
     w.insert_district(district);
-    w.edit_age(ROME, |a| {
-        a.age = Age::Golden;
-        a.dedications.insert(Dedication::ReformTheCoinage as usize);
-    });
+    {
+        w.set_age(ROME, Age::Golden);
+        w.set_dedication(ROME, Dedication::ReformTheCoinage);
+    };
     let fog = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&market))
         .unwrap();
@@ -318,7 +318,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         live.dispatched_q8.hundredths(),
         trade::route_yields(r, w.state(), origin, port)
     );
-    w.edit_age(ROME, |a| a.age = Age::Normal);
+    w.set_age(ROME, Age::Normal);
     let normal = crate::economy::trade::Search::new(r, w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
         .unwrap();

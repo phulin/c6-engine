@@ -291,9 +291,9 @@ fn district_and_collection_round_separately_before_plot_distribution() {
         ),
         (5, 5)
     );
-    w.edit_player_facts(CHINA, |facts| {
-        facts.techs.insert(TechKind::Printing.index())
-    });
+    {
+        w.grant_tech(CHINA, TechKind::Printing)
+    };
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     assert_eq!(q.cumulative_tourism[0], 2008);
@@ -334,9 +334,9 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [0]);
     settle_tourism(&mut w, ROME);
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [102]);
-    w.edit_player_facts(CHINA, |facts| {
-        facts.techs.insert(TechKind::Printing.index())
-    });
+    {
+        w.grant_tech(CHINA, TechKind::Printing)
+    };
     assert_eq!(
         trade_tourism_q8(r, checkpoint(w.state()).state(), ROME),
         [102]

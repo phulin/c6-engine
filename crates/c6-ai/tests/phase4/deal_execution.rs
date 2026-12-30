@@ -116,9 +116,9 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
         let museum = venue(w, city, 10, "museum_art");
         let art = authored(w, slot(city, museum, 0), "donatello", 0);
         w.set_resource(plot(9), ResourceKind::Iron);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(c6_core::TechKind::BronzeWorking.index());
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::BronzeWorking);
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Iron.index()] = rate + 1;
         });
@@ -181,9 +181,9 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
 fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() {
     let (mut sim, ()) = setup(|w, _, _, _| {
         for id in [A, B] {
-            w.edit_player_facts(id, |facts| {
-                facts.civics.insert(c6_core::CivicKind::EarlyEmpire.index())
-            });
+            {
+                w.grant_civic(id, c6_core::CivicKind::EarlyEmpire)
+            };
         }
         w.edit_player(A, |player| {
             player.free_luxuries.push((ResourceKind::Silk, 1))

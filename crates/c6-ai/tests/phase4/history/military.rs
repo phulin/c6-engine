@@ -17,7 +17,7 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
             w.set_terrain(plot(x + 1), Terrain::Coast, false);
 
             if owner == A {
-                w.edit_player_facts(owner, |p| p.leader = Some(Leader::Trajan));
+                w.set_leader(owner, Some(Leader::Trajan));
                 w.edit_player(owner, |p| {
                     p.unique_units.insert(legion.index());
                 });
@@ -62,16 +62,13 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
             w.set_world_era(Future);
             [(A, 2), (B, 18)].map(|(owner, x)| {
                 found(w, owner, x);
-                w.edit_player_facts(owner, |facts| {
-                    facts.civics.insert(
-                        (if army {
+                {
+                    w.grant_civic(owner, if army {
                             CivicKind::Mobilization
                         } else {
                             CivicKind::Nationalism
                         })
-                        .index(),
-                    )
-                });
+                };
                 let kind = if naval {
                     UnitKind::Galley
                 } else {

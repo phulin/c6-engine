@@ -51,18 +51,18 @@ fn setup() -> (Simulator, CityId, PlotId) {
         w.edit_player(id, |player| player.set_lifetime_culture(3_000_000));
     }
     w.edit_congress(|congress| congress.next_session = 370);
-    w.edit_player_facts(A, |p| {
+    {
         for t in &r.techs {
             if !t.repeatable {
-                p.techs.insert(t.kind.index());
+                w.grant_tech(A, t.kind);
             }
         }
         for c in &r.civics {
             if !c.repeatable {
-                p.civics.insert(c.kind.index());
+                w.grant_civic(A, c.kind);
             }
         }
-    });
+    };
     w.edit_player(A, |p| {
         p.set_current_civic(None);
         p.set_gold(3_000_000);
@@ -70,11 +70,11 @@ fn setup() -> (Simulator, CityId, PlotId) {
     });
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
-    w.edit_governors(A, |gov, posts| {
-        gov.earned[g as usize] = 1 | title.bit() | title.prerequisites();
-        posts[g as usize] = city;
-        gov.sites.push((g, city, 5));
-    });
+    {
+        w.set_governor_earned(A, g, 1 | title.bit() | title.prerequisites());
+        w.set_governor_assignment(A, g, city);
+        w.add_governor_site(A, g, city, 5);
+    };
     w.add_city_building(
         city,
         r.buildings

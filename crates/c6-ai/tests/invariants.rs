@@ -181,9 +181,9 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             GovernmentKind::Chiefdom,
         ));
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
-        w.edit_player_facts(p0, |facts| {
-            facts.techs.insert(c6_core::TechKind::IronWorking.index())
-        });
+        {
+            w.grant_tech(p0, c6_core::TechKind::IronWorking)
+        };
         {
             w.try_edit_player(p0, |p| {
                 p.set_faith(3000);
@@ -432,7 +432,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         });
         w.add_city_building(c0, c6_core::BuildingKind::Shrine);
         let trader = w.spawn_unit(mk(p0, UnitKind::Trader, s0, 0));
-        w.edit_player_facts(p0, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
+        w.set_pantheon(p0, Some(BeliefId::GodOfCraftsmen));
         let prophet = w.spawn_unit(mk(p0, UnitKind::GreatProphet, hs_plot, 1));
         w.set_met(p0, p1);
         w.update_player_sight(p0, |p, b, _| {

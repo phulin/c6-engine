@@ -308,9 +308,9 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
             p.active_policies_mut().push(PolicyKind::Discipline);
             p.policy_unlocked_this_turn = false;
         });
-        w.edit_player_facts(A, |p| {
-            p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
-        });
+        {
+            w.grant_civic(A, c6_core::CivicKind::CodeOfLaws);
+        };
         home
     });
     let output = |s: &Simulator| {
@@ -341,10 +341,10 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
     let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Mining.index());
-            p.techs.insert(TechKind::Writing.index());
-        });
+        {
+            w.grant_tech(A, TechKind::Mining);
+            w.grant_tech(A, TechKind::Writing);
+        };
         w.plant_forest(plot(3));
         (city, spawn(w, A, UnitKind::Builder, 3))
     });
@@ -376,7 +376,7 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
     let r = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
+        w.grant_tech(A, TechKind::Mining);
         w.set_feature(plot(3), c6_rules::Feature::Woods);
         spawn(w, A, UnitKind::Builder, 3)
     });
@@ -576,7 +576,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
                 plot: plot(3),
             },
         );
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Rocketry.index()));
+        w.grant_tech(A, TechKind::Rocketry);
         home
     });
     let s = reopened(&sim, &[Issue::PublicWorks]);
@@ -677,7 +677,7 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
             found(w, A, 2);
             [(B, 10), (C, 18)].map(|(id, x)| {
                 let city = found(w, id, x);
-                w.edit_player_facts(id, |facts| facts.techs.insert(TechKind::Mining.index()));
+                w.grant_tech(id, TechKind::Mining);
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
                 let cost = economy::production_cost_hundredths(r, w.state(), id, item);
                 w.edit_city(city, |c| {

@@ -6,15 +6,15 @@ use c6_sim::{DiplomacyOrder, ProgressionOrder};
 use c6_sim::{modifiers::Evaluation, progression};
 
 pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
-    w.edit_governors(A, |gov, posts| {
-        posts[g as usize] = city;
-        gov.earned[g as usize] = 1;
+    {
+        w.set_governor_assignment(A, g, city);
+        w.set_governor_earned(A, g, 1);
         for &title in titles {
             assert_eq!(title.governor(), g);
-            gov.earned[g as usize] |= title.bit();
+            w.add_governor_earned_bits(A, g, title.bit());
         }
-        gov.sites.push((g, city, turns));
-    });
+        w.add_governor_site(A, g, city, turns);
+    };
 }
 
 #[test]
@@ -107,8 +107,8 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Mining.index()));
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Pottery.index()));
+        w.grant_tech(A, TechKind::Mining);
+        w.grant_tech(A, TechKind::Pottery);
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), c6_core::ResourceKind::Wheat);
         (
@@ -447,10 +447,10 @@ fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() 
             for id in [A, B] {
                 w.set_met(id, C);
                 w.add_envoys(id, C, 1);
-                w.edit_governors(id, |gov, assignments| {
-                    assignments[G::Amani as usize] = city;
-                    gov.sites.push((G::Amani, city, 5));
-                });
+                {
+                    w.set_governor_assignment(id, G::Amani, city);
+                    w.add_governor_site(id, G::Amani, city, 5);
+                };
             }
             city
         },

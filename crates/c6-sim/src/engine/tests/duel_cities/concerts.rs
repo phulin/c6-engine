@@ -94,14 +94,12 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     let mut w = s.world_mut(&mut context);
     w.edit_player(ROME, |player| player.set_faith(130_000));
     assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
-    w.edit_player_facts(ROME, |facts| {
-        facts
-            .civics
-            .insert(r.unit(band()).prereq_civic.unwrap().index())
-    });
-    w.edit_player_facts(CHINA, |facts| {
-        facts.civics.insert(r.border_civic.unwrap().index())
-    });
+    {
+        w.grant_civic(ROME, r.unit(band()).prereq_civic.unwrap())
+    };
+    {
+        w.grant_civic(CHINA, r.border_civic.unwrap())
+    };
     card(&mut w, ROME, "future_victory_culture");
     let venue = tourism::theater(&mut w, host);
     let mut sim = ready(s);

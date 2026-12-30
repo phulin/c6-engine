@@ -80,7 +80,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         w.add_city_building(home, BuildingKind::Shrine);
         w.add_city_building(home, BuildingKind::Temple);
         w.edit_player(A, |player| player.set_faith(100_000));
-        w.edit_player_facts(A, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
+        w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
         (home, spawn(w, A, UnitKind::GreatProphet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);
@@ -264,9 +264,9 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
                 plot: plot(4),
             },
         );
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::Writing.index())
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::Writing)
+        };
         w.edit_player(A, |player| player.set_faith(100_000));
         let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(

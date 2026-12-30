@@ -37,10 +37,9 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
-            w.edit_player_facts(A, |p| {
-                p.civics
-                    .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
-            });
+            {
+                w.grant_civic(A, r.civics.iter().find(|c| c.key == key).unwrap().kind);
+            };
         }
     });
     let available = PlayerView::from_simulator(&sim, A)
@@ -105,9 +104,9 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
                         .kind,
                 );
             });
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(inspiration.prereq_civic.unwrap().index());
-            });
+            {
+                w.grant_civic(A, inspiration.prereq_civic.unwrap());
+            };
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
@@ -218,10 +217,9 @@ fn military_upgrade_discounts_are_independent() {
             w.edit_player(A, |p| {
                 p.set_gold(11000);
             });
-            w.edit_player_facts(A, |p| {
-                p.techs
-                    .insert(r.unit(UnitKind::Swordsman).prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Iron.index()] = 20;
             });
@@ -638,9 +636,9 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             if war {
                 w.set_war(B, C, true);
             }
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(band.prereq_civic.unwrap().index())
-            });
+            {
+                w.grant_civic(A, band.prereq_civic.unwrap())
+            };
             economy::complete_item(
                 w,
                 venue,
@@ -775,7 +773,7 @@ fn dark_age_cards_follow_inclusive_world_era_windows() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             w.set_world_era(era);
-            w.edit_age(A, |p| p.age = age);
+            w.set_age(A, age);
             let sim = Simulator::from_snapshot(s);
             let available = PlayerView::from_simulator(&sim, A)
                 .unwrap()

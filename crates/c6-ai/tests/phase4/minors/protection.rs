@@ -263,9 +263,9 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(CivicKind::ForeignTrade));
         });
-        w.edit_player_facts(actor, |p| {
-            p.techs.insert(TechKind::Archery.index());
-        });
+        {
+            w.grant_tech(actor, TechKind::Archery);
+        };
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
         w.edit_player(actor, |p| {
@@ -344,7 +344,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     let turn = s.turn() + 1;
     let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
-    w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Archery.index()));
+    w.grant_tech(C, TechKind::Archery);
     let save = MatchSnapshot {
         state: s,
         npc_ai: driver.state().clone(),
@@ -384,7 +384,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
             });
         }
         if age == 3 {
-            w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
+            w.grant_tech(C, TechKind::Irrigation);
         }
         let (end, commands) = replay(next, C);
         assert_eq!(

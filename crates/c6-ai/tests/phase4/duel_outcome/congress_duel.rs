@@ -219,7 +219,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         w.set_world_era(Era::Future);
         w.set_met(A, B);
         w.edit_congress(|congress| congress.next_session = 501);
-        w.edit_player_facts(score_leader, |facts| facts.ages.era_score = 100);
+        w.set_era_score(score_leader, 100);
         w.edit_player(supported, |player| player.diplomatic_victory_points = 15);
         for actor in [A, B] {
             w.edit_player(actor, |player| player.save_score(500, 0));

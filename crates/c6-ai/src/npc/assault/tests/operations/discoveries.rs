@@ -42,10 +42,10 @@ fn copied(
         w.edit_player(actor, |owner| {
             owner.set_gold(100_000);
         });
-        w.edit_player_facts(actor, |owner| {
-            owner.techs.insert(TechKind::AnimalHusbandry.index());
-            owner.civics.insert(CivicKind::CodeOfLaws.index());
-        });
+        {
+            w.grant_tech(actor, TechKind::AnimalHusbandry);
+            w.grant_civic(actor, CivicKind::CodeOfLaws);
+        };
         w.edit_player(actor, |owner| {
             owner.set_tech_queue(&[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
             owner.set_civic_queue(&[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
@@ -81,10 +81,10 @@ fn copied(
                 });
             }
         };
-        w.edit_player_facts(QIN, |q| {
-            q.techs.insert(TechKind::AnimalHusbandry.index());
-            q.civics.insert(CivicKind::CodeOfLaws.index());
-        });
+        {
+            w.grant_tech(QIN, TechKind::AnimalHusbandry);
+            w.grant_civic(QIN, CivicKind::CodeOfLaws);
+        };
         w.edit_player(QIN, |q| {
             q.set_current_tech(Some(TechKind::Archery));
             q.set_current_civic(Some(CivicKind::Craftsmanship));

@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod facts_ops;
 mod grants;
 mod grievances;
 pub use grants::UnitGrants;

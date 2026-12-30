@@ -124,14 +124,11 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         } else {
             build
         };
-        w.edit_player_facts(B, |facts| {
-            facts.techs.insert(
-                r.building(BuildingKind::CoalPowerPlant)
+        {
+            w.grant_tech(B, r.building(BuildingKind::CoalPowerPlant)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            )
-        });
+                    .unwrap())
+        };
         let mut sim = restore(&s);
         checkpoint(
             &mut sim,

@@ -34,10 +34,10 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     w.edit_player(me, |p| {
         p.research_reports.clear();
     });
-    w.edit_player_facts(me, |p| {
-        p.civics.insert(civic("social_media").index());
-        p.civics.insert(CivicKind::CodeOfLaws.index());
-    });
+    {
+        w.grant_civic(me, civic("social_media"));
+        w.grant_civic(me, CivicKind::CodeOfLaws);
+    };
     w.edit_player(me, |p| {
         p.set_civic_queue(&[CivicKind::ForeignTrade, global, synthetic]);
         p.set_tech_queue(&[TechKind::Mining, TechKind::Writing]);
@@ -125,9 +125,9 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
     w.edit_player(me, |p| {
         p.research_reports.clear();
     });
-    w.edit_player_facts(me, |p| {
-        p.civics.insert(CivicKind::CodeOfLaws.index());
-    });
+    {
+        w.grant_civic(me, CivicKind::CodeOfLaws);
+    };
     w.edit_player(me, |p| {
         p.set_current_civic(Some(CivicKind::ForeignTrade));
         p.complete_civic(CivicKind::Craftsmanship);

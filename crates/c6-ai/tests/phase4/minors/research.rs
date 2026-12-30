@@ -18,24 +18,23 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        w.edit_player_facts(C, |p| {
+        {
             // Finish the other early branches without making a terminal leaf
             // immediately available. An available leaf beats a deferred goal.
             loop {
-                let before = p.techs;
+                let before = w.state().players().get(C).unwrap().techs;
                 for d in &r.techs {
+                    let known = w.state().players().get(C).unwrap().techs;
                     if d.kind != TechKind::Pottery
                         && matches!(d.era, c6_rules::Era::Ancient | c6_rules::Era::Classical)
-                        && d.prereqs.0 & !p.techs.0 == 0
+                        && d.prereqs.0 & !known.0 == 0
                     {
-                        p.techs.insert(d.kind.index());
+                        w.grant_tech(C, d.kind);
                     }
                 }
-                if before == p.techs {
-                    break;
-                }
+                if before == w.state().players().get(C).unwrap().techs { break; }
             }
-        });
+        };
         w.edit_player(C, |p| {
             p.tech_progress[TechKind::Pottery.index()] = 2400;
             p.tech_progress[TechKind::Writing.index()] = 4900;

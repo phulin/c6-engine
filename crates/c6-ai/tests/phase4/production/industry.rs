@@ -161,9 +161,9 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
             p.set_gold(100000);
         });
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(r.unit(next).prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, r.unit(next).prereq_tech.unwrap());
+        };
         flight
     });
     let mut s = sim.snapshot();

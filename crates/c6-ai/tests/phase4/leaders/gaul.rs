@@ -9,9 +9,9 @@ use c6_sim::{
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let r = stock_rules();
-    w.edit_player_facts(A, |p| {
-        p.leader = Some(Leader::Ambiorix);
-    });
+    {
+        w.set_leader(A, Some(Leader::Ambiorix));
+    };
     w.edit_player(A, |p| {
         let kind = r
             .leader(p.leader)
@@ -37,10 +37,10 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         assert!(can_produce(r, w.state(), city, item).is_err());
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::IronWorking.index());
-            p.techs.insert(TechKind::Writing.index());
-        });
+        {
+            w.grant_tech(A, TechKind::IronWorking);
+            w.grant_tech(A, TechKind::Writing);
+        };
         for district in [kind, DistrictKind::Campus] {
             assert_eq!(
                 can_produce(
@@ -129,9 +129,9 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
         w.set_improvement(plot(4), ImprovementKind::Mine);
         w.set_resource(plot(4), c6_core::ResourceKind::Iron);
         assert_eq!(adjacent(w.state()), 200);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(TechKind::BronzeWorking.index())
-        });
+        {
+            w.grant_tech(A, TechKind::BronzeWorking)
+        };
         assert_eq!(adjacent(w.state()), 400);
         assert_eq!(
             economy::yields::plot_yields(r, w.state(), plot(4), Some(A)).culture,

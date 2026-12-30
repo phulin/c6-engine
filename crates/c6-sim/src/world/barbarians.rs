@@ -78,7 +78,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         let mut grants: Vec<_> = added_civics.iter_ones().map(|i| &rules.civics[i]).collect();
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
-            w.edit_player_facts(actor, |facts| facts.civics.insert(grant.kind.index()));
+            w.grant_civic(actor, grant.kind);
             w.edit_player(actor, |p| crate::progression::civic_grants(p, grant));
         }
     }
@@ -245,18 +245,14 @@ mod tests {
 
         let major = PlayerId::new(1);
         w.edit_unit(unit, |u| u.has_moved = false);
-        w.edit_player_facts(major, |facts| {
-            facts
-                .civics
-                .insert(c6_core::CivicKind::ForeignTrade.index())
-        });
+        {
+            w.grant_civic(major, c6_core::CivicKind::ForeignTrade)
+        };
         share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
-        w.edit_player_facts(major, |facts| {
-            facts
-                .techs
-                .insert(c6_core::TechKind::AnimalHusbandry.index())
-        });
+        {
+            w.grant_tech(major, c6_core::TechKind::AnimalHusbandry)
+        };
         share_research(&mut w, BARB);
         assert!(w.state().units().get(unit).unwrap().has_moved);
         let p = w.state().players().get(BARB).unwrap();

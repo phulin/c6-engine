@@ -120,9 +120,9 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         };
         w.set_terrain(plot(3), Terrain::Desert, true);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::IronWorking.index())
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::IronWorking)
+        };
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
             (Terrain::Desert, false, false),
@@ -182,11 +182,9 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         let foreign = found(w, B, 9);
         w.claim_plot_for_city(city, plot(4));
         w.claim_plot_for_city(foreign, plot(5));
-        w.edit_player_facts(A, |facts| {
-            facts
-                .techs
-                .insert(r.wonder(kind).prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(A, r.wonder(kind).prereq_tech.unwrap())
+        };
         let valid = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!valid(w));
         w.set_terrain(plot(4), Terrain::Coast, false);
@@ -586,9 +584,9 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             assert!(w.state().units().get(infantry).unwrap().can_promote());
             assert!(!w.state().units().get(robot).unwrap().can_promote());
             for p in [A, B] {
-                w.edit_player_facts(p, |facts| {
-                    facts.civics.insert(CivicKind::EarlyEmpire.index())
-                });
+                {
+                    w.grant_civic(p, CivicKind::EarlyEmpire)
+                };
             }
             w.edit_city(city, |c| c.hp = 1);
             (

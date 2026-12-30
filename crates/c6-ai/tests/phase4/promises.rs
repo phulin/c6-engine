@@ -112,9 +112,9 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.edit_player(A, |p| {
                 p.diplomatic_favor = 60;
             });
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(c6_core::CivicKind::EarlyEmpire.index());
-            });
+            {
+                w.grant_civic(A, c6_core::CivicKind::EarlyEmpire);
+            };
             [18, 14, 6].map(|x| spawn(w, B, UnitKind::Settler, x))
         },
     );

@@ -308,9 +308,9 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.edit_player_facts(A, |facts| {
-            facts.pantheon = Some(belief("city_patron_goddess"))
-        });
+        {
+            w.set_pantheon(A, Some(belief("city_patron_goddess")))
+        };
         let bonus = |w: &WorldMut<'_>| {
             Evaluation::for_city(r, w.state(), A, city)
                 .sum_i32(TargetKind::City, Channel::DistrictProductionPercent)

@@ -34,7 +34,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
             .unwrap()
             .kind;
         w.add_city_building(home, ministry);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Gilgamesh));
+        w.set_leader(A, Some(Leader::Gilgamesh));
         let veteran = spawn(w, C, UnitKind::Warrior, 12);
         w.edit_unit(veteran, |u| u.formation = MilitaryFormation::Army);
         spawn(w, C, UnitKind::BatteringRam, 11);
@@ -310,9 +310,9 @@ fn give_back() -> Command {
 fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_escorts() {
     let r = stock_rules();
     let (mut sim, ()) = setup(|w, _, _| {
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(c6_core::TechKind::IronWorking.index());
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::IronWorking);
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
         });

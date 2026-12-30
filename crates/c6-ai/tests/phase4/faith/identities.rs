@@ -28,7 +28,7 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
                     plot: plot(x + 1),
                 },
             );
-            w.edit_player_facts(actor, |facts| facts.pantheon = Some(belief));
+            w.set_pantheon(actor, Some(belief));
             (city, spawn(w, actor, UnitKind::GreatProphet, x + 1))
         })
     })

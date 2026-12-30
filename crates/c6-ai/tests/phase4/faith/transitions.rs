@@ -39,10 +39,9 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.cities, [ostia, rome]);
     assert!(p.cities_in_slot_order().eq([rome, ostia]));
-    w.edit_age(A, |age| {
-        age.dedications
-            .insert(Dedication::ExodusOfTheEvangelists as usize);
-    });
+    {
+        w.set_dedication(A, Dedication::ExodusOfTheEvangelists);
+    };
     let mut sim = Simulator::from_snapshot(s);
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(&mut sim, Command::GreatPerson(Order::Recruit(offer.person)));

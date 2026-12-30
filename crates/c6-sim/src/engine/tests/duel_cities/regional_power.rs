@@ -49,13 +49,9 @@ fn found(w: &mut WorldMut<'_>, origin: PlotId, distance: u16) -> CityId {
 }
 fn promote(w: &mut WorldMut<'_>, city: CityId, title: Promotion) {
     let g = title.governor();
-    w.edit_governors(CHINA, |gov, assignments| {
-        assignments[g as usize] = city;
-        gov.earned[g as usize] |= 1 | title.bit();
-        if !gov.sites.iter().any(|(t, _, _)| *t == g) {
-            gov.sites.push((g, city, g.turns_to_establish()));
-        }
-    });
+    w.set_governor_assignment(CHINA, g, city);
+    w.add_governor_earned_bits(CHINA, g, 1 | title.bit());
+    w.ensure_governor_site(CHINA, g, city, g.turns_to_establish());
 }
 fn policy(w: &mut WorldMut<'_>, key: &str) {
     let k = stock_rules()
@@ -88,7 +84,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         w.add_city_building(remote, k);
     }
     promote(&mut w, remote, Promotion::Industrialist);
-    w.edit_governors(CHINA, |g, _| g.sites[0].2 -= 1);
+    w.set_first_governor_site_turns(CHINA, 1);
     let sea = w
         .state()
         .board()

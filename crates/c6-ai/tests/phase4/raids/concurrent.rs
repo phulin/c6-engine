@@ -87,9 +87,9 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        w.edit_player_facts(C, |facts| {
-            facts.techs.insert(c6_core::TechKind::Sailing.index())
-        });
+        {
+            w.grant_tech(C, c6_core::TechKind::Sailing)
+        };
         w.set_terrain(plot(9), Terrain::Coast, false);
         w.place_camp(plot(10), 1);
         let tribe = w

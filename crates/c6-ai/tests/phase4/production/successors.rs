@@ -16,15 +16,14 @@ fn successor_exclusions_are_major_only_but_both_obsolescence_cutoffs_apply_to_mi
                 let city = found(w, A, 2);
                 found(w, B, 11);
                 found(w, C, 18);
-                w.edit_player_facts(A, |p| {
-                    p.techs.insert(TechKind::Masonry.index());
-                    p.techs.insert(TechKind::Archery.index());
+                {
+                    w.grant_tech(A, TechKind::Masonry);
+                    w.grant_tech(A, TechKind::Archery);
                     if expired {
-                        p.techs.insert(TechKind::Machinery.index());
-                        p.civics
-                            .insert(c6_core::CivicKind::CivilEngineering.index());
+                        w.grant_tech(A, TechKind::Machinery);
+                        w.grant_civic(A, c6_core::CivicKind::CivilEngineering);
                     }
-                });
+                };
                 city
             });
             assert_eq!(
@@ -44,9 +43,9 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
             let city = found(w, A, 2);
             let other = found(w, A, 8);
             found(w, B, 17);
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::IronWorking.index());
-            });
+            {
+                w.grant_tech(A, TechKind::IronWorking);
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Iron.index()] = amount;
             });
@@ -74,10 +73,10 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Archery.index());
-            p.techs.insert(TechKind::Machinery.index());
-        });
+        {
+            w.grant_tech(A, TechKind::Archery);
+            w.grant_tech(A, TechKind::Machinery);
+        };
         w.edit_player(A, |p| {
             p.set_gold(100000);
         });
@@ -99,7 +98,7 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
 #[test]
 fn an_invested_warrior_charges_for_the_replacement_once() {
     let (mut sim, city) = setup(|w, _| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::IronWorking.index()));
+        w.grant_tech(A, TechKind::IronWorking);
     });
     set(&mut sim, city, Train(UnitKind::Warrior));
     credit(&mut sim, city, 514);
@@ -156,8 +155,7 @@ fn a_replacement_finishing_on_first_credit_uses_the_original_overflow_limit() {
     credit(&mut sim, city, 1000);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| facts.techs.insert(TechKind::Archery.index()));
+        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_tech(A, TechKind::Archery);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(credit(&mut sim, city, 5300), Some(Train(UnitKind::Archer)));
     let c = sim.state().cities().get(city).unwrap();

@@ -42,9 +42,9 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
         t.clan.as_mut().unwrap().claims.insert(ship.index());
     });
     assert_eq!(pick(w.state()), Some(ship));
-    w.edit_player_facts(BARB, |facts| {
-        facts.techs.insert(c6_core::TechKind::Shipbuilding.index())
-    });
+    {
+        w.grant_tech(BARB, c6_core::TechKind::Shipbuilding)
+    };
     assert_eq!(pick(w.state()), Some(unit(40)));
 }
 

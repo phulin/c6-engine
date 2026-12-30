@@ -35,9 +35,9 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
     ] {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
-            w.edit_player_facts(A, |p| {
-                p.civics.insert(CivicKind::EarlyEmpire.index());
-            });
+            {
+                w.grant_civic(A, CivicKind::EarlyEmpire);
+            };
             w.edit_player(A, |p| {
                 p.free_luxuries.push((ResourceKind::Jeans, 1));
             });
@@ -140,9 +140,9 @@ fn mission_price_rounds_after_scaling_and_only_transfers_on_consent() {
             let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
                 partners(w);
                 if mission == Embassy {
-                    w.edit_player_facts(A, |facts| {
-                        facts.civics.insert(CivicKind::DiplomaticService.index())
-                    });
+                    {
+                        w.grant_civic(A, CivicKind::DiplomaticService)
+                    };
                 }
             });
             assert_eq!(
@@ -363,9 +363,9 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             w.edit_player(A, |p| {
                 p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
             });
-            w.edit_player_facts(A, |p| {
-                p.leader = Some(Leader::Kristina);
-            });
+            {
+                w.set_leader(A, Some(Leader::Kristina));
+            };
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
             settle_great_people(w, A);
         });

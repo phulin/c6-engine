@@ -171,7 +171,7 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
 fn category_five_hurricane_spares_japanese_units() {
     let (mut sim, unit) = prepared(|w, _| {
         use c6_sim::state::climate::Lowland;
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Hojo));
+        w.set_leader(A, Some(Leader::Hojo));
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }

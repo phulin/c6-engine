@@ -59,8 +59,7 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
     let before = rate(w.state());
     let mut expected = w.state().clone();
     expected
-        .world_mut(&mut crate::SimRuntime::setup())
-        .edit_player_facts(QIN, |facts| facts.techs.insert(TechKind::Castles.index()));
+        .world_mut(&mut crate::SimRuntime::setup()).grant_tech(QIN, TechKind::Castles);
     let after = rate(&expected);
     assert!(after > before);
     let sim = activate_qin(s);
@@ -79,9 +78,9 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     let civic = CivicKind::GamesAndRecreation;
     let dedication = c6_rules::Dedication::PenBrushAndVoice;
     w.set_world_era(Era::Classical);
-    w.edit_age(QIN, |a| {
-        a.dedications.insert(dedication as usize);
-    });
+    {
+        w.set_dedication(QIN, dedication);
+    };
     w.edit_player(QIN, |p| {
         p.set_current_tech(Some(TechKind::Construction));
         p.set_science_overflow(100_000);
@@ -385,7 +384,7 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
     let unit = crate::world::spawn_unit(&mut w, QIN, UnitKind::Builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 1);
     w.set_active_player(QIN);
-    w.edit_player_facts(QIN, |facts| facts.techs.insert(TechKind::Masonry.index()));
+    w.grant_tech(QIN, TechKind::Masonry);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         QIN,
@@ -417,7 +416,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
     let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     w.set_world_era(Era::Industrial);
-    w.edit_age(QIN, |a| a.age = Age::Dark);
+    w.set_age(QIN, Age::Dark);
     let p = w.state().players().get(QIN).unwrap();
     let unit = *p
         .units
@@ -431,7 +430,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
     let base = xp(w.state());
     choices::grant(&mut w, unit, PromotionKind::Battlecry);
     w.edit_player(QIN, |player| player.active_policies_mut().push(card.kind));
-    w.edit_age(QIN, |a| a.era_score = golden);
+    w.set_era_score(QIN, golden);
     ages::advance(&mut w, Era::Modern);
     let p = w.state().players().get(QIN).unwrap();
     assert_eq!(p.ages.age, Age::Heroic);

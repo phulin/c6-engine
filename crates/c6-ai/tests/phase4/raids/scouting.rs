@@ -343,9 +343,9 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
     let cell = |x: u32, y: u32| PlotId::new(24 * (y + 2) + x);
     let (sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        w.edit_player_facts(C, |facts| {
-            facts.techs.insert(c6_core::TechKind::Sailing.index())
-        });
+        {
+            w.grant_tech(C, c6_core::TechKind::Sailing)
+        };
         for (x, y) in [
             (12, 3),
             (12, 4),

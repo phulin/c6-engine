@@ -27,9 +27,9 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
             }
         }
-        w.edit_player_facts(actor, |facts| {
-            facts.techs.insert(rules.embark_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(actor, rules.embark_tech.unwrap())
+        };
         let nearby: Vec<_> = w
             .state()
             .board()
@@ -108,9 +108,9 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
             u.movement = Mp::from_whole(seed % 4);
         });
         if seed % 3 == 0 {
-            w.edit_player_facts(actor, |facts| {
-                facts.techs.insert(rules.embark_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(actor, rules.embark_tech.unwrap())
+            };
         }
         let geom = w.state().board().geometry().clone();
         for i in 0..geom.plot_count() as u32 {

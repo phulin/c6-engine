@@ -181,9 +181,9 @@ fn projected_order_checks_new_borders_in_fog() {
         let mut w = sim.world_mut();
         w.set_met(ROME, CHINA);
         if closed {
-            w.edit_player_facts(CHINA, |facts| {
-                facts.civics.insert(c6_core::CivicKind::EarlyEmpire.index())
-            });
+            {
+                w.grant_civic(CHINA, c6_core::CivicKind::EarlyEmpire)
+            };
         }
         for p in [start, middle, goal] {
             w.set_route(p, RouteTier::Classical);

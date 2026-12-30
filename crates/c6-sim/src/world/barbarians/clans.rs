@@ -130,7 +130,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
         p.highest_bombard_strength = p.highest_bombard_strength.max(u.bombard);
     }
     let owner = w.add_player(p);
-    w.edit_player_facts(owner, |facts| facts.era = starting_era);
+    w.set_era(owner, starting_era);
     // SetStartingEra dispatches even for an Ancient start. This signal
     // precedes founding and the first activation's research-based update.
     w.edit_player(owner, |player| {

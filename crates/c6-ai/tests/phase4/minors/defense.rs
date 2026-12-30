@@ -58,7 +58,7 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         w.set_turn(turn + 1);
         w.edit_unit(enemy, |u| u.hp = 1);
         let upgrade = stock_rules().unit(UnitKind::Warrior).obsolete_tech.unwrap();
-        w.edit_player_facts(C, |facts| facts.techs.insert(upgrade.index()));
+        w.grant_tech(C, upgrade);
         let next = Simulator::from_snapshot(s);
         npc_order(&next, &mut ai);
         assert_eq!(roster(&ai, C), expected);

@@ -17,7 +17,7 @@ fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
 fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
     let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Trajan));
+        w.set_leader(A, Some(Leader::Trajan));
         let city = found(w, A, 4);
         let host = found(w, A, 11);
         found(w, B, 18);
@@ -99,7 +99,7 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
         );
         w.set_improvement(plot(6), c6_core::ImprovementKind::Quarry);
         w.set_terrain(plot(2), Terrain::Mountain, false);
-        w.edit_age(A, |p| p.age = c6_rules::Age::Dark);
+        w.set_age(A, c6_rules::Age::Dark);
         let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(
             w,
@@ -162,7 +162,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             .kind,
     );
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
+        w.set_leader(A, Some(Leader::QinShiHuang));
         let city = found(w, A, 4);
         let home = found(w, A, 11);
         found(w, B, 18);

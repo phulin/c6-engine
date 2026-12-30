@@ -49,14 +49,13 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
         |w| {
             let t = r.techs.iter().find(|t| t.era == Medieval).unwrap();
             let c = r.civics.iter().find(|c| c.era == Classical).unwrap();
-            w.edit_player_facts(B, |facts| facts.techs.insert(t.kind.index()));
+            w.grant_tech(B, t.kind);
             w.set_alive(B, false);
-            w.edit_player_facts(C, |facts| facts.civics.insert(c.kind.index()));
-            w.edit_age(A, |age| {
-                age.dedications.insert(Dedication::FreeInquiry as usize);
-                age.dedications
-                    .insert(Dedication::PenBrushAndVoice as usize);
-            });
+            w.grant_civic(C, c.kind);
+            {
+                w.set_dedication(A, Dedication::FreeInquiry);
+                w.set_dedication(A, Dedication::PenBrushAndVoice);
+            };
             w.edit_player(A, |player| {
                 player.tech_progress[t.kind.index()] =
                     progression::scaled_research_cost(t.cost, t.era, Ancient) - 1
@@ -85,7 +84,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
         w.set_world_era(Future);
         for id in [A, B] {
             for c in &r.civics {
-                w.edit_player_facts(id, |facts| facts.civics.insert(c.kind.index()));
+                w.grant_civic(id, c.kind);
             }
         }
     });
@@ -186,9 +185,9 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
         let city = found(w, A, 2);
         let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
         w.complete_wonder(taj.kind, city, plot(3));
-        w.edit_age(A, |age| {
-            age.dedications.insert(Dedication::SkyAndStars as usize);
-        });
+        {
+            w.set_dedication(A, Dedication::SkyAndStars);
+        };
         let tech = r.techs.iter().find(|t| t.era == Industrial).unwrap();
         w.edit_player(A, |player| player.set_current_tech(Some(tech.kind)));
         progression::credit_science(

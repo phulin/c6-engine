@@ -179,11 +179,9 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             effect(w, C, CityState::Brussels);
             effect(w, PlayerId::new(3), CityState::HongKong);
             w.set_terrain(plot(3), Terrain::Grassland, true);
-            w.edit_player_facts(A, |facts| {
-                facts
-                    .civics
-                    .insert(r.wonder(WonderKind::Oracle).prereq_civic.unwrap().index())
-            });
+            {
+                w.grant_civic(A, r.wonder(WonderKind::Oracle).prereq_civic.unwrap())
+            };
             economy::complete_item(
                 w,
                 city,
@@ -261,7 +259,7 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
             player.revealed_resources.insert(ResourceKind::Iron.index())
         });
         assert_eq!(production(w, city) - before, 200);
-        w.edit_player_facts(A, |facts| facts.techs.insert(industrialization.index()));
+        w.grant_tech(A, industrialization);
         assert_eq!(production(w, city) - before, 400);
         assert_eq!(production(w, other), outside);
         w.set_improvement_pillaged(iron, true);

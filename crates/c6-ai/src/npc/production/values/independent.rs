@@ -53,14 +53,14 @@ fn independent(
         .available_buildings()
         .find(|b| b.key == "museum_art")
         .unwrap();
-    w.edit_player_facts(actor, |facts| {
-        facts.civics.insert(museum.prereq_civic.unwrap().index())
-    });
-    w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Writing.index()));
+    {
+        w.grant_civic(actor, museum.prereq_civic.unwrap())
+    };
+    w.grant_tech(actor, TechKind::Writing);
     w.add_city_building(second, BuildingKind::AncientWalls);
     w.edit_player(major, |player| player.highest_melee_strength = 75);
-    w.edit_player_facts(actor, |facts| facts.era = Era::Modern);
-    w.edit_player_facts(actor, |facts| facts.techs.insert(TechKind::Castles.index()));
+    w.set_era(actor, Era::Modern);
+    w.grant_tech(actor, TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
         w.edit_congress(|congress| {
@@ -150,13 +150,13 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                         ..template
                     });
                 }
-                w.edit_player_facts(p, |player| {
-                    player.era = Era::Modern;
+                {
+                    w.set_era(p, Era::Modern);
                     if known {
-                        player.civics.insert(museum.prereq_civic.unwrap().index());
-                        player.techs.insert(TechKind::Writing.index());
+                        w.grant_civic(p, museum.prereq_civic.unwrap());
+                        w.grant_tech(p, TechKind::Writing);
                     }
-                })
+                }
             },
             |eval| {
                 for b in [museum, r.building(BuildingKind::Library)] {

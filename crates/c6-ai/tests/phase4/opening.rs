@@ -492,9 +492,9 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         ));
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
-        w.edit_player_facts(A, |p| {
-            p.era = Future;
-        });
+        {
+            w.set_era(A, Future);
+        };
         for wonder in &r.wonders {
             let item = c6_sim::state::ProductionItem::Wonder {
                 kind: wonder.kind,

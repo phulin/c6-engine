@@ -82,10 +82,9 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                     d.completed = city != unfinished;
                 });
             }
-            w.edit_age(A, |a| {
-                a.dedications
-                    .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
-            });
+            {
+                w.set_dedication(A, c6_rules::Dedication::ExodusOfTheEvangelists);
+            };
             w.complete_wonder(c6_core::WonderKind::Stonehenge, holy, plot(3));
             let prophet = spawn(w, A, c6_core::UnitKind::GreatProphet, 3);
             let valid = |w: &WorldMut<'_>| {
@@ -99,7 +98,7 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                 )
             };
             assert!(valid(w).is_err());
-            w.edit_player_facts(A, |facts| facts.pantheon = Some(BeliefId::GodOfCraftsmen));
+            w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
             for x in [2, 8, 13, 19] {
                 w.move_unit(prophet, plot(x));
                 assert!(valid(w).is_err(), "x={x}");

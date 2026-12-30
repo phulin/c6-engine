@@ -13,11 +13,11 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
         .find(|c| c.key == key)
         .unwrap()
         .kind;
-    w.edit_player_facts(A, |facts| facts.civics.insert(k.index()));
+    w.grant_civic(A, k);
 }
 fn military_city(w: &mut WorldMut<'_>, leader: Option<Leader>) -> CityId {
     let r = stock_rules();
-    w.edit_player_facts(A, |facts| facts.leader = leader);
+    w.set_leader(A, leader);
     let city = found(w, A, 3);
     found(w, B, 18);
     let site = r.leader(leader).map_or(DistrictKind::Encampment, |l| {
@@ -200,7 +200,7 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         w.add_city_building(city, building("seaport"));
         w.add_city_building(city, building("military_academy"));
         civic(w, "mercantilism");
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Sailing.index()));
+        w.grant_tech(A, TechKind::Sailing);
         w.edit_player(A, |player| player.set_gold(100000));
         city
     });
@@ -298,7 +298,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         civic(w, "mobilization");
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::IronWorking.index()));
+        w.grant_tech(A, TechKind::IronWorking);
         w.edit_player(A, |player| {
             player.strategic_stock[ResourceKind::Iron.index()] = 45
         });
@@ -384,9 +384,9 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             w.add_city_building(city, building("military_academy"));
             civic(w, "nationalism");
             civic(w, "mobilization");
-            w.edit_player_facts(A, |player| {
-                player.techs.insert(TechKind::IronWorking.index());
-            });
+            {
+                w.grant_tech(A, TechKind::IronWorking);
+            };
             w.edit_player(A, |player| {
                 player.strategic_stock[ResourceKind::Iron.index()] = iron;
             });

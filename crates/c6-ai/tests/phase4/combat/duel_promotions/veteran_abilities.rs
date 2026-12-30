@@ -13,12 +13,12 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         let (mut sim, (primary, reinforcement, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 19);
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::Nationalism.index())
-            });
-            w.edit_player_facts(A, |facts| {
-                facts.civics.insert(CivicKind::Mobilization.index())
-            });
+            {
+                w.grant_civic(A, CivicKind::Nationalism)
+            };
+            {
+                w.grant_civic(A, CivicKind::Mobilization)
+            };
             let primary = spawn(w, A, UnitKind::Scout, 6);
             let reinforcement = spawn(w, A, UnitKind::Scout, 5);
             w.edit_unit(primary, |u| u.formation = rank);
@@ -296,10 +296,9 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         w.edit_player(A, |p| {
             p.set_gold(200_000);
         });
-        w.edit_player_facts(A, |p| {
-            p.techs
-                .insert(r.unit(UnitKind::Knight).prereq_tech.unwrap().index());
-        });
+        {
+            w.grant_tech(A, r.unit(UnitKind::Knight).prereq_tech.unwrap());
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 60;
         });

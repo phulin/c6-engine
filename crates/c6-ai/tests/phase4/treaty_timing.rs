@@ -6,12 +6,12 @@ use c6_sim::state::diplomacy::Exchange;
 fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
     scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 18, Leader::QinShiHuang)] {
-            w.edit_player_facts(id, |facts| facts.leader = Some(leader));
+            w.set_leader(id, Some(leader));
             found(w, id, x);
-            w.edit_player_facts(id, |p| {
-                p.civics.insert(CivicKind::EarlyEmpire.index());
-                p.civics.insert(CivicKind::CivilService.index());
-            });
+            {
+                w.grant_civic(id, CivicKind::EarlyEmpire);
+                w.grant_civic(id, CivicKind::CivilService);
+            };
             w.edit_player(id, |p| {
                 p.set_gold(10000);
                 p.diplomatic_favor = 10;
@@ -344,9 +344,9 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         w.set_met(B, minor);
         w.add_envoys(A, C, 3);
         w.add_envoys(B, minor, 3);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(CivicKind::EarlyEmpire.index())
-        });
+        {
+            w.grant_civic(A, CivicKind::EarlyEmpire)
+        };
         w.edit_player(A, |player| {
             player.free_luxuries.push((ResourceKind::Silk, 1))
         });
@@ -423,9 +423,9 @@ fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty
             let b = found(w, B, 13);
             for (owner, x) in [(A, 8), (B, 13)] {
                 w.set_resource(plot(x), ResourceKind::Iron);
-                w.edit_player_facts(owner, |facts| {
-                    facts.techs.insert(c6_core::TechKind::BronzeWorking.index())
-                });
+                {
+                    w.grant_tech(owner, c6_core::TechKind::BronzeWorking)
+                };
             }
             (a, b)
         });

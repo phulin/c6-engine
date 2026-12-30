@@ -58,7 +58,7 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
             p.era
         });
     if era != p.era {
-        world.edit_player_facts(actor, |facts| facts.era = era);
+        world.set_era(actor, era);
         crate::economy::routes::upgrade(world, actor, era);
     }
 }

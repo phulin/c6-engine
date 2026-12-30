@@ -364,7 +364,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
 fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     let r = stock_rules();
     let (sim, city, unit) = setup("carl_sagan", Some(DistrictRole::Spaceport), |w, _| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Rocketry.index()));
+        w.grant_tech(A, TechKind::Rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -593,7 +593,7 @@ fn trade_merchants_change_the_correct_endpoints() {
             w.set_resource(plot(14), ResourceKind::Iron);
             let reveal = r.resource(ResourceKind::Iron).reveal_tech.unwrap();
             for id in [A, B] {
-                w.edit_player_facts(id, |facts| facts.techs.insert(reveal.index()));
+                w.grant_tech(id, reveal);
             }
         });
         let other = sim.state().players().get(A).unwrap().cities[1];

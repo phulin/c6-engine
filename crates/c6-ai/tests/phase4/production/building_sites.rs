@@ -25,17 +25,17 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 }
 
 fn trained(w: &mut WorldMut<'_>, buildings: &[BuildingKind]) {
-    w.edit_player_facts(A, |p| {
+    {
         for &k in buildings {
             let b = stock_rules().building(k);
             if let Some(t) = b.prereq_tech {
-                p.techs.insert(t.index());
+                w.grant_tech(A, t);
             }
             if let Some(c) = b.prereq_civic {
-                p.civics.insert(c.index());
+                w.grant_civic(A, c);
             }
         }
-    })
+    }
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
     for (edge, expected) in [(Direction::East, 150), (Direction::West, 100)] {
         let (mut sim, city) = setup(|w, city| {
             w.set_river(plot(2), edge);
-            w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Matthias));
+            w.set_leader(A, Some(Leader::Matthias));
             trained(w, &[BuildingKind::Library]);
             district(w, city, DistrictKind::Campus, 3);
         });
@@ -106,12 +106,10 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
             .kind;
         let (mut sim, city) = setup(|w, city| {
             w.set_river(plot(2), Direction::East);
-            w.edit_player_facts(A, |facts| facts.leader = Some(leader));
-            w.edit_player_facts(A, |facts| {
-                facts
-                    .techs
-                    .insert(r.district(kind).prereq_tech.unwrap().index())
-            });
+            w.set_leader(A, Some(leader));
+            {
+                w.grant_tech(A, r.district(kind).prereq_tech.unwrap())
+            };
             district(w, city, kind, 3);
             let id = w.state().board().district(plot(3)).unwrap();
             w.edit_district(id, |d| d.pillaged = true);
@@ -127,7 +125,7 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
 fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buyable() {
     let barrier = building("flood_barrier");
     let (mut sim, city) = setup(|w, city| {
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Wilhelmina));
+        w.set_leader(A, Some(Leader::Wilhelmina));
         w.set_terrain(plot(3), Terrain::Coast, false);
         w.set_lowland(plot(1), c6_sim::state::climate::Lowland::OneMeter);
         trained(w, &[barrier]);
@@ -155,7 +153,7 @@ fn english_industrial_building_and_military_engineer_bonuses_apply_to_both_leade
     let armory = building("armory");
     for leader in [Leader::Victoria, Leader::EleanorEngland] {
         let (mut sim, city) = setup(|w, city| {
-            w.edit_player_facts(A, |facts| facts.leader = Some(leader));
+            w.set_leader(A, Some(leader));
             trained(w, &[workshop, armory]);
             district(w, city, DistrictKind::IndustrialZone, 3);
             district(w, city, DistrictKind::Encampment, 1);
@@ -332,10 +330,10 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
     let neighbor = w.state().players().get(A).unwrap().cities[1];
     let yields = |s: &GameState| [host, neighbor].map(|id| economy::city_yields(r, s, id));
     let compare = |w: &mut WorldMut<'_>, expected: [Yields; 2]| {
-        w.edit_player_facts(A, |facts| facts.leader = None);
+        w.set_leader(A, None);
         let base = yields(w.state());
         for leader in [Leader::Victoria, Leader::EleanorEngland] {
-            w.edit_player_facts(A, |facts| facts.leader = Some(leader));
+            w.set_leader(A, Some(leader));
             let y = yields(w.state());
             assert_eq!([y[0] - base[0], y[1] - base[1]], expected);
         }
@@ -503,10 +501,10 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
     let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::Masonry.index())
-        });
+        w.set_leader(A, Some(Leader::QinShiHuang));
+        {
+            w.grant_tech(A, c6_core::TechKind::Masonry)
+        };
         for x in [1, 3] {
             w.set_terrain(plot(x), Terrain::Desert, false);
         }

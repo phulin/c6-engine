@@ -5,7 +5,7 @@ use c6_rules::{Era, Feature, Leader};
 use c6_sim::state::{ProductionItem as Item, climate::Lowland};
 
 fn qin(w: &mut WorldMut<'_>) {
-    w.edit_player_facts(A, |facts| facts.leader = Some(Leader::QinShiHuang));
+    w.set_leader(A, Some(Leader::QinShiHuang));
 }
 fn start(sim: &mut Simulator, city: CityId, item: Item) {
     sim.execute(
@@ -39,7 +39,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         let legal = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         qin(w);
         assert!(!legal(w));
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Masonry.index()));
+        w.grant_tech(A, TechKind::Masonry);
         assert!(legal(w));
         w.set_terrain(plot(4), Terrain::Ocean, false);
         assert!(!legal(w));
@@ -47,11 +47,11 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         city
     });
     let ordinary = edit(&sim, |w| {
-        w.edit_player_facts(A, |facts| facts.leader = None)
+        w.set_leader(A, None)
     });
     assert!(economy::can_produce(r, ordinary.state(), city, item).is_err());
     let steam = edit(&ordinary, |w| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::SteamPower.index()));
+        w.grant_tech(A, TechKind::SteamPower);
     });
     assert!(economy::can_produce(r, steam.state(), city, item).is_ok());
     assert!(
@@ -84,8 +84,8 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
             |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, unit, wall).is_ok();
         qin(w);
         assert!(!legal(w));
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Masonry.index()));
-        w.edit_player_facts(A, |facts| facts.leader = None);
+        w.grant_tech(A, TechKind::Masonry);
+        w.set_leader(A, None);
         assert!(!legal(w));
         qin(w);
         w.set_terrain(target, Terrain::Snow, true);
@@ -155,7 +155,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
         qin(w);
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Masonry.index()));
+        w.grant_tech(A, TechKind::Masonry);
         w.claim_plot_for_city(city, plot(4));
         w.set_improvement(plot(4), wall.kind);
         (
@@ -182,7 +182,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
     assert_eq!(tile(sim.state()) - base, Yields::whole(0, 0, 4, 0, 0, 0));
     let castles = edit(&sim, |w| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Castles.index()));
+        w.grant_tech(A, TechKind::Castles);
     });
     assert_eq!(
         tile(castles.state()) - base,
@@ -191,7 +191,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
     let tourism =
         |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(r, s.state(), A);
     let flight = edit(&castles, |w| {
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Flight.index()));
+        w.grant_tech(A, TechKind::Flight);
     });
     assert_eq!(tourism(&flight), tourism(&castles) + 4);
     let pillaged = edit(&flight, |w| w.set_improvement_pillaged(plot(4), true));
@@ -214,7 +214,7 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     let (mut sim, (city, unit, builder, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Computers.index()));
+        w.grant_tech(A, TechKind::Computers);
         w.set_lowland(plot(1), Lowland::OneMeter);
         (
             city,
@@ -266,14 +266,14 @@ fn wonder(key: &str, kind: UnitKind) -> (Simulator, CityId, UnitId, Item) {
         qin(w);
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.edit_player_facts(A, |p| {
+        {
             if let Some(t) = d.prereq_tech {
-                p.techs.insert(t.index());
+                w.grant_tech(A, t);
             }
             if let Some(k) = d.prereq_civic {
-                p.civics.insert(k.index());
+                w.grant_civic(A, k);
             }
-        });
+        };
         match key {
             "oracle" => w.set_terrain(plot(3), Terrain::Grassland, true),
             "petra" | "pyramids" => w.set_terrain(plot(3), Terrain::Desert, false),
@@ -315,7 +315,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
         }
         check(
             &edit(&sim, |w| {
-                w.edit_player_facts(A, |facts| facts.leader = None)
+                w.set_leader(A, None)
             }),
             false,
         );
@@ -408,9 +408,9 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
         });
         for d in &r.civics {
             if d.era == Era::Ancient {
-                w.edit_player_facts(A, |p| {
-                    p.civics.insert(d.kind.index());
-                });
+                {
+                    w.grant_civic(A, d.kind);
+                };
             }
         }
         w.edit_unit(unit, |u| u.charges = 1);
@@ -450,15 +450,15 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
     assert_eq!((tiger.melee, tiger.ranged, tiger.range), (30, 50, 1));
     let (sim, (home, rome, archer, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         qin(w);
-        w.edit_player_facts(B, |facts| facts.leader = Some(Leader::Trajan));
+        w.set_leader(B, Some(Leader::Trajan));
         let home = found(w, A, 2);
         let rome = found(w, B, 17);
         w.edit_player(A, |player| player.unique_units.insert(tiger.kind.index()));
         assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(TechKind::Machinery.index());
-            });
+            {
+                w.grant_tech(actor, TechKind::Machinery);
+            };
             w.edit_player(actor, |p| {
                 p.set_gold(100000);
             });
@@ -488,9 +488,9 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         UnitKind::Crossbowman
     );
     let mut sim = edit(&sim, |w| {
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(successor.prereq_tech.unwrap().index())
-        });
+        {
+            w.grant_tech(A, successor.prereq_tech.unwrap())
+        };
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();

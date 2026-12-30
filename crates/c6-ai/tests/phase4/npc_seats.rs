@@ -42,9 +42,9 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
                     .filter(|s| s.category() == CityStateCategory::Scientific)
                     .nth(usize::from(actor == D));
             });
-            w.edit_player_facts(actor, |p| {
-                p.techs.insert(TechKind::Pottery.index());
-            });
+            {
+                w.grant_tech(actor, TechKind::Pottery);
+            };
             w.edit_player(actor, |p| {
                 p.set_current_tech(Some(TechKind::Writing));
                 p.tech_progress[TechKind::Writing.index()] = 4900;

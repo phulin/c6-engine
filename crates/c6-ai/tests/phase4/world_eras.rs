@@ -25,8 +25,8 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     };
     assert_eq!(pressure(w.state()), 0);
     let (normal, golden) = ages::thresholds(w.state().players().get(A).unwrap());
-    w.edit_age(B, |p| p.era_score = golden);
-    w.edit_age(C, |p| p.era_score = normal);
+    w.set_era_score(B, golden);
+    w.set_era_score(C, normal);
     assert_eq!(
         ages::advance(&mut w, Era::Classical),
         [(A, Age::Dark), (B, Age::Golden), (C, Age::Normal)]
@@ -34,7 +34,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     assert_eq!(pressure(w.state()), -7);
     assert!(ages::advance(&mut w, Era::Classical).is_empty());
     let threshold = ages::thresholds(w.state().players().get(A).unwrap()).1;
-    w.edit_age(A, |p| p.era_score = threshold);
+    w.set_era_score(A, threshold);
     ages::advance(&mut w, Era::Medieval);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(sim.state().players().get(A).unwrap().ages.age, Age::Heroic);
@@ -72,16 +72,16 @@ fn thresholds_freeze_city_count_and_keep_age_history_with_cumulative_scores() {
         found(w, A, 2);
         found(w, A, 9);
         assert_eq!(thresholds(w), (11, 25));
-        w.edit_age(A, |p| p.era_score = 10);
+        w.set_era_score(A, 10);
         ages::advance(w, Era::Classical);
         // Baseline 10, one noncapital city and one Dark Age.
         assert_eq!(thresholds(w), (20, 34));
         found(w, A, 16);
         assert_eq!(thresholds(w), (20, 34));
-        w.edit_age(A, |p| p.era_score = 34);
+        w.set_era_score(A, 34);
         assert_eq!(ages::advance(w, Era::Medieval)[0], (A, Age::Heroic));
         assert_eq!(thresholds(w), (50, 64));
-        w.edit_age(A, |p| p.era_score = 65);
+        w.set_era_score(A, 65);
         assert_eq!(ages::advance(w, Era::Renaissance)[0], (A, Age::Golden));
         assert_eq!(thresholds(w), (86, 100));
         // B has no cities or score and three Dark Ages. Clamp each threshold independently.
@@ -115,7 +115,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     use PlayerKind::*;
     let (mut sim, ()) = scenario(&[Major, Major, Major, CityState], |w| {
         settlers(w);
-        w.edit_player_facts(A, |facts| facts.era = Era::Future);
+        w.set_era(A, Era::Future);
         w.set_alive(C, false);
         found(w, PlayerId::new(3), 10);
         w.set_turn(29);
@@ -127,8 +127,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     assert_eq!(sim.state().era_transition_turn(), Some(41));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| facts.era = Era::Ancient);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_era(A, Era::Ancient);
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );
@@ -161,11 +160,11 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
         w.set_turn(41);
         ages::advance(w, Era::Classical);
         for id in [A, B, C] {
-            w.edit_age(id, |p| p.dedication_choices = 0);
+            w.set_dedication_choices(id, 0);
         }
-        w.edit_age(A, |p| p.era_score = 9);
+        w.set_era_score(A, 9);
         w.edit_player(A, |player| player.active_policies_mut().push(card));
-        w.edit_player_facts(A, |facts| facts.era = Era::Future);
+        w.set_era(A, Era::Future);
         w.set_turn(89);
     });
     round(&mut sim);

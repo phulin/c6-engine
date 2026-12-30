@@ -8,11 +8,11 @@ use c6_sim::state::ProductionItem::{Building, District};
 fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
     let g = kind.governor();
     let owner = w.state().cities().get(city).unwrap().owner;
-    w.edit_governors(owner, |gov, posts| {
-        gov.earned[g as usize] = 1 | kind.bit() | kind.prerequisites();
-        posts[g as usize] = city;
-        gov.sites.push((g, city, turns));
-    });
+    {
+        w.set_governor_earned(owner, g, 1 | kind.bit() | kind.prerequisites());
+        w.set_governor_assignment(owner, g, city);
+        w.add_governor_site(owner, g, city, turns);
+    };
 }
 
 fn temple(w: &mut WorldMut<'_>, city: CityId, x: u32) {
@@ -192,7 +192,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Saladin));
+        w.set_leader(A, Some(Leader::Saladin));
         let foreign = w.state().players().get(B).unwrap().capital;
         temple(w, foreign, 17);
         w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));
@@ -366,7 +366,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.edit_player_facts(A, |facts| facts.techs.insert(TechKind::Writing.index()));
+            w.grant_tech(A, TechKind::Writing);
             w.edit_player(A, |player| player.set_gold(200000));
             w.edit_player(A, |player| player.set_faith(200000));
             set_gov(w, gov);
@@ -401,9 +401,9 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let mut w = s.world_mut(&mut context);
         let did = w.state().board().district(plot(3)).unwrap();
         let original = w.state().districts().get(did).unwrap().construction_cost;
-        w.edit_governors(A, |g, _| g.sites[0].2 = 5);
+        w.set_first_governor_site_turns(A, 5);
         for t in &r.techs[..16] {
-            w.edit_player_facts(A, |facts| facts.techs.insert(t.kind.index()));
+            w.grant_tech(A, t.kind);
         }
         // BuildQueue uses the city's first Campus even on an alternate
         // owned plot. Gold and Faith use the current player cost instead.
@@ -545,9 +545,9 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(TechKind::Pottery.index());
-            });
+            {
+                w.grant_tech(A, TechKind::Pottery);
+            };
             w.edit_player(A, |p| {
                 p.set_gold(20_000);
                 p.set_faith(0);
@@ -574,15 +574,12 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
         title(w, city, Title::Contractor, 5);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::Writing.index());
-            p.techs.insert(
-                r.district(DistrictKind::HolySite)
+        {
+            w.grant_tech(A, TechKind::Writing);
+            w.grant_tech(A, r.district(DistrictKind::HolySite)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         w.edit_player(A, |p| {
             p.set_gold(200000);
         });

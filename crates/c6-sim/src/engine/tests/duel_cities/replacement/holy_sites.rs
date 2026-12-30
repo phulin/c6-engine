@@ -9,15 +9,15 @@ use c6_rules::{GovernorKind::Moksha, GovernorPromotion::*};
 
 fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     let actor = w.state().cities().get(city).unwrap().owner;
-    w.edit_governors(actor, |g, posts| {
-        posts[Moksha as usize] = city;
-        g.earned[Moksha as usize] = 1
+    {
+        w.set_governor_assignment(actor, Moksha, city);
+        w.set_governor_earned(actor, Moksha, 1
             | GrandInquisitor.bit()
             | CitadelOfGod.bit()
             | LayingOnOfHands.bit()
-            | PatronSaint.bit();
-        g.sites.push((Moksha, city, turns));
-    });
+            | PatronSaint.bit());
+        w.add_governor_site(actor, Moksha, city, turns);
+    };
 }
 
 fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionId) {
@@ -51,9 +51,9 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         .find(|b| b.worship_building.is_some())
         .unwrap()
         .id;
-    w.edit_player_facts(CHINA, |facts| {
-        facts.pantheon = Some(BeliefId::ReligiousSettlements)
-    });
+    {
+        w.set_pantheon(CHINA, Some(BeliefId::ReligiousSettlements))
+    };
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, ring[0], None);
     let mut sim = ready(s);
     replay(

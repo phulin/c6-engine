@@ -387,7 +387,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
     let mut w = sim.world_mut();
-    w.edit_player_facts(ROME, |facts| facts.techs.insert(TechKind::Pottery.index()));
+    w.grant_tech(ROME, TechKind::Pottery);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,

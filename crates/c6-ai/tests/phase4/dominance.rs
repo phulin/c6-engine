@@ -197,8 +197,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         .unwrap()
         .kind;
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(A, |facts| facts.civics.insert(civic.index()));
+        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(A, civic);
     assert_eq!(player_tourism_per_turn(rules, &state, A), 3);
 }
 
@@ -235,8 +234,7 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
         .find(|c| c.key == "the_enlightenment")
         .unwrap()
         .kind;
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_player_facts(B, |facts| facts.civics.insert(civic.index()));
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(B, civic);
     assert_eq!(gained(&mut s), 2);
     let cristo = rules
         .wonders

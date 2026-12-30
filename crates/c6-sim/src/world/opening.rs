@@ -135,7 +135,7 @@ pub(super) fn participants(
             player.opening_agenda = Some(draw_agenda(history, |len| w.draw_gameplay_index(len)));
         }
         let owner = w.add_player(player);
-        w.edit_player_facts(owner, |facts| facts.era = era);
+        w.set_era(owner, era);
         if human {
             w.edit_player(owner, |player| {
                 player.set_human_difficulty(Some(difficulty))
@@ -324,17 +324,17 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     }
     let mut agenda = false;
-    w.edit_player_facts(owner, |facts| {
-        facts.era = era;
+    {
+        w.set_era(owner, era);
         for d in &r.techs {
             if d.era < era {
-                facts.techs.insert(d.kind.index());
+                w.grant_tech(owner, d.kind);
             }
         }
-    });
+    };
     for d in &r.civics {
         if d.era < era
-            && w.edit_player_facts(owner, |facts| facts.civics.insert(d.kind.index()))
+            && w.grant_civic(owner, d.kind)
             && matches!(
                 w.players().get(owner).unwrap().kind,
                 PlayerKind::Major | PlayerKind::CityState

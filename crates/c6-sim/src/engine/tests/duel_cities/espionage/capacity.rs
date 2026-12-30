@@ -124,9 +124,9 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     let home = capital(w.state(), ROME);
     let other = sovereignty::found(&mut w, ROME);
     let agency = agency(&mut w, other);
-    w.edit_player_facts(ROME, |facts| {
-        facts.techs.insert(TechKind::Computers.index())
-    });
+    {
+        w.grant_tech(ROME, TechKind::Computers)
+    };
     assert_eq!(slots(w.state(), ROME), (1, 2));
     let mut sim = loaded(w.state());
     sim.execute(
@@ -198,13 +198,13 @@ fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slo
     let mut w = state.world_mut(&mut context);
     let minor = PlayerId::new(3);
     for owner in [CHINA, minor] {
-        w.edit_player_facts(owner, |facts| {
-            facts.techs.insert(TechKind::Computers.index())
-        });
+        {
+            w.grant_tech(owner, TechKind::Computers)
+        };
         assert_eq!(slots(w.state(), owner), (0, usize::from(owner == CHINA)));
         for key in ["diplomatic_service", "nationalism", "ideology", "cold_war"] {
             let civic = r.civics.iter().find(|c| c.key == key).unwrap();
-            w.edit_player_facts(owner, |facts| facts.civics.insert(civic.kind.index()));
+            w.grant_civic(owner, civic.kind);
         }
     }
     let sim = loaded(w.state());

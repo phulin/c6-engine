@@ -31,10 +31,10 @@ pub(super) fn duel() -> Simulator {
                 p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
                 p.diplomatic_favor = 31;
             });
-            w.edit_player_facts(id, |p| {
-                p.civics.insert(CivicKind::EarlyEmpire.index());
-                p.civics.insert(CivicKind::CivilService.index());
-            });
+            {
+                w.grant_civic(id, CivicKind::EarlyEmpire);
+                w.grant_civic(id, CivicKind::CivilService);
+            };
         }
     })
 }

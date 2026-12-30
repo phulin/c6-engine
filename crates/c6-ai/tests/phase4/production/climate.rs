@@ -103,16 +103,13 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(
-                r.techs
+        {
+            w.grant_tech(A, r.techs
                     .iter()
                     .find(|t| t.key == "advanced_power_cells")
                     .unwrap()
-                    .kind
-                    .index(),
-            );
-        });
+                    .kind);
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Oil.index()] = 4;
         });
@@ -150,9 +147,9 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
     );
     let (mut sim, city) = setup(|w, city| {
         industrial(w, city);
-        w.edit_player_facts(A, |facts| {
-            facts.civics.insert(project.prereq_civic.unwrap().index())
-        });
+        {
+            w.grant_civic(A, project.prereq_civic.unwrap())
+        };
     });
     for n in 1..=2 {
         set(&mut sim, city, item);

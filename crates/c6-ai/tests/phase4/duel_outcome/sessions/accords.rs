@@ -92,23 +92,17 @@ fn session() -> Simulator {
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
             p.set_gold(1_000_000);
         });
-        w.edit_player_facts(actor, |p| {
-            p.techs.insert(
-                r.building(BuildingKind::OilPowerPlant)
+        {
+            w.grant_tech(actor, r.building(BuildingKind::OilPowerPlant)
                     .prereq_tech
-                    .unwrap()
-                    .index(),
-            );
-            p.civics.insert(
-                r.projects
+                    .unwrap());
+            w.grant_civic(actor, r.projects
                     .iter()
                     .find(|d| d.recapture.is_some())
                     .unwrap()
                     .prereq_civic
-                    .unwrap()
-                    .index(),
-            );
-        });
+                    .unwrap());
+        };
         w.edit_player(actor, |p| {
             p.strategic_stock[ResourceKind::Coal.index()] = 50;
             p.strategic_stock[ResourceKind::Oil.index()] = 50;
@@ -324,9 +318,9 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
             let city = found(w, A, 2);
             found(w, B, 16);
             let builder = spawn(w, A, UnitKind::Builder, 3);
-            w.edit_player_facts(A, |facts| {
-                facts.techs.insert(solar.prereq_tech.unwrap().index())
-            });
+            {
+                w.grant_tech(A, solar.prereq_tech.unwrap())
+            };
             if repair {
                 w.set_improvement(plot(3), solar.kind);
                 w.set_improvement_pillaged(plot(3), true);

@@ -169,9 +169,9 @@ fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors(
                 w.set_terrain(plot(7), Terrain::Grassland, false);
             }
             if escort {
-                w.edit_player_facts(A, |facts| {
-                    facts.techs.insert(TechKind::Shipbuilding.index())
-                });
+                {
+                    w.grant_tech(A, TechKind::Shipbuilding)
+                };
                 let builder = spawn(w, A, UnitKind::Builder, 5);
                 w.edit_unit(builder, |u| u.embarked = true);
                 w.link_escort(a, builder);
@@ -210,11 +210,11 @@ fn captured_ship_must_pass_the_new_owners_terrain_gate_without_alternate_placeme
             UnitKind::Galley,
             PlayerKind::Major,
             |w, _, _| {
-                w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Cartography.index()));
+                w.grant_tech(B, TechKind::Cartography);
                 if navigation {
-                    w.edit_player_facts(A, |facts| {
-                        facts.techs.insert(TechKind::Cartography.index())
-                    });
+                    {
+                        w.grant_tech(A, TechKind::Cartography)
+                    };
                 }
                 w.set_terrain(plot(7), Terrain::Ocean, false);
             },

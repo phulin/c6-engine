@@ -141,7 +141,7 @@ impl Template {
         w.set_turn(f.turn);
         for (i, &raw) in self.owners.iter().enumerate() {
             macro_rules! account {
-                ($a:expr,$catalog:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
+                ($a:expr,$catalog:ident,$known:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
                     let a = &$a;
                     let owned = w.edit_player(seat(raw), |p| {
                         let mut owned = c6_core::BitMask128::EMPTY;
@@ -182,12 +182,13 @@ impl Template {
                         }
                         owned
                     });
-                    w.edit_player_facts(seat(raw), |p| p.$catalog = owned);
+                    w.$known(seat(raw), owned);
                 };
             }
             account!(
                 f.tech[i],
                 techs,
+                set_techs,
                 tech_boosts,
                 set_tech_progress_precise,
                 set_tech_queue,
@@ -196,6 +197,7 @@ impl Template {
             account!(
                 f.civic[i],
                 civics,
+                set_civics,
                 civic_boosts,
                 set_civic_progress_precise,
                 set_civic_queue,
@@ -284,7 +286,7 @@ impl Template {
         // Insertion assigns a first city by default. Rebuild both links
         // after all cities exist, as a capital may have changed hands.
         for &raw in &self.owners {
-            w.edit_player_facts(seat(raw), |facts| facts.capital = CityId::NONE);
+            w.set_capital(seat(raw), CityId::NONE);
             w.edit_player(seat(raw), |p| {
                 p.original_capital = CityId::NONE;
             });
@@ -292,7 +294,7 @@ impl Template {
         for &(_, _, raw, _, id, founder, current, original) in &f.cities {
             let city = cities[&(seat(raw), id)];
             if current {
-                w.edit_player_facts(seat(raw), |facts| facts.capital = city);
+                w.set_capital(seat(raw), city);
             }
             if original {
                 w.edit_player(seat(founder), |player| player.original_capital = city);

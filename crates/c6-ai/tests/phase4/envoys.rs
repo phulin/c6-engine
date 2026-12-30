@@ -41,9 +41,9 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         for city in [a, other, minor_city] {
             w.edit_city(city, |c| c.add_religion_pressure(religion, 500));
         }
-        w.edit_player_facts(A, |p| {
-            p.leader = Some(Leader::Tamar);
-        });
+        {
+            w.set_leader(A, Some(Leader::Tamar));
+        };
         w.edit_player(A, |p| {
             p.set_envoys_available(3);
             p.active_policies_mut().push(
@@ -144,11 +144,10 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
             kind: quarter.kind,
             plot: plot(x),
         };
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(quarter.prereq_tech.unwrap().index());
-            p.civics
-                .insert(r.building(chancery).prereq_civic.unwrap().index());
-        });
+        {
+            w.grant_tech(A, quarter.prereq_tech.unwrap());
+            w.grant_civic(A, r.building(chancery).prereq_civic.unwrap());
+        };
         assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
         let first = w.state().players().get(A).unwrap().envoys_available;
         economy::complete_item(w, home, item(3));

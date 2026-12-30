@@ -95,8 +95,7 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             .unwrap()
             .kind;
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_player_facts(A, |facts| facts.civics.insert(unlock.index()));
+            .world_mut(&mut c6_sim::SimRuntime::setup()).grant_civic(A, unlock);
         let mut sim = Simulator::from_snapshot(state);
         assert!(
             PlayerView::from_simulator(&sim, A)
@@ -250,10 +249,10 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 19);
-                w.edit_player_facts(A, |p| {
-                    p.civics.insert(CivicKind::Nationalism.index());
-                    p.civics.insert(CivicKind::Mobilization.index());
-                });
+                {
+                    w.grant_civic(A, CivicKind::Nationalism);
+                    w.grant_civic(A, CivicKind::Mobilization);
+                };
                 if r.unit(kind).domain == c6_rules::Domain::Sea {
                     for x in [6, 7] {
                         w.set_terrain(plot(x), Terrain::Coast, false);

@@ -44,13 +44,12 @@ fn route(w: &mut WorldMut<'_>, origin: CityId, destination: CityId) {
 
 fn moksha(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     let g = GovernorKind::Moksha;
-    w.edit_governors(owner, |gov, assignments| {
-        assignments[g as usize] = city;
+    {
+        w.set_governor_assignment(owner, g, city);
 
-        gov.earned[g as usize] =
-            1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit();
-        gov.sites.push((g, city, g.turns_to_establish()));
-    });
+        w.set_governor_earned(owner, g, 1 | GovernorPromotion::GrandInquisitor.bit() | GovernorPromotion::CitadelOfGod.bit());
+        w.add_governor_site(owner, g, city, g.turns_to_establish());
+    };
 }
 
 #[test]
@@ -100,9 +99,9 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         w.edit_city(via, |c| c.add_religion_pressure(faith, 60));
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320);
-        w.edit_player_facts(A, |facts| {
-            facts.techs.insert(c6_core::TechKind::Printing.index())
-        });
+        {
+            w.grant_tech(A, c6_core::TechKind::Printing)
+        };
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320 + 384);
         moksha(w, A, via);
@@ -142,12 +141,12 @@ fn long_distance_trade_counts_each_direction_once_using_route_owner() {
         route(w, far, home);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128);
-        w.edit_player_facts(B, |facts| facts.leader = Some(Leader::Gandhi));
+        w.set_leader(B, Some(Leader::Gandhi));
         route(w, home, far);
         route(w, home, far);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 256 + 256);
-        w.edit_player_facts(A, |facts| facts.leader = Some(Leader::Chandragupta));
+        w.set_leader(A, Some(Leader::Chandragupta));
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 512 + 768);
     });

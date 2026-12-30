@@ -331,9 +331,9 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
             c.agenda = vec![Issue::PublicWorks];
         });
     };
-    w.edit_player_facts(A, |facts| {
-        facts.techs.insert(c6_core::TechKind::Rocketry.index())
-    });
+    {
+        w.grant_tech(A, c6_core::TechKind::Rocketry)
+    };
     let gov = r
         .governments
         .iter()

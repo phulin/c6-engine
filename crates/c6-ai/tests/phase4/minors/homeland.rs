@@ -341,8 +341,8 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
         &[Major, Major, Major, Major, CityState, FreeCities, Barbarian],
         |w| {
             w.set_alive(dead, false);
-            w.edit_player_facts(dead, |facts| facts.techs.insert(t.index()));
-            w.edit_player_facts(dead, |facts| facts.civics.insert(k.index()));
+            w.grant_tech(dead, t);
+            w.grant_civic(dead, k);
             for id in [A, B, C, minor] {
                 w.edit_player(id, |p| {
                     p.set_current_tech(Some(t));
@@ -449,7 +449,7 @@ fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
         w.edit_city(rival, |c| c.population = 30);
         w.set_met(B, C);
         found(w, PlayerId::new(3), 2);
-        w.edit_player_facts(B, |facts| facts.techs.insert(TechKind::Masonry.index()));
+        w.grant_tech(B, TechKind::Masonry);
         w.edit_city(id, |c| c.loyalty = 1);
         id
     });
@@ -735,7 +735,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
         w.set_active_player(C);
         spawn(w, C, UnitKind::Settler, 10);
         w.set_resource(plot(11), c6_core::ResourceKind::Silk);
-        w.edit_player_facts(C, |facts| facts.techs.insert(TechKind::Irrigation.index()));
+        w.grant_tech(C, TechKind::Irrigation);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
         let builder = spawn(w, C, UnitKind::Builder, 11);

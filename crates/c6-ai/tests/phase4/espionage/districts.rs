@@ -42,13 +42,12 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     {
         let promo = GovernorPromotion::ReinforcedMaterials;
         let g = promo.governor();
-        w.edit_governors(B, |gov, assignments| {
-            gov.earned[g as usize] = 1 | promo.bit();
-            assignments[g as usize] = city;
+        {
+            w.set_governor_earned(B, g, 1 | promo.bit());
+            w.set_governor_assignment(B, g, city);
 
-            gov.sites
-                .push((g, city, g.turns_to_establish() - u8::from(!established)));
-        });
+            w.add_governor_site(B, g, city, g.turns_to_establish() - u8::from(!established));
+        };
     }
     w.set_gameplay_rng(roll_seed(196..216));
     let mut sim = advance(state, 8);
@@ -161,7 +160,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         },
     );
     let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
-    w.edit_player_facts(B, |facts| facts.techs.insert(tech("future_tech").index()));
+    w.grant_tech(B, tech("future_tech"));
     let mut empty = Simulator::from_snapshot(state.clone());
     assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
     let normal = tech("robotics");
@@ -178,7 +177,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         w.edit_player(B, |player| player.tech_boosts.insert(expected.index()));
         for k in available {
             if k != expected {
-                w.edit_player_facts(B, |facts| facts.techs.insert(k.index()));
+                w.grant_tech(B, k);
             }
         }
         w.set_gameplay_rng(roll_seed(196..216));
@@ -186,8 +185,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         sim.execute(A, operate(Mission::StealTechBoost)).unwrap();
         let mut lost = sim.snapshot();
         for t in available {
-            lost.world_mut(&mut context)
-                .edit_player_facts(A, |facts| facts.techs.insert(t.index()));
+            lost.world_mut(&mut context).grant_tech(A, t);
         }
         let after = advance(lost, 9);
         assert_eq!(after.state().rng(), sim.state().rng());

@@ -12,9 +12,9 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         found(w, B, 17);
         w.set_met(A, B);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::IronWorking.index());
-        });
+        {
+            w.grant_tech(A, TechKind::IronWorking);
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Iron.index()] = amount;
             p.set_gold(100_000);
@@ -191,11 +191,11 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
                 .unwrap();
             spawn(w, A, robot.kind, 4);
             w.edit_arsenal(A, |a| a.weapon_programs[d as usize] = true);
-            w.edit_player_facts(A, |p| {
+            {
                 if let Some(t) = def.prereq_tech {
-                    p.techs.insert(t.index());
+                    w.grant_tech(A, t);
                 }
-            });
+            };
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Uranium.index()] = d.cost() + 1;
             });
@@ -252,9 +252,9 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
             ProjectKind::LagrangeLaser,
             ProjectKind::TerrestrialLaser,
         ] {
-            w.edit_player_facts(A, |p| {
-                p.techs.insert(r.project(k).prereq_tech.unwrap().index());
-            });
+            {
+                w.grant_tech(A, r.project(k).prereq_tech.unwrap());
+            };
         }
         (a, b)
     })
@@ -344,10 +344,10 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
             p.set_current_tech(Some(TechKind::Pottery));
             p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
         });
-        w.edit_player_facts(A, |p| {
-            p.techs.insert(TechKind::IronWorking.index());
-            p.techs.insert(TechKind::BronzeWorking.index());
-        });
+        {
+            w.grant_tech(A, TechKind::IronWorking);
+            w.grant_tech(A, TechKind::BronzeWorking);
+        };
         w.edit_player(A, |p| {
             p.strategic_stock[ResourceKind::Iron.index()] = 80;
         });
@@ -372,7 +372,7 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
     let r = stock_rules();
     for leader in [None, Some(Leader::Victoria), Some(Leader::EleanorEngland)] {
         let (sim, _) = setup(|w, city| {
-            w.edit_player_facts(A, |facts| facts.leader = leader);
+            w.set_leader(A, leader);
             for key in [
                 "stable",
                 "armory",
@@ -427,11 +427,11 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             let district = w.state().board().district(plot(3)).unwrap();
             w.edit_district(district, |d| d.pillaged = true);
-            w.edit_player_facts(A, |p| {
+            {
                 if let Some(t) = def.reveal_tech {
-                    p.techs.insert(t.index());
+                    w.grant_tech(A, t);
                 }
-            });
+            };
             economy::collect_strategic_resources(w, A);
             assert_eq!(
                 w.state()
@@ -443,9 +443,9 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             );
             w.set_improvement_pillaged(plot(1), true);
             w.edit_district(district, |d| d.pillaged = false);
-            w.edit_player_facts(A, |p| {
-                p.leader = Some(c6_rules::Leader::Victoria);
-            });
+            {
+                w.set_leader(A, Some(c6_rules::Leader::Victoria));
+            };
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
                 w.edit_player(A, |p| {
                     p.active_policies_mut()
@@ -503,15 +503,15 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
     ] {
         let (mut sim, city) = setup(|w, _| {
             if own {
-                w.edit_player_facts(A, |p| p.leader = Some(c6_rules::Leader::GenghisKhan));
+                w.set_leader(A, Some(c6_rules::Leader::GenghisKhan));
                 w.edit_player(A, |p| {
                     p.unique_units.insert(k.index());
                 });
             }
             if tech {
-                w.edit_player_facts(A, |p| {
-                    p.techs.insert(TechKind::Stirrups.index());
-                });
+                {
+                    w.grant_tech(A, TechKind::Stirrups);
+                };
             }
             w.edit_player(A, |p| {
                 p.strategic_stock[ResourceKind::Horses.index()] = horses;
