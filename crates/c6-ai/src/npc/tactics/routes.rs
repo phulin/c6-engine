@@ -28,51 +28,7 @@ impl Routes {
         u: &Unit,
         goal: Option<PlotId>,
     ) -> Option<&'a [Arrival]> {
-        self.select(u, goal, |hint| q.route_with_hint(u.id, goal, hint))
-    }
-
-    pub fn explore<'a>(
-        &mut self,
-        q: &'a mut SpatialQueries<'_>,
-        v: &PlayerView<'_>,
-        u: &Unit,
-        goal: PlotId,
-    ) -> Option<&'a [Arrival]> {
-        self.select(u, Some(goal), |_| {
-            q.ordered(u.id, goal, MovePolicy::explore(v.turn() < 1, false), None)
-        })
-    }
-
-    pub fn projected<'a>(
-        &mut self,
-        q: &'a mut SpatialQueries<'_>,
-        u: &Unit,
-        goal: PlotId,
-        exposure: Option<(&[u16], bool)>,
-    ) -> Option<&'a [Arrival]> {
-        self.select(u, Some(goal), |_| {
-            q.ordered(
-                u.id,
-                goal,
-                if matches!(exposure, Some((_, false))) {
-                    MovePolicy::KNOWN_SAFE
-                } else {
-                    MovePolicy::KNOWN
-                },
-                exposure.map(|(e, _)| e),
-            )
-        })
-    }
-
-    fn select<'a>(
-        &mut self,
-        u: &Unit,
-        goal: Option<PlotId>,
-        search: impl FnOnce(&[PlotId]) -> Option<&'a [Arrival]>,
-    ) -> Option<&'a [Arrival]> {
-        let slot = self.0.iter().position(|r| r.unit == u.id);
-        let hint = slot
-            .map(|i| &self.0[i])
+        let hint = self.0.iter().find(|r| r.unit == u.id)
             .filter(|r| r.goal == goal)
             .and_then(|r| {
                 r.plots
@@ -81,7 +37,23 @@ impl Routes {
                     .map(|i| &r.plots[i + 1..])
             })
             .unwrap_or_default();
-        let path = search(hint)?;
+        let path = q.route_with_hint(u.id, goal, hint)?;
+        self.remember(u, goal, path)
+    }
+
+    pub fn ordered<'a>(
+        &mut self,
+        q: &'a mut SpatialQueries<'_>,
+        u: &Unit,
+        goal: PlotId,
+        policy: MovePolicy<'_>,
+    ) -> Option<&'a [Arrival]> {
+        let path = q.ordered(u.id, goal, policy)?;
+        self.remember(u, Some(goal), path)
+    }
+
+    fn remember<'a>(&mut self, u: &Unit, goal: Option<PlotId>, path: &'a [Arrival]) -> Option<&'a [Arrival]> {
+        let slot = self.0.iter().position(|r| r.unit == u.id);
         if path.last().is_some_and(|a| a.turn > 0) {
             let i = slot.unwrap_or_else(|| {
                 let index = self.0.len();

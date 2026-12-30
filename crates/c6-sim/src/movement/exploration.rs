@@ -218,7 +218,7 @@ pub(super) fn regional_goal(
         }
         if let Some(goal) = closest
             // TestMoveTo(0) uses ordinary weights and permissions.
-&& q.ordered(u.id,goal,super::search::MovementPolicy::MOVE,None).is_some()
+&& q.ordered(u.id, goal, super::search::MovementPolicy::MOVE).is_some()
         {
             return Some(goal);
         }

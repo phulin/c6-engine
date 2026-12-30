@@ -51,7 +51,7 @@ fn gotm_228_engineer_path() {
 
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);
     let path = query
-        .ordered(unit, destination, Policy::PREVIEW, None)
+        .ordered(unit, destination, Policy::PREVIEW)
         .unwrap();
     let forecast: Vec<_> = path
         .iter()

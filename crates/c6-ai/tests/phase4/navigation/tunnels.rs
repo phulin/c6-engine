@@ -156,7 +156,7 @@ fn pillage_closes_a_tunnel_exit_in_fog() {
     assert!(!v.can_cross_tunnel(u, plot(12)));
     assert!(
         v.spatial_queries()
-            .ordered(u, plot(12), MovePolicy::KNOWN, None)
+            .ordered(u, plot(12), MovePolicy::KNOWN)
             .is_none_or(|path| !path[0].tunnel)
     );
     assert!(sim.execute(A, cross(u, 12)).is_err());
@@ -179,7 +179,7 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.can_cross_tunnel(u, plot(10)));
     let mut q = v.spatial_queries();
-    let path = q.ordered(u, plot(11), MovePolicy::KNOWN, None).unwrap();
+    let path = q.ordered(u, plot(11), MovePolicy::KNOWN).unwrap();
     assert!(path[0].tunnel && !path[0].can_stop);
     assert_eq!(path.last().unwrap().remaining, Mp::from_whole(2) - Mp::HALF);
     assert!(sim.execute(A, cross(u, 10)).is_err());

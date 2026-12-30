@@ -194,7 +194,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
         assert_eq!(
             view(&sim)
                 .spatial_queries()
-                .ordered(unit, to, MovePolicy::MOVE, None)
+                .ordered(unit, to, MovePolicy::MOVE)
                 .unwrap()[0]
                 .remaining,
             remaining
@@ -235,6 +235,6 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.plot, u.movement), (plot(6), Mp::ZERO));
     let mut q = view(&sim).spatial_queries();
-    let fresh = q.ordered(unit, plot(8), MovePolicy::MOVE, None).unwrap();
+    let fresh = q.ordered(unit, plot(8), MovePolicy::MOVE).unwrap();
     assert_eq!(fresh[0].turn, 1);
 }

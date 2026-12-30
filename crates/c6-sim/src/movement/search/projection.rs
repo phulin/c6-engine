@@ -6,7 +6,7 @@ use crate::movement::StepCost;
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
     pub origin: PlotId,
-    pub policy: MovementPolicy,
+    pub policy: MovementPolicy<'a>,
     pub u: &'a Unit,
     pub rules: &'a CompiledRules,
     pub state: &'a GameState,

@@ -1,6 +1,7 @@
 //! Escort Worker To Camp. The trigger binds a specific pair. A guard
 //! standing near a captured worker is never a replacement for its captor.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::game::BarbarianCapture;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,7 +194,7 @@ impl MinorSeat {
             };
             let cmd = self
                 .routes
-                .projected(q, mover, station, None)
+                .ordered(q, mover, station, MovePolicy::KNOWN)
                 .and_then(|path| movement(v, mover, path));
 
             if cmd.is_some() {

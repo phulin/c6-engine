@@ -257,7 +257,7 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
     assert!(forecast.wall_damage > 0);
     assert!(
         v.spatial_queries()
-            .ordered(ram, p.inland, MovePolicy::PREVIEW, None)
+            .ordered(ram, p.inland, MovePolicy::PREVIEW)
             .is_none()
     );
     replay(

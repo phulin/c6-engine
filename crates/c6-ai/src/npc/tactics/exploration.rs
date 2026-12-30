@@ -1,6 +1,7 @@
 //! XP2 Homeland exploration for the units assigned by CreateScouts.
 //! A pass chooses all destinations before executing any of the moves.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Exploration {
@@ -39,7 +40,7 @@ fn destination(
     let (best, fallback) = choices.choices();
     if best.is_some() || pass.pass != 0 {
         return best
-            .and_then(|goal| routes.explore(q, v, u, goal))
+            .and_then(|goal| routes.ordered(q, u, goal, MovePolicy::explore(v.turn() < 1, false)))
             .and_then(|path| {
                 path.iter()
                     .rev()
@@ -51,7 +52,7 @@ fn destination(
         return Some(stop);
     }
     fallback
-        .and_then(|goal| routes.explore(q, v, u, goal))
+        .and_then(|goal| routes.ordered(q, u, goal, MovePolicy::explore(v.turn() < 1, false)))
         .and_then(|path| {
             path.iter()
                 .rev()

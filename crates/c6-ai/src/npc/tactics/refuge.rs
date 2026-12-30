@@ -208,7 +208,7 @@ impl MinorSeat {
             };
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
             let cmd = q
-                .ordered(unit, to, MovePolicy::MOVE, None)
+                .ordered(unit, to, MovePolicy::MOVE)
                 .and_then(|path| movement(v, u, path));
             *scratch = q.into_scratch(None);
             if let Some(cmd) = cmd {

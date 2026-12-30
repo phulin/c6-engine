@@ -15,10 +15,10 @@ use super::{
     navigation::{Nav, Navigation},
     search::{self, PathScratch, Target},
 };
+use crate::state::{GameState, Unit};
 use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
-use crate::state::{GameState, Unit};
 pub use planning::{NavalContact, PlannedPosition};
 
 /// The occupant must vacate the firing position or participate in a legal
@@ -74,16 +74,23 @@ impl std::fmt::Debug for SpatialScratch {
     }
 }
 
+// The arrival queue holds one predecessor tree or one extracted path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CachedSearch {
+    Empty,
+    Reach(UnitId, u32),
+    Path(UnitId),
+}
+
 pub struct SpatialQueries<'a> {
     rules: &'a CompiledRules,
     state: &'a GameState,
     runtime: &'a SimRuntime,
     actor: PlayerId,
     scratch: SpatialScratch,
-    last_path: Option<UnitId>,
+    cached: CachedSearch,
     planned: Option<(UnitId, u32)>,
     indexed_reach: bool,
-    last_reach: Option<(UnitId, u32)>,
     next_activation: bool,
 }
 
@@ -114,10 +121,9 @@ impl<'a> SpatialQueries<'a> {
             runtime,
             actor,
             scratch,
-            last_path: None,
+            cached: CachedSearch::Empty,
             planned: None,
             indexed_reach: false,
-            last_reach: None,
             next_activation: false,
         }
     }
@@ -166,8 +172,7 @@ impl<'a> SpatialQueries<'a> {
 
     fn invalidate_paths(&mut self) {
         self.indexed_reach = false;
-        self.last_reach = None;
-        self.last_path = None;
+        self.cached = CachedSearch::Empty;
     }
 
     fn run<const SINGLE: bool>(
@@ -192,8 +197,8 @@ impl<'a> SpatialQueries<'a> {
     }
 
     fn search_reach(&mut self, u: &Unit, turns: u32, start: Option<&mut search::Start>) -> bool {
-        let key = Some((u.id, turns));
-        if self.last_reach == key {
+        let key = CachedSearch::Reach(u.id, turns);
+        if self.cached == key {
             return true;
         }
         let ok = match turns {
@@ -205,7 +210,7 @@ impl<'a> SpatialQueries<'a> {
             }
         };
         if ok {
-            self.last_reach = key;
+            self.cached = key;
         }
         ok
     }
@@ -305,16 +310,16 @@ impl<'a> SpatialQueries<'a> {
         if goal.index() >= self.state.board().plot_count() {
             return None;
         }
-        if self.last_reach.is_some_and(|(id, _)| id == unit) {
-            if !self.scratch.paths.path_to_stop(goal) {
-                return None;
+        match self.cached {
+            CachedSearch::Reach(id, _) if id == unit => {
+                if !self.scratch.paths.path_to_stop(goal) {
+                    return None;
+                }
             }
-            self.indexed_reach = false;
-            self.last_reach = None;
-        } else if self.last_path != Some(unit) {
-            return None;
+            CachedSearch::Path(id) if id == unit => {}
+            _ => return None,
         }
-        self.last_path = None;
+        self.invalidate_paths();
         let i = self
             .scratch
             .paths
@@ -359,7 +364,7 @@ impl<'a> SpatialQueries<'a> {
         if let Some(&end) = hint.last()
             && self.valid_suffix(u, goal, end, hint)
         {
-            self.last_path = Some(unit);
+            self.cached = CachedSearch::Path(unit);
             return Some(&self.scratch.paths.results);
         }
         match goal {
@@ -398,8 +403,6 @@ impl<'a> SpatialQueries<'a> {
                 return false;
             }
         }
-        self.last_reach = None;
-        self.last_path = None;
         self.run::<false>(
             u,
             Target::Candidate {
@@ -434,13 +437,11 @@ impl<'a> SpatialQueries<'a> {
         let seen = &self.state.players().get(self.actor)?.discovered;
         let geom = self.state.board().geometry();
         if borders_fog(geom, seen, self.state.formation_plot(u)) {
-            self.last_path = None;
-            self.last_reach = None;
+            self.invalidate_paths();
             return Some(&[]);
         }
-        self.last_path = None;
         if self.scratch.frontiers.boundary(geom, seen).is_none() {
-            self.last_reach = None;
+            self.cached = CachedSearch::Empty;
             return None;
         }
         // Dial pops the same turn-zero stops in remaining-MP and insertion
@@ -455,13 +456,12 @@ impl<'a> SpatialQueries<'a> {
                 .find(|a| boundary.contains(a.plot.index()))
             && self.scratch.paths.path_to_stop(a.plot)
         {
-            self.last_reach = None;
-            self.last_path = Some(unit);
+            self.cached = CachedSearch::Path(unit);
             return Some(&self.scratch.paths.results);
         }
-        let reach = self.last_reach;
+        let reach = self.cached;
         let generation = self.scratch.paths.generation;
-        self.last_reach = None;
+        self.cached = CachedSearch::Empty;
         if search::run::<false>(
             self.rules,
             self.state,
@@ -474,12 +474,12 @@ impl<'a> SpatialQueries<'a> {
             usize::MAX,
             None,
         ) {
-            self.last_path = Some(unit);
+            self.cached = CachedSearch::Path(unit);
             return Some(&self.scratch.paths.results);
         }
         if self.scratch.paths.generation == generation {
             // A disconnected start was rejected before touching the queue.
-            self.last_reach = reach;
+            self.cached = reach;
         }
         None
     }

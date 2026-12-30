@@ -19,7 +19,7 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let mut q = v.spatial_queries();
     assert!(q.route(unit, destination).is_none());
     let path = q
-        .ordered(unit, destination, MovePolicy::PREVIEW, None)
+        .ordered(unit, destination, MovePolicy::PREVIEW)
         .unwrap();
     assert_eq!(
         path.iter().map(|a| a.plot).collect::<Vec<_>>(),
@@ -90,7 +90,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     assert!(!v.is_visible(destination));
     assert!(
         v.spatial_queries()
-            .ordered(unit, destination, MovePolicy::PREVIEW, None)
+            .ordered(unit, destination, MovePolicy::PREVIEW)
             .is_none()
     );
     issue(&mut game, AttackMove { unit, destination });
@@ -171,7 +171,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
         assert!(!v.can_cancel(unit));
         let mut q = v.spatial_queries();
         assert!(
-            q.ordered(unit, plot(6), MovePolicy::PREVIEW, None)
+            q.ordered(unit, plot(6), MovePolicy::PREVIEW)
                 .is_none()
         );
         assert!(q.route(unit, plot(6)).is_none());

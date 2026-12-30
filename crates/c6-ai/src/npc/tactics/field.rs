@@ -71,7 +71,7 @@ impl MinorSeat {
                 self.activation.stops(u.id),
                 power,
                 &self.activation.sheltered,
-            ) && let Some(path) = q.ordered(unit, to, MovePolicy::MOVE, None)
+            ) && let Some(path) = q.ordered(unit, to, MovePolicy::MOVE)
                 && let Some(cmd) = movement(v, u, path)
             {
                 self.activation.done.push(unit);
@@ -375,7 +375,7 @@ impl MinorSeat {
                     // Only the bid is frozen. Resolve the selected destination
                     // against current blockers and remaining movement.
                     if let Some(path) = q
-                        .ordered(unit, to, MovePolicy::MOVE, None)
+                        .ordered(unit, to, MovePolicy::MOVE)
                         .filter(|path| path.last().is_some_and(|a| a.turn == 0))
                     {
                         movement(v, u, path)

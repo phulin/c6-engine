@@ -162,10 +162,10 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
         assert!(!v.is_discovered(plot(6)) && v.is_visible(plot(11)));
         let mut q = v.spatial_queries();
         let paths = (
-            q.ordered(unit, plot(11), MovePolicy::PREVIEW, None)
+            q.ordered(unit, plot(11), MovePolicy::PREVIEW)
                 .unwrap()
                 .to_vec(),
-            q.ordered(unit, plot(10), MovePolicy::explore(true, true), None)
+            q.ordered(unit, plot(10), MovePolicy::explore(true, true))
                 .unwrap()
                 .to_vec(),
         );

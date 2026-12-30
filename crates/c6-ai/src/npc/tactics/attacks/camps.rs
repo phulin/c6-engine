@@ -293,7 +293,7 @@ impl MinorSeat {
                         return Some(cmd);
                     }
                 } else if let Some(cmd) = q
-                    .ordered(unit, a.origin, MovePolicy::MOVE, None)
+                    .ordered(unit, a.origin, MovePolicy::MOVE)
                     .and_then(|p| super::super::movement(v, u, p))
                 {
                     self.activation.done.push(unit);
@@ -327,7 +327,7 @@ impl MinorSeat {
                 (u.standing_order != c6_sim::state::StandingOrder::Fortify && v.can_fortify(unit))
                     .then_some(Command::Movement(MovementOrder::FortifyUnit { unit }))
             } else {
-                q.ordered(unit, camp, MovePolicy::MOVE, None)
+                q.ordered(unit, camp, MovePolicy::MOVE)
                     .and_then(|p| super::super::movement(v, u, p))
             };
             if let Some(cmd) = order {

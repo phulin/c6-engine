@@ -34,7 +34,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
         assert!(v.is_visible(plot(7)));
         let mut q = v.spatial_queries();
         assert!(
-            q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW)
                 .is_none(),
             "{blocker:?}"
         );
@@ -68,7 +68,7 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
         );
         if kind == i.archer {
             assert!(
-                q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+                q.ordered(unit, plot(7), MovePolicy::PREVIEW)
                     .is_none(),
                 "{kind:?}"
             );
@@ -78,7 +78,7 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
             );
         } else {
             assert_eq!(
-                q.ordered(unit, plot(7), MovePolicy::PREVIEW, None).unwrap()[0].remaining,
+                q.ordered(unit, plot(7), MovePolicy::PREVIEW).unwrap()[0].remaining,
                 MovementPoints::ONE
             );
             let mut copy = restore(&sim);
@@ -122,7 +122,7 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
             !same
         );
         assert_eq!(
-            q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW)
                 .is_some(),
             !same
         );
@@ -194,7 +194,7 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
                 .any(|p| p.plot == plot(8) && p.next_turn)
         );
         assert_eq!(
-            q.ordered(unit, plot(9), MovePolicy::PREVIEW, None)
+            q.ordered(unit, plot(9), MovePolicy::PREVIEW)
                 .unwrap()
                 .last()
                 .unwrap()
@@ -216,7 +216,7 @@ fn ranged_pursuit_can_reach_a_defender_without_booking_an_illegal_melee_attack()
     let mut q = v.spatial_queries();
     assert!(q.can_reach_defender(unit, plot(7), 2));
     assert!(
-        q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+        q.ordered(unit, plot(7), MovePolicy::PREVIEW)
             .is_none()
     );
     assert!(

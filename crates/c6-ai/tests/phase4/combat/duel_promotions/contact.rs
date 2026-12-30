@@ -103,7 +103,7 @@ fn observed_control_stops_travel_and_allows_a_same_turn_attack_move() {
             .contains(&mid)
     );
     assert_eq!(
-        q.ordered(unit, to, MovePolicy::PREVIEW, None)
+        q.ordered(unit, to, MovePolicy::PREVIEW)
             .unwrap()
             .last()
             .unwrap()

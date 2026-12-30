@@ -7,9 +7,9 @@ use super::{
     queue::{Dial, Heap},
 };
 use crate::SimRuntime;
+use crate::state::{GameState, Unit};
 use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use crate::state::{GameState, Unit};
 
 mod ordered;
 mod projection;
@@ -54,7 +54,7 @@ pub(crate) struct PathScratch {
     heap: Heap,
     dial: Dial,
     stride: usize,
-    pub(super) results: Vec<Arrival>,
+    pub(crate) results: Vec<Arrival>,
     positions: Vec<u32>,
     ordered: ordered::Queue,
     pub(super) visits: Vec<Visit>,
@@ -246,10 +246,10 @@ impl PathScratch {
 /// Decisions shared by order execution, route previews and the weighted search.
 /// The search borrows the observer's masks and danger field only for its duration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MovementPolicy {
+pub struct MovementPolicy<'a> {
     knowledge: Knowledge,
     ignore_future: bool,
-    pub(crate) danger: Danger,
+    pub(crate) danger: Danger<'a>,
     attack: AttackPermission,
     exploration: Exploration,
 }
@@ -260,7 +260,9 @@ enum Knowledge {
     BeyondFrontier,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Danger {
+pub(crate) enum Danger<'a> {
+    Avoid(&'a [u16]),
+    AvoidWater(&'a [u16]),
     Ignore,
     Capture,
     Embarked,
@@ -280,7 +282,7 @@ enum Exploration {
     CampPatrol,
 }
 
-impl MovementPolicy {
+impl<'a> MovementPolicy<'a> {
     /// Ordinary formation movement with the live budget.
     pub const MOVE: Self = Self {
         knowledge: Knowledge::BeyondFrontier,
@@ -325,10 +327,29 @@ impl MovementPolicy {
     }
     /// Future turns may cross occupied stops and unexplored terrain.
     pub const PROJECTED: Self = Self::projected(false, false);
-    /// Only the last step may enter unexplored terrain. Avoid exposed water.
-    pub const KNOWN: Self = Self::projected(true, false);
-    /// Treat exposure as a capture risk on land as well as water.
-    pub const KNOWN_SAFE: Self = Self::projected(true, true);
+    /// Only the last step may enter unexplored terrain.
+    pub const KNOWN: Self = Self {
+        danger: Danger::Ignore,
+        ..Self::projected(true, false)
+    };
+    pub(crate) const KNOWN_SAFE: Self = Self::projected(true, true);
+
+    /// Reject exposed plots using the supplied per-plot danger levels.
+    pub fn avoiding(self, levels: &'a [u16]) -> Self {
+        Self {
+            danger: Danger::Avoid(levels),
+            ..self
+        }
+    }
+
+    /// Check exposure only while crossing water.
+    pub fn avoiding_water(self, levels: &'a [u16]) -> Self {
+        Self {
+            danger: Danger::AvoidWater(levels),
+            ..self
+        }
+    }
+
     pub(crate) const fn projected(known: bool, capture: bool) -> Self {
         Self {
             knowledge: if known {
@@ -367,8 +388,7 @@ impl MovementPolicy {
 pub(super) enum Target<'a> {
     Order {
         goal: Option<PlotId>,
-        policy: MovementPolicy,
-        exposure: Option<&'a [u16]>,
+        policy: MovementPolicy<'a>,
     },
     Reach(u32),
     /// Scout capture danger uses the personal movement budget through control.
@@ -610,15 +630,15 @@ pub(super) fn run<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Order {
-            goal,
-            policy,
-            exposure,
-        } => {
-            if exposure.is_some_and(|e| e.len() != state.board().plot_count()) {
+        Target::Order { goal, policy } => {
+            avoid = match policy.danger {
+                Danger::Avoid(levels) => Some((levels, false)),
+                Danger::AvoidWater(levels) => Some((levels, true)),
+                _ => None,
+            };
+            if avoid.is_some_and(|(levels, _)| levels.len() != state.board().plot_count()) {
                 return false;
             }
-            avoid = exposure.map(|e| (e, policy.danger == Danger::Embarked));
             let Some(player) = state.players().get(u.owner) else {
                 return false;
             };
@@ -971,7 +991,7 @@ pub(crate) fn move_to<'a>(
     u: &Unit,
     goal: PlotId,
 ) -> Option<&'a [Arrival]> {
-    with_runtime(rt, |rt, nav, paths| {
+    rt.search(|rt, nav, paths| {
         run::<false>(
             r,
             state,
@@ -983,26 +1003,11 @@ pub(crate) fn move_to<'a>(
             Target::Order {
                 goal: Some(goal),
                 policy: MovementPolicy::MOVE,
-                exposure: None,
             },
             usize::MAX,
             None,
         )
     })
-}
-
-/// Lend the runtime's own search buffers to a query that also reads its
-/// spatial index.
-fn with_runtime(
-    rt: &mut SimRuntime,
-    search: impl FnOnce(&SimRuntime, &mut Navigation, &mut PathScratch) -> bool,
-) -> Option<&[Arrival]> {
-    let mut nav = std::mem::take(&mut rt.nav);
-    let mut paths = std::mem::take(&mut rt.scratch.paths);
-    let found = search(rt, &mut nav, &mut paths);
-    rt.nav = nav;
-    rt.scratch.paths = paths;
-    found.then_some(&rt.scratch.paths.results)
 }
 
 mod api;

@@ -1878,10 +1878,10 @@ impl Game {
                                 "event {} unit {unit:?} from {:?} to {destination:?} visible={visible} flags={flags:x}, known {:?}, projected {:?}, attack {:?}, ordered {:?}",
                                 a["event_index"],
                                 u.plot,
-                                describe(q.ordered(unit, destination, Policy::KNOWN, None)),
-                                describe(q.ordered(unit, destination, Policy::PROJECTED, None)),
-                                describe(q.ordered(unit, destination, Policy::PREVIEW, None)),
-                                describe(q.ordered(unit, destination, Policy::MOVE, None))
+                                describe(q.ordered(unit, destination, Policy::KNOWN)),
+                                describe(q.ordered(unit, destination, Policy::PROJECTED)),
+                                describe(q.ordered(unit, destination, Policy::PREVIEW)),
+                                describe(q.ordered(unit, destination, Policy::MOVE))
                             );
                         }
                         if flags & 0x10 != 0 {

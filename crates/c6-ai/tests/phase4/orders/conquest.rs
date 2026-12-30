@@ -93,7 +93,7 @@ fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
         if enemy == 6 {
             assert!(!v.can_attack(unit, AttackMode::Melee, destination));
             assert!(
-                q.ordered(unit, destination, MovePolicy::PREVIEW, None)
+                q.ordered(unit, destination, MovePolicy::PREVIEW)
                     .is_none()
             );
             assert!(

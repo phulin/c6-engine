@@ -56,7 +56,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
         // An owned end-turn tile costs 1006 and takes precedence.
         let expected = if own { ne } else { east };
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().map(|a| (a.plot, a.turn)).collect::<Vec<_>>(),
             [(expected, 0), (destination, 1)]
@@ -93,13 +93,13 @@ fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
     let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
     let worker = spawn_unit(r, &mut w, CHINA, ids.builder, east, None);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert!(q.ordered(unit, east, Policy::MOVE, None).is_none());
+    assert!(q.ordered(unit, east, Policy::MOVE).is_none());
     assert_eq!(
-        q.ordered(unit, east, Policy::PREVIEW, None).unwrap()[0].plot,
+        q.ordered(unit, east, Policy::PREVIEW).unwrap()[0].plot,
         east
     );
     assert_eq!(
-        q.ordered(unit, goal, Policy::MOVE, None).unwrap()[0].plot,
+        q.ordered(unit, goal, Policy::MOVE).unwrap()[0].plot,
         ne
     );
     for order in [
@@ -207,7 +207,7 @@ fn projected_order_checks_new_borders_in_fog() {
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
 
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let leg = q.ordered(unit, goal, Policy::PROJECTED, None).unwrap();
+        let leg = q.ordered(unit, goal, Policy::PROJECTED).unwrap();
         assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
     }
 }
@@ -239,7 +239,7 @@ fn attack_into_fog_checks_a_new_encampment() {
     let viewer = sim.state.players().get(ROME).unwrap();
     assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert!(q.ordered(unit, goal, Policy::MOVE, None).is_none());
+    assert!(q.ordered(unit, goal, Policy::MOVE).is_none());
     let before = sim.state.units().get(unit).unwrap().movement;
     assert!(
         leg(
@@ -272,7 +272,7 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert!(q.route(unit, destination).is_none());
-        let steps = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
+        let steps = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             steps.iter().map(|s| s.plot).collect::<Vec<_>>(),
             [
@@ -320,7 +320,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         if !manual {
             assert_eq!(
-                q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
+                q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
                 first
             );
         }
@@ -365,7 +365,7 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
     assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
     assert_eq!(
-        q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
+        q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
         east
     );
     assert_eq!(
@@ -390,12 +390,12 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
         let destination = shift(start, 1);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert_eq!(
-            q.ordered(unit, destination, Policy::explore(true, false), None)
+            q.ordered(unit, destination, Policy::explore(true, false))
                 .is_some(),
             !war
         );
         assert_eq!(
-            q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
+            q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
             destination
         );
     }
@@ -485,7 +485,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
                 .contains(stop.index())
         );
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().take(3).map(|s| s.plot).collect::<Vec<_>>(),
             [first, second, stop]
@@ -559,7 +559,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
         });
         assert!(!visible(&sim, blocker));
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(path[0].plot, transit);
         assert!(!path[0].can_stop);
         let moves = leg(
@@ -631,20 +631,20 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
-            assert!(q.ordered(unit, goal, Policy::PROJECTED, None).is_none());
-            assert!(q.ordered(unit, goal, Policy::ATTACK, None).is_none());
+            assert!(q.ordered(unit, goal, Policy::PROJECTED).is_none());
+            assert!(q.ordered(unit, goal, Policy::ATTACK).is_none());
             middle
         } else {
             goal
         };
-        let first = q.ordered(unit, target, Policy::PROJECTED, None).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::PROJECTED).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
-        let first = q.ordered(unit, target, Policy::ATTACK, None).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::ATTACK).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
 
-        let first = q.ordered(unit, target, Policy::MOVE, None).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::MOVE).unwrap()[0];
         assert_eq!((first.plot, first.remaining), (middle, remaining));
 
         // Beyond that first unexplored step, a hidden coast does not
@@ -657,7 +657,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
                 s.visible.remove(goal.index());
             });
             let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-            let second = q.ordered(unit, goal, Policy::ATTACK, None).unwrap()[1];
+            let second = q.ordered(unit, goal, Policy::ATTACK).unwrap()[1];
             assert_eq!(
                 (second.plot, second.turn, second.remaining),
                 (goal, 1, MovementPoints::ONE)

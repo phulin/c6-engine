@@ -368,7 +368,7 @@ impl MinorSeat {
                 } else {
                     if !v.can_queue_move_to(id, e.plot)
                         || !q
-                            .ordered(id, e.plot, MovePolicy::PREVIEW, None)
+                            .ordered(id, e.plot, MovePolicy::PREVIEW)
                             .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
                     {
                         continue;

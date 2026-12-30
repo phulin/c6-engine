@@ -13,7 +13,7 @@ pub fn tactical_reach<'a>(
     let Some(u) = state.units().get(unit) else {
         return &[];
     };
-    with_runtime(rt, |rt, nav, paths| match turns {
+    rt.search(|rt, nav, paths| match turns {
         1 => run::<true>(
             r,
             state,
@@ -66,7 +66,7 @@ pub fn route<'a>(
     max_expansions: usize,
 ) -> Option<&'a [Arrival]> {
     let u = state.units().get(unit)?;
-    with_runtime(rt, |rt, nav, paths| {
+    rt.search(|rt, nav, paths| {
         run::<false>(
             r,
             state,

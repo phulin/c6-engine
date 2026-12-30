@@ -39,7 +39,7 @@ fn first(sim: &Simulator, unit: UnitId) -> PlotId {
     let mut q = v.spatial_queries();
     assert!(q.can_cross_tunnel(unit, plot(9)));
     assert!(q.can_cross_tunnel(unit, plot(34)));
-    let route = q.ordered(unit, plot(10), MovePolicy::KNOWN, None).unwrap();
+    let route = q.ordered(unit, plot(10), MovePolicy::KNOWN).unwrap();
     assert_eq!(route.len(), 2);
     assert!(route[0].tunnel);
     route[0].plot
@@ -68,7 +68,7 @@ fn exploration_unknown_goal_does_not_relax_an_ordinary_path() {
     assert!(q.route(u, plot(10)).is_none());
     for future in [false, true] {
         let path = q
-            .ordered(u, plot(10), MovePolicy::explore(true, future), None)
+            .ordered(u, plot(10), MovePolicy::explore(true, future))
             .unwrap();
         assert_eq!(path.last().unwrap().plot, plot(10));
         assert!(q.route(u, plot(10)).is_none());

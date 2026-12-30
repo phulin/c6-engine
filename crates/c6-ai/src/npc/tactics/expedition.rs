@@ -126,7 +126,7 @@ impl MinorSeat {
                 );
             }
             for goal in goals {
-                if let Some(path) = self.routes.projected(q, u, goal, None)
+                if let Some(path) = self.routes.ordered(q, u, goal, MovePolicy::KNOWN)
                     && let Some(stop) = path
                         .iter()
                         .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
@@ -384,9 +384,14 @@ impl Activation {
                     .any(|m| v.rules().unit(m.kind).formation == c6_rules::FormationClass::Naval);
             // CanReach chooses the deployment station. MoveTo then plans
             // the route independently with its exposure and occupancy flags.
-            let exposure =
-                (solo_support || exposed_land).then(|| (influence.get(q), !solo_support));
-            let Some(path) = routes.projected(q, u, to, exposure) else {
+            let policy = if solo_support {
+                MovePolicy::KNOWN.avoiding(influence.get(q))
+            } else if exposed_land {
+                MovePolicy::KNOWN.avoiding_water(influence.get(q))
+            } else {
+                MovePolicy::KNOWN
+            };
+            let Some(path) = routes.ordered(q, u, to, policy) else {
                 continue;
             };
             if let Some(i) = path
@@ -425,7 +430,7 @@ impl MinorSeat {
                     return None;
                 }
                 let to = workers::safest_plot(v, u, self.activation.stops(u.id), danger, &[])?;
-                let cmd = movement(v, u, q.ordered(u.id, to, MovePolicy::MOVE, None)?)?;
+                let cmd = movement(v, u, q.ordered(u.id, to, MovePolicy::MOVE)?)?;
                 Some((u.id, to, cmd))
             });
 

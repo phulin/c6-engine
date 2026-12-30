@@ -53,7 +53,7 @@ fn destination_cancels_overlapping_control_only_when_it_projects_across_the_edge
             q.attack_origins(unit, AttackMode::Melee, to, 1)
                 .contains(&mid)
         );
-        let path = q.ordered(unit, to, MovePolicy::PREVIEW, None).unwrap();
+        let path = q.ordered(unit, to, MovePolicy::PREVIEW).unwrap();
         assert_eq!(path[0].plot, mid);
         assert_eq!(path[0].remaining.is_zero(), river);
         // The operation dispatches only a turn-one node. A direct
@@ -84,7 +84,7 @@ fn concealed_destination_interrupts_attack_move_before_a_new_order_can_strike() 
     assert!(v.is_visible(to) && v.visible_field_target(to).is_none());
     assert_eq!(
         v.spatial_queries()
-            .ordered(unit, to, MovePolicy::PREVIEW, None)
+            .ordered(unit, to, MovePolicy::PREVIEW)
             .unwrap()[0]
             .remaining,
         MovementPoints::ONE
@@ -121,7 +121,7 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
             q.attack_origins(unit, AttackMode::Melee, to, 1)
                 .contains(&mid)
         );
-        let path = q.ordered(unit, to, MovePolicy::PREVIEW, None).unwrap();
+        let path = q.ordered(unit, to, MovePolicy::PREVIEW).unwrap();
         assert_eq!(path[0].plot, mid);
         assert_eq!(path[1].turn, u32::from(escort_moves == 1));
         replay(&mut sim, unit, to);
@@ -138,7 +138,7 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
             assert!(v.can_cancel(unit));
             assert_eq!(
                 v.spatial_queries()
-                    .ordered(unit, to, MovePolicy::PREVIEW, None)
+                    .ordered(unit, to, MovePolicy::PREVIEW)
                     .unwrap()[0]
                     .turn,
                 1
@@ -188,7 +188,7 @@ fn a_control_lock_keeps_personal_readiness_and_the_adjacent_node() {
     assert!(!v.can_step(unit, from));
     assert_eq!(
         v.spatial_queries()
-            .ordered(unit, to, MovePolicy::PREVIEW, None)
+            .ordered(unit, to, MovePolicy::PREVIEW)
             .unwrap()[0]
             .turn,
         0

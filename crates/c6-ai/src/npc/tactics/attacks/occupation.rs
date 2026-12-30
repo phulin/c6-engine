@@ -371,7 +371,7 @@ impl MinorSeat {
                     true,
                 )
             } else {
-                let Some(path) = q.ordered(id, order.destination, MovePolicy::MOVE, None) else {
+                let Some(path) = q.ordered(id, order.destination, MovePolicy::MOVE) else {
                     continue;
                 };
                 let Some(stop) = path.last() else { continue };

@@ -75,7 +75,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
             );
         }
         assert_eq!(
-            q.ordered(id, plot(6), MovePolicy::KNOWN, Option::None)
+            q.ordered(id, plot(6), MovePolicy::KNOWN)
                 .is_none(),
             blocked
         );

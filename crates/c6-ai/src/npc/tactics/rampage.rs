@@ -113,7 +113,7 @@ impl MinorSeat {
                     command = act_on_tile(v, targets, id, target);
                 }
             } else {
-                let path = q.ordered(id, plot, MovePolicy::MOVE, None);
+                let path = q.ordered(id, plot, MovePolicy::MOVE);
                 if let Some(path) = path {
                     command = movement(v, u, path);
                     if command.is_some()
@@ -288,7 +288,7 @@ fn advance(
         // MoveTo(0x10) picks the approach with the actual destination's
         // control exemption. Split off combat to revalidate after movement.
         let (_, prefix) = q
-            .ordered(u.id, plot, MovePolicy::PREVIEW, None)?
+            .ordered(u.id, plot, MovePolicy::PREVIEW)?
             .split_last()?;
         return movement(v, u, prefix);
     }
@@ -302,11 +302,11 @@ fn advance(
         .find(|a| a.turn == 0 && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range)
         .map(|a| a.plot)
     {
-        return movement(v, u, q.ordered(u.id, stop, MovePolicy::MOVE, None)?);
+        return movement(v, u, q.ordered(u.id, stop, MovePolicy::MOVE)?);
     }
     for p in v.ring(plot, range.max(1) as u16) {
         if v.is_discovered(p)
-            && let Some(path) = q.ordered(u.id, p, MovePolicy::MOVE, None)
+            && let Some(path) = q.ordered(u.id, p, MovePolicy::MOVE)
         {
             return movement(v, u, path);
         }

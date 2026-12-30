@@ -274,7 +274,7 @@ impl Pass {
                 }));
             }
             if let Some(cmd) = q
-                .ordered(id, to, MovePolicy::KNOWN_SAFE, Some(danger))
+                .ordered(id, to, MovePolicy::KNOWN.avoiding(danger))
                 .and_then(|path| tactics::movement(v, u, path))
             {
                 return Some(cmd);

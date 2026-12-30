@@ -442,7 +442,7 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         id: UnitId,
-        projection: Option<crate::movement::search::MovementPolicy>,
+        projection: Option<crate::movement::search::MovementPolicy<'static>>,
         events: &mut Vec<GameEvent>,
     ) {
         if let StandingOrder::HeldMoveTo {

@@ -83,7 +83,9 @@ impl<'a> ReachPlan<'_, 'a> {
 
     /// Consume only the prepared unit's indexed reach.
     pub fn take_path_to(&mut self, goal: PlotId) -> Option<&[Arrival]> {
-        if !self.q.indexed_reach || self.q.last_reach != Some((self.unit.id, self.turns.into())) {
+        if !self.q.indexed_reach
+            || self.q.cached != CachedSearch::Reach(self.unit.id, self.turns.into())
+        {
             return None;
         }
         self.q.take_path_to(self.unit.id, goal)

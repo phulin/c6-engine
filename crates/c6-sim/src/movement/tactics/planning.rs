@@ -22,7 +22,6 @@ impl SpatialQueries<'_> {
                 Target::Order {
                     goal: None,
                     policy: search::MovementPolicy::PLAN,
-                    exposure: None,
                 },
                 None,
             )
@@ -73,7 +72,6 @@ impl SpatialQueries<'_> {
             Target::Order {
                 goal: None,
                 policy: search::MovementPolicy::PATROL,
-                exposure: None,
             },
             None,
         ) {

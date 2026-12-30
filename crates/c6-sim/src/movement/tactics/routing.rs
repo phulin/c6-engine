@@ -115,7 +115,6 @@ impl<'a> SpatialQueries<'a> {
             Target::Order {
                 goal: None,
                 policy: MovementPolicy::SCOUT,
-                exposure: None,
             },
             None,
         ) {
@@ -168,29 +167,48 @@ impl<'a> SpatialQueries<'a> {
         self.planner_can_reach(unit, goal, turns, 0, false)
     }
 
-    /// Weighted formation path. Supply exposure by plot for projected orders.
-    /// Human exploration uses observed influence for the current activation.
+    /// Resolve live risk once, before entering the weighted formation search.
     pub fn ordered(
         &mut self,
         unit: UnitId,
         goal: PlotId,
-        policy: MovementPolicy,
-        exposure: Option<&[u16]>,
+        policy: MovementPolicy<'_>,
     ) -> Option<&[Arrival]> {
-        let influence = (policy.danger == search::Danger::Influence
-            && self
-                .state
-                .players()
-                .get(self.actor)?
-                .human_difficulty
-                .is_some())
-        .then(|| self.observed_influence());
+        use search::Danger;
+        let risk;
+        let exposure;
+        let influence;
+        let policy = match policy.danger {
+            Danger::Capture => {
+                risk = self.civilian_danger();
+                exposure = risk.for_goal(goal);
+                policy.avoiding(&exposure)
+            }
+            // Standard 46, 248375. A galley may enter threatened coastal water.
+            Danger::Embarked
+                if self.rules.unit(self.own(unit)?.kind).domain == c6_rules::Domain::Land =>
+            {
+                influence = self.take_observed_influence();
+                policy.avoiding_water(&influence)
+            }
+            Danger::Influence
+                if self
+                    .state
+                    .players()
+                    .get(self.actor)?
+                    .human_difficulty
+                    .is_some() =>
+            {
+                influence = self.observed_influence();
+                policy.avoiding(&influence)
+            }
+            _ => policy,
+        };
         self.route_with_policy(
             unit,
             Target::Order {
                 goal: Some(goal),
                 policy,
-                exposure: influence.as_deref().or(exposure),
             },
         )
     }
@@ -207,7 +225,7 @@ impl<'a> SpatialQueries<'a> {
         if !self.run::<false>(u, target, None) {
             return None;
         }
-        self.last_path = Some(unit);
+        self.cached = CachedSearch::Path(unit);
         Some(&self.scratch.paths.results)
     }
 }

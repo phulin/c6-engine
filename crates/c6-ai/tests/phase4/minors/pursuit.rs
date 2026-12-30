@@ -33,7 +33,7 @@ fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch(
     assert_eq!(origins.len(), 1);
     assert_eq!((origins[0].plot, origins[0].turn), (plot(6), 1));
     assert_eq!(
-        q.ordered(unit, plot(7), MovePolicy::PREVIEW, None).unwrap()[0].remaining,
+        q.ordered(unit, plot(7), MovePolicy::PREVIEW).unwrap()[0].remaining,
         MovementPoints::ONE
     );
     assert_eq!(q.planning_reach(unit)[0].plot, plot(5));
@@ -90,7 +90,7 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
             .is_empty()
     );
     assert_eq!(
-        q.ordered(unit, plot(8), MovePolicy::MOVE, None)
+        q.ordered(unit, plot(8), MovePolicy::MOVE)
             .unwrap()
             .last()
             .unwrap()

@@ -536,7 +536,7 @@ impl MinorSeat {
                 goal,
                 retain,
             )?;
-            movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
+            movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
         };
         let mut cmd = None;
         if action == Action::Retreat {
@@ -601,7 +601,7 @@ impl MinorSeat {
                                     false,
                                 )
                                 .and_then(|to| {
-                                    movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
+                                    movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
                                 });
                             }
                         }
@@ -619,7 +619,7 @@ impl MinorSeat {
                         let power = targets.influence.get(&mut q);
                         cmd = workers::safest_plot(v, u, self.activation.stops(u.id), power, &[])
                             .and_then(|to| {
-                                movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
+                                movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
                             });
                     }
                 }

@@ -582,7 +582,7 @@ impl Volley {
                     first: aim.unit,
                     second: other,
                 })
-            } else if let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE, None)
+            } else if let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE)
                 && let Some(cmd) = super::super::movement(v, u, path)
             {
                 cmd

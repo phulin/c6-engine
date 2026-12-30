@@ -62,7 +62,7 @@ impl SpatialQueries<'_> {
             &member,
             None,
         )?;
-        let path = self.ordered(unit, goal, MovementPolicy::explore(false, false), None)?;
+        let path = self.ordered(unit, goal, MovementPolicy::explore(false, false))?;
         // take_path_to can extract any cached stop by ID. Drop the
         // private portion of the route even if no stop qualifies.
         let visible_len = path

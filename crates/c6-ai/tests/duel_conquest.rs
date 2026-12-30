@@ -315,7 +315,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
         goals.insert(0, target);
     }
     for destination in goals {
-        if q.ordered(unit, destination, MovePolicy::explore(false, false), None)
+        if q.ordered(unit, destination, MovePolicy::explore(false, false))
             .is_some()
         {
             issue(

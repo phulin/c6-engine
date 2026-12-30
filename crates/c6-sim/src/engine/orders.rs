@@ -13,7 +13,7 @@ struct Route {
     actor: PlayerId,
     unit: UnitId,
     destination: PlotId,
-    order: MovementPolicy,
+    order: MovementPolicy<'static>,
     steps: Vec<Waypoint>,
     fallback: Option<PlotId>,
     retry: bool,
@@ -145,7 +145,7 @@ impl Simulator {
         actor: PlayerId,
         unit: UnitId,
         resumed: bool,
-        projection: Option<MovementPolicy>,
+        projection: Option<MovementPolicy<'static>>,
         events: &mut Vec<GameEvent>,
     ) {
         let Some(u) = self.state.units().get(unit) else {
@@ -219,7 +219,7 @@ impl Simulator {
                 let mut query =
                     movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
                 if query
-                    .ordered(unit, destination, MovementPolicy::ATTACK, None)
+                    .ordered(unit, destination, MovementPolicy::ATTACK)
                     .and_then(|path| path.first())
                     .is_some_and(|step| step.turn > 0)
                 {
@@ -326,7 +326,7 @@ impl Simulator {
         &mut self,
         cursor: &Unit,
         goal: PlotId,
-        order: MovementPolicy,
+        order: MovementPolicy<'static>,
         steps: &mut Vec<Waypoint>,
     ) {
         let actor = cursor.owner;
@@ -336,32 +336,17 @@ impl Simulator {
             movement::search::move_to(&self.rules, &self.state, &mut self.runtime, cursor, goal)
         } else {
             query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
-            let calculated;
-            let exposure = match order.danger {
-                Danger::Ignore | Danger::Influence => None,
-                // Standard 46, 248375. Land units check embarked steps. A galley
-                // may enter threatened coastal water under the same order.
-                Danger::Embarked => (self.rules.unit(cursor.kind).domain == c6_rules::Domain::Land)
-                    .then(|| std::borrow::Cow::Owned(query.take_observed_influence())),
-                Danger::Capture => {
-                    #[cfg(feature = "native-replay")]
-                    let initial = self
-                        .initial_danger
-                        .as_ref()
-                        .filter(|(p, _)| *p == actor)
-                        .map(|(_, v)| v);
-                    #[cfg(not(feature = "native-replay"))]
-                    let initial: Option<&movement::CivilianDanger> = None;
-                    let risk = if let Some(initial) = initial {
-                        initial
-                    } else {
-                        calculated = query.civilian_danger();
-                        &calculated
-                    };
-                    Some(risk.for_goal(goal))
-                }
-            };
-            query.ordered(cursor.id, goal, order, exposure.as_deref())
+            #[cfg(feature = "native-replay")]
+            let initial = self
+                .initial_danger
+                .as_ref()
+                .filter(|(p, _)| *p == actor && order.avoids_capture())
+                .map(|(_, risk)| risk.for_goal(goal));
+            #[cfg(feature = "native-replay")]
+            let order = initial
+                .as_deref()
+                .map_or(order, |levels| order.avoiding(levels));
+            query.ordered(cursor.id, goal, order)
         };
         if let Some(path) = path {
             cache_route(steps, path, self.state.turn(), visible);
@@ -373,7 +358,7 @@ impl Simulator {
         actor: PlayerId,
         unit: UnitId,
         destination: PlotId,
-        order: MovementPolicy,
+        order: MovementPolicy<'static>,
         events: &mut Vec<GameEvent>,
     ) {
         let mut route = Route {
@@ -386,36 +371,40 @@ impl Simulator {
             retry: false,
         };
         self.recheck_wait(&mut route);
-        let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
-        let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
-        let mut end = loop {
-            let Some(&cursor) = self.state.units().get(route.unit) else {
-                break Transition::Interrupted;
-            };
-            match self.next_leg(&mut route, cursor, &mut segment, events) {
-                Transition::Replan => {
-                    route.retry = true;
-                    route.steps.clear();
-                }
-                Transition::Advance(stop) => {
-                    route.retry = false;
-                    match stop {
-                        SegmentEnd::Stop => route.fallback = None,
-                        SegmentEnd::Transit => {
-                            route
-                                .fallback
-                                .get_or_insert(self.state.formation_plot(&cursor));
+        let mut end = self.with_route_buffers(|sim, buffers| {
+            loop {
+                let Some(&cursor) = sim.state.units().get(route.unit) else {
+                    break Transition::Interrupted;
+                };
+                match sim.next_leg(&mut route, cursor, &mut buffers.segment, events) {
+                    Transition::Replan => {
+                        route.retry = true;
+                        route.steps.clear();
+                    }
+                    Transition::Advance(stop) => {
+                        route.retry = false;
+                        match stop {
+                            SegmentEnd::Stop => route.fallback = None,
+                            SegmentEnd::Transit => {
+                                route
+                                    .fallback
+                                    .get_or_insert(sim.state.formation_plot(&cursor));
+                            }
+                        }
+                        if sim.advance_segment(
+                            &mut route,
+                            cursor,
+                            &buffers.segment,
+                            &mut buffers.spotted,
+                            events,
+                        ) {
+                            break Transition::Interrupted;
                         }
                     }
-                    if self.advance_segment(&mut route, cursor, &segment, &mut spotted, events) {
-                        break Transition::Interrupted;
-                    }
+                    end => break end,
                 }
-                end => break end,
             }
-        };
-        self.runtime.scratch.spotted = spotted;
-        self.runtime.scratch.segment = segment;
+        });
         if self.recover_from_stack(&route, events) {
             end = Transition::Interrupted;
         }
@@ -711,8 +700,7 @@ impl Simulator {
                         &self.runtime,
                         actor,
                     );
-                    if let Some(path) =
-                        query.ordered(cursor.id, destination, MovementPolicy::KNOWN, None)
+                    if let Some(path) = query.ordered(cursor.id, destination, MovementPolicy::KNOWN)
                     {
                         cache_route(
                             steps,

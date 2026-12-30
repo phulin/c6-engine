@@ -1,5 +1,9 @@
 //! Simulator-owned indexes and reusable search storage.
-use crate::movement::navigation::LiveMap;
+use crate::movement::{
+    Arrival,
+    navigation::{LiveMap, Navigation},
+    search::PathScratch,
+};
 use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
@@ -17,27 +21,25 @@ pub struct SearchScratch {
 
     pub(crate) spotted: Vec<UnitId>,
 
-    pub(crate) segment: Vec<crate::movement::StepPlan>,
+    pub(crate) route: RouteBuffers,
     pub sight_buf: BitSet,
     pub(crate) detection_buf: BitSet,
     pub contacts: Vec<(PlayerId, PlayerId)>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RouteBuffers {
+    pub segment: Vec<crate::movement::StepPlan>,
+    pub spotted: Vec<UnitId>,
+}
+
 impl SearchScratch {
     pub fn new(plot_count: usize) -> Self {
         Self {
-            paths: Default::default(),
-            opening: Vec::new(),
-            introductions: Default::default(),
-            #[cfg(feature = "native-replay")]
-            spawn_draws: Vec::new(),
-
-            spotted: Vec::new(),
-
-            segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
             detection_buf: BitSet::new(plot_count),
             contacts: Vec::with_capacity(8),
+            ..Self::default()
         }
     }
 }
@@ -72,6 +74,20 @@ pub struct SimRuntime {
 }
 
 impl SimRuntime {
+    /// Lend the runtime's own search buffers to a query that also reads its
+    /// spatial index.
+    pub(crate) fn search(
+        &mut self,
+        search: impl FnOnce(&SimRuntime, &mut Navigation, &mut PathScratch) -> bool,
+    ) -> Option<&[Arrival]> {
+        let mut nav = std::mem::take(&mut self.nav);
+        let mut paths = std::mem::take(&mut self.scratch.paths);
+        let found = search(self, &mut nav, &mut paths);
+        self.nav = nav;
+        self.scratch.paths = paths;
+        found.then_some(&self.scratch.paths.results)
+    }
+
     pub fn reports(&self) -> &crate::state::Reports {
         &self.output.reports
     }

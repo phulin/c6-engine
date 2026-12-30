@@ -19,11 +19,11 @@ pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};
 
 use crate::progression;
 use crate::runtime::SimRuntime;
+use crate::state::{GameState, PlayerKind};
 use crate::world::MatchConfig;
 use c6_core::PlayerId;
 use c6_rules::GameSpeed;
 use c6_rules::{CompiledRules, StockIds, stock_rules};
-use crate::state::{GameState, PlayerKind};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,12 +83,26 @@ pub struct Simulator {
 }
 
 impl Simulator {
+    // A route can trigger new searches and visibility changes as it advances.
+    fn with_route_buffers<T>(
+        &mut self,
+        run: impl FnOnce(&mut Self, &mut crate::runtime::RouteBuffers) -> T,
+    ) -> T {
+        let mut buffers = std::mem::take(&mut self.runtime.scratch.route);
+        let result = run(self, &mut buffers);
+        self.runtime.scratch.route = buffers;
+        result
+    }
+
     pub fn new_stock(cfg: MatchConfig) -> Self {
         Self::new_stock_at_speed(cfg, GameSpeed::Standard)
     }
 
     /// Use the standard roster and speed with an explicit set of win conditions.
-    pub fn new_stock_with_victories(cfg: MatchConfig, victories: crate::state::VictoryOptions) -> Self {
+    pub fn new_stock_with_victories(
+        cfg: MatchConfig,
+        victories: crate::state::VictoryOptions,
+    ) -> Self {
         Self::new_stock_with_setup(
             cfg,
             crate::StockSetup {
