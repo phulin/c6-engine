@@ -103,7 +103,7 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
             (home, foreign, spawn(w, A, UnitKind::Builder, 4))
         });
         let report = sim
-            .execute(
+            .execute_with_notices(
                 A,
                 Command::Unit(UnitOrder::ImproveTile {
                     builder,

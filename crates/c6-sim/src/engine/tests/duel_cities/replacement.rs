@@ -34,9 +34,9 @@ fn replay_events(sim: &mut Simulator, cmd: Command) -> Vec<crate::Notice> {
     assert_eq!(sim.state(), &state);
     let mut saved = Simulator::from_snapshot(state);
     let report = sim
-        .execute(actor, cmd.clone())
+        .execute_with_notices(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
-    assert_eq!(saved.execute(actor, cmd).unwrap(), report);
+    assert_eq!(saved.execute_with_notices(actor, cmd).unwrap(), report);
     assert_eq!(sim.state(), saved.state());
     report
 }

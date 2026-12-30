@@ -119,7 +119,9 @@ fn silo(w: &mut WorldMut<'_>) -> Strike {
     }
 }
 fn launch(sim: &mut Simulator, strike: Strike, _intercepted: bool) -> Vec<Notice> {
-    let report = sim.execute(A, Command::Launch(strike)).unwrap();
+    let report = sim
+        .execute_with_notices(A, Command::Launch(strike))
+        .unwrap();
 
     report
 }

@@ -119,7 +119,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         }
     }
     let report = sim
-        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
@@ -148,7 +148,7 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
         p.set_lifetime_culture_precise(3 * TICK);
     });
     let events = sim
-        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert_eq!(
         &events[..],
@@ -367,7 +367,7 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         progress_before: 0,
     });
     let report = sim
-        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);

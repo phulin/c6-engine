@@ -39,7 +39,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             city
         });
         let report = sim
-            .execute(
+            .execute_with_notices(
                 A,
                 Command::Religion(ReligionOrder::FoundPantheon { belief }),
             )
@@ -93,7 +93,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
     });
     let before = economy::city_yields(r, sim.state(), home);
     let report = sim
-        .execute(
+        .execute_with_notices(
             A,
             Command::Religion(ReligionOrder::FoundReligion {
                 prophet,

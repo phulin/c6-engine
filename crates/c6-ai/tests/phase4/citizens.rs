@@ -368,7 +368,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
             })
             .collect::<Vec<_>>()
     };
-    let events = sim.execute(A, swap(b, p)).unwrap();
+    let events = sim.execute_with_notices(A, swap(b, p)).unwrap();
     // The old city's only worker here was locked. Its ordinary worker
     // snapshot was zero, so no separate stop signal follows the swap.
     assert_eq!(
@@ -392,7 +392,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let new = s.cities().get(b).unwrap();
     assert!(new.territory.contains(&p));
     assert_eq!(new.worked_plots, [p]);
-    let events = sim.execute(A, swap(a, p)).unwrap();
+    let events = sim.execute_with_notices(A, swap(a, p)).unwrap();
     // The returning tile now has an ordinary worker in the former city.
     assert_eq!(
         changes(events),

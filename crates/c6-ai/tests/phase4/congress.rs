@@ -180,7 +180,7 @@ pub(super) fn finish(sim: &mut Simulator) -> Vec<Notice> {
         let target = view.congress_targets(issue)[0];
         assert!(sim.validate(actor, &Command::EndTurn).is_err());
         events.extend(
-            sim.execute(
+            sim.execute_with_notices(
                 actor,
                 Command::Vote(Vote {
                     choice: Resolution {

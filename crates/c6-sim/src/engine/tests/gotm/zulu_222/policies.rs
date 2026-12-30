@@ -758,7 +758,7 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     );
     assert_eq!(sim.state(), &before);
     add.push(card(1, serfdom));
-    let report = sim.execute(actor, edit(add)).unwrap();
+    let report = sim.execute_with_notices(actor, edit(add)).unwrap();
     let events: Vec<_> = report
         .into_iter()
         .filter_map(|e| match e {

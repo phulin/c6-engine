@@ -28,8 +28,15 @@ fn replay(mut state: GameState, actor: PlayerId) -> Simulator {
     assert!(restored == save);
     let mut live = Simulator::from_snapshot(save.state);
     let mut resumed = Simulator::from_snapshot(restored.state);
-    let events = live.execute(previous, Command::EndTurn).unwrap();
-    assert_eq!(events, resumed.execute(previous, Command::EndTurn).unwrap());
+    let events = live
+        .execute_with_notices(previous, Command::EndTurn)
+        .unwrap();
+    assert_eq!(
+        events,
+        resumed
+            .execute_with_notices(previous, Command::EndTurn)
+            .unwrap()
+    );
     assert_eq!(live.state(), resumed.state());
     assert_eq!(live.state().active_player(), actor);
     assert!(!events.iter().any(|e| matches!(

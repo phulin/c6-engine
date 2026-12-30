@@ -216,8 +216,8 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     });
     let mut live = Simulator::from_snapshot(state.clone());
     let mut replay = loaded(&state);
-    let report = live.execute(ROME, escape.clone()).unwrap();
-    assert_eq!(report, replay.execute(ROME, escape).unwrap());
+    let report = live.execute_with_notices(ROME, escape.clone()).unwrap();
+    assert_eq!(report, replay.execute_with_notices(ROME, escape).unwrap());
     assert_eq!(live.state(), replay.state());
     assert!(report.iter().any(|e| matches!(
         e,
@@ -717,8 +717,13 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     )
     .unwrap();
     let mut resumed = loaded(sim.state());
-    let events = sim.execute(ROME, Command::EndTurn).unwrap();
-    assert_eq!(resumed.execute(ROME, Command::EndTurn).unwrap(), events);
+    let events = sim.execute_with_notices(ROME, Command::EndTurn).unwrap();
+    assert_eq!(
+        resumed
+            .execute_with_notices(ROME, Command::EndTurn)
+            .unwrap(),
+        events
+    );
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), CHINA);
     assert!(!events.iter().any(|e| matches!(

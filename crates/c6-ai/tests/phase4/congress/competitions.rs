@@ -35,7 +35,7 @@ fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<Notice>) {
     w.set_turn(turn - 1);
     w.set_active_player(B);
     let mut sim = restored(state);
-    let events = sim.execute(B, Command::EndTurn).unwrap();
+    let events = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);
     (sim, events)
 }

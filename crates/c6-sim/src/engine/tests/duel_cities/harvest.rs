@@ -102,7 +102,9 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
             c.production_overflow = 400;
         });
         let mut sim = load(&state);
-        let report = sim.execute(CHINA, act(builder, action)).unwrap();
+        let report = sim
+            .execute_with_notices(CHINA, act(builder, action))
+            .unwrap();
         let changes: Vec<_> = report
             .iter()
             .filter_map(|event| match event {
@@ -222,8 +224,10 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     assert_eq!(sim.state().board().resource(site), Some(ResourceKind::Deer));
     let mut resumed = load(sim.state());
     assert_eq!(
-        sim.execute(ROME, Command::EndTurn).unwrap(),
-        resumed.execute(ROME, Command::EndTurn).unwrap()
+        sim.execute_with_notices(ROME, Command::EndTurn).unwrap(),
+        resumed
+            .execute_with_notices(ROME, Command::EndTurn)
+            .unwrap()
     );
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), CHINA);
@@ -346,7 +350,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     let mut sim = load(w.state());
     let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
     let result = sim
-        .execute(
+        .execute_with_notices(
             ROME,
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
@@ -403,7 +407,9 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
             assert!(sim.execute(ROME, act(builder, blocked)).is_err());
         }
         assert_eq!(sim.state(), &s);
-        let result = sim.execute(ROME, act(builder, action)).unwrap();
+        let result = sim
+            .execute_with_notices(ROME, act(builder, action))
+            .unwrap();
         assert!(result.iter().all(|e| !matches!(e, Notice::Builder(_))));
         let unit = sim.state().units().get(builder).unwrap();
         assert_eq!(unit.charges, 2);
@@ -478,8 +484,10 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         let actor = sim.state().active_player();
         assert_ne!(actor, ROME);
         assert_eq!(
-            sim.execute(actor, Command::EndTurn).unwrap(),
-            restored.execute(actor, Command::EndTurn).unwrap()
+            sim.execute_with_notices(actor, Command::EndTurn).unwrap(),
+            restored
+                .execute_with_notices(actor, Command::EndTurn)
+                .unwrap()
         );
     }
     assert_eq!(sim.state(), restored.state());

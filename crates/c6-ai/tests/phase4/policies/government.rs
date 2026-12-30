@@ -105,7 +105,9 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         sim.validate(A, &Command::Progression(ProgressionOrder::UnlockPolicies))
             .is_err()
     );
-    let report = sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
+    let report = sim
+        .execute_with_notices(A, govern(GovernmentKind::Autocracy))
+        .unwrap();
     assert_eq!(
         government_events(&report),
         [
@@ -163,7 +165,9 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 .anarchy_turns(GovernmentKind::Chiefdom),
             3
         );
-        let report = sim.execute(A, govern(GovernmentKind::Chiefdom)).unwrap();
+        let report = sim
+            .execute_with_notices(A, govern(GovernmentKind::Chiefdom))
+            .unwrap();
         assert!(
             government_events(&report)
                 .ends_with(&[AnarchyStarted, GovernmentChanged(GovernmentKind::NONE)])
@@ -189,7 +193,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         let mut loaded = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
         for turn in 1..=3 {
             for id in [A, B] {
-                let report = sim.execute(id, Command::EndTurn).unwrap();
+                let report = sim.execute_with_notices(id, Command::EndTurn).unwrap();
                 // Restoration during A's activation is private to A.
                 assert!(government_events(&report).is_empty());
                 loaded.execute(id, Command::EndTurn).unwrap();
@@ -534,7 +538,7 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
         (vec![PolicyKind::Discipline, card.kind], -1),
         (vec![PolicyKind::Discipline, PolicyKind::GodKing], -2),
     ] {
-        let report = sim.execute(A, policies(&cards)).unwrap();
+        let report = sim.execute_with_notices(A, policies(&cards)).unwrap();
         let events = government_events(&report);
         assert_eq!(events.last(), Some(&PoliciesChanged));
         if cards == [card.kind] {
@@ -629,7 +633,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
             .has_policy_effects(ilkum.kind)
     );
     let result = sim
-        .execute(
+        .execute_with_notices(
             A,
             arrange(vec![
                 placed(Economic, 0, PolicyKind::UrbanPlanning),

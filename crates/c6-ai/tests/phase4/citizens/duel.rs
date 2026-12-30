@@ -61,8 +61,8 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
 
 fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) -> Vec<Notice> {
     let mut other = restore(sim.state());
-    let events = sim.execute(actor, cmd.clone()).unwrap();
-    assert_eq!(events, other.execute(actor, cmd).unwrap());
+    let events = sim.execute_with_notices(actor, cmd.clone()).unwrap();
+    assert_eq!(events, other.execute_with_notices(actor, cmd).unwrap());
     assert_eq!(sim.state(), other.state());
     events
 }

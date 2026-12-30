@@ -117,7 +117,7 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         decision: Decision,
-    ) -> Result<Vec<crate::Notice>, CommandError> {
+    ) -> Result<(), CommandError> {
         let cursor = decision.replay(&self.state, actor)?;
         self.execute_with_draws(actor, decision.command, cursor)
     }

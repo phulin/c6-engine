@@ -82,10 +82,12 @@ impl WorldMut<'_> {
     /// Single-player completion summaries precede removal of competing orders.
     pub fn report_wonder_completion(&mut self, owner: PlayerId, kind: WonderKind, plot: PlotId) {
         use crate::state::reports::{WonderNotice, WonderReport};
-        for (player, p) in self.state.players.iter() {
-            if player == owner || !p.alive || p.human_difficulty.is_none() {
-                continue;
-            }
+        if let Some(player) = self.runtime.recipient
+            && player != owner
+            && let Some(p) = self.state.players.get(player)
+            && p.alive
+            && p.human_difficulty.is_some()
+        {
             let met = self.state.diplomacy.has_met(player, owner);
             self.runtime.notify(
                 player,

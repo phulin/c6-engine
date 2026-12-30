@@ -208,7 +208,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
     );
     let before = sim.state().players().get(A).unwrap();
     assert_eq!((before.gold, before.faith), (0, 0));
-    let report = sim.execute(A, cmd).unwrap();
+    let report = sim.execute_with_notices(A, cmd).unwrap();
 
     let p = sim.state().players().get(A).unwrap();
     assert_eq!((p.gold, p.faith), (0, 5000));
@@ -427,7 +427,7 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
         unit
     });
     let report = sim
-        .execute(A, Command::Combat(CombatOrder::DisperseClan { unit }))
+        .execute_with_notices(A, Command::Combat(CombatOrder::DisperseClan { unit }))
         .unwrap();
     assert!(!report.iter().any(|e|matches!(e,Notice::ResearchBoosted {reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==TechKind::Mining)));
     let p = sim.state().players().get(A).unwrap();

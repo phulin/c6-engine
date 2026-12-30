@@ -186,7 +186,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     rng.below(55);
     let mut sim = Simulator::from_snapshot(s);
     let report = sim
-        .execute(
+        .execute_with_notices(
             ACTOR,
             Command::Movement(MovementOrder::MoveUnit { unit: id, to: HUT }),
         )

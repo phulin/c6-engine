@@ -128,8 +128,8 @@ fn cancel(sim: &mut Simulator, city: CityId) {
 fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Notice> {
     let actor = sim.state().active_player();
     let mut restored = checkpoint(sim.state());
-    let events = sim.execute(actor, cmd.clone()).unwrap();
-    assert_eq!(restored.execute(actor, cmd).unwrap(), events);
+    let events = sim.execute_with_notices(actor, cmd.clone()).unwrap();
+    assert_eq!(restored.execute_with_notices(actor, cmd).unwrap(), events);
     assert_eq!(restored.state(), sim.state());
     events
 }

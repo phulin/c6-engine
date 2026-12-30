@@ -438,7 +438,7 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
             .contains(plot(19).index())
     );
     let report = sim
-        .execute(
+        .execute_with_notices(
             A,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
         )

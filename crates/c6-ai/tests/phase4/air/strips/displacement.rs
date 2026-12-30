@@ -286,7 +286,7 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             guard
         });
         let report = sim
-            .execute(
+            .execute_with_notices(
                 A,
                 Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
             )

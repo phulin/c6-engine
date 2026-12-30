@@ -404,7 +404,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
     );
     let report = caught
-        .execute(A, escape(DistrictKind::CommercialHub))
+        .execute_with_notices(A, escape(DistrictKind::CommercialHub))
         .unwrap();
     assert_eq!(
         caught
@@ -430,7 +430,9 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         Some(B)
     );
 
-    let report = sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
+    let report = sim
+        .execute_with_notices(A, escape(DistrictKind::CityCenter))
+        .unwrap();
     assert!(report.iter().any(|e| matches!(
         e,
         Notice::SpyMissionResolved {
@@ -516,7 +518,9 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
-    let report = after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
+    let report = after
+        .execute_with_notices(A, escape(DistrictKind::CityCenter))
+        .unwrap();
     assert!(report.iter().any(|e| matches!(
         e,
         Notice::SpyMissionResolved {

@@ -92,7 +92,7 @@ fn gotm_222_final_builder_operations() {
             builder,
             improvement,
         });
-        let report = sim.execute(actor, cmd.clone()).unwrap();
+        let report = sim.execute_with_notices(actor, cmd.clone()).unwrap();
         let changes: Vec<_> = report
             .iter()
             .filter_map(|event| match event {

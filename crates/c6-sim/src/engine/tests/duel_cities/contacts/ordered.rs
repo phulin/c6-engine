@@ -6,8 +6,8 @@ use c6_core::{MovementPoints, UnitId};
 
 fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
     let mut restored = replay(sim);
-    let report = sim.execute(actor, order.clone()).unwrap();
-    assert_eq!(report, restored.execute(actor, order).unwrap());
+    let report = sim.execute_with_notices(actor, order.clone()).unwrap();
+    assert_eq!(report, restored.execute_with_notices(actor, order).unwrap());
     assert_eq!(sim.state, restored.state);
 }
 

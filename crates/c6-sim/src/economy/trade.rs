@@ -78,7 +78,10 @@ pub(crate) fn check_capacity_notification(world: &mut WorldMut<'_>, player: Play
     if current == previous {
         return;
     }
-    if current > previous && current > active_route_count(state, player) {
+    if world.runtime().recipient == Some(player)
+        && current > previous
+        && current > active_route_count(state, player)
+    {
         world.notify(player, crate::Notice::TradeRouteAvailable);
     }
     world.player_mut(player).unwrap().last_trade_capacity = current as u32;

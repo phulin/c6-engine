@@ -96,7 +96,7 @@ fn marsh(d: &Value, w: &mut WorldMut<'_>, second: CityId) -> GameState {
     assert_eq!((plan.city, plan.yields.food), (second, 4100));
     let mut sim = crate::Simulator::from_snapshot(w.state().clone());
     let events = sim
-        .execute(
+        .execute_with_notices(
             actor,
             Command::Unit(UnitOrder::BuilderAction { builder, action }),
         )

@@ -130,14 +130,16 @@ pub(crate) fn start_at(w: &mut WorldMut<'_>, event: Weather, center: PlotId) {
         });
         let mut affected = Vec::new();
         effects(w, event, &mut record, &mut affected, phase, 100);
-        super::reports::notify(
-            w,
-            &footprint(w.state().board(), center, event.hexes),
-            Notice::WeatherNotice {
-                history,
-                event: record,
-            },
-        );
+        if w.runtime().recipient.is_some() {
+            super::reports::notify(
+                w,
+                &footprint(w.state().board(), center, event.hexes),
+                Notice::WeatherNotice {
+                    history,
+                    event: record,
+                },
+            );
+        }
     }
     w.climate_mut().disasters.history.push(record);
     w.observe(crate::Observation::Disaster(record));
@@ -201,25 +203,27 @@ pub(crate) fn resume_with_wind(
             );
         }
         record.direction = wind(w, record.current, true);
-        // MoveActiveStorms sends a fresh tally at the endpoint, before
-        // adding the turn's effects to history and retiring the storm.
-        let old = w.state().climate().disasters.history[index];
-        let mut today = record;
-        today.tiles_damaged -= old.tiles_damaged;
-        today.population_lost -= old.population_lost;
-        today.units_lost -= old.units_lost;
-        today.fertility_added -= old.fertility_added;
-        if last {
-            today.direction = None;
+        if w.runtime().recipient.is_some() {
+            // MoveActiveStorms sends a fresh tally at the endpoint, before
+            // adding the turn's effects to history and retiring the storm.
+            let old = w.state().climate().disasters.history[index];
+            let mut today = record;
+            today.tiles_damaged -= old.tiles_damaged;
+            today.population_lost -= old.population_lost;
+            today.units_lost -= old.units_lost;
+            today.fertility_added -= old.fertility_added;
+            if last {
+                today.direction = None;
+            }
+            super::reports::notify(
+                w,
+                &footprint(w.state().board(), record.current, event.hexes),
+                Notice::WeatherNotice {
+                    history: index,
+                    event: today,
+                },
+            );
         }
-        super::reports::notify(
-            w,
-            &footprint(w.state().board(), record.current, event.hexes),
-            Notice::WeatherNotice {
-                history: index,
-                event: today,
-            },
-        );
         {
             let c = w.climate_mut();
             c.disasters.history[index] = record;

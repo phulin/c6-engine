@@ -326,7 +326,7 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
         0
     );
     let mut sim = Simulator::from_snapshot(s);
-    let events = sim.execute(ROME, Command::EndTurn).unwrap();
+    let events = sim.execute_with_notices(ROME, Command::EndTurn).unwrap();
     assert!(
         !events
             .iter()

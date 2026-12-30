@@ -37,6 +37,9 @@ fn eligible(
 }
 
 pub(crate) fn constructed(w: &mut WorldMut<'_>, plot: PlotId) {
+    if w.runtime().recipient.is_none() {
+        return;
+    }
     let r = w.rules();
     let Some(mode) = &r.industry else { return };
     let s = w.state();
@@ -81,6 +84,9 @@ pub(crate) fn constructed(w: &mut WorldMut<'_>, plot: PlotId) {
 }
 
 pub(crate) fn researched(w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) {
+    if w.runtime().recipient != Some(actor) {
+        return;
+    }
     let r = w.rules();
     let Some(mode) = &r.industry else { return };
     // Both passes of XP2 OnTechResearched listen for Currency. Economics

@@ -197,7 +197,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     assert!(sim.execute(OWNER, edit(vec![pos, pos])).is_err());
     assert!(sim.execute(OWNER, edit(vec![])).is_err());
     assert_eq!(sim.state(), &before);
-    let report = sim.execute(OWNER, edit(vec![pos])).unwrap();
+    let report = sim.execute_with_notices(OWNER, edit(vec![pos])).unwrap();
     let events: Vec<_> = report
         .into_iter()
         .filter_map(|e| match e {
@@ -246,7 +246,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
         add: vec![economic, military],
     });
     let mut sim = Simulator::from_snapshot(s);
-    let result = sim.execute(OWNER, command.clone()).unwrap();
+    let result = sim.execute_with_notices(OWNER, command.clone()).unwrap();
     let events: Vec<_> = result
         .into_iter()
         .filter_map(|e| match e {

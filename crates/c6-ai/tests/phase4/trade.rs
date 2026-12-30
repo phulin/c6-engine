@@ -72,7 +72,7 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
             let save = serde_json::to_vec(sim.state()).unwrap();
             sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         }
-        let report = sim.execute(A, Command::EndTurn).unwrap();
+        let report = sim.execute_with_notices(A, Command::EndTurn).unwrap();
         let posts = report
             .iter()
             .filter_map(|event| match event {
@@ -349,7 +349,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     };
     assert_eq!(visibility(&sim), Some(0));
     let report = sim
-        .execute(
+        .execute_with_notices(
             A,
             Command::Unit(UnitOrder::EstablishTradeRoute {
                 trader,
@@ -735,7 +735,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     });
     send(&mut sim, trader, dest);
     let advance = |sim: &mut Simulator, actor| {
-        let report = sim.execute(actor, Command::EndTurn).unwrap();
+        let report = sim.execute_with_notices(actor, Command::EndTurn).unwrap();
         assert!(
             !report
                 .iter()

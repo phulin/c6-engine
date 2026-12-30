@@ -116,9 +116,11 @@ pub(super) fn resume_with_notices(w: &mut WorldMut<'_>, notices: &mut super::rep
             let from = w.state().climate().disasters.history.len();
             effects(w, &mut record);
             w.observe(crate::Observation::Disaster(record));
-            notices.new_occurrences(w.state(), from);
-            notices.add(w.state(), record);
-        } else if age == 8 {
+            if w.runtime().recipient.is_some() {
+                notices.new_occurrences(w.state(), from);
+                notices.add(w.state(), record);
+            }
+        } else if age == 8 && w.runtime().recipient.is_some() {
             // Regrowth is reported two turns after its yield is applied.
             notices.add(
                 w.state(),

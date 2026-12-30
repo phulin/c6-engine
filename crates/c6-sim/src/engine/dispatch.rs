@@ -53,27 +53,34 @@ impl Simulator {
 
     /// Validate the order before applying it and settling command effects.
     /// An error leaves the simulation unchanged.
-    pub fn execute(
+    pub fn execute(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
+        self.execute_with_draws(actor, command, None)
+    }
+
+    /// Collect only notices visible to the issuing player during this order.
+    pub fn execute_with_notices(
         &mut self,
         actor: PlayerId,
         command: Command,
     ) -> Result<Vec<crate::Notice>, CommandError> {
-        self.execute_with_draws(actor, command, None)
+        self.runtime.collect_notices_for(actor);
+        let result = self.execute(actor, command);
+        self.runtime.recipient = None;
+        result.map(|_| self.runtime.take_notices())
     }
+
     pub(super) fn execute_with_draws(
         &mut self,
         actor: PlayerId,
         command: Command,
         cursor: Option<c6_core::StockRng>,
-    ) -> Result<Vec<crate::Notice>, CommandError> {
+    ) -> Result<(), CommandError> {
         Dispatch {
             actor,
             command: &command,
             access: Access::Run(self, cursor),
         }
-        .order()?;
-        self.runtime.recipient = None;
-        Ok(self.runtime.take_notices())
+        .order()
     }
 
     pub(super) fn settle_order(&mut self, unit_order: bool) {
@@ -123,7 +130,6 @@ impl<'a> Dispatch<'a> {
             return None;
         };
         sim.runtime.changes = Default::default();
-        sim.runtime.collect_notices_for(self.actor);
         #[cfg(feature = "native-replay")]
         {
             sim.runtime.tech_choices = Default::default();

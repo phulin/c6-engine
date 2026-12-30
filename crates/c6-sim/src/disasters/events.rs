@@ -200,8 +200,10 @@ pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool) {
     super::one_off::resume_with_notices(w, &mut notices);
     let from = w.state().climate().disasters.history.len();
     draw(w, forced);
-    notices.new_occurrences(w.state(), from);
-    notices.send(w);
+    if w.runtime().recipient.is_some() {
+        notices.new_occurrences(w.state(), from);
+        notices.send(w);
+    }
 }
 
 fn draw(w: &mut WorldMut<'_>, forced: bool) {

@@ -143,7 +143,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
         (budget.income, budget.maintenance, budget.tradable()),
         (0, 200, 0)
     );
-    let report = sim.execute(B, Command::EndTurn).unwrap();
+    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert!(
         !report
             .iter()
@@ -174,7 +174,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     });
     let due = -view(&sim, A).gold_budget().net();
     assert!(due > 0);
-    let report = sim.execute(B, Command::EndTurn).unwrap();
+    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert!(
         !report
             .iter()
@@ -200,8 +200,11 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     );
     let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
     let mut restored = edit(&war, |_| {});
-    let report = war.execute(A, Command::EndTurn).unwrap();
-    assert_eq!(report, restored.execute(A, Command::EndTurn).unwrap());
+    let report = war.execute_with_notices(A, Command::EndTurn).unwrap();
+    assert_eq!(
+        report,
+        restored.execute_with_notices(A, Command::EndTurn).unwrap()
+    );
     assert_eq!(war.state(), restored.state());
     assert_eq!(view(&war, B).player().gold, expected);
     assert_eq!(view(&war, B).cancelled_deals().count(), 0);
@@ -293,7 +296,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!(before.net_military_supply(ResourceKind::Oil), Some(-1));
     assert_eq!(before.player().strategic_amount(ResourceKind::Oil), 3);
     let rate = before.research_yields().science;
-    let report = sim.execute(B, Command::EndTurn).unwrap();
+    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
     assert!(
         !report
             .iter()
