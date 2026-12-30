@@ -1,7 +1,6 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
 use crate::WorldMut;
-use crate::modifiers::YieldBatch;
 use crate::state::{City, GameState, YieldMask};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
@@ -267,6 +266,21 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
     if n == 0 {
         return;
     }
+    if needed == 0 {
+        // The dynamic program prefers earlier ties, then backtracks in
+        // reverse slot order. Zero scores never beat the empty bundle.
+        let mut indices: Vec<_> = (0..slots.len())
+            .filter(|&i| {
+                let score = slots[i].1;
+                (score.favored, score.other) > (0, 0)
+            })
+            .collect();
+        indices.sort_by_key(|&i| std::cmp::Reverse((slots[i].1.favored, slots[i].1.other)));
+        indices.truncate(n);
+        indices.sort_unstable();
+        worked.extend(indices.into_iter().rev().map(|i| slots[i].0));
+        return;
+    }
     let mut best = vec![Score::default(); n + 1];
     let mut taken = vec![false; slots.len() * n];
     for (i, &(_, score)) in slots.iter().enumerate() {
@@ -362,10 +376,9 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     }
     let available = additional.unwrap_or_else(|| pop.saturating_sub(worked.len()));
     if available > 0 && !slots.is_empty() {
-        let opening =
-            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), c, &worked, None);
+        let food = super::yields::food_surplus(r, s, c, &worked);
         // FixedPoint::AsInt floors the signed surplus before negation.
-        let needed = (-(opening.surplus_q8(c.population) >> 8)).max(0) as i32;
+        let needed = (-(food >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);
     }
     if c.worked_plots != worked || c.locked_plots != locked {

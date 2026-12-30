@@ -3,11 +3,7 @@
 
 use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
-use crate::{
-    economy,
-    modifiers::{Evaluation, YieldBatch},
-    runtime::SimRuntime,
-};
+use crate::{economy, modifiers::Evaluation, runtime::SimRuntime};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
 
@@ -366,7 +362,7 @@ fn local(
 }
 
 fn opening(rules: &CompiledRules, state: &GameState, city_id: CityId) -> economy::OpeningYields {
-    economy::opening_yields(&mut YieldBatch::new(rules, state), city_id)
+    economy::opening_yields(rules, state, city_id)
 }
 
 /// Identity pressure at an existing city, before local loyalty effects

@@ -129,8 +129,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     w.edit_city(id, |c| c.luxury_amenities = (3 - net) as i16);
     assert_eq!(economy::city_net_amenities(r, w.state(), id), 3);
     for turn in 1..=4 {
-        let mut opening =
-            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
+        let mut opening = economy::opening_yields(r, w.state(), id);
         opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
         economy::settle_opening(&mut w, id, opening);
         let c = w.state().cities().get(id).unwrap();
@@ -142,8 +141,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     }
     // Losing loyalty shuts off growth even with a positive growth modifier.
     w.edit_city(id, |c| c.loyalty = 25);
-    let mut opening =
-        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
+    let mut opening = economy::opening_yields(r, w.state(), id);
     opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
     economy::settle_opening(&mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
@@ -319,8 +317,7 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         c.weariness_amenities = 2;
         c.loyalty = 75;
     });
-    let mut opening =
-        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
+    let mut opening = economy::opening_yields(r, w.state(), id);
     assert_eq!(opening.amenities, -1);
     opening.food_q8 = 4 * 256;
     economy::settle_opening(&mut w, id, opening);

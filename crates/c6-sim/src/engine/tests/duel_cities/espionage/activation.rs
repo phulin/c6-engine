@@ -85,12 +85,9 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         established.world_mut(&mut context).advance_governors(actor);
         let after = income(&established);
         assert!(after.science > before.science && after.culture > before.culture);
-        let border = economy::opening_yields(
-            &mut crate::modifiers::YieldBatch::new(r, &established),
-            city,
-        )
-        .income
-        .culture;
+        let border = economy::opening_yields(r, &established, city)
+            .income
+            .culture;
         let sim = activate(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         assert!(p.is_established(Pingala));

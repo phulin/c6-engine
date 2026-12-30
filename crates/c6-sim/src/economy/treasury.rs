@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, income::CENT};
 use crate::state::{Unit, UnitInstance};
-use crate::{diplomacy, economy, modifiers};
+use crate::{diplomacy, economy};
 use c6_core::PlayerId;
 use c6_core::Q8;
 use c6_rules::CompiledRules;
@@ -187,23 +187,18 @@ fn base_income(
     mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
 ) -> (economy::IncomeQ8, c6_core::Yields) {
     let player = state.players().get(actor).unwrap();
-    let mut batch = modifiers::YieldBatch::new(rules, state);
-    let mut total = economy::IncomeQ8::flat(batch.sum(
-        TargetKind::Player,
-        Channel::YieldFlat,
-        &Evaluation::for_player(rules, state, actor),
-    ));
+    let mut total = economy::IncomeQ8::flat(
+        Evaluation::for_player(rules, state, actor)
+            .sum_yields(TargetKind::Player, Channel::YieldFlat),
+    );
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
-        let opening = economy::opening_yields(&mut batch, cid);
+        let opening = economy::opening_yields(rules, state, cid);
         record(cid, opening);
         total += opening.income;
     }
-    let pct = batch.sum(
-        TargetKind::Player,
-        Channel::LocalYieldPercent,
-        &Evaluation::for_player(rules, state, actor),
-    );
+    let pct = Evaluation::for_player(rules, state, actor)
+        .sum_yields(TargetKind::Player, Channel::LocalYieldPercent);
     (total, pct)
 }
 

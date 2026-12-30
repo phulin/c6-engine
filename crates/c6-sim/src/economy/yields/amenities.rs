@@ -205,7 +205,7 @@ pub(in crate::economy) fn amenities_before_token(
             (_, ModifierSource::Building(_) | ModifierSource::EmpireBuilding(_)) => {
                 result.buildings += amount
             }
-            _ if modifiers::district_bonus(m).is_some() => result.city_states += amount,
+            _ if crate::modifiers::district_bonus(m).is_some() => result.city_states += amount,
             _ => result.other_modifiers += amount,
         }
     });

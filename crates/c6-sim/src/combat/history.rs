@@ -107,7 +107,6 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
     let s = w.state();
     let p = s.players().get(actor).unwrap();
-    let mut batch = modifiers::YieldBatch::new(r, s);
     let mut reports = Vec::new();
     for (id, c) in s.cities().iter() {
         let mut wonders = BitMask64::EMPTY;
@@ -130,7 +129,7 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
                     .is_some_and(|d| p.discovered.contains(d.plot.index()))
             })
         {
-            reports.push((id, city_base(&mut batch, s, id), wonders));
+            reports.push((id, city_base(r, s, id), wonders));
         }
     }
     for (id, base, wonders) in reports {
@@ -144,13 +143,13 @@ pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core:
     let Some(city) = s.districts().get(district).map(|d| d.city) else {
         return;
     };
-    let base = city_base(&mut modifiers::YieldBatch::new(r, s), s, city);
+    let base = city_base(r, s, city);
     w.observe_war_city(actor, city, base, BitMask64::EMPTY, false);
 }
 
 /// Stock CityValue with a null evaluating player uses only the default
 /// Yields and PseudoYields weights. Each GetExpectedYield is a whole number.
-fn city_base(batch: &mut modifiers::YieldBatch<'_>, s: &GameState, id: CityId) -> i32 {
+fn city_base(r: &c6_rules::CompiledRules, s: &GameState, id: CityId) -> i32 {
     let c = s.cities().get(id).unwrap();
     let capital = if c.is_original_capital {
         200
@@ -159,7 +158,7 @@ fn city_base(batch: &mut modifiers::YieldBatch<'_>, s: &GameState, id: CityId) -
     } else {
         0
     };
-    let y = crate::economy::opening_yields(batch, id);
+    let y = crate::economy::opening_yields(r, s, id);
     let yields = [y.production_q8, y.income.science, y.income.culture].map(|n| (n >> 8) as i32);
     450 + capital + 50 * (i32::from(c.population) / 5) + 7 * yields.into_iter().sum::<i32>()
 }

@@ -243,8 +243,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     });
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
-    let opening =
-        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
+    let opening = economy::opening_yields(r, w.state(), city);
     let target = loyalty::settle(&mut w, city, opening).unwrap();
     assert_eq!(target, Rebellion::Join(CHINA));
     let c = w.state().cities().get(city).unwrap();

@@ -102,18 +102,12 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     // All cities calculate loyalty before any change of ownership.
     let mut rebellions = Vec::new();
     for (city, _) in roster.drain(..) {
-        let opening = economy::opening_yields(
-            &mut crate::modifiers::YieldBatch::new(w.rules(), w.state()),
-            city,
-        );
+        let opening = economy::opening_yields(w.rules(), w.state(), city);
         let Some(mut step) = economy::settle_opening(w, city, opening) else {
             continue;
         };
         if step.completed.is_some() {
-            step.output = economy::opening_yields(
-                &mut crate::modifiers::YieldBatch::new(w.rules(), w.state()),
-                city,
-            );
+            step.output = economy::opening_yields(w.rules(), w.state(), city);
         }
         if let Some(target) = economy::finish_city(w, city, step.output) {
             rebellions.push((city, target));

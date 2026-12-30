@@ -28,11 +28,13 @@ pub(crate) struct Derived {
     units: Arc<UnitIndex>,
     tiles: OnceLock<Arc<Vec<crate::economy::TileDerived>>>,
 
+    pub(crate) parts: Vec<OnceLock<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
 pub(super) enum Change {
     Tile(PlotId),
     UnitStats(PlotId),
+    Climate,
     Player(PlayerId),
     City(CityId),
     Unit {
@@ -49,6 +51,7 @@ impl GameState {
         self.derived.0.get_or_init(|| {
             Arc::new(Derived {
                 tick: 0,
+                parts: vec![OnceLock::new(); self.cities().slot_count()],
                 tiles: OnceLock::new(),
                 effects: crate::modifiers::Effects::new(
                     self.players().slot_count(),
@@ -239,6 +242,9 @@ impl UnitIndex {
 }
 
 impl Cache {
+    pub(super) fn warm(&self) -> bool {
+        self.0.get().is_some()
+    }
     pub(super) fn changed(&mut self, change: Change) {
         let Some(d) = self.0.get_mut() else { return };
         let d = Arc::make_mut(d);
@@ -255,6 +261,27 @@ impl Cache {
         };
         use Change::*;
         match change {
+            Unit { .. } | UnitStats(_) => {}
+            Player(id) => {
+                for cell in &mut d.parts {
+                    if cell.get().is_some_and(|p| p.owner == id) {
+                        cell.take();
+                    }
+                }
+            }
+            _ => {
+                if let City(id) = change
+                    && id.is_some()
+                    && id.index() >= d.parts.len()
+                {
+                    d.parts.resize_with(id.index() + 1, OnceLock::new);
+                }
+                for cell in &mut d.parts {
+                    cell.take();
+                }
+            }
+        }
+        match change {
             Tile(p) | UnitStats(p) => d.tile_tick[p.index()] = tick,
             Player(id) => {
                 d.effects.player_changed(id);
@@ -264,6 +291,9 @@ impl Cache {
             City(id) => {
                 d.effects.city_changed(id);
                 touch(&mut d.city_tick, id.index());
+            }
+            Climate => {
+                d.tiles.take();
             }
             Relations(a, b) => {
                 d.tiles.take();

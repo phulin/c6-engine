@@ -41,6 +41,7 @@ impl WorldMut<'_> {
     }
 
     pub fn climate_mut(&mut self) -> &mut crate::state::climate::Climate {
+        self.state.changed(super::Change::Climate);
         &mut self.state.climate
     }
 
@@ -108,6 +109,17 @@ impl WorldMut<'_> {
                 || matches!(feature, Feature::Oasis | Feature::Lake | Feature::Ice))
         {
             self.refresh_water_source(plot, source);
+            for n in self
+                .board()
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if let Some((id, _)) = self.state.city_at_plot(n) {
+                    self.state.changed(super::Change::City(id));
+                }
+            }
         }
         if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
             preserve(self, Previous::Terrain(plot, before));

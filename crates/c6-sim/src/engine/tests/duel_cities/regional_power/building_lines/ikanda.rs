@@ -88,9 +88,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     assert_eq!(preview(w.state()), (0, 0, 0));
     w.player_mut(CHINA).unwrap().set_policy_slots(&[]);
     assert_eq!(preview(w.state()), (-400, -200, -200));
-    let income = |s: &GameState| {
-        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city).income
-    };
+    let income = |s: &GameState| economy::opening_yields(r, s, city).income;
     let before = income(w.state());
     w.pillage_building(city, academy);
     let after = income(w.state());

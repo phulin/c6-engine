@@ -1,7 +1,7 @@
 //! Recurring yields, housing, amenities, district adjacency and citizen assignment.
 
 use super::trade;
-use crate::modifiers::{self, Evaluation};
+use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
@@ -516,7 +516,7 @@ pub fn housing_growth_percent(housing: i32, pop: u16) -> i32 {
 
 /// Complete recurring yields for `city_id` (in hundredths).
 pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
-    opening_yields(&mut modifiers::YieldBatch::new(rules, state), city_id).yields
+    opening_yields(rules, state, city_id).yields
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -532,7 +532,7 @@ pub(crate) struct OpeningYields {
 /// Whole output, truncating after Q8 modifiers and before conversion
 /// to the hundredths used by the ordinary display.
 pub fn city_output_whole(rules: &CompiledRules, state: &GameState, city: CityId) -> [i32; 6] {
-    let y = opening_yields(&mut modifiers::YieldBatch::new(rules, state), city);
+    let y = opening_yields(rules, state, city);
     [
         y.food_q8,
         y.production_q8,
@@ -551,10 +551,11 @@ impl OpeningYields {
 }
 
 pub(crate) fn opening_yields(
-    batch: &mut modifiers::YieldBatch<'_>,
+    rules: &CompiledRules,
+    state: &GameState,
     city_id: CityId,
 ) -> OpeningYields {
-    opening_for_item(batch, city_id, None)
+    opening_for_item(rules, state, city_id, None)
 }
 
 /// Preview production in hundredths. Projects read the active order's
@@ -577,11 +578,7 @@ pub(super) fn forecast_output(
     // GetTurnsLeft(project) uses the unqualified GetYield, including
     // the active order's production kind. Other previews supply a kind.
     let candidate = (!matches!(item, crate::state::ProductionItem::Project(_))).then_some(item);
-    opening_for_item(
-        &mut modifiers::YieldBatch::new(rules, state),
-        city,
-        candidate,
-    )
+    opening_for_item(rules, state, city, candidate)
 }
 
 fn production_kind_percent(
@@ -599,25 +596,39 @@ fn production_kind_percent(
 }
 
 fn opening_for_item(
-    batch: &mut modifiers::YieldBatch<'_>,
+    rules: &CompiledRules,
+    state: &GameState,
     city_id: CityId,
     item: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
-    let (_, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
     };
-    opening_for_workers(batch, city, &city.worked_plots, item)
+    let parts = parts(rules, state, city);
+    finish(rules, state, city, parts, item)
 }
 
-pub(super) fn opening_for_workers(
-    batch: &mut modifiers::YieldBatch<'_>,
-    city: &crate::state::City,
-    workers: &[PlotId],
-    item: Option<crate::state::ProductionItem>,
-) -> OpeningYields {
+pub(crate) struct CityParts {
+    pub(crate) owner: PlayerId,
+    fixed: Yields,
+    worked: Yields,
+    routes: trade::RouteYieldsQ8,
+    envoys: super::envoys::Schedule,
+}
+fn parts<'a>(r: &CompiledRules, s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
+    s.derived().parts[c.id.index()].get_or_init(|| std::sync::Arc::new(build_parts(r, s, c)))
+}
+fn worked(r: &CompiledRules, s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> Yields {
+    let mut y = Yields::ZERO;
+    for &p in workers {
+        if p != c.plot {
+            y += plot_yields(r, s, p, Some(c.owner));
+        }
+    }
+    y
+}
+fn build_parts(rules: &CompiledRules, state: &GameState, city: &crate::state::City) -> CityParts {
     let city_id = city.id;
-    let (rules, state) = batch.snapshot();
     let output = |p| plot_yields(rules, state, p, Some(city.owner));
     let mut y = output(city.plot);
 
@@ -626,13 +637,6 @@ pub(super) fn opening_for_workers(
             y += rules.wonder(kind).yields;
         }
     }
-    // Worked plots.
-    for &p in workers {
-        if p != city.plot {
-            y += output(p);
-        }
-    }
-
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
@@ -655,7 +659,7 @@ pub(super) fn opening_for_workers(
             let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
             } else {
-                districts::output(batch, d, ctx)
+                districts::output(d, ctx)
             };
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
@@ -699,20 +703,54 @@ pub(super) fn opening_for_workers(
     }
 
     y += super::regional::yields(rules, state, city, plant_copy);
-    // The free center is implicit. Workers include repeated specialist jobs.
-    let idle = usize::from(city.population).saturating_sub(workers.len());
-    y.gold += idle as i32 * 50;
-    let routes = trade::city_income(rules, state, city_id);
-
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
-    y += batch.sum(TargetKind::City, Channel::YieldFlat, &ctx);
+    y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);
     if specialties > 0 {
         y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
     }
 
+    CityParts {
+        owner: city.owner,
+        fixed: y,
+        worked: worked(rules, state, city, &city.worked_plots),
+        routes: trade::city_income(rules, state, city_id),
+        envoys: super::envoys::Schedule::new(rules, state, city.owner),
+    }
+}
+
+pub(super) fn food_surplus(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &crate::state::City,
+    workers: &[PlotId],
+) -> i64 {
+    let part = parts(r, s, c);
+    let ctx = Evaluation::for_city(r, s, c.owner, c.id);
+    let (envoys, kilwa, _) = part.envoys.yields(r, c, c.active_order().map(|o| o.item));
+    let food = part.fixed.food + worked(r, s, c, workers).food + envoys.food;
+    let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
+    rate(
+        ticks(food) + i64::from(part.routes.food),
+        extra.food + kilwa.food,
+    ) - i64::from(c.population) * 2 * 256
+}
+
+fn finish(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &crate::state::City,
+    parts: &CityParts,
+    item: Option<crate::state::ProductionItem>,
+) -> OpeningYields {
+    let city_id = city.id;
+    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    let routes = parts.routes;
+    let mut y = parts.fixed + parts.worked;
+    let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
+    y.gold += idle as i32 * 50;
     let order = item.or_else(|| city.active_order().map(|o| o.item));
-    let (envoys, kilwa, kilwa_q8) = batch.envoy_yields(city, order);
+    let (envoys, kilwa, kilwa_q8) = parts.envoys.yields(rules, city, order);
     let production = y.production;
     y += envoys;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);

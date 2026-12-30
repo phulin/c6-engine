@@ -315,6 +315,7 @@ impl<'a> WorldMut<'a> {
             return;
         };
         if let Some(p) = self.state.players.get_mut(player) {
+            let previous = self.state.derived.warm().then(|| p.discovered.clone());
             let sight = SightEdit {
                 kind: p.kind,
                 id: p.id,
@@ -327,6 +328,13 @@ impl<'a> WorldMut<'a> {
                 remembered: &mut p.remembered,
             };
             update(sight, board, districts);
+            if let Some(mut old) = previous {
+                let mut changed = Vec::new();
+                old.replace_diff(&p.discovered, |i| changed.push(PlotId::from_index(i)));
+                for plot in changed {
+                    self.state.changed(Change::Tile(plot));
+                }
+            }
             self.reconcile_post_reports(player, false);
             self.runtime.nav.reset();
         }
@@ -334,13 +342,16 @@ impl<'a> WorldMut<'a> {
 
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.discovered.insert(plot.index());
+            let discovered = p.discovered.insert(plot.index());
             let old = p.remembered[plot.index()];
             if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
                 p.trading_post_reports.retain(|&(_, site)| site != plot);
             }
             p.surveyed_without_resources.remove(plot.index());
             p.remembered[plot.index()] = snapshot;
+            if discovered {
+                self.state.changed(Change::Tile(plot));
+            }
             self.runtime.nav.reset();
         }
     }

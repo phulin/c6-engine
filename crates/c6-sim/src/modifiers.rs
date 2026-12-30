@@ -240,70 +240,26 @@ impl Evaluation<'_, '_> {
     /// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
     #[inline]
     pub fn sum_yields(&self, target: TargetKind, channel: Channel) -> Yields {
-        YieldBatch::new(self.rules, self.state).sum(target, channel, self)
-    }
-}
-/// Reuse derived counts across the player and every city in a single
-/// activation. The borrowed state cannot change until the batch is dropped.
-pub(crate) struct YieldBatch<'a> {
-    rules: &'a CompiledRules,
-    state: &'a GameState,
-    religion: conversions::ReligionCounts,
-    envoys: Option<(c6_core::PlayerId, crate::economy::envoys::Schedule)>,
-}
-
-impl<'a> YieldBatch<'a> {
-    pub fn new(rules: &'a CompiledRules, state: &'a GameState) -> Self {
-        Self {
-            rules,
-            state,
-            religion: Default::default(),
-            envoys: None,
-        }
-    }
-
-    pub(crate) fn envoy_yields(
-        &mut self,
-        c: &crate::state::City,
-        order: Option<crate::state::ProductionItem>,
-    ) -> (c6_core::Yields, c6_core::Yields, i32) {
-        if self
-            .envoys
-            .as_ref()
-            .is_none_or(|(owner, _)| *owner != c.owner)
-        {
-            self.envoys = Some((
-                c.owner,
-                crate::economy::envoys::Schedule::new(self.rules, self.state, c.owner),
-            ));
-        }
-        self.envoys.as_ref().unwrap().1.yields(self.rules, c, order)
-    }
-
-    pub fn snapshot(&self) -> (&'a CompiledRules, &'a GameState) {
-        (self.rules, self.state)
-    }
-
-    pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &Evaluation) -> Yields {
-        let eval = *ctx;
+        let eval = *self;
         if let Some(table) = eval.table(target) {
             let base = table
                 .yields
                 .iter()
                 .find(|e| e.0 == channel)
                 .map_or(Yields::ZERO, |e| e.1);
-            return base + self.sum_entries(eval, table.live(eval, channel), channel, None);
+            return base + self.sum_entries(table.live(eval, channel), channel, None);
         }
-        self.sum_entries(eval, eval.matching(target, channel), channel, None)
+        self.sum_entries(eval.matching(target, channel), channel, None)
     }
 
     pub(crate) fn sum_entries<'r>(
-        &mut self,
-        eval: Evaluation<'_, '_>,
+        &self,
         entries: impl Iterator<Item = &'r CompiledModifier>,
         channel: Channel,
         observed: Option<(LocalResources, u8)>,
     ) -> Yields {
+        let eval = *self;
+        let mut religion = conversions::ReligionCounts::default();
         let rules = self.rules;
         let state = self.state;
         let mut total = Yields::ZERO;
@@ -361,9 +317,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerReligion(metric, y) => {
-                    let scale = self
-                        .religion
-                        .scale_percent(rules, state, eval.owner(), metric);
+                    let scale = religion.scale_percent(rules, state, eval.owner(), metric);
                     total += y.scale_percent(scale - 100);
                 }
                 // Player::Trade compares distinct techs and civics against a

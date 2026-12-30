@@ -1,7 +1,7 @@
 //! Automatic annexations use the same influence contest for founding,
 //! completed wonders, received envoys and culture.
 use crate::WorldMut;
-use crate::modifiers::{self, Evaluation};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
@@ -310,10 +310,7 @@ fn remaining(s: &GameState, c: &crate::state::City) -> i64 {
 /// DoBorderExpansion applies a separate expansion bonus. No RNG is drawn.
 pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u32> {
     let c = s.cities().get(city)?;
-    let rate = super::opening_yields(&mut modifiers::YieldBatch::new(r, s), city)
-        .income
-        .culture
-        * TICK;
+    let rate = super::opening_yields(r, s, city).income.culture * TICK;
     (rate > 0).then(|| ((remaining(s, c).max(1) + rate - 1) / rate) as u32)
 }
 

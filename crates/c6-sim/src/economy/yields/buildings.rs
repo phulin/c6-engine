@@ -1,5 +1,5 @@
 //! Local building yields and the district policies that multiply them.
-use crate::modifiers::{self, Evaluation};
+use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, Yields};
 use c6_rules::{
@@ -263,7 +263,7 @@ fn project_building(
         let (raw, adj) = if d.pillaged {
             (Yields::ZERO, Yields::ZERO)
         } else {
-            super::districts::output(&mut modifiers::YieldBatch::new(r, s), d, ctx)
+            super::districts::output(d, ctx)
         };
         let boost = policy_percent(ctx, role, raw);
         if boost != 0 {

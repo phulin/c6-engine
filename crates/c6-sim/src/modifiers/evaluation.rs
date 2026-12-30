@@ -327,12 +327,7 @@ mod tests {
                         ctx.scalar_contributions(target, channel, |_, _| {}),
                         "step {step}, {target:?} {channel:?}"
                     );
-                    let expected = YieldBatch::new(rules, s).sum_entries(
-                        ctx,
-                        actual.iter().copied(),
-                        channel,
-                        None,
-                    );
+                    let expected = ctx.sum_entries(actual.iter().copied(), channel, None);
                     assert_eq!(
                         ctx.sum_yields(target, channel),
                         expected,

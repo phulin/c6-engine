@@ -157,8 +157,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     // when the route contributes only half a production point.
     for n in 0..=6 {
         w.set_treasury_precise(ROME, 0, n);
-        let opening =
-            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), origin);
+        let opening = economy::opening_yields(r, w.state(), origin);
         assert_eq!(
             i64::from(opening.yields.production),
             opening.production_q8 * 100 / 256

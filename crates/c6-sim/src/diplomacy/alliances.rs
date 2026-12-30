@@ -207,14 +207,11 @@ pub(crate) fn add_yields(
     {
         // XP2 forms the share as a Q8 fraction before multiplying each city's output.
         let fraction = 10 * 256 / 100;
-        let mut batch = crate::modifiers::YieldBatch::new(rules, s);
         share = ally
             .cities
             .iter()
             .map(|&id| {
-                let culture = crate::economy::opening_yields(&mut batch, id)
-                    .income
-                    .culture;
+                let culture = crate::economy::opening_yields(rules, s, id).income.culture;
                 culture * fraction / 256
             })
             .sum::<i64>();

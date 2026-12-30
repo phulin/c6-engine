@@ -4,7 +4,7 @@ use super::production::Credit;
 use super::{amenity_modifiers, city_housing, housing_growth_percent, reassign_citizens};
 use crate::WorldMut;
 use crate::diplomacy::loyalty::{self, Rebellion};
-use crate::modifiers::{self, Evaluation};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
@@ -39,10 +39,7 @@ pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
 /// finished, so the same borders apply to each pressure calculation.
 pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Option<ProductionItem> {
     let rules = world.rules();
-    let opening = super::opening_yields(
-        &mut modifiers::YieldBatch::new(rules, world.state()),
-        city_id,
-    );
+    let opening = super::opening_yields(rules, world.state(), city_id);
     let step = settle_opening(world, city_id, opening)?;
     if let Some(target) = finish_city(world, city_id, step.output) {
         crate::lifecycle::ownership::rebel(world, city_id, target);
@@ -69,10 +66,7 @@ pub(crate) fn settle_opening(
     // refresh the trend when a unit arrives.
     if world.state().cities().get(city_id)?.territory.len() != territory {
         allocate(world, owner, false);
-        step.output = super::opening_yields(
-            &mut modifiers::YieldBatch::new(rules, world.state()),
-            city_id,
-        );
+        step.output = super::opening_yields(rules, world.state(), city_id);
     }
     Some(step)
 }
@@ -151,10 +145,7 @@ fn production_and_growth(
         || projects != c.project_yields_q8
         || front != c.active_order().map(|o| o.item)
     {
-        super::opening_yields(
-            &mut modifiers::YieldBatch::new(rules, world.state()),
-            city_id,
-        )
+        super::opening_yields(rules, world.state(), city_id)
     } else {
         opening
     };
@@ -165,10 +156,7 @@ fn production_and_growth(
     // City::Culture reads the post-growth population, assignments and
     // happiness, even when the empire already received its opening yield.
     let output = if changed {
-        super::opening_yields(
-            &mut modifiers::YieldBatch::new(rules, world.state()),
-            city_id,
-        )
+        super::opening_yields(rules, world.state(), city_id)
     } else {
         growth
     };
@@ -583,7 +571,7 @@ fn turn_food_q8(
 /// Current food rate in Q8 under the city's existing assignments.
 pub fn city_food_change_q8(rules: &CompiledRules, state: &GameState, id: CityId) -> Option<i64> {
     let c = state.cities().get(id)?;
-    let opening = super::opening_yields(&mut modifiers::YieldBatch::new(rules, state), id);
+    let opening = super::opening_yields(rules, state, id);
     let housing = housing_growth_percent(city_housing(rules, state, id), c.population);
     Some(turn_food_q8(rules, state, c, opening, housing))
 }

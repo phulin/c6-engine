@@ -513,8 +513,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
         None,
     );
     let growth = economy::city_food_change_q8(r, w.state(), origin).unwrap();
-    let opening =
-        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), origin);
+    let opening = economy::opening_yields(r, w.state(), origin);
     assert_eq!(opening.food_q8 % 256, 128);
     economy::settle_city_activation(&mut w, origin);
     let city = w.state().cities().get(origin).unwrap();

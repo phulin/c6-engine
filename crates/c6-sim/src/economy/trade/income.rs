@@ -1,7 +1,7 @@
 //! Origin and destination yields share the same route and modifier inputs
 //! across previews, settlement and plunder.
 use super::{active_post, path::Search};
-use crate::modifiers::{Evaluation, YieldBatch};
+use crate::modifiers::Evaluation;
 use crate::movement::infrastructure::{bridge, canal};
 use crate::state::{City, GameState};
 use c6_core::Q8;
@@ -97,8 +97,7 @@ pub(super) fn sent(
             );
             include(private) && eval.active(m)
         });
-    YieldBatch::new(eval.rules, eval.state).sum_entries(
-        eval,
+    eval.sum_entries(
         rows,
         Channel::TradeSent,
         market.map(|m| (m.resources, m.specialties)),

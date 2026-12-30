@@ -17,18 +17,14 @@ pub fn district_output(
     }
     let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
     ctx.plot = Some(district.plot);
-    Some(output(&mut modifiers::YieldBatch::new(rules, state), district, ctx).1)
+    Some(output(district, ctx).1)
 }
 
 /// Return the unmodified adjacency for building policy thresholds and the
 /// district's full yield. A mirror reads its modified adjacency once, before
 /// any flat yields or other mirrors are added.
-pub(super) fn output(
-    batch: &mut modifiers::YieldBatch<'_>,
-    d: &District,
-    ctx: Evaluation,
-) -> (Yields, Yields) {
-    let (rules, state) = batch.snapshot();
+pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
+    let (rules, state) = (ctx.rules, ctx.state);
     let role = rules.district(d.kind).role;
     let (raw, mut adj) = adjacency(rules, state, d, ctx);
     if role == HolySite && adj.faith > 0 {
@@ -50,7 +46,7 @@ pub(super) fn output(
             * ctx.sum_i32(TargetKind::City, Channel::ScienceAdjacencyProductionPercent);
     }
     // Direct district yield changes are separate from mirrored and scaled adjacency.
-    adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
+    adj += ctx.sum_yields(TargetKind::City, Channel::DistrictYieldFlat);
     (raw, adj)
 }
 
