@@ -81,7 +81,6 @@ fn gotm_228_storm_tracks_and_first_hits() {
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut events = Vec::new();
     let mut tracks = Vec::new();
     let rows = d["climate"]["storms"].as_array().unwrap();
     let plots = |v: &Value| {
@@ -130,7 +129,6 @@ fn gotm_228_storm_tracks_and_first_hits() {
     *w.gameplay_rng() = c6_core::StockRng::from_seed(3335);
     for turn in 16..=186 {
         w.set_turn(turn);
-        events.clear();
         let mut active = w
             .state()
             .climate()
@@ -142,8 +140,6 @@ fn gotm_228_storm_tracks_and_first_hits() {
             .collect::<Vec<_>>()
             .into_iter();
         let mut current = active.next();
-        let mut steps = Vec::new();
-        let expected = Vec::new();
         resume_with_wind(&mut w, |w, p, preview| {
             let i = current.unwrap();
             let dir = if preview {
@@ -155,20 +151,12 @@ fn gotm_228_storm_tracks_and_first_hits() {
                     wind_options(w.state().board(), p, true).next().unwrap().0
                 }
             } else {
-                let (dir, moved) = tracks[i].3.next().unwrap();
-                if moved {
-                    steps.push(w.state().board().geometry().neighbor(p, dir).unwrap());
-                }
-                dir
+                tracks[i].3.next().unwrap().0
             };
             assert!(wind_options(w.state().board(), p, preview).any(|(d, _)| d == dir));
             Some(dir)
         });
-        events.extend(w.runtime_mut().take_events());
         assert!(current.is_none());
-        for movement in expected {
-            assert!(events.contains(&movement));
-        }
         if turn == 18 {
             // The dust storm finishes before the new blizzard forms.
             let ds = &w.state().climate().disasters;
@@ -182,7 +170,6 @@ fn gotm_228_storm_tracks_and_first_hits() {
             .filter(|(_, row)| row["turn"] == turn)
         {
             start_weather_at(&mut w, tracks[i].0, tracks[i].1[0]);
-            events.extend(w.runtime_mut().take_events());
         }
         let ds = &w.state().climate().disasters;
         for (i, s) in ds.storms.iter().enumerate() {

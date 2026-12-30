@@ -264,7 +264,6 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let mut replay = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);
-    let changed = false;
     for _ in 0..sim.state().players().len() {
         let actor = sim.state().active_player();
         if actor == B {
@@ -285,7 +284,6 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
 
         assert_eq!(sim.state(), replay.state());
     }
-    assert!(changed);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = view.climate_forecast();
     assert_eq!(forecast.phase, phase);

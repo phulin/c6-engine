@@ -184,7 +184,7 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     assert_eq!(work.slot.venue, Venue::Building(BuildingKind::Bank));
     w.pillage_building(city, BuildingKind::Bank);
     w.begin_war(ROME, CHINA, WarCause::Formal);
-    let sim = assault(s, city, ring[3], ROME);
+    let mut sim = assault(s, city, ring[3], ROME);
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert_eq!(c.engineers, Default::default());
@@ -216,6 +216,8 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
         );
     }
 
+    replay(&mut sim, decide(city, CaptureDisposition::Keep));
+    assert_eq!(sim.state().cities().get(city).unwrap().owner, ROME);
     // Advance the war clock and stage the repair, then return by treaty.
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -241,7 +243,8 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     replay(&mut sim, Command::Deal(Order::Offer { to: CHINA, terms }));
     let mut state = sim.snapshot();
     state.world_mut(&mut context).set_active_player(CHINA);
-    let sim = ready(state);
+    let mut sim = ready(state);
+    replay(&mut sim, Command::Deal(Order::Accept { from: ROME }));
 
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.owner, CHINA);
