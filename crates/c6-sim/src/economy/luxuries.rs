@@ -73,9 +73,9 @@ fn domestic(
 
 /// UpdateSuzerain transfers non-accumulating resources only.
 pub(crate) fn has_imports_for_patron(r: &CompiledRules, s: &GameState, minor: &Player) -> bool {
-    let mut any = false;
-    domestic(r, s, minor, true, |_, amount| any |= amount > 0);
-    any
+    gather(r, s, minor, true)
+        .iter()
+        .any(|item| item.domestic > 0)
 }
 
 pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {

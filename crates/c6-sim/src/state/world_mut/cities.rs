@@ -1271,13 +1271,6 @@ impl WorldMut<'_> {
         self.state.local_income(id);
     }
 
-    pub fn add_city_building_legacy(&mut self, id: CityId, legacy: usize) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            c.building_legacies.insert(legacy);
-        }
-        self.state.local_income(id);
-    }
-
     pub fn adjust_city_foreign_route_traffic(&mut self, id: CityId, adding: bool) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.foreign_routes_passing_through = if adding {

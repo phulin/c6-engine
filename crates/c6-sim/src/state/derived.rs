@@ -235,11 +235,14 @@ impl GameState {
     }
 
     pub(super) fn power_changed(&mut self, id: CityId) {
+        self.local_income(id);
+        self.regional_power(id);
+    }
+
+    pub(super) fn regional_power(&mut self, id: CityId) {
         if !self.derived.warm() {
             return;
         }
-        self.touch_city(id);
-        self.refresh_parts(id);
         for dest in self.derived().recipients[id.index()].clone() {
             if dest != id {
                 self.refresh_regional(dest);
@@ -982,7 +985,7 @@ impl std::fmt::Debug for SightRevision {
 #[test]
 fn named_writes_match_a_fresh_snapshot_between_operations() {
     use crate::{SimRuntime, Simulator, economy, lifecycle};
-    use c6_core::{BuildingKind, ImprovementKind, UnitKind};
+    use c6_core::{BuildingKind, ImprovementKind, ResourceKind, UnitKind};
     let sim = Simulator::new_stock(Default::default());
     let mut state = sim.snapshot();
     let actor = PlayerId::new(0);
@@ -1031,13 +1034,42 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             )
         };
         assert_eq!(snapshot(s), snapshot(&fresh));
+        for (id, p) in s.players().iter() {
+            for bonus in [false, true] {
+                assert_eq!(
+                    s.derived().supply[id.index()].rows[usize::from(bonus)],
+                    economy::luxuries::count(rules, s, p, bonus)
+                );
+            }
+        }
     };
     check(w.state());
     w.grant_tech(actor, c6_core::TechKind::Mining);
     check(w.state());
     w.grant_tech(actor, c6_core::TechKind::Masonry);
     check(w.state());
-    w.build_improvement(plot, ImprovementKind::Farm, Some(actor));
+    let original = w.state().clone();
+    w.set_city_hp(city, 40);
+    w.set_city_food(city, 300, 0);
+    let before = original.derived();
+    let after = w.state().derived();
+    assert!(Arc::ptr_eq(
+        before.parts[city.index()].as_ref().unwrap(),
+        after.parts[city.index()].as_ref().unwrap()
+    ));
+    assert!(Arc::ptr_eq(
+        &before.supply[actor.index()],
+        &after.supply[actor.index()]
+    ));
+    assert!(Arc::ptr_eq(&before.tiles, &after.tiles));
+    w.set_resource(plot, ResourceKind::Diamonds);
+    w.build_improvement(plot, ImprovementKind::Mine, Some(actor));
+    check(w.state());
+    w.set_city_worked_plots(city, vec![plot]);
+    check(w.state());
+    w.add_free_luxury(actor, ResourceKind::Diamonds, 2);
+    check(w.state());
+    w.set_free_luxuries(actor, Vec::new());
     check(w.state());
     w.damage_improvement(plot);
     check(w.state());

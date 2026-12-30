@@ -1,6 +1,6 @@
 use super::WorldMut;
 
-use c6_core::UnitId;
+use c6_core::{EntityId, UnitId};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
 use c6_rules::{Difficulty, PolicySlotKind};
 
@@ -524,6 +524,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::culture::locations::distribute(&mut p.tourism.locations, locations);
+            let flips = c6_core::BitMask64(p.tourism.dominant_over.0 ^ dominant.0);
             p.tourism.dominant_over = dominant;
             p.tourism.last_visitors = visitors;
             let n = p.cumulative_tourism.len();
@@ -532,6 +533,9 @@ impl WorldMut<'_> {
                 for &(i, timer) in changed {
                     p.tourism.from[i].turns_until_dominant = timer;
                 }
+            }
+            for i in flips.iter_ones() {
+                self.state.dominant_trade(id, PlayerId::from_index(i));
             }
             self.state.touch_player(id);
         }
@@ -750,7 +754,7 @@ impl WorldMut<'_> {
     pub fn enact_policy(&mut self, id: PlayerId, policy: PolicyKind) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.enact_policy(policy);
-            self.refresh_player_effects(id);
+            self.state.touch_player(id);
         }
     }
     pub fn grant_plaza_title(&mut self, id: PlayerId, building: Option<c6_core::BuildingKind>) {
@@ -1095,8 +1099,10 @@ impl WorldMut<'_> {
 
     pub fn grant_barbarian_tech(&mut self, id: PlayerId, kind: TechKind) {
         if let Some(p) = self.state.players.get_mut(id) {
-            p.grant_barbarian_tech(kind);
-            self.state.touch_player(id);
+            if !p.has_tech(kind) {
+                p.grant_barbarian_tech(kind);
+                self.research_changed(id);
+            }
         }
     }
     pub fn record_village_reward(&mut self, id: PlayerId, category: c6_rules::villages::Category) {

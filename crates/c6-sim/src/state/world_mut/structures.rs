@@ -41,6 +41,15 @@ impl WorldMut<'_> {
             }
         } else {
             self.state.refresh_city(city);
+            if def.regional.is_none()
+                && (def.power_demand > 0
+                    || def
+                        .modifiers
+                        .iter()
+                        .any(|m| m.channel == c6_rules::Channel::CityPower))
+            {
+                self.state.regional_power(city);
+            }
         }
     }
 
@@ -566,12 +575,17 @@ impl WorldMut<'_> {
         for site in &sites {
             self.plot_changed(site.plot, true);
         }
-        self.state.refresh_city(id);
+        if sites.iter().any(|p| p.wonder.is_some()) {
+            self.structure_changed(id);
+        } else {
+            self.state.refresh_city(id);
+        }
         sites
     }
 
     pub(crate) fn restore_inherited_plots(&mut self, id: CityId, sites: Vec<InheritedPlot>) {
         let owner = self.state.cities.get(id).unwrap().owner;
+        let wonders = sites.iter().any(|p| p.wonder.is_some());
         for InheritedPlot {
             plot: p,
             district,
@@ -604,6 +618,9 @@ impl WorldMut<'_> {
             let after = b.sight_owners(p);
             self.plot_sight(p, before, after);
             self.plot_changed(p, true);
+        }
+        if wonders {
+            self.structure_changed(id);
         }
         self.runtime.changes.supply_changed = true;
     }

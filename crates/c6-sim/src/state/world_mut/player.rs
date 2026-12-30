@@ -17,16 +17,18 @@ impl WorldMut<'_> {
         owner: PlayerId,
         bonus: c6_rules::great_people::actions::Legacy,
     ) {
-        if let Some(p) = self.state.players.get_mut(owner) {
-            p.facts.gp_bonuses.insert(bonus as usize);
-            self.refresh_player_effects(owner);
-        }
+        let Some(p) = self.state.players.get_mut(owner) else {
+            return;
+        };
+        p.facts.gp_bonuses.insert(bonus as usize);
         if bonus.changes_building_yield() {
-            // Apply to every existing city, including those with no host building yet.
-            for city in self.state.players.get(owner).unwrap().cities.clone() {
-                self.add_city_building_legacy(city, bonus as usize);
+            for &city in &p.cities {
+                if let Some(c) = self.state.cities.get_mut(city) {
+                    c.building_legacies.insert(bonus as usize);
+                }
             }
         }
+        self.refresh_player_effects(owner);
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
             self.refresh_sight(owner);
         }
