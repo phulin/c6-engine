@@ -22,13 +22,14 @@ impl WorldMut<'_> {
             religion.update_order(&mut player.religion_progress.belief_order);
         }
         let founder = religion.founder;
-        self.refresh_player_effects(founder);
+        self.state.player_tables(founder);
+        self.refresh_unit_effects(founder);
         if kind != BeliefKind::Founder {
             let cities: Vec<_> = self
                 .state
                 .cities
                 .iter()
-                .filter(|(_, c)| c.owner != founder && c.majority_religion() == Some(id))
+                .filter(|(_, c)| c.majority_religion() == Some(id))
                 .map(|(id, _)| id)
                 .collect();
             for city in cities {

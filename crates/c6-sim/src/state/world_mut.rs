@@ -275,7 +275,11 @@ impl<'a> WorldMut<'a> {
         for (_, p) in self.state.players.iter_mut() {
             p.cumulative_tourism.resize(n, 0);
         }
-        self.refresh_player_effects(id);
+        self.empire_tables(id);
+        if let Some(p) = self.state.players.get(id) {
+            self.state.owned_yields(&p.cities.clone());
+        }
+        self.state.player_trade(id);
         self.state.envoy_thresholds(id);
         self.state.refresh_resource_knowledge(id);
         self.state.refresh_privileges(id);
@@ -818,7 +822,8 @@ impl<'a> WorldMut<'a> {
             p.religion_progress.founded_turn = Some(self.state.turn);
             p.religion_progress.holy_plot = self.state.cities.get(holy).map(|c| c.plot);
         }
-        self.refresh_player_effects(founder);
+        self.state.player_tables(founder);
+        self.refresh_unit_effects(founder);
         if let Some(city) = self.state.cities.get(holy) {
             self.remember_moment(
                 founder,
@@ -853,7 +858,7 @@ impl<'a> WorldMut<'a> {
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, a, b);
-            self.partners_changed(a, b);
+            self.alliance_changed(a, b, old.alliance_kind);
         }
     }
 
@@ -926,7 +931,8 @@ impl<'a> WorldMut<'a> {
     pub fn add_deal(&mut self, deal: crate::state::diplomacy::Deal) {
         let (a, b) = (deal.from, deal.to);
         let active = deal.active;
-        let alliance = deal.terms.alliance.is_some();
+        let kind = deal.terms.alliance;
+        let alliance = kind.is_some();
         if active && (deal.terms.friendship || alliance) {
             self.declaration(a, b, deal.terms.friendship, alliance);
         }
@@ -947,7 +953,7 @@ impl<'a> WorldMut<'a> {
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
         if active && alliance {
-            self.partners_changed(a, b);
+            self.alliance_changed(a, b, kind);
         }
     }
 
@@ -972,7 +978,7 @@ impl<'a> WorldMut<'a> {
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
         if deal.active && deal.terms.alliance.is_some() {
-            self.partners_changed(a, b);
+            self.alliance_changed(a, b, deal.terms.alliance);
         }
         deal
     }
@@ -1015,7 +1021,11 @@ impl<'a> WorldMut<'a> {
     fn city_membership_changed(&mut self, id: PlayerId) {
         self.state.envoy_thresholds(id);
         self.state.regional_reach(id);
-        self.refresh_player_effects(id);
+        self.empire_tables(id);
+        if let Some(p) = self.state.players.get(id) {
+            self.state.owned_yields(&p.cities.clone());
+        }
+        self.state.player_trade(id);
         if self
             .state
             .players
@@ -1027,7 +1037,11 @@ impl<'a> WorldMut<'a> {
     }
 
     fn city_state_bonuses(&mut self, id: PlayerId) {
-        self.refresh_player_effects(id);
+        self.empire_tables(id);
+        if let Some(p) = self.state.players.get(id) {
+            self.state.owned_yields(&p.cities.clone());
+        }
+        self.state.player_trade(id);
         self.state.refresh_privileges(id);
         self.state.regional_reach(id);
     }
@@ -1081,10 +1095,15 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    fn partners_changed(&mut self, a: PlayerId, b: PlayerId) {
-        self.contact_changed(a, b);
-        self.city_state_bonuses(a);
-        self.city_state_bonuses(b);
+    fn alliance_changed(&mut self, a: PlayerId, b: PlayerId, kind: Option<c6_rules::Alliance>) {
+        // Only an economic alliance can share a partner's suzerain bonuses.
+        if kind == Some(c6_rules::Alliance::Economic) {
+            self.city_state_bonuses(a);
+            self.city_state_bonuses(b);
+        } else {
+            self.state.player_trade(a);
+            self.state.player_trade(b);
+        }
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
@@ -1174,9 +1193,24 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
-    fn refresh_player_effects(&mut self, id: PlayerId) {
-        self.state.refresh_player(id);
+    fn empire_tables(&mut self, id: PlayerId) {
+        if !self.state.derived.warm() || id.is_none() {
+            return;
+        }
+        self.state.player_tables(id);
         self.refresh_unit_effects(id);
+        for city in self.state.players.get(id).unwrap().cities.clone() {
+            self.state.city_tables(city);
+        }
+    }
+
+    fn empire_income(&mut self, id: PlayerId) {
+        let Some(p) = self.state.players.get(id) else {
+            return;
+        };
+        for city in p.cities.clone() {
+            self.state.local_income(city);
+        }
     }
 
     fn refresh_unit_effects(&mut self, id: PlayerId) {

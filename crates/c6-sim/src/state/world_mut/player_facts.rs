@@ -170,38 +170,65 @@ impl WorldMut<'_> {
 
     pub fn set_era(&mut self, player: PlayerId, era: Era) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.era = era;
-            self.refresh_player_effects(player);
+            let previous = std::mem::replace(&mut p.facts.era, era);
+            self.state.touch_player(player);
+            if (previous >= Era::Industrial) != (era >= Era::Industrial)
+                && self
+                    .state
+                    .has_city_state_bonus(player, c6_rules::CityState::Auckland)
+            {
+                let cities = self.state.players.get(player).unwrap().cities.clone();
+                self.state.owned_yields(&cities);
+            }
         }
     }
 
     pub fn set_leader(&mut self, player: PlayerId, leader: Option<Leader>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.leader = leader;
-            self.refresh_player_effects(player);
+            self.empire_tables(player);
+            let cities = self.state.players.get(player).unwrap().cities.clone();
+            self.state.owned_yields(&cities);
+            self.state.player_trade(player);
         }
     }
 
     pub fn set_capital(&mut self, player: PlayerId, city: CityId) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.capital = city;
+            let old = std::mem::replace(&mut p.facts.capital, city);
             self.state.envoy_thresholds(player);
-            self.refresh_player_effects(player);
+            for id in [old, city] {
+                if id.is_some() {
+                    self.state.local_income(id);
+                    self.state.refresh_city_trade(id);
+                }
+            }
         }
     }
 
     pub fn set_pantheon(&mut self, player: PlayerId, belief: Option<c6_core::BeliefId>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.pantheon = belief;
-            self.refresh_player_effects(player);
+            self.empire_tables(player);
+            let cities = self.state.players.get(player).unwrap().cities.clone();
+            self.state.owned_yields(&cities);
+            self.state.player_trade(player);
         }
     }
 
     pub fn set_religion(&mut self, player: PlayerId, religion: Option<c6_core::ReligionId>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.religion = religion;
-            self.refresh_player_effects(player);
+            self.state.player_tables(player);
+            self.refresh_unit_effects(player);
+            self.state.player_trade(player);
         }
+    }
+
+    fn age_bonuses(&mut self, player: PlayerId) {
+        self.empire_tables(player);
+        self.empire_income(player);
+        self.state.player_trade(player);
     }
 
     pub fn set_age(&mut self, player: PlayerId, age: Age) {
@@ -210,8 +237,8 @@ impl WorldMut<'_> {
         };
         let old = p.facts.ages.age;
         p.facts.ages.age = age;
-        self.refresh_player_effects(player);
         if old != age {
+            self.age_bonuses(player);
             self.refresh_age_opinions(player);
         }
     }
@@ -244,14 +271,14 @@ impl WorldMut<'_> {
     pub fn set_dedication(&mut self, player: PlayerId, dedication: Dedication) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.dedications.insert(dedication as usize);
-            self.refresh_player_effects(player);
+            self.age_bonuses(player);
         }
     }
 
     pub fn clear_dedications(&mut self, player: PlayerId) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.dedications = Default::default();
-            self.refresh_player_effects(player);
+            self.age_bonuses(player);
         }
     }
 
@@ -280,7 +307,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.ages.dedications.insert(dedication as usize);
             p.facts.ages.dedication_choices = p.facts.ages.dedication_choices.saturating_sub(1);
-            self.refresh_player_effects(player);
+            self.age_bonuses(player);
         }
     }
 
@@ -305,7 +332,7 @@ impl WorldMut<'_> {
             };
             a.dedications = Default::default();
             a.dedication_choices = choices.min(if age == Age::Heroic { 3 } else { 1 });
-            self.refresh_player_effects(player);
+            self.age_bonuses(player);
             if old != age {
                 self.refresh_age_opinions(player);
             }
@@ -317,7 +344,7 @@ impl WorldMut<'_> {
             let old = p.facts.ages.age;
             p.facts.ages.dedications = Default::default();
             p.facts.ages.age = Age::Normal;
-            self.refresh_player_effects(player);
+            self.age_bonuses(player);
             if old != Age::Normal {
                 self.refresh_age_opinions(player);
             }

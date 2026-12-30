@@ -412,24 +412,23 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
-    pub(super) fn refresh_player(&mut self, id: PlayerId) {
-        if !self.derived.warm() || id.is_none() {
+    pub(super) fn player_trade(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
             return;
         }
-        self.touch_player(id);
-        let Some(player) = self.players().get(id) else {
-            return;
-        };
-        let cities = player.cities.clone();
-        let mut effects = std::mem::take(&mut self.derived_mut().effects);
-        effects.refresh_player(self, id);
-        for &cid in &cities {
-            effects.refresh_city(self, cid);
+        let mut cities = Vec::new();
+        for (_, r) in self.trade_routes().iter() {
+            if [r.origin, r.destination]
+                .into_iter()
+                .any(|city| self.cities().get(city).is_some_and(|c| c.owner == id))
+            {
+                cities.extend([r.origin, r.destination]);
+            }
         }
-        self.derived_mut().effects = effects;
-        self.owned_yields(&cities);
+        cities.sort_unstable();
+        cities.dedup();
         for city in cities {
-            self.refresh_city_trade(city);
+            self.refresh_route_total(city);
         }
     }
 

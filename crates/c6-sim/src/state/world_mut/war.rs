@@ -84,7 +84,6 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.partners_changed(a, b);
     }
 
     /// Set all major team assignments together, after generating starts
@@ -292,7 +291,9 @@ impl WorldMut<'_> {
                 .changes
                 .diplomacy_changed(&mut self.state.derived, other, defeated);
         }
-        self.refresh_player_effects(defeated);
+        self.empire_tables(defeated);
+        self.empire_income(defeated);
+        self.state.player_trade(defeated);
     }
 
     // SetAtWar suspends the recipient's outgoing sight twice and the
@@ -360,7 +361,9 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.partners_changed(a, b);
+        self.contact_changed(a, b);
+        self.state.player_trade(a);
+        self.state.player_trade(b);
     }
 
     pub fn begin_war(&mut self, a: PlayerId, b: PlayerId, cause: WarCause) {
@@ -416,6 +419,8 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
-        self.partners_changed(a, b);
+        self.contact_changed(a, b);
+        self.state.player_trade(a);
+        self.state.player_trade(b);
     }
 }

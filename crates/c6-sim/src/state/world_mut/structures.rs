@@ -34,7 +34,9 @@ impl WorldMut<'_> {
         let def = self.rules.building(kind);
         let district = self.rules.district(def.district);
         if !def.empire_modifiers.is_empty() {
-            self.refresh_player_effects(owner);
+            self.empire_tables(owner);
+            self.empire_income(owner);
+            self.state.player_trade(owner);
         } else {
             if def.modifiers.iter().any(|m| m.target == TargetKind::Player) {
                 self.state.player_tables(owner);
@@ -478,7 +480,9 @@ impl WorldMut<'_> {
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
         self.state.envoy_thresholds(owner);
-        self.refresh_player_effects(owner);
+        self.empire_tables(owner);
+        self.empire_income(owner);
+        self.state.player_trade(owner);
         self.set_city_is_original_capital(original, false);
         self.set_city_is_original_capital(to, true);
     }

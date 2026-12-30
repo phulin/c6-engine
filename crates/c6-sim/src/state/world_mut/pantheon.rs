@@ -14,6 +14,9 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.pantheon = Some(belief);
         }
-        self.refresh_player_effects(player);
+        self.empire_tables(player);
+        let cities = self.state.players.get(player).unwrap().cities.clone();
+        self.state.owned_yields(&cities);
+        self.state.player_trade(player);
     }
 }

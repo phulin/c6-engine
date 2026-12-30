@@ -28,7 +28,9 @@ impl WorldMut<'_> {
                 }
             }
         }
-        self.refresh_player_effects(owner);
+        self.empire_tables(owner);
+        self.empire_income(owner);
+        self.state.player_trade(owner);
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
             self.refresh_sight(owner);
         }
