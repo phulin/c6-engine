@@ -69,7 +69,6 @@ impl WorldMut<'_> {
                 self.runtime.changes.supply_changed = true;
             }
             Target::Trade(_) => self.state.refresh_trade_terms(),
-            Target::Feature(f) => self.state.feature_permissions(f),
             Target::Luxury(_) | Target::PowerPlant(_) => self.runtime.changes.supply_changed = true,
             _ => {}
         }

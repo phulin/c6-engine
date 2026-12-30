@@ -119,103 +119,6 @@ pub fn improvement_site(
     projected_improvement_site(rules, state, actor, plot, kind, None, false)
 }
 
-/// Placement after a prospective clearing order. The clearing order itself
-/// must be validated separately, before any worker is sent to the site.
-pub fn projected_improvement_site(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    plot: PlotId,
-    kind: ImprovementKind,
-    clearing: Option<actions::BuilderAction>,
-    prospective: bool,
-) -> Result<PlotId, &'static str> {
-    if !rules.content.improvement_enabled(kind) {
-        return Err("unknown improvement");
-    }
-    let idef = rules.improvement(kind);
-    let player = state.players().get(actor).ok_or("unknown player")?;
-    if idef.civilization.is_some_and(|civ| {
-        rules
-            .leader(player.leader)
-            .is_none_or(|l| l.civilization != civ)
-    }) {
-        return Err("improvement unavailable to this civilization");
-    }
-    if idef
-        .city_state
-        .is_some_and(|minor| !has_city_state_improvement(state, actor, minor))
-    {
-        return Err("city-state improvement is unavailable");
-    }
-    if let Some((promotion, _)) = idef.governor
-        && !state
-            .board()
-            .city_owner(plot)
-            .and_then(|id| state.cities().get(id))
-            .is_some_and(|city| {
-                state
-                    .players()
-                    .get(city.owner)
-                    .is_some_and(|host| host.has_established_promotion(city.id, promotion))
-            })
-    {
-        return Err("requires an established governor promotion");
-    }
-    if idef.adjacent_sea_resource {
-        // ValidAdjacentResource reads only neighbors. Check the target
-        // below with the same projected resource and feature as other sites.
-        placement::require_adjacent_sea_resource(rules, state, player, plot)?;
-    }
-    // Economic::Manager checks the enterprise technology independently,
-    // even for CanHaveImprovement's prospective site evaluation.
-    let enterprise = rules.industry.as_ref().filter(|i| i.enterprise(kind));
-    if (!prospective || enterprise.is_some())
-        && let Some(t) = idef.prereq_tech
-        && !player.has_tech(t)
-    {
-        return Err("missing prerequisite technology");
-    }
-    if !prospective
-        && let Some(c) = idef.prereq_civic
-        && !player.has_civic(c)
-    {
-        return Err("missing prerequisite civic");
-    }
-    use actions::BuilderAction::{HarvestResource, RemoveFeature, RemoveImprovement};
-    let check = || lasting(rules, state, actor, plot, kind, clearing);
-
-    // Foreign, enterprise and visibility-dependent sites must use their own
-    // observer, resource ledger or diplomatic permissions.
-    if enterprise.is_none()
-        && !idef.requires_adjacent_bonus_or_luxury
-        && !idef.adjacent_sea_resource
-        && let Some(city) = state
-            .board()
-            .city_owner(plot)
-            .and_then(|id| state.cities().get(id))
-        && city.owner == actor
-    {
-        let clear = match clearing {
-            Some(RemoveFeature) => 1,
-            Some(HarvestResource) => 2,
-            Some(RemoveImprovement) => 3,
-            _ => 0,
-        };
-        crate::economy::sites::allowed(
-            rules,
-            state,
-            city,
-            plot,
-            crate::economy::sites::Site::Improvement(kind, clear),
-            || check().map(|_| ()),
-        )?;
-        Ok(plot)
-    } else {
-        check()
-    }
-}
-
 pub fn apply_build_improvement(
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
@@ -315,19 +218,70 @@ pub(in crate::economy) fn spend_charge(
     }
 }
 
-pub(in crate::economy) fn lasting(
+/// Placement after a prospective clearing order. The clearing order itself
+/// must be validated separately, before any worker is sent to the site.
+pub fn projected_improvement_site(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     plot: PlotId,
     kind: ImprovementKind,
     clearing: Option<actions::BuilderAction>,
+    prospective: bool,
 ) -> Result<PlotId, &'static str> {
-    use actions::BuilderAction::{HarvestResource, RemoveFeature, RemoveImprovement};
-    let player = state.players().get(actor).ok_or("unknown player")?;
+    if !rules.content.improvement_enabled(kind) {
+        return Err("unknown improvement");
+    }
     let idef = rules.improvement(kind);
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    if idef.civilization.is_some_and(|civ| {
+        rules
+            .leader(player.leader)
+            .is_none_or(|l| l.civilization != civ)
+    }) {
+        return Err("improvement unavailable to this civilization");
+    }
+    if idef
+        .city_state
+        .is_some_and(|minor| !has_city_state_improvement(state, actor, minor))
+    {
+        return Err("city-state improvement is unavailable");
+    }
+    if let Some((promotion, _)) = idef.governor
+        && !state
+            .board()
+            .city_owner(plot)
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|city| {
+                state
+                    .players()
+                    .get(city.owner)
+                    .is_some_and(|host| host.has_established_promotion(city.id, promotion))
+            })
+    {
+        return Err("requires an established governor promotion");
+    }
+    if idef.adjacent_sea_resource {
+        // ValidAdjacentResource reads only neighbors. Check the target
+        // below with the same projected resource and feature as other sites.
+        placement::require_adjacent_sea_resource(rules, state, player, plot)?;
+    }
+    // Economic::Manager checks the enterprise technology independently,
+    // even for CanHaveImprovement's prospective site evaluation.
     let enterprise = rules.industry.as_ref().filter(|i| i.enterprise(kind));
-
+    if (!prospective || enterprise.is_some())
+        && let Some(t) = idef.prereq_tech
+        && !player.has_tech(t)
+    {
+        return Err("missing prerequisite technology");
+    }
+    if !prospective
+        && let Some(c) = idef.prereq_civic
+        && !player.has_civic(c)
+    {
+        return Err("missing prerequisite civic");
+    }
+    use actions::BuilderAction::{HarvestResource, RemoveFeature, RemoveImprovement};
     let b = state.board();
     let feature = if clearing == Some(RemoveFeature) {
         c6_rules::Feature::None

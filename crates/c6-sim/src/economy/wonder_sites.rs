@@ -63,45 +63,6 @@ pub(super) fn district_ready(
     Ok(())
 }
 
-pub(super) fn valid(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    player: &Player,
-    def: &WonderDef,
-    plot: PlotId,
-) -> Result<(), &'static str> {
-    if plot.index() >= state.board().plot_count() || state.fallout(plot) > 0 {
-        return Err("invalid wonder plot");
-    }
-    super::sites::allowed(
-        rules,
-        state,
-        city,
-        plot,
-        super::sites::Site::Wonder(def.kind),
-        || lasting(rules, state, city, player, def, plot),
-    )?;
-    let b = state.board();
-    if def.adjacent_improvement.is_some_and(|i| {
-        !state
-            .board()
-            .geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .any(|p| {
-                b.improvement(p) == Some(i)
-                    && !b.is_improvement_pillaged(p)
-                    && b.owner(p)
-                        .is_some_and(|owner| !occupied(rules, state, owner, p))
-            })
-    }) {
-        return Err("missing wonder adjacency");
-    }
-    Ok(())
-}
-
 fn bridge(state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
     let ring = b.geometry().neighbors_raw(plot);
@@ -180,7 +141,7 @@ pub(super) fn panama(
     None
 }
 
-pub(super) fn lasting(
+pub(super) fn valid(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
@@ -190,6 +151,7 @@ pub(super) fn lasting(
 ) -> Result<(), &'static str> {
     let b = state.board();
     if plot.index() >= b.plot_count()
+        || state.fallout(plot) > 0
         || b.city_owner(plot) != Some(city.id)
         || b.owner(plot) != Some(player.id)
         || plot == city.plot
@@ -261,6 +223,16 @@ pub(super) fn lasting(
     }
     if def.canal && panama(rules, state, player, plot).is_none() {
         return Err("invalid canal wonder connection");
+    }
+    if def.adjacent_improvement.is_some_and(|i| {
+        !neighbors().any(|p| {
+            b.improvement(p) == Some(i)
+                && !b.is_improvement_pillaged(p)
+                && b.owner(p)
+                    .is_some_and(|owner| !occupied(rules, state, owner, p))
+        })
+    }) {
+        return Err("missing wonder adjacency");
     }
     Ok(())
 }

@@ -251,35 +251,6 @@ pub fn forecast(
     district_site::<true>(rules, state, city, player, def, plot)
 }
 
-fn district_site<const FORECAST: bool>(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    player: &Player,
-    def: &DistrictDef,
-    plot: PlotId,
-) -> Result<(), &'static str> {
-    if !rules.content.district_enabled(def.kind) {
-        return Err("unknown district");
-    }
-    if state.fallout(plot) > 0 {
-        return Err("contaminated site");
-    }
-    super::sites::allowed(
-        rules,
-        state,
-        city,
-        plot,
-        super::sites::Site::District(def.kind, FORECAST),
-        || lasting::<FORECAST>(rules, state, city, player, def, plot),
-    )?;
-    // The same river can already be claimed outside the city's three rings.
-    if def.role == DistrictRole::Dam && !dam(state, def.kind, plot, player.id) {
-        return Err("invalid or occupied dam site");
-    }
-    Ok(())
-}
-
 /// Requires a revealed maritime resource on a neighboring tile. A
 /// shipwreck is an artifact and cannot satisfy this adjacency.
 pub(super) fn require_adjacent_sea_resource(
@@ -434,7 +405,7 @@ pub(super) fn can_purchase_unit(
         })
 }
 
-pub(super) fn lasting<const FORECAST: bool>(
+fn district_site<const FORECAST: bool>(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
@@ -442,6 +413,12 @@ pub(super) fn lasting<const FORECAST: bool>(
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
+    if !rules.content.district_enabled(def.kind) {
+        return Err("unknown district");
+    }
+    if state.fallout(plot) > 0 {
+        return Err("contaminated site");
+    }
     let b = state.board();
     let neighbors = || {
         b.geometry()
@@ -496,6 +473,10 @@ pub(super) fn lasting<const FORECAST: bool>(
         }
         DistrictRole::Canal if !canal(state, def.kind, plot, None) => {
             Err("invalid canal connection")
+        }
+        // The same river can already be claimed outside the city's three rings.
+        DistrictRole::Dam if !dam(state, def.kind, plot, player.id) => {
+            Err("invalid or occupied dam site")
         }
         _ => Ok(()),
     }

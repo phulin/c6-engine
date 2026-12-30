@@ -60,7 +60,6 @@ pub(crate) struct Derived {
     pub(crate) regional: Vec<c6_core::Yields>,
     pub(crate) providers: Vec<Vec<CityId>>,
     recipients: Vec<Vec<CityId>>,
-    pub(crate) sites: Vec<Option<Arc<crate::economy::sites::Sites>>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
 }
@@ -99,7 +98,6 @@ impl GameState {
                 regional: Vec::new(),
                 providers: Vec::new(),
                 recipients: Vec::new(),
-                sites: Vec::new(),
                 parts: Vec::new(),
                 tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
                 effects: Default::default(),
@@ -286,23 +284,6 @@ impl GameState {
         }
     }
 
-    fn refresh_sites(&mut self, id: CityId, changed: Option<PlotId>) {
-        let i = id.index();
-        let sites = self.derived_mut().sites[i].take();
-        let Some(c) = self.cities().get(id) else {
-            return;
-        };
-        let mut sites = sites.unwrap_or_else(|| {
-            Arc::new(crate::economy::sites::Sites::new(
-                self.content.compiled(),
-                self,
-                c,
-            ))
-        });
-        Arc::make_mut(&mut sites).update(self, c, changed);
-        self.derived_mut().sites[i] = Some(sites);
-    }
-
     fn refresh_owned_tiles(&mut self) {
         let plots: Vec<_> = (0..self.board().plot_count())
             .map(PlotId::from_index)
@@ -319,7 +300,6 @@ impl GameState {
         let d = self.derived_mut();
         d.floods = Default::default();
         d.parts[id.index()] = None;
-        d.sites[id.index()] = None;
         for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
             d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
         }
@@ -356,7 +336,6 @@ impl GameState {
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
         d.regional.resize(count, c6_core::Yields::ZERO);
-        d.sites.resize(count, None);
         d.neighbors.resize_with(count, Vec::new);
     }
 
@@ -368,7 +347,6 @@ impl GameState {
         self.refresh_income();
         for i in 0..count {
             let id = CityId::from_index(i);
-            self.refresh_sites(id, None);
             let neighbors = self
                 .cities()
                 .get(id)
@@ -404,9 +382,6 @@ impl GameState {
             }
         }
         self.refresh_territory(plots, cities);
-        for &id in cities {
-            self.refresh_sites(id, None);
-        }
     }
 
     pub(super) fn regional_reach(&mut self, id: PlayerId) {
@@ -508,17 +483,6 @@ impl GameState {
         self.update_map_tile(p);
         self.refresh_crossings(p);
         self.refresh_nearby_yields(p);
-        // A candidate plot lies within three hexes of its center and
-        // lasting site rules look up to two hexes beyond the candidate.
-        let mut centers = self.centers_near(p, 5);
-        if let Some(id) = self.board().city_owner(p)
-            && !centers.contains(&id)
-        {
-            centers.push(id);
-        }
-        for id in centers {
-            self.refresh_sites(id, Some(p));
-        }
         self.refresh_deposit(p);
     }
 
@@ -555,22 +519,6 @@ impl GameState {
         for id in cities {
             self.refresh_parts(id);
             self.refresh_city_trade(id);
-        }
-    }
-
-    pub(super) fn feature_permissions(&mut self, feature: c6_rules::Feature) {
-        if !self.derived.warm() {
-            return;
-        }
-        for i in 0..self.cities().slot_count() {
-            let id = CityId::from_index(i);
-            if self.cities().get(id).is_some_and(|c| {
-                c.territory
-                    .iter()
-                    .any(|&p| self.board().feature(p) == feature)
-            }) {
-                self.refresh_sites(id, None);
-            }
         }
     }
 
