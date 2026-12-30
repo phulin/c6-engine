@@ -633,9 +633,7 @@ fn gotm_222_clan_replacement_sight() {
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 1)]
     );
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .move_unit(trader, PlotId::new(1463));
+    sim.world_mut().move_unit(trader, PlotId::new(1463));
 
     assert_eq!(
         sim.state().tribes()[first.index()].incite_targets,
@@ -644,7 +642,7 @@ fn gotm_222_clan_replacement_sight() {
     // The camp hill cuts off the Trader as well as the more distant
     // Scout. Returning to the hill reacquires both in one batch.
     assert!(sim.state().board().is_hills(camp));
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.move_unit(guard, PlotId::new(1461));
     w.move_unit(guard, camp);
 
@@ -658,7 +656,7 @@ fn gotm_222_clan_replacement_sight() {
     use crate::movement::ownership::{self, Source as Transfer};
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_with_rules(&game.rules, &mut game.runtime);
+        let mut w = game.world_mut();
         w.move_unit(guard, PlotId::new(1461));
         w.move_unit(guard, camp);
         // The foreign arrival precedes removal. The Trader leaves sight

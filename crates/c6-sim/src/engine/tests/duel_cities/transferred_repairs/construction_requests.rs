@@ -150,7 +150,7 @@ fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() 
     assert!(sim.validate(CHINA, &charge(v)).is_err());
     sim.execute(CHINA, charge(u)).unwrap();
     assert_eq!(front(&sim, city).progress, 3401);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 18599), Some(item));
     assert_eq!(w.state().board().wonder(a), Some(i.pyramids));
     assert!(!w.state().board().has_structure(b));
@@ -180,7 +180,7 @@ fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_buil
         .is_err()
     );
     assert_eq!(front(&sim, city).progress, 0);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let rng = w.state().rng().gameplay;
     assert_eq!(invest(&mut w, city, 22000), Some(item));
     assert_eq!(w.state().rng().gameplay, rng);
@@ -196,7 +196,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
     let k = r.buildings.iter().find(|b| b.key == "food_market").unwrap();
     for complete in [false, true] {
         let (mut sim, city, [a, b, _]) = fixture(ROME);
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         w.player_mut(ROME)
             .unwrap()
             .insert_tech(k.prereq_tech.unwrap());
@@ -251,7 +251,7 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let k = r.buildings.iter().find(|b| b.key == "food_market").unwrap();
     let other = r.building(k.excludes[0]);
     let (mut sim, city, [a, b, _]) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let mut p = w.player_mut(ROME).unwrap();
     p.set_gold(500000);
     p.insert_tech(k.prereq_tech.unwrap());
@@ -332,7 +332,7 @@ fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
         )
         .is_err()
     );
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 21300), Some(item));
     assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
 }
@@ -341,7 +341,7 @@ fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
 fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor() {
     let (r, i) = stock_rules();
     let (mut sim, city, [a, _, _]) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.player_mut(ROME)
         .unwrap()
         .insert_tech(r.district(i.campus).prereq_tech.unwrap());

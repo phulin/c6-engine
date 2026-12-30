@@ -555,7 +555,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     // The earlier positions and registration dates are control inputs.
     w.retain_detection(&[(seven, remote)]);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let unit = world::spawn_unit(r, &mut w, six, i.warrior, old, None);
     w.set_emergency_access(six, seven, true);
     let check = |sim: &Simulator, viewer, plot: PlotId, sight, detection| {
@@ -570,7 +570,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     };
     check(&sim, six, remote, false, true);
     check(&sim, seven, old, true, true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_turn(143);
     w.set_war(seven, six, true);
     w.move_unit(unit, new);
@@ -582,20 +582,14 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
         .with_runtime_verification(true);
     for game in [&mut sim, &mut resumed] {
         // Counterfactual peace, then ordinary grant removal and renewal.
-        game.state
-            .world_with_rules(&game.rules, &mut game.runtime)
-            .end_war(seven, six, true);
+        game.world_mut().end_war(seven, six, true);
         check(game, seven, new, true, false);
         check(game, seven, old, false, true);
         check(game, six, remote, false, true);
-        game.state
-            .world_with_rules(&game.rules, &mut game.runtime)
-            .set_emergency_access(six, seven, false);
+        game.world_mut().set_emergency_access(six, seven, false);
         check(game, six, remote, false, false);
         check(game, seven, old, false, true);
-        game.state
-            .world_with_rules(&game.rules, &mut game.runtime)
-            .set_emergency_access(six, seven, true);
+        game.world_mut().set_emergency_access(six, seven, true);
         check(game, seven, new, true, true);
         check(game, six, remote, false, true);
     }
@@ -623,7 +617,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
 
     let [old, new] = [1808, 1812].map(PlotId::new);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_turn(114);
     w.revive(z);
     // As in the ordinary sight control, the warrior is hypothetical.
@@ -647,9 +641,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     assert_eq!(report(&sim, old), (true, false));
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for g in [&mut sim, &mut cold] {
-        g.state
-            .world_with_rules(&g.rules, &mut g.runtime)
-            .move_unit(unit, new);
+        g.world_mut().move_unit(unit, new);
         assert_eq!(report(g, old), (false, false));
         assert_eq!(report(g, new), (true, true));
         assert!(

@@ -298,9 +298,7 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     let mut sim = crate::Simulator::from_snapshot(s);
     let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
-        sim.state
-            .world_with_rules(&sim.rules, &mut sim.runtime)
-            .move_unit(unit, PlotId::new(q));
+        sim.world_mut().move_unit(unit, PlotId::new(q));
 
         assert_eq!(losing(sim.state()), decline);
         assert_eq!(
@@ -314,7 +312,7 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
         );
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert!(!loyalty::settle_city_loyalty(r, &mut w, city));
     let c = w.state().cities().get(city).unwrap();
     assert!(c.identity.last_change_q8 < 0 && !c.identity.loyalty_warning);

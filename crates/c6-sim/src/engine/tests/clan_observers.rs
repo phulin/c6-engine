@@ -141,7 +141,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     );
     visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(transferred).with_runtime_verification(true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.move_unit(scout, at);
     w.transfer_territory(other_city, farm);
     verify_index(&mut sim);
@@ -161,7 +161,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
             verify_index(&mut sim);
             assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);
         }
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         w.transfer_unit(builder, trader);
         w.remove_unit(scout);
         verify_index(&mut sim);
@@ -175,14 +175,14 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         );
         let allowed = sim.state().turn() + 9;
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         let replacement = spawn_unit(r, &mut w, barb, i.scout, PlotId::new(108), Some(two));
         w.edit_tribe(two, |t| t.scout = replacement);
         w.move_unit(replacement, PlotId::new(107));
         verify_index(&mut sim);
         assert!(sim.state().tribes()[two.index()].report.is_none());
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         w.set_turn(allowed);
         w.move_unit(replacement, at);
         w.move_unit(replacement, PlotId::new(107));
@@ -209,7 +209,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
     for split in [false, true] {
         for built in [false, true] {
             let mut sim = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
-            let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+            let mut w = sim.world_mut();
             w.set_improvement(farm, ImprovementKind::NONE);
             if built {
                 w.set_improvement(farm, i.farm);
@@ -219,7 +219,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             if split {
                 verify_index(&mut sim);
             }
-            let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+            let mut w = sim.world_mut();
             // Lose sight before the site changes again.
             w.move_unit(scout, PlotId::new(109));
             w.set_improvement(farm, if built { ImprovementKind::NONE } else { i.farm });
@@ -256,7 +256,7 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
         ..
     } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_improvement(farm, ImprovementKind::NONE);
     w.move_unit(scout, at);
     w.set_improvement(farm, i.farm);
@@ -276,7 +276,7 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
     let (r, i) = stock_rules();
     let Frontier { state, trader, .. } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let site = PlotId::new(170);
     let unit = spawn_unit(r, &mut w, trader, i.trader, PlotId::new(169), None);
     w.place_camp(site, 1);
@@ -292,7 +292,7 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
         .unwrap();
     verify_index(&mut sim);
     assert!(sim.state().tribes()[id.index()].incite_targets.is_empty());
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.move_unit(unit, PlotId::new(169));
     verify_index(&mut sim);
     assert_eq!(
@@ -323,7 +323,7 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
                 .visible
                 .contains(farm.index())
         );
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         let unit =
             crate::world::fresh_unit(r, w.state(), barb, ids.scout, PlotId::new(107), Some(two));
         let scout = w.spawn_recruit(unit, assigned);

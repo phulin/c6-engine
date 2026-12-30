@@ -51,9 +51,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     // Isolate the two automation passes needed to reach sentry for
     // each ground unit. Supply closing ranks and locations throughout.
     for (&unit, row) in roster.iter().zip(rows) {
-        sim.state
-            .world_with_rules(&sim.rules, &mut sim.runtime)
-            .set_turn(num(&row["turn"]));
+        sim.world_mut().set_turn(num(&row["turn"]));
         alert(&mut sim, unit);
         assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
         sim.finish_unit_orders(A, &mut events);
@@ -63,7 +61,7 @@ fn gotm_228_alerts_and_first_aircraft() {
             (2, StandingOrder::Alert)
         );
     }
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_turn(num(&rows[3]["turn"]));
     w.remember_moment(PlayerId::new(6), MomentKey::StrategicUnit(i.oil));
     let before = w.state().players().get(A).unwrap().ages.era_score;
@@ -84,7 +82,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     alert(&mut sim, plane);
     for turn in [202, 203] {
         sim.finish_unit_orders(A, &mut events);
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         w.set_turn(turn);
         economy::power::military_upkeep(r, &mut w, A);
         combat::history::snapshot(r, &mut w, A);
@@ -208,9 +206,7 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     )
     .unwrap();
     assert!(combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true).is_err());
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .set_war(actor, rival, true);
+    sim.world_mut().set_war(actor, rival, true);
     assert!(
         combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true)
             .unwrap()
@@ -307,9 +303,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
         sim.finish_unit_orders(A, &mut events);
-        sim.state
-            .world_with_rules(&sim.rules, &mut sim.runtime)
-            .set_turn(turn);
+        sim.world_mut().set_turn(turn);
         sim.continue_activation(A, &mut events);
     }
     let u = sim.state().units().get(id).unwrap();

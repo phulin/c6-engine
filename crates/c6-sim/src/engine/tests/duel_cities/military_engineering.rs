@@ -218,7 +218,7 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
         assert_eq!(credit(&mut sim, city, cost), Some(item));
     }
     let [one, two] = [a, b].map(|x| site(sim.state(), x));
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     for id in [two, one] {
         disasters::pillage_district(stock_rules().0, &mut w, id);
     }
@@ -230,9 +230,7 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
         sim.validate(ROME, &order(city, RepairDistrict(two)))
             .is_err()
     );
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .set_flooded(p, false);
+    sim.world_mut().set_flooded(p, false);
     sim = checkpoint(sim.state());
     sim.execute(ROME, order(city, RepairDistrict(two))).unwrap();
     let cost = front(&sim, city).cost;
@@ -366,7 +364,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
         Command::City(CityOrder::QueueProduction { city, item: backup }),
     )
     .unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let p = w.state().districts().get(first).unwrap().plot;
     let q = w.state().districts().get(second).unwrap().plot;
     w.remove_unit(one);

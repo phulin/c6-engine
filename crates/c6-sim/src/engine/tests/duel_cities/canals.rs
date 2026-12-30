@@ -289,7 +289,7 @@ fn removal_keeps_the_grant_until_the_city_itself_is_replaced() {
     w.remove_district(id);
     let mut sim = checkpoint(w.state());
     check_access(&sim, city, true);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.remove_city(city);
     assert!(!w.state().board().center_sea_access(row(37)));
 }
@@ -298,7 +298,7 @@ fn removal_keeps_the_grant_until_the_city_itself_is_replaced() {
 fn panama_chooses_the_first_complete_axis_again_at_activation() {
     use c6_core::Direction::{NorthEast, SouthWest};
     let (mut sim, city, _, _) = stage(false);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let g = w.state().board().geometry().clone();
     let diagonal = [NorthEast, SouthWest].map(|dir| {
         let p = g.neighbor(row(39), dir).unwrap();
@@ -322,8 +322,7 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
     .unwrap();
     let mut second = checkpoint(sim.state());
     second
-        .state
-        .world_with_rules(&second.rules, &mut second.runtime)
+        .world_mut()
         .set_terrain(diagonal[0], Terrain::Grassland, true);
     second = checkpoint(second.state());
     for (branch, expected) in [(&mut sim, diagonal), (&mut second, [row(40), row(38)])] {

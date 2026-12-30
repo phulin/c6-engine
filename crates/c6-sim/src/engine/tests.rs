@@ -238,7 +238,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     );
     let memory = p.remembered[hidden.index()];
     let before = sim.runtime.sight_paths.clone();
-    let mut world = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut world = sim.world_mut();
     world.set_route(seen, RouteTier::Railroad);
     world.set_route(hidden, RouteTier::Modern);
 
@@ -247,14 +247,11 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
     assert_eq!(p.remembered[hidden.index()], memory);
     sim.runtime.output.clear();
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
+    sim.world_mut()
         .set_feature(hidden, c6_rules::Feature::Woods);
 
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-    cold.state
-        .world_with_rules(&cold.rules, &mut cold.runtime)
-        .set_route(seen, RouteTier::Ancient);
+    cold.world_mut().set_route(seen, RouteTier::Ancient);
 
     assert_eq!(
         cold.state.players().get(actor).unwrap().remembered[seen.index()].route,
@@ -288,9 +285,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
         .unwrap();
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
-        sim.state
-            .world_with_rules(&sim.rules, &mut sim.runtime)
-            .move_unit(uid, to);
+        sim.world_mut().move_unit(uid, to);
         assert!(sim.world().units_at(to).any(|v| v == uid));
         sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     }
@@ -313,15 +308,13 @@ fn roads_during_shared_movement_update_both_memories() {
         .into_iter()
         .find(|p| p.is_some())
         .unwrap();
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .add_envoys(major, minor, 3);
+    sim.world_mut().add_envoys(major, minor, 3);
     visibility::refresh_all(
         &sim.rules,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
     );
     sim.runtime.output.clear();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.move_unit(id, next);
     w.set_route(plot, RouteTier::Railroad);
     for player in [major, minor] {
@@ -331,7 +324,7 @@ fn roads_during_shared_movement_update_both_memories() {
         );
     }
     sim.runtime.output.clear();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.move_unit(id, plot);
     w.set_feature(next, c6_rules::Feature::Woods);
 }

@@ -14,7 +14,7 @@ fn flood(sim: &mut Simulator, plot: PlotId) {
 fn damaged() -> (Simulator, CityId, [PlotId; 3]) {
     let (_, i) = stock_rules();
     let (mut sim, city, sites) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.complete_wonder(i.pyramids, city, sites[0]);
     economy::wonders::set_damage(stock_rules().0, &mut w, sites[0], true);
     (checkpoint(w.state()), city, sites)
@@ -70,7 +70,7 @@ fn two_repairs_have_distinct_markers_and_only_the_current_one_owns_work() {
         (front(&sim, city).item, front(&sim, city).progress),
         (item, 0)
     );
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 22000), Some(item));
     assert_eq!(w.state().operating_wonder_city(i.pyramids), Some(city));
 }
@@ -80,7 +80,7 @@ fn secondary_internal_district_extracts_iron_but_does_not_duplicate_the_building
     let (r, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = damaged();
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.player_mut(ROME).unwrap().insert_tech(i.bronze_working);
     let iron = |s: &GameState| {
         economy::stockpile::accumulation(r, s, s.players().get(ROME).unwrap())[i.iron.index()]
@@ -112,7 +112,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     let (r, i) = stock_rules();
     let k = r.buildings.iter().find(|d| d.key == "food_market").unwrap();
     let (mut sim, city, [a, b, c]) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.player_mut(ROME)
         .unwrap()
         .insert_tech(k.prereq_tech.unwrap());
@@ -178,7 +178,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     assert!(!sim.state().cities().get(city).unwrap().has_building(k.kind));
     sim.execute(ROME, construct(c)).unwrap();
     assert_eq!(front(&sim, city).item, Building(k.kind));
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 38000), Some(Building(k.kind)));
     assert_eq!(
         reload(w.state())
@@ -213,7 +213,7 @@ fn another_blast_erases_the_active_marker_but_does_not_debit_live_charges_again(
     economy::wonders::set_damage(r, &mut w, a, true);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     invest(&mut w, city, 111);
     strike(&mut w, a);
     let s = reload(w.state());

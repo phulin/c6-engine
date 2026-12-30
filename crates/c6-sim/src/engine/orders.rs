@@ -162,7 +162,7 @@ impl Simulator {
             return;
         }
         let u = *u;
-        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut w = self.world_mut();
         if !u.movement.is_zero() {
             // Each update wakes the other members, even without a path.
             // Standard 71598 clears the guard's Fortify when the settler

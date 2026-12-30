@@ -31,7 +31,8 @@ impl Simulator {
         strike: combat::weapons::Strike,
         events: &mut Vec<GameEvent>,
     ) {
-        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let ids = self.stock_ids;
+        let mut world = self.world_mut();
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
@@ -43,14 +44,8 @@ impl Simulator {
             });
             return;
         }
-        let intercepted = combat::weapons::apply(
-            &self.rules,
-            self.stock_ids,
-            &mut world,
-            actor,
-            strike,
-            events,
-        );
+        let intercepted =
+            combat::weapons::apply(world.rules(), ids, &mut world, actor, strike, events);
         events.push(GameEvent::DeviceLaunched {
             player: actor,
             strike,

@@ -61,7 +61,7 @@ fn last(s: &GameState, who: PlayerId) -> UnitId {
     *s.players().get(who).unwrap().units.last().unwrap()
 }
 fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let result = economy::credit_production(stock_rules().0, &mut w, city, n);
     *sim = checkpoint(sim.snapshot());
     result

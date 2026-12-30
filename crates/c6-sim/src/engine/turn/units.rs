@@ -84,7 +84,7 @@ impl Simulator {
         // fortification (Standard 44, 230748).
         let defer_start = self.automation_after_orders(u.owner);
         let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
-        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut world = self.world_mut();
         // Manager::Continue starts with a fresh path. A held MoveVia
         // has yet to run its supplied first leg, so keep that request.
         if continuing {
@@ -704,9 +704,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     );
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .edit_unit(id, |u| u.attacks_remaining = 0);
+    sim.world_mut().edit_unit(id, |u| u.attacks_remaining = 0);
     sim.activate_units(owner, &mut Vec::new());
     let u = sim.state.units().get(id).unwrap();
     assert_eq!(u.kind, sim.stock_ids().settler);

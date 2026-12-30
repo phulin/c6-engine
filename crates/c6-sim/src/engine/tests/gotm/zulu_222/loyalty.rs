@@ -298,9 +298,7 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
         (guard, 2529, -2),
         (guard, 2530, 0),
     ] {
-        sim.state
-            .world_with_rules(&sim.rules, &mut sim.runtime)
-            .move_unit(unit, PlotId::new(q));
+        sim.world_mut().move_unit(unit, PlotId::new(q));
 
         sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
         assert_eq!(rate(&sim), initial + extra * 256, "{unit:?} at {q}");

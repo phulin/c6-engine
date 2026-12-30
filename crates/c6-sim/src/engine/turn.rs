@@ -357,7 +357,7 @@ impl Simulator {
                     continue;
                 }
             };
-            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+            let mut w = self.world_mut();
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
             // Windows Standard 27187 wakes the warrior. The following
@@ -391,14 +391,14 @@ impl Simulator {
             };
             if w.state().has_fallout()
                 && w.state()
-                    .fallout(crate::combat::air::position(&self.rules, w.state(), u))
+                    .fallout(crate::combat::air::position(w.rules(), w.state(), u))
                     > 0
             {
-                crate::combat::weapons::expose(&self.rules, &mut w, uid);
+                crate::combat::weapons::expose(w.rules(), &mut w, uid);
 
                 continue;
             }
-            let heal = super::healing::recovery(&self.rules, w.state(), w.runtime(), u);
+            let heal = super::healing::recovery(w.rules(), w.state(), w.runtime(), u);
             if heal > 0 {
                 w.edit_unit(uid, |u| {
                     u.hp += heal;
@@ -455,7 +455,7 @@ impl Simulator {
                 }
             }
         }
-        let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut world = self.world_mut();
         for city in sieges {
             gossip::notify(&mut world, Gossip::Besieged(city), actor, None);
         }
@@ -491,7 +491,8 @@ impl Simulator {
     /// Player::TurnManager runs empire income, player components, each city,
     /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let ids = self.stock_ids;
+        let mut w = self.world_mut();
         diplomacy::intelligence::gossip::flush(&mut w);
         events.push(GameEvent::TurnStarted {
             turn: w.state().turn(),
@@ -502,10 +503,10 @@ impl Simulator {
         };
 
         if player_kind == PlayerKind::Major {
-            diplomacy::borders::start(&self.rules, &mut w, actor, events);
-            diplomacy::agendas::districts::start(&self.rules, &mut w, actor);
-            diplomacy::agendas::environment::start(&self.rules, &mut w, actor);
-            diplomacy::agendas::strength::start(&self.rules, &mut w, actor);
+            diplomacy::borders::start(w.rules(), &mut w, actor, events);
+            diplomacy::agendas::districts::start(w.rules(), &mut w, actor);
+            diplomacy::agendas::environment::start(w.rules(), &mut w, actor);
+            diplomacy::agendas::strength::start(w.rules(), &mut w, actor);
             diplomacy::opinion::start(&mut w, actor);
         }
         diplomacy::congress::emergency::review(&mut w, actor);
@@ -516,29 +517,29 @@ impl Simulator {
             && !w.state().victory_options().score
         {
             w.set_phase(Phase::Finished);
-            lifecycle::defeats(&self.rules, &mut w, true);
+            lifecycle::defeats(w.rules(), &mut w, true);
             self.finish_action(events);
             events.push(GameEvent::TimeDefeat {
                 turn: self.state.turn(),
             });
             return;
         }
-        if let Some(result) = lifecycle::activation_victory(&self.rules, w.state(), actor) {
-            declare_victory(&self.rules, &mut w, result, events);
+        if let Some(result) = lifecycle::activation_victory(w.rules(), w.state(), actor) {
+            declare_victory(w.rules(), &mut w, result, events);
         }
         // TurnManager freezes every seat, including minors and barbarians.
         {
             let turn = w.state().turn();
-            let score = lifecycle::victory_score(&self.rules, w.state(), actor);
+            let score = lifecycle::victory_score(w.rules(), w.state(), actor);
             w.player_mut(actor).unwrap().save_score(turn, score);
         }
         if player_kind != PlayerKind::Barbarian {
-            diplomacy::levy::settle_with_rules(&self.rules, &mut w);
+            diplomacy::levy::settle_with_rules(w.rules(), &mut w);
             diplomacy::statements::settle(&mut w, actor, events);
             let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
             let opening = income::opening_before_faith(
-                &self.rules,
-                self.stock_ids,
+                w.rules(),
+                ids,
                 &mut w,
                 actor,
                 &mut cities,
@@ -747,7 +748,7 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let player = PlayerId::new(0);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_turn(61);
     w.set_world_era(Era::Classical);
     let dedication = Dedication::FreeInquiry;

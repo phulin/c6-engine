@@ -41,7 +41,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
         [PlotId::new(428), PlotId::new(451)]
     );
     let volcano = hazards.volcanoes[0].plot;
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     visibility::survey_world(r, &mut w, ROME);
     assert!(
         w.state()
@@ -77,9 +77,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     }
     assert_eq!(s.rng().gameplay, expected);
     let mut replay = checkpoint(s);
-    let mut w = replay
-        .state
-        .world_with_rules(&replay.rules, &mut replay.runtime);
+    let mut w = replay.world_mut();
     visibility::refresh_all(r, &mut w);
     visibility::verify_sight(r, w.state(), w.runtime(), BitMask64::bit(ROME.index()));
     assert_eq!(w.state().rng().gameplay, expected);
@@ -253,16 +251,12 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
     let visible = |s: &GameState| s.players().get(ROME).unwrap().visible.contains(p.index());
     assert!(!visible(sim.state()));
     assert_eq!(sim.state().board().owner(p), None);
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .set_improvement_by(p, ids.mine, Some(ROME));
+    sim.world_mut().set_improvement_by(p, ids.mine, Some(ROME));
 
     assert!(visible(sim.state()));
     assert!(!sim.state().climate().disasters.river(2).unwrap().named);
     let mut sim = checkpoint(sim.state());
-    sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
-        .place_meteor(p);
+    sim.world_mut().place_meteor(p);
 
     assert!(sim.state().board().has_meteor(p));
     assert!(!visible(sim.state()));
@@ -336,9 +330,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         .find(|d| d.blocks_coastal_flooding)
         .unwrap()
         .kind;
-    let mut w = protected
-        .state
-        .world_with_rules(&protected.rules, &mut protected.runtime);
+    let mut w = protected.world_mut();
     economy::complete_item(r, &mut w, city, ProductionItem::Building(barrier));
     for n in 4..=7 {
         phase(&mut sim, n);
@@ -535,7 +527,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
         })
         .unwrap();
     let mut sim = checkpoint(w.state());
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let mut events = Vec::new();
     climate::advance(r, &mut w, &mut events);
     let [GameEvent::Disaster(event)] = events.as_slice() else {
