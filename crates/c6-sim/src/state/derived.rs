@@ -164,6 +164,14 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
+    pub(super) fn unit_effects_mut(
+        &mut self,
+        id: UnitId,
+    ) -> Option<&mut crate::modifiers::UnitEffects> {
+        let d = self.derived.values.get_mut()?;
+        Some(Arc::make_mut(d).effects.unit_mut(id))
+    }
+
     pub(super) fn formation_changed(&mut self, id: UnitId) {
         use c6_rules::Channel::{AntiAirStrength, BombardFormationStrength, FormationStrength};
         if !self.derived.warm() {

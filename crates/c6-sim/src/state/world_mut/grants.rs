@@ -17,11 +17,6 @@ pub struct UnitGrants {
     /// RangedAttackInto suspends stealth until this owner's next activation.
     pub concealment_forfeited: bool,
 }
-impl UnitGrants {
-    pub fn movement(self) -> i32 {
-        self.training.movement() + self.sea_movement
-    }
-}
 impl GameState {
     pub fn unit_name(&self, id: UnitId) -> Option<&str> {
         let owner = self.units().get(id)?.owner;

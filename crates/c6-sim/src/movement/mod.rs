@@ -221,7 +221,6 @@ pub(crate) fn allowance_in(
     embarked: bool,
     view: NavView,
 ) -> MovementPoints {
-    let unit_id = u.id;
     let def = rules.unit(u.kind);
     let base = if embarked && !def.flags.fights_embarked {
         embarked_base(rules, state, u)
@@ -270,8 +269,7 @@ pub(crate) fn allowance_in(
             + clear_bonus
             + state.congress().emergency_movement(u.owner, owner)
             + i32::from(commander)
-            + i32::from(search::supplied(rules, state, u, plot, view))
-            + state.unit_grants(unit_id).movement(),
+            + i32::from(search::supplied(rules, state, u, plot, view)),
     )
 }
 

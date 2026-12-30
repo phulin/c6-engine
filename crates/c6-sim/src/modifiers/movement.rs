@@ -92,8 +92,7 @@ pub(crate) fn movement_bonuses(
     let channel = Channel::MovementAllowance;
     let ctx = Evaluation::for_unit(rules, state, u, u.plot);
     let table = ctx.table(target);
-    let base =
-        state.unit_grants(u.id).movement() + table.map_or(0, |t| t.scalars[channel as usize]);
+    let base = table.map_or(0, |t| t.scalars[channel as usize]);
     let mut total = [base; MovementSite::COUNT];
     let apply = |m: &CompiledModifier| {
         let ModifierOp::Add(n) = m.def.op else {

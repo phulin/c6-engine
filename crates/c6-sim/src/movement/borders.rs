@@ -73,9 +73,7 @@ pub(super) fn can_enter(
 }
 
 pub(super) fn exempt(def: &UnitDef, s: &GameState, id: UnitId) -> bool {
-    s.unit_grants(id)
-        .training
-        .has(c6_rules::training::Training::ArchaeologistPassage)
+    s.derived().effects.unit(id).is_some_and(|u| u.passage)
         || (def.great_person
             && s.great_people()
                 .individual(id)

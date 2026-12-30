@@ -2,7 +2,10 @@
 //! particular fight, work, production order or trade partner.
 use super::*;
 use c6_core::UnitId;
-use c6_rules::RuleFlag;
+use c6_rules::{
+    RuleFlag,
+    training::{Training, TrainingFlags},
+};
 use std::sync::Arc;
 
 type Slot = Option<Arc<[Table; 2]>>;
@@ -24,8 +27,12 @@ impl Effects {
         ]));
     }
 
-    pub(crate) fn concert_effects(&self, id: UnitId) -> &[c6_rules::ConcertEffect] {
-        &self.units[id.index()].as_ref().unwrap().concerts
+    pub(crate) fn unit(&self, id: UnitId) -> Option<&UnitEffects> {
+        self.units.get(id.index())?.as_deref()
+    }
+
+    pub(crate) fn unit_mut(&mut self, id: UnitId) -> &mut UnitEffects {
+        Arc::make_mut(self.units[id.index()].as_mut().unwrap())
     }
 
     pub(crate) fn refresh_units(&mut self, s: &GameState, id: PlayerId) {
@@ -59,9 +66,15 @@ impl Effects {
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit, r),
                 combat: Table::build(ctx, TargetKind::Combat, r),
+                hill_strength: 0,
+                passage: false,
                 grants: Vec::new(),
                 concerts: Vec::new(),
             };
+            let grants = s.unit_grants(id);
+            effects.training_changed(TrainingFlags::default(), grants.training);
+            effects.add_movement(grants.sea_movement);
+            effects.change_experience(0, grants.experience_percent);
             for index in u.promotions.iter_ones() {
                 effects.grant(&ctx, index);
             }
@@ -70,7 +83,7 @@ impl Effects {
     }
 
     pub(crate) fn set_formation(&mut self, id: UnitId, strengths: [(Channel, i32); 3]) {
-        let effects = Arc::make_mut(self.units[id.index()].as_mut().unwrap());
+        let effects = self.unit_mut(id);
         for (channel, strength) in strengths {
             effects.unit.scalars[channel as usize] = strength;
         }
@@ -79,20 +92,45 @@ impl Effects {
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
         let u = s.units().get(id).unwrap();
         let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
-        Arc::make_mut(self.units[id.index()].as_mut().unwrap()).grant(&ctx, index);
+        self.unit_mut(id).grant(&ctx, index);
     }
 }
 
 #[derive(Clone)]
-struct UnitEffects {
+pub(crate) struct UnitEffects {
+    pub(crate) hill_strength: i32,
+    pub(crate) passage: bool,
     unit: Table,
     combat: Table,
     // Individual contributions are also needed by source-wise queries.
     grants: Vec<&'static CompiledModifier>,
-    concerts: Vec<c6_rules::ConcertEffect>,
+    pub(crate) concerts: Vec<c6_rules::ConcertEffect>,
 }
 
 impl UnitEffects {
+    pub(crate) fn add_movement(&mut self, change: i32) {
+        self.unit.scalars[Channel::MovementAllowance as usize] += change;
+    }
+
+    pub(crate) fn change_experience(&mut self, old: i32, new: i32) {
+        self.unit.change_experience(old, new);
+    }
+
+    pub(crate) fn training_changed(&mut self, old: TrainingFlags, new: TrainingFlags) {
+        if old == new {
+            return;
+        }
+        self.add_movement(new.movement() - old.movement());
+        self.change_experience(old.xp_bonus(), new.xp_bonus());
+        self.unit.scalars[Channel::Healing as usize] += new.healing() - old.healing();
+        self.combat.scalars[Channel::CombatStrength as usize] +=
+            new.strength(false) - old.strength(false);
+        self.hill_strength = new.strength(true) - new.strength(false);
+        self.passage = new.has(Training::ArchaeologistPassage);
+        let hills = &mut self.unit.flags[RuleFlag::IgnoreHills as usize];
+        *hills = *hills - u8::from(old.ignores_hills()) + u8::from(new.ignores_hills());
+    }
+
     fn grant(&mut self, ctx: &Evaluation<'_, 'static>, index: usize) {
         let Some(p) = ctx.rules.promotions.get(index) else {
             return;
@@ -114,7 +152,9 @@ impl UnitEffects {
 pub(super) struct Table {
     pub scalars: Box<[i32; Channel::COUNT]>,
     pub yields: Vec<(Channel, Yields)>,
-    pub flags: c6_core::BitMask128,
+    // Independent grants can supply the same ability.
+    pub flags: [u8; RuleFlag::COUNT],
+    pub experience_q8: i32,
     pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
     conditional: Vec<&'static CompiledModifier>,
 }
@@ -164,7 +204,8 @@ impl Table {
         let mut t = Self {
             scalars: Box::new([0; Channel::COUNT]),
             yields: Vec::new(),
-            flags: Default::default(),
+            flags: [0; RuleFlag::COUNT],
+            experience_q8: 0,
             flag_checks: Vec::new(),
             conditional: Vec::new(),
         };
@@ -181,8 +222,22 @@ impl Table {
         t
     }
 
+    // Each source rounds down independently, including the upgrade carry.
+    fn change_experience(&mut self, old: i32, new: i32) {
+        let q8 = |percent: i32| (percent * 256).div_euclid(100);
+        self.scalars[Channel::ExperiencePercent as usize] += new - old;
+        self.experience_q8 += q8(new) - q8(old);
+    }
+
     fn add(&mut self, ctx: &Evaluation, m: &'static CompiledModifier) {
         let channel = m.def.channel;
+        if channel == Channel::ExperiencePercent {
+            if ctx.requirements(m) {
+                let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
+                self.change_experience(0, amount);
+            }
+            return;
+        }
         // A retained specialty requirement overrides the count until
         // the policy is detached. Nested count checks use current districts.
         let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
@@ -193,7 +248,7 @@ impl Table {
             if live {
                 self.flag_checks.push((f, m));
             } else if ctx.requirements(m) {
-                self.flags.insert(f as usize);
+                self.flags[f as usize] += 1;
             }
         } else if live {
             self.insert_row(m);
@@ -246,13 +301,7 @@ impl Table {
 
 impl<'a> Evaluation<'a, '_> {
     fn unit_effects(&self) -> Option<&'a UnitEffects> {
-        let u = self.unit?;
-        self.state
-            .derived()
-            .effects
-            .units
-            .get(u.id.index())?
-            .as_deref()
+        self.state.derived().effects.unit(self.unit?.id)
     }
 
     pub(super) fn grants(&self) -> &'a [&'static CompiledModifier] {

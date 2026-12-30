@@ -321,7 +321,7 @@ fn details(
         venues[4] = Some(Venue::Resort);
     }
 
-    for &effect in s.derived().effects.concert_effects(u.id) {
+    for &effect in &s.derived().effects.unit(u.id).unwrap().concerts {
         if let Effect::Venue(allowed, bonus, amount) = effect {
             for &venue in venues.iter().flatten() {
                 if allowed.contains(&Some(venue)) {
@@ -394,7 +394,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     let mut convert = false;
     let mut gold = None;
     let mut loyalty = 0;
-    for &effect in w.state().derived().effects.concert_effects(unit) {
+    for &effect in &w.state().derived().effects.unit(unit).unwrap().concerts {
         match effect {
             Effect::Venue(..) => {}
             Effect::Loyalty(n) => loyalty += n,

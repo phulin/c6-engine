@@ -12,7 +12,7 @@ use c6_rules::{
     TargetKind,
 };
 mod tables;
-pub(crate) use tables::Effects;
+pub(crate) use tables::{Effects, UnitEffects};
 mod evaluation;
 pub use evaluation::Evaluation;
 
@@ -42,17 +42,7 @@ pub fn unit_bonus(
     u: &crate::state::Unit,
     channel: Channel,
 ) -> i32 {
-    let training = match channel {
-        Channel::ExperiencePercent => {
-            let grants = state.unit_grants(u.id);
-            grants.experience_percent + grants.training.xp_bonus()
-        }
-        Channel::MovementAllowance => state.unit_grants(u.id).movement(),
-        Channel::Healing => state.unit_grants(u.id).training.healing(),
-        _ => 0,
-    };
-    let value =
-        training + Evaluation::for_unit(rules, state, u, u.plot).sum_i32(TargetKind::Unit, channel);
+    let value = Evaluation::for_unit(rules, state, u, u.plot).sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -67,16 +57,24 @@ pub fn has_ability(
     u: &crate::state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
-    if flag == c6_rules::RuleFlag::IgnoreHills && state.unit_grants(u.id).training.ignores_hills() {
-        return true;
-    }
     Evaluation::for_unit(rules, state, u, u.plot).has_flag(flag)
 }
 
 impl Evaluation<'_, '_> {
+    pub(crate) fn experience_q8(&self) -> i32 {
+        if let Some(table) = self.table(TargetKind::Unit) {
+            return table.experience_q8;
+        }
+        let mut bonus = 0;
+        self.scalar_contributions(TargetKind::Unit, Channel::ExperiencePercent, |_, amount| {
+            bonus += (amount * 256).div_euclid(100);
+        });
+        bonus
+    }
+
     pub fn has_flag(&self, flag: c6_rules::RuleFlag) -> bool {
         if let Some(table) = self.abilities() {
-            return table.flags.contains(flag as usize)
+            return table.flags[flag as usize] != 0
                 || table
                     .flag_checks
                     .iter()

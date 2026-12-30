@@ -415,48 +415,54 @@ impl WorldMut<'_> {
         let Some(g) = self.grants(id) else {
             return;
         };
-        g.training = value;
+        let old = std::mem::replace(&mut g.training, value);
+        if old == value {
+            return;
+        }
+        if let Some(effects) = self.state.unit_effects_mut(id) {
+            effects.training_changed(old, value);
+        }
         self.include_movement_class(id);
     }
     pub fn add_unit_training(&mut self, id: UnitId, value: c6_rules::training::Training) {
-        let Some(g) = self.grants(id) else {
-            return;
-        };
-        g.training.insert(value);
-        self.include_movement_class(id);
+        let mut next = self.state.unit_grants(id).training;
+        next.insert(value);
+        self.set_unit_training(id, next);
     }
     pub fn train_unit(&mut self, id: UnitId, value: c6_rules::training::Training, kind: UnitKind) {
-        let rules = self.rules;
-        let Some(g) = self.grants(id) else {
-            return;
-        };
-        g.training.train(value, rules.unit(kind));
-        self.include_movement_class(id);
+        let mut next = self.state.unit_grants(id).training;
+        next.train(value, self.rules.unit(kind));
+        self.set_unit_training(id, next);
     }
     pub fn merge_unit_training(&mut self, id: UnitId, value: c6_rules::training::TrainingFlags) {
-        let Some(g) = self.grants(id) else {
-            return;
-        };
-        g.training.merge(value);
-        self.include_movement_class(id);
+        let mut next = self.state.unit_grants(id).training;
+        next.merge(value);
+        self.set_unit_training(id, next);
     }
     pub fn set_unit_sea_movement(&mut self, id: UnitId, value: i32) {
         let Some(g) = self.grants(id) else {
             return;
         };
-        g.sea_movement = value;
+        let old = std::mem::replace(&mut g.sea_movement, value);
+        if old != value
+            && let Some(effects) = self.state.unit_effects_mut(id)
+        {
+            effects.add_movement(value - old);
+        }
     }
     pub fn add_unit_sea_movement(&mut self, id: UnitId, value: i32) {
-        let Some(g) = self.grants(id) else {
-            return;
-        };
-        g.sea_movement += value;
+        self.set_unit_sea_movement(id, self.state.unit_grants(id).sea_movement + value);
     }
     pub fn set_unit_experience_percent(&mut self, id: UnitId, value: i32) {
         let Some(g) = self.grants(id) else {
             return;
         };
-        g.experience_percent = value;
+        let old = std::mem::replace(&mut g.experience_percent, value);
+        if old != value
+            && let Some(effects) = self.state.unit_effects_mut(id)
+        {
+            effects.change_experience(old, value);
+        }
     }
     pub fn set_unit_ignore_resource_maintenance(&mut self, id: UnitId, value: bool) {
         let Some(g) = self.grants(id) else {

@@ -4,31 +4,15 @@ use crate::WorldMut;
 use crate::modifiers;
 use crate::state::{GameState, PlayerKind, Unit};
 use c6_core::UnitId;
-use c6_rules::{Channel, CityState, CompiledRules, ModifierOp, TargetKind, UnitClass};
+use c6_rules::{CityState, CompiledRules, UnitClass};
 
 pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
     r.unit(u.kind).earns_experience() && !u.can_promote()
 }
 
 pub(crate) fn multiplier_q8(r: &CompiledRules, s: &GameState, u: &Unit, attacking: bool) -> i32 {
-    // ChangeGeneralExperienceModifier converts each application to Q8
-    // separately. Training and commander grants are multiples of 25%,
-    // leaving only the upgrade carry with a fractional Q8 remainder.
-    let q8 = |n: i32| (n * 256).div_euclid(100);
-    let grants = s.unit_grants(u.id);
     let ctx = modifiers::Evaluation::for_unit(r, s, u, u.plot);
-    let mut multiplier = 256 + q8(grants.experience_percent) + q8(grants.training.xp_bonus());
-    for entry in ctx.matching(TargetKind::Unit, Channel::ExperiencePercent) {
-        multiplier += match entry.def.op {
-            ModifierOp::AddPercent(n) => q8(n),
-            ModifierOp::HandicapScale { base, origin, step } => s
-                .players()
-                .get(u.owner)
-                .and_then(|p| p.difficulty())
-                .map_or(0, |d| q8(base + step * (d as i32 - origin as i32))),
-            _ => 0,
-        };
-    }
+    let mut multiplier = 256 + ctx.experience_q8();
     if attacking && s.has_city_state_bonus(u.owner, CityState::Kabul) {
         multiplier += 256;
     }
