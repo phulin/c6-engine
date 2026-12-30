@@ -129,16 +129,19 @@ impl WorldMut<'_> {
         let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
         if !bonuses.contains(&(city, minor)) {
             bonuses.push((city, minor));
-            self.refresh_player_effects(id);
+            self.state.local_income(city);
             self.runtime.changes.supply_changed = true;
         }
     }
     pub fn detach_district_bonus(&mut self, id: PlayerId, minor: c6_rules::CityState) {
         let bonuses = &mut self.state.players.get_mut(id).unwrap().transferred_bonuses;
-        let before = bonuses.len();
+        let removed: Vec<_> = bonuses
+            .iter()
+            .filter_map(|&(city, kind)| (kind == minor).then_some(city))
+            .collect();
         bonuses.retain(|&(_, kind)| kind != minor);
-        if before != bonuses.len() {
-            self.refresh_player_effects(id);
+        for city in removed {
+            self.state.local_income(city);
             self.runtime.changes.supply_changed = true;
         }
     }

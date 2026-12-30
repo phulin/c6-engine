@@ -136,12 +136,22 @@ impl GameState {
         let mut effects = crate::modifiers::Effects::default();
         for (id, _) in self.players().iter() {
             effects.refresh_player(self, id);
+            effects.refresh_units(self, id);
         }
         for (id, _) in self.cities().iter() {
             effects.refresh_city(self, id);
         }
         self.derived_mut().effects = effects;
     }
+    pub(super) fn refresh_unit_tables(&mut self, id: PlayerId) {
+        if !self.derived.warm() {
+            return;
+        }
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_units(self, id);
+        self.derived_mut().effects = effects;
+    }
+
     pub(super) fn register_kind(&mut self, id: UnitId) {
         if !self.derived.warm() {
             return;
@@ -183,7 +193,10 @@ impl GameState {
             return;
         };
         let y = regional::yields(self.content.compiled(), self, city, parts.plant_copy);
-        self.derived_mut().regional[id.index()] = y;
+        if self.derived().regional[id.index()] != y {
+            self.derived_mut().regional[id.index()] = y;
+            self.touch_city(id);
+        }
     }
 
     /// Maintain the two directions of the power plant and factory footprint.
@@ -376,17 +389,23 @@ impl GameState {
         let cities = player.cities.clone();
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_player(self, id);
-        let mut plots = Vec::new();
         for &cid in &cities {
-            if let Some(c) = self.cities().get(cid) {
-                effects.refresh_city(self, cid);
+            effects.refresh_city(self, cid);
+        }
+        self.derived_mut().effects = effects;
+        self.owned_yields(&cities);
+    }
+
+    pub(super) fn owned_yields(&mut self, cities: &[CityId]) {
+        let mut plots = Vec::new();
+        for &id in cities {
+            if let Some(c) = self.cities().get(id) {
                 self.mark_territory(&mut plots, c);
             }
         }
-        self.derived_mut().effects = effects;
-        self.refresh_territory(plots, &cities);
-        for cid in cities {
-            self.refresh_sites(cid, None);
+        self.refresh_territory(plots, cities);
+        for &id in cities {
+            self.refresh_sites(id, None);
         }
     }
 
@@ -423,6 +442,7 @@ impl GameState {
             }
         }
         for city in affected {
+            self.touch_city(city);
             self.refresh_parts(city);
             self.refresh_city_trade(city);
         }
@@ -449,13 +469,8 @@ impl GameState {
         if !self.derived.warm() || self.cities().get(id).is_none() {
             return;
         }
-        self.touch_city(id);
-        self.derived_mut().advance();
         self.city_tables(id);
-        let mut plots = Vec::new();
-        self.mark_territory(&mut plots, self.cities().get(id).unwrap());
-        self.refresh_territory(plots, &[id]);
-        self.refresh_sites(id, None);
+        self.owned_yields(&[id]);
     }
 
     pub(super) fn population_changed(&mut self, id: CityId) {
@@ -629,6 +644,7 @@ impl GameState {
         }
         let income = self.derived().trade.calculate(self, city);
         self.derived_mut().trade.record(city, income);
+        self.touch_city(city);
     }
     fn refresh_endpoints(&mut self, origin: CityId, destination: CityId) {
         self.refresh_route_total(origin);
@@ -704,6 +720,7 @@ impl GameState {
     fn update_map_tile(&mut self, p: PlotId) {
         let d = Arc::make_mut(self.derived.values.get_mut().unwrap());
         d.touch_plot(p);
+        d.economy = d.tick;
         d.floods.tile(self.board.geometry(), p);
     }
     pub(super) fn chart_plot(&mut self, p: PlotId) {
@@ -726,7 +743,7 @@ impl GameState {
         }
         let count = self.players().slot_count();
         let d = self.derived_mut();
-        d.advance();
+        d.tick += 1;
         d.player_tick.resize(count, 0);
         if let Some(t) = d.player_tick.get_mut(id.index()) {
             *t = d.tick;
@@ -903,7 +920,7 @@ impl Derived {
         self.economy = self.tick;
     }
     fn touch_plot(&mut self, p: PlotId) {
-        self.advance();
+        self.tick += 1;
         self.tile_tick[p.index()] = self.tick;
         self.blocks[p.index() / 64] = self.tick;
     }

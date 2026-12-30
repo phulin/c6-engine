@@ -1,7 +1,7 @@
 use super::WorldMut;
 
-use c6_core::{EntityId, UnitId};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
+use c6_core::{EntityId, UnitId};
 use c6_rules::{Difficulty, PolicySlotKind};
 
 use c6_rules::CityState;
@@ -64,12 +64,32 @@ impl WorldMut<'_> {
         }
     }
 
+    fn policy_changed(&mut self, id: PlayerId, card: PolicyKind) {
+        use c6_rules::{
+            ModifierOp,
+            TargetKind::{Combat, Unit},
+        };
+        let effects = &self.rules.policy(card).modifiers;
+        // Flags share the ability rows across subjects.
+        let flags = effects
+            .iter()
+            .any(|m| matches!(m.op, ModifierOp::SetFlag(_)));
+        if flags || effects.iter().any(|m| !matches!(m.target, Unit | Combat)) {
+            self.state.refresh_player(id);
+        } else {
+            self.state.touch_player(id);
+        }
+        if flags || effects.iter().any(|m| matches!(m.target, Unit | Combat)) {
+            self.refresh_unit_effects(id);
+        }
+    }
+
     pub fn remove_active_policy(&mut self, id: PlayerId, card: PolicyKind) {
         if let Some(p) = self.state.players.get_mut(id)
             && let Some(i) = p.active_policies.iter().position(|&kind| kind == card)
         {
             p.remove_policy(i);
-            self.refresh_player_effects(id);
+            self.policy_changed(id, card);
         }
     }
 
@@ -747,8 +767,9 @@ impl WorldMut<'_> {
     }
     pub fn remove_policy(&mut self, id: PlayerId, position: usize) {
         if let Some(p) = self.state.players.get_mut(id) {
+            let card = p.active_policies[position];
             p.remove_policy(position);
-            self.refresh_player_effects(id);
+            self.policy_changed(id, card);
         }
     }
     pub fn enact_policy(&mut self, id: PlayerId, policy: PolicyKind) {
@@ -886,7 +907,7 @@ impl WorldMut<'_> {
     pub fn add_active_policy(&mut self, id: PlayerId, policy: PolicyKind) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.active_policies_mut().push(policy);
-            self.refresh_player_effects(id);
+            self.policy_changed(id, policy);
         }
     }
     pub fn clear_active_policies(&mut self, id: PlayerId) {

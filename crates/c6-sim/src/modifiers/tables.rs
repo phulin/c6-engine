@@ -14,16 +14,19 @@ pub(crate) struct Effects {
 
 impl Effects {
     pub(crate) fn refresh_player(&mut self, s: &GameState, id: PlayerId) {
-        let Some(p) = s.players().get(id) else { return };
         let r = s.content.compiled();
         let ctx = Evaluation::for_player(r, s, id);
         self.players.resize(s.players().slot_count(), None);
-        self.kinds.resize_with(self.players.len(), Vec::new);
         self.players[id.index()] = Some(Arc::new([
             Table::build(ctx, TargetKind::Player, r),
             Table::build(ctx, TargetKind::Plot, r),
         ]));
-        self.kinds[id.index()] = vec![None; r.units.len()];
+    }
+
+    pub(crate) fn refresh_units(&mut self, s: &GameState, id: PlayerId) {
+        let Some(p) = s.players().get(id) else { return };
+        self.kinds.resize_with(s.players().slot_count(), Vec::new);
+        self.kinds[id.index()] = vec![None; s.content.compiled().units.len()];
         for &uid in &p.units {
             self.add_kind(s, uid);
         }

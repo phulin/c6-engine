@@ -1011,7 +1011,8 @@ impl<'a> WorldMut<'a> {
         self.state.envoy_thresholds(sender);
         self.state.refresh_privileges(minor);
         if old != new {
-            self.state.refresh_player(minor);
+            let cities = self.state.players.get(minor).unwrap().cities.clone();
+            self.state.owned_yields(&cities);
             for id in old.into_iter().chain(new) {
                 self.patron_bonus(id);
             }
@@ -1138,13 +1139,19 @@ impl WorldMut<'_> {
             let minor = PlayerId::from_index(i);
             if self.state.supplying_patron(minor) == Some(id) {
                 self.state.refresh_resource_knowledge(minor);
-                self.state.refresh_player(minor);
+                let cities = self.state.players.get(minor).unwrap().cities.clone();
+                self.state.owned_yields(&cities);
             }
         }
     }
 
     fn refresh_player_effects(&mut self, id: PlayerId) {
         self.state.refresh_player(id);
+        self.refresh_unit_effects(id);
+    }
+
+    fn refresh_unit_effects(&mut self, id: PlayerId) {
+        self.state.refresh_unit_tables(id);
         if let Some(map) = self.runtime.map.get_mut()
             && let Some(player) = self.state.players().get(id)
         {
