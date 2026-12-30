@@ -275,9 +275,9 @@ fn check_opening(cards: Option<&Value>) {
             let offer = w.state().great_people().offer(Scientist).unwrap();
             assert_eq!(offer.claimant, Some(actor));
             let order = gp::Order::Recruit(offer.person);
-            gp::validate(r, w.state(), actor, order).unwrap();
+            let prepared = gp::prepare(r, w.state(), actor, order).unwrap();
             let before = w.state().players().get(actor).unwrap().ages.scores();
-            gp::apply(&mut w, actor, order);
+            gp::apply(&mut w, actor, prepared);
             let after = w.state().players().get(actor).unwrap().ages.scores();
             assert_eq!(after.moments(), before.moments() + 1);
             assert_eq!(

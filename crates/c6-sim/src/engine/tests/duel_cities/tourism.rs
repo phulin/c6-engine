@@ -35,8 +35,8 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
         creator,
         slot: work.slot,
     };
-    works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(w, order);
+    let prepared = works::prepare(r, w.state(), CHINA, order).unwrap();
+    works::apply(w, prepared);
     assert!(
         w.state()
             .cities()
@@ -425,8 +425,8 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     assert_eq!(works::vacancy(r, w.state(), c, first), Some(old));
     let from = w.state().cities().get(next).unwrap().works[0].slot;
     let order = works::Order::Move { from, to: old };
-    works::validate(r, w.state(), CHINA, order).unwrap();
-    works::apply(&mut w, order);
+    let prepared = works::prepare(r, w.state(), CHINA, order).unwrap();
+    works::apply(&mut w, prepared);
     assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
     works::relic(
         &mut w,

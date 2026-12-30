@@ -12,7 +12,7 @@ use c6_rules::{
 pub struct Activation(Plan);
 
 enum Plan {
-    Publish(crate::state::works::Work),
+    CreateWork(crate::state::works::Work),
     SpendCharge(ChargedAction),
 }
 
@@ -33,7 +33,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
     // Creators (including Sun Tzu) have zero charges even before publication.
     if u.charges == 0 {
         return progression::works::creation(r, s, actor, unit)
-            .map(|work| Activation(Plan::Publish(work)));
+            .map(|work| Activation(Plan::CreateWork(work)));
     }
     if u.owner != actor || u.movement.is_zero() {
         return None;
@@ -257,7 +257,7 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 impl Activation {
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         match self.0 {
-            Plan::Publish(work) => progression::works::publish(w, work),
+            Plan::CreateWork(work) => progression::works::create(w, work),
             Plan::SpendCharge(plan) => plan.apply(w, actor),
         }
     }

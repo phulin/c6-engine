@@ -127,8 +127,8 @@ impl Dispatch<'_> {
             Command::Raid(order) => self.raid(order),
             Command::Combat(order) => self.combat(order),
             Command::GreatPerson(order) => {
-                progression::great_people::validate(r, s, actor, *order)?;
-                self.edit(|w| progression::great_people::apply(w, actor, *order))
+                let prepared = progression::great_people::prepare(r, s, actor, *order)?;
+                self.edit(|w| progression::great_people::apply(w, actor, prepared))
             }
             Command::Launch(strike) => {
                 combat::weapons::validate(sim.world(), actor, *strike)?;
@@ -143,8 +143,8 @@ impl Dispatch<'_> {
                 self.edit(|w| crate::espionage::apply(w, actor, *order))
             }
             Command::GreatWork(order) => {
-                progression::works::validate(r, s, actor, *order)?;
-                self.edit(|w| progression::works::apply(w, *order))
+                let prepared = progression::works::prepare(r, s, actor, *order)?;
+                self.edit(|w| progression::works::apply(w, prepared))
             }
             Command::Congress(order) => {
                 let op = diplomacy::congress::operations::prepare(r, s, actor, *order)?;

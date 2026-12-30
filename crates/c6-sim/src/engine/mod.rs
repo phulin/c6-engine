@@ -449,7 +449,7 @@ pub fn iter_obligations<'a>(
             .filter_map(move |class| {
                 let offer = state.great_people().offer(class)?;
                 (offer.claimant == Some(actor)
-                    && progression::great_people::validate(
+                    && progression::great_people::prepare(
                         rules,
                         state,
                         actor,

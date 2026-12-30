@@ -753,7 +753,7 @@ impl<'a> PlayerView<'a> {
         progression::great_people::actions::prepare(self.world, self.actor, unit).is_some()
     }
     pub fn can_choose_great_person(&self, order: progression::great_people::Order) -> bool {
-        progression::great_people::validate(self.rules(), self.world.state(), self.actor, order)
+        progression::great_people::prepare(self.rules(), self.world.state(), self.actor, order)
             .is_ok()
     }
 

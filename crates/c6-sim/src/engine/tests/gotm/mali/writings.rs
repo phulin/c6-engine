@@ -78,8 +78,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let patronize = great_people::Order::Patronize(id, great_people::Currency::Gold);
     let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
     let initial = score(w.state());
-    great_people::validate(r, w.state(), actor, patronize).unwrap();
-    great_people::apply(&mut w, actor, patronize);
+    let prepared = great_people::prepare(r, w.state(), actor, patronize).unwrap();
+    great_people::apply(&mut w, actor, prepared);
     assert_eq!(score(w.state()) - initial, 4);
     let past = w.state().great_people().past.last().unwrap();
     assert_eq!((past.turn, past.person, past.cost), (234, id, 660));
@@ -206,8 +206,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     // Retain the T234 musician. Supply Wells's arrival at his final venue.
     w.set_turn(240);
     culture::settle_tourism(&mut w, actor);
-    works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(&mut w, transfer);
+    let prepared = works::prepare(r, w.state(), actor, transfer).unwrap();
+    works::apply(&mut w, prepared);
     refresh(&mut w);
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
@@ -453,8 +453,8 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         passed: Default::default(),
     });
     let recruit = great_people::Order::Recruit(id);
-    great_people::validate(r, w.state(), actor, recruit).unwrap();
-    great_people::apply(&mut w, actor, recruit);
+    let prepared = great_people::prepare(r, w.state(), actor, recruit).unwrap();
+    great_people::apply(&mut w, actor, prepared);
     let composer = w
         .state()
         .great_people()
@@ -503,8 +503,8 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
                     ..first
                 },
             };
-            works::validate(r, w.state(), actor, transfer).unwrap();
-            works::apply(&mut w, transfer);
+            let prepared = works::prepare(r, w.state(), actor, transfer).unwrap();
+            works::apply(&mut w, prepared);
             assert!(works::creation(r, w.state(), actor, composer).is_none());
         }
     }

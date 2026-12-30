@@ -577,12 +577,21 @@ fn at(state: &GameState, slot: Slot) -> Option<Work> {
         .copied()
 }
 
-pub fn validate(
+pub enum Placement {
+    Create(Work),
+    Move {
+        work: Work,
+        to: Slot,
+        swap: Option<Work>,
+    },
+}
+
+pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     order: Order,
-) -> Result<(), &'static str> {
+) -> Result<Placement, &'static str> {
     let owned = |slot: Slot| {
         state
             .cities()
@@ -591,11 +600,10 @@ pub fn validate(
             .ok_or("unavailable collection")
     };
     match order {
-        Order::Create { creator, slot } => {
-            if creation(rules, state, actor, creator).is_none_or(|work| work.slot != slot) {
-                return Err("no compatible creation here");
-            }
-        }
+        Order::Create { creator, slot } => creation(rules, state, actor, creator)
+            .filter(|work| work.slot == slot)
+            .map(Placement::Create)
+            .ok_or("no compatible creation here"),
         Order::Move { from, to } => {
             let source = owned(from)?;
             let dest = owned(to)?;
@@ -615,19 +623,20 @@ pub fn validate(
             {
                 return Err("cannot move this work");
             }
-            if at(state, to).is_some_and(|w| {
+            let swap = at(state, to);
+            if swap.is_some_and(|w| {
                 overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
                     || !accepts(rules, state, source, from, w.kind, art(&w))
             }) {
                 return Err("cannot swap these works");
             }
+            Ok(Placement::Move { work, to, swap })
         }
     }
-    Ok(())
 }
 
 /// Commit the selected work once for either activation command.
-pub(super) fn publish(world: &mut WorldMut<'_>, work: Work) {
+pub(super) fn create(world: &mut WorldMut<'_>, work: Work) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
@@ -647,28 +656,21 @@ pub(super) fn report_placement(world: &mut WorldMut<'_>, slot: Slot, report: Gam
     world.notify(report);
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, order: Order) {
-    let rules = world.rules();
-    match order {
-        Order::Create { creator, slot } => {
-            let actor = world.state().units().get(creator).unwrap().owner;
-            let work = creation(rules, world.state(), actor, creator).unwrap();
-            debug_assert_eq!(work.slot, slot);
-            publish(world, work);
-        }
-        Order::Move { from, to } => {
-            let a = at(world.state(), from).unwrap();
-            let b = at(world.state(), to);
+pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
+    match placement {
+        Placement::Create(work) => create(world, work),
+        Placement::Move { work, to, swap } => {
+            let from = work.slot;
             world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
             // MOVE_GREAT_WORK checks the source collection while the
             // destination is still empty, even within one building.
-            if let Some(b) = b {
+            if let Some(b) = swap {
                 world.edit_works(to.city, |v| v.retain(|w| w.slot != to));
                 let work = Work { slot: from, ..b };
                 world.edit_works(from.city, |v| v.push(work));
                 report_placement(world, from, GameEvent::GreatWorkMoved { from: to, work });
             }
-            let work = Work { slot: to, ..a };
+            let work = Work { slot: to, ..work };
             world.edit_works(to.city, |v| v.push(work));
             report_placement(world, to, GameEvent::GreatWorkMoved { from, work });
         }

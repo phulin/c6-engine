@@ -815,7 +815,7 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
     for &from in &slots {
         for &to in &slots {
             assert_eq!(
-                works::validate(r, w.state(), actor, works::Order::Move { from, to }).is_ok(),
+                works::prepare(r, w.state(), actor, works::Order::Move { from, to }).is_ok(),
                 from != to
             );
         }
@@ -826,8 +826,10 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
         from: slots[1],
         to: slots[10],
     };
-    works::apply(&mut w, order);
+    let prepared = works::prepare(r, w.state(), actor, order).unwrap();
+    works::apply(&mut w, prepared);
     assert_eq!(progress(w.state(), 3329, museum).matching, 2);
-    works::apply(&mut w, order);
+    let prepared = works::prepare(r, w.state(), actor, order).unwrap();
+    works::apply(&mut w, prepared);
     assert_eq!(progress(w.state(), 3329, museum).matching, 1);
 }

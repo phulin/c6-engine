@@ -219,8 +219,8 @@ fn closing_accounts(
         economy::create_building(&mut w, city, building);
     }
     let order = gp::Order::Recruit(ada.person);
-    gp::validate(r, w.state(), actor, order).unwrap();
-    gp::apply(&mut w, actor, order);
+    let prepared = gp::prepare(r, w.state(), actor, order).unwrap();
+    gp::apply(&mut w, actor, prepared);
     let past = w.state().great_people().past.last().unwrap();
     let unit = w.state().units().get(past.recipient.unwrap().1).unwrap();
     assert_eq!(unit.plot.index(), d["ada"]["plot"]);
