@@ -114,7 +114,6 @@ impl Dispatch<'_> {
                 self.edit(|w| {
                     // A voluntary deletion grants neither salvage nor kill credit.
                     crate::lifecycle::delete_unit(w, unit);
-
                 })
             }
             UnitOrder::BuildingProduction { unit } => {
@@ -158,7 +157,6 @@ impl Dispatch<'_> {
                     }
 
                     combat::formations::finish_merge(w, merge);
-
                 })
             }
             UnitOrder::ActivateGreatPerson { unit } => {
@@ -213,7 +211,6 @@ impl Dispatch<'_> {
                 let plot = lifecycle::can_found_city(r, s, actor, settler)?;
                 self.edit(|w| {
                     lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
-
                 })
             }
             UnitOrder::ImproveAdjacent {

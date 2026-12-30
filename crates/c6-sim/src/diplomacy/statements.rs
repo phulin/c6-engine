@@ -37,7 +37,6 @@ pub(crate) fn denounce(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) 
     w.record_grievances(actor, target, 25, GrievanceReason::Denounced);
     use super::intelligence::gossip::{Gossip, notify};
     notify(w, Gossip::Denounced, actor, Some(target));
-
 }
 
 use crate::state::diplomacy::{PromiseKind, PromiseStatus};
@@ -86,7 +85,6 @@ pub(crate) fn request(
             .change_diplomatic_favor(-FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-
 }
 
 pub(crate) fn answer(
@@ -122,7 +120,6 @@ pub(crate) fn answer(
             .change_diplomatic_favor(FAVOR);
     }
     w.set_promise(requester, target, kind, h);
-
 }
 
 pub(crate) fn majority(city: &City) -> (Option<ReligionId>, u16) {
@@ -288,17 +285,14 @@ fn process(
             h.broken_promise_on = Some(turn);
             w.set_diplomatic_history(requester, target, h);
         }
-
     } else if p.repeat_pending {
         p.repeat_pending = false;
-
     } else if !p.expired {
         return;
     } else if p.accepted && !p.broken {
         if kind == PromiseKind::Troops {
             super::opinion::incident(w, requester, target, Opinion::KeptPledge);
         }
-
     }
     w.set_promise(requester, target, kind, status);
 }

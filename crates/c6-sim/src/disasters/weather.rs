@@ -217,7 +217,6 @@ pub(crate) fn resume_with_wind(
             c.disasters.storms[i].affected = affected;
         };
         w.notify(GameEvent::Disaster(record));
-
     }
 }
 

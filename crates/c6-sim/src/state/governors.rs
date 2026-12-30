@@ -68,8 +68,6 @@ impl Player {
             self.governors.earned[g as usize] |= 1;
             // GameSummary counts the base promotion with subsequent promotions.
             // Only the second signal counts toward the number of governors.
-
-
         }
     }
     pub fn governor_title_count(&self, g: G) -> u8 {
@@ -110,7 +108,6 @@ impl Player {
             self.governors.earned[g as usize] |= 1;
             self.governors.considered = false;
             self.governor_assignments[g as usize] = CityId::NONE;
-
         }
     }
     pub(in crate::state) fn advance_governors(&mut self) {
@@ -135,7 +132,8 @@ impl Player {
             .chain(G::ALL.into_iter().filter(|g| !roster.contains(g)))
         {
             let city = self.governor_assignments[g as usize];
-            let turns=&mut self.governors.neutralized[g as usize]; *turns=turns.saturating_sub(1);
+            let turns = &mut self.governors.neutralized[g as usize];
+            *turns = turns.saturating_sub(1);
             if city.is_some() && seen & (1 << (g as usize)) == 0 {
                 self.governors.sites.push((g, city, 1));
             }

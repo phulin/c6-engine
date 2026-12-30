@@ -308,7 +308,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
             v.retain(|old| old.slot != work.slot);
             v.push(work);
         });
-        super::works::inspire_if_themed(w,work.slot);
+        super::works::inspire_if_themed(w, work.slot);
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
         // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the
@@ -326,7 +326,6 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
             })
             .collect();
         for unit in retiring {
-
             // Recompute the surviving formation before delayed destruction.
             crate::movement::change_escort(w, unit, None);
             w.delay_unit_death(unit);

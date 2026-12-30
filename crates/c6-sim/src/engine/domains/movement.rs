@@ -197,7 +197,6 @@ impl Dispatch<'_> {
                         }
                         let Some(step) = step else { continue };
                         movement::apply_step(w, step);
-
                     }
                 });
             }
@@ -205,7 +204,6 @@ impl Dispatch<'_> {
                 let plan = movement::transfer::prepare(sim.world(), actor, unit, to)?;
                 return self.edit(|w| {
                     plan.apply(w);
-
                 });
             }
             MovementOrder::MoveToUnit { unit, target }
@@ -417,24 +415,23 @@ impl Dispatch<'_> {
         );
         self.apply(|sim| {
             let mut world = sim.world_mut();
-                if matches!(
-                    command,
-                    MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
-                ) {
-                    movement::change_escort(&mut world, step.unit, None);
+            if matches!(
+                command,
+                MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
+            ) {
+                movement::change_escort(&mut world, step.unit, None);
+            }
+            if ordinary {
+                for id in world.state().escort_group(step.unit).members() {
+                    movement::orders::clear(&mut world, id, true);
                 }
-                if ordinary {
-                    for id in world.state().escort_group(step.unit).members() {
-                        movement::orders::clear(&mut world, id, true);
-                    }
-                } else {
-                    world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
-                }
-                movement::resolve_step(&mut world, step, !flight);
+            } else {
+                world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+            }
+            movement::resolve_step(&mut world, step, !flight);
             if ordinary {
                 sim.advance_teleports(step.unit);
             }
-
         })
     }
 }
@@ -483,7 +480,6 @@ impl Simulator {
                 // Commands::Start bypasses voluntary CanStart. Delete kills
                 // the parent immediately, while its aircraft die delayed.
                 crate::lifecycle::delete_unit(&mut w, unit);
-
             }
         }
     }

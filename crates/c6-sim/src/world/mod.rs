@@ -93,7 +93,6 @@ pub(crate) fn activate_site(
         if !barbarians::disperse(world, owner, plot, unit) {
             return false;
         }
-
     } else if board.has_meteor(plot) {
         let trigger = unit.and_then(|id| world.state().units().get(id).copied());
         return crate::movement::villages::meteor(world, plot, owner, trigger);
@@ -105,7 +104,6 @@ pub(crate) fn activate_site(
         if !claimed {
             return false;
         }
-
     }
     true
 }

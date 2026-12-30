@@ -93,7 +93,6 @@ pub(super) fn decide(w: &mut WorldMut<'_>, kind: Kind, ballots: &[(PlayerId, Vot
         ballots,
     );
     super::ballots::refund_discussion(w, issue, ballots, passed);
-
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
@@ -163,7 +162,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             }
             super::rewards::grant(w, &completed);
             super::emergency::signal(w, None, &completed.entrants, false);
-
         } else if c.stage == Stage::Approved && turn == c.start + 1 {
             w.congress_mut()
                 .competitions
@@ -179,7 +177,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
                 .entrants
                 .clone();
             super::emergency::signal(w, None, &members, true);
-
         }
     }
     let mut updates = Vec::new();

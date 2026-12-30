@@ -478,7 +478,6 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
             }
         }
     }
-
 }
 
 /// Advance dates without activating a player. Gold is collected only by the
@@ -676,7 +675,6 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
                     }
                 }
             }
-
         } else {
             i += 1;
         }
