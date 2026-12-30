@@ -16,6 +16,43 @@ fn town(x: u32, setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, Un
     )
 }
 
+#[test]
+fn worker_candidates_match_direct_placement_in_catalog_order() {
+    use c6_rules::Feature;
+    let p = plot(11);
+    for (terrain, hills, feature, resource) in [
+        (Terrain::Grassland, false, Feature::None, ResourceKind::Iron),
+        (Terrain::Plains, true, Feature::Woods, ResourceKind::NONE),
+        (Terrain::Desert, false, Feature::None, ResourceKind::Oil),
+        (Terrain::Coast, false, Feature::None, ResourceKind::Oil),
+        (Terrain::Coast, false, Feature::Lake, ResourceKind::Fish),
+        (Terrain::Tundra, true, Feature::None, ResourceKind::NONE),
+    ] {
+        let (sim, builder) = town(11, |w, _| {
+            w.set_terrain(p, terrain, hills);
+            w.set_feature(p, feature);
+            w.set_resource(p, resource);
+            for tech in [TechKind::Mining, TechKind::Refining, TechKind::Sailing] {
+                w.grant_tech(C, tech);
+            }
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let r = v.rules();
+        let direct: Vec<_> = r
+            .available_improvements()
+            .map(|d| d.kind)
+            .filter(|&k| economy::can_build_improvement(r, sim.state(), C, builder, k).is_ok())
+            .collect();
+        assert_eq!(v.legal_improvements(builder), direct);
+        let expected: Vec<_> = r
+            .available_improvements()
+            .map(|d| d.kind)
+            .filter(|&k| v.worker_can_improve(p, k, None, true))
+            .collect();
+        assert_eq!(v.worker_prospects(p).0, expected);
+    }
+}
+
 fn step(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
     for _ in 0..12 {
         let decision = ai.decide(sim);
