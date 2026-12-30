@@ -325,6 +325,70 @@ mod tests {
     }
 
     #[test]
+    fn changing_rank_and_training_preserves_independent_grants() {
+        use Channel::*;
+        use c6_core::{PromotionKind, UnitKind};
+        use c6_rules::{Leader, MilitaryFormation::*, RuleFlag, training::Training};
+        let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
+        let owner = PlayerId::new(0);
+        let id = s.players().get(owner).unwrap().units[1];
+        let mut runtime = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut runtime);
+        w.set_leader(owner, Some(Leader::Shaka));
+        w.replace_unit_kind(id, UnitKind::Warrior);
+        let read = |s: &GameState| {
+            let u = s.units().get(id).unwrap();
+            let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
+            let stat = |c| ctx.sum_i32(TargetKind::Unit, c);
+            (
+                [
+                    stat(FormationStrength),
+                    stat(BombardFormationStrength),
+                    stat(AntiAirStrength),
+                ],
+                stat(MovementAllowance),
+                ctx.experience_q8(),
+                ctx.has_flag(RuleFlag::IgnoreHills),
+            )
+        };
+        let (_, moves, xp, _) = read(w.state());
+        w.grant_unit_promotion(id, PromotionKind::GdrAaDefense.index());
+        w.grant_unit_promotion(id, PromotionKind::Alpine.index());
+        w.set_unit_formation(id, Corps);
+        assert_eq!(read(w.state()).0, [15, 10, 47]);
+        w.set_unit_formation(id, Army);
+        w.set_unit_sea_movement(id, 2);
+        w.add_unit_sea_movement(id, 1);
+        w.set_unit_experience_percent(id, 1);
+        for t in [
+            Training::Alpine,
+            Training::MysteriousCurrents,
+            Training::Timur,
+            Training::Timur,
+        ] {
+            w.add_unit_training(id, t);
+        }
+        let boosted = ([22, 17, 47], moves + 4, xp + 66, true);
+        assert_eq!(read(w.state()), boosted);
+        let restored: GameState =
+            serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+        assert_eq!(read(&restored), boosted);
+        w.set_unit_training(id, Default::default());
+        w.set_unit_formation(id, Single);
+        assert_eq!(read(w.state()), ([0, 0, 40], moves + 3, xp + 2, true));
+        w.clear_unit_promotions(id);
+        assert_eq!(read(w.state()), ([0, 0, 0], moves + 3, xp + 2, false));
+        w.transfer_unit(id, PlayerId::new(1));
+        let clean = w.spawn_unit(*w.unit(id));
+        for ch in [MovementAllowance, ExperiencePercent] {
+            assert_eq!(
+                unit_bonus(w.rules(), w.state(), w.unit(id), ch),
+                unit_bonus(w.rules(), w.state(), w.unit(clean), ch)
+            );
+        }
+    }
+
+    #[test]
     fn cached_totals_match_catalog_after_edits() {
         let rules = c6_rules::stock_rules();
         let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
