@@ -2108,41 +2108,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap());
     let header = rows.next().unwrap();
     let frame = rows.next().unwrap();
-    let expected = [
-        "AMERICA",
-        "JAPAN",
-        "ROME",
-        "CHINA",
-        "BRAZIL",
-        "SCYTHIA",
-        "KABUL",
-        "BRUSSELS",
-        "LISBON",
-        "PRESLAV",
-        "NAZCA",
-        "FEZ",
-        "KANDY",
-        "JAKARTA",
-        "RAPA_NUI",
-        "FREE_CITIES",
-        "BARBARIAN",
-    ];
-    let seats = header["seats"].as_array().ok_or("missing participants")?;
-    if header["schema"] != "windows-xp2-six-v1"
-        || seats.len() != expected.len()
-        || seats.iter().zip(expected).enumerate().any(|(i, (p, key))| {
-            p["civ"] != key
-                || p["human"] != false
-                || p["major"] != (i < 6)
-                || p["owner"] != p["team"]
-                || (i < 15 && p["owner"] != i)
-        })
-        || frame["kind"] != "frame"
-        || frame["turn"] != 1
-        || frame["step"] != 0
-    {
-        return Err("unsupported opening or player configuration".into());
-    }
+    opening::validate(&header, &frame)?;
     let sim = opening::load(&header, &frame);
     let mut game = Game::new(sim);
     game.check(&frame)?;

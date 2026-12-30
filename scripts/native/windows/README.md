@@ -509,3 +509,38 @@ Adapted from `../c6-six-ai/native/arena.c` and its
 were adapted from [cru121's Civ6 GameCore reference](https://github.com/cru121/civ6-gamecore-reference/tree/5af389445118bed2bdebf7a8a42b219c8fba5175)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) via the local
 mirror and checked against the pinned build.
+
+## Independent offline boundaries
+
+Use the recorded opening for map geometry, seats and rules. Each subsequent
+snapshot is decoded from its own GameCore bytes. Save file and event index
+identify a boundary. Standard 46 has a second save at turn 425. Keep the
+generated JSONL private alongside the recording.
+
+```sh
+run=artifacts/windows-xp2/full-standard/seed-42
+python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
+cargo run -p c6-sim --features native-replay --example native_replay -- "$run" "$run/boundaries.jsonl"
+```
+
+The Python reader checks size and digest, unit table counts and handles,
+district links, research vector ordering and the synchronized RNG cursor.
+It reports an invalid file as an error row so the next save stays usable.
+Use `--turn 200` for a single-turn import. The Rust loader rebuilds the
+mapping from native owner and local ID to engine handles for every save.
+It checks that placement preserves each city's location and population,
+every tile's owner and city, and each live unit's position, damage, movement,
+attacks, fortification and embarkation. These checks measure import fidelity.
+
+| Component | Recovered | Unresolved or partial |
+| --- | --- | --- |
+| Scenario | Standard XP2 map, player slots, teams, leaders, difficulty, computer controllers, turn and gameplay RNG | Active controller, pending decisions, elimination and turn phase |
+| Map | Terrain, features, resources, improvements, camps, villages, ownership and city assignment | Roads, map memory, visibility, climate, site history and sustained hazards |
+| Cities | Position, population, district identity, type and completion, wonder sites | Wonder completion, buildings, citizens, queues, yields, culture, damage and occupation |
+| Research | Technology and civic ownership, boosts, Q8 progress, queues and overflow | Grants, historical choices, era and policy effects |
+| Units | Identity, type, location, HP, remaining moves and attacks, fortification, embarkation | Activity alone cannot recover an order. Promotions, formations, charges and movement modifiers are incomplete |
+| Other systems | Suzerain IDs in the decoded stream | Diplomacy, intelligence, religion, economy, trade, governors, great people, congress, barbarians and victory |
+
+Unresolved state occupies storage in the partial GameState. The importer
+reports these groups on every run. A field outside the recovered set cannot
+certify a dependent order or count as a successful comparison.

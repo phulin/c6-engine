@@ -1,4 +1,4 @@
-//! Only this module may import a board from a recording.
+//! Shared XP2 map and stock seat configuration.
 use super::plot;
 use c6_core::{Direction, NaturalWonderKind, PlotId, StockRng};
 use c6_rules::{CityState::*, Difficulty, Feature, GameSpeed, Leader::*, Terrain};
@@ -69,52 +69,8 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             u16,
         ) = serde_json::from_value(row.clone()).unwrap();
         regions.push(region);
-        let terrain = match t.trim_end_matches("_HILLS") {
-            "GRASS" => Terrain::Grassland,
-            "DESERT" => Terrain::Desert,
-            "TUNDRA" => Terrain::Tundra,
-            "PLAINS" => Terrain::Plains,
-            "SNOW" => Terrain::Snow,
-            "COAST" => Terrain::Coast,
-            "OCEAN" => Terrain::Ocean,
-            mountain if mountain.ends_with("_MOUNTAIN") => Terrain::Mountain,
-            x => panic!("unknown terrain {x}"),
-        };
-        w.set_terrain(p, terrain, t.ends_with("_HILLS"));
         w.set_continent(p, c);
-        let feature = match f.as_str() {
-            "" => Feature::None,
-            "FOREST" => Feature::Woods,
-            "JUNGLE" => Feature::Rainforest,
-            "MARSH" => Feature::Marsh,
-            "LAKE" => Feature::Lake,
-            "ICE" => Feature::Ice,
-            "REEF" => Feature::Reef,
-            "OASIS" => Feature::Oasis,
-            "VOLCANO" => Feature::Volcano,
-            "GEOTHERMAL_FISSURE" => Feature::GeothermalFissure,
-            x if x.starts_with("FLOODPLAINS") => Feature::Floodplains,
-            x => {
-                let order = match x {
-                    "TORRES_DEL_PAINE" => 9,
-                    "YOSEMITE" => 11,
-                    "IKKIL" => 27,
-                    "VESUVIUS" => 29,
-                    _ => panic!("unknown landmark {x}"),
-                };
-                let idx = c6_rules::natural::SITES
-                    .iter()
-                    .position(|(_, d)| d.order == order)
-                    .unwrap();
-                w.set_natural_wonder(p, NaturalWonderKind::new(idx as u16));
-                if x == "VESUVIUS" {
-                    Feature::Volcano
-                } else {
-                    Feature::None
-                }
-            }
-        };
-        w.set_feature(p, feature);
+        landscape(&mut w, p, &t, &f).unwrap();
         if !res.is_empty() {
             let kind = r
                 .resources
@@ -209,4 +165,94 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
         })
         .collect();
     Simulator::from_recorded_map(state, cfg, setup, &starts, rng).unwrap()
+}
+
+pub fn validate(header: &Value, frame: &Value) -> Result<(), String> {
+    let expected = [
+        "AMERICA",
+        "JAPAN",
+        "ROME",
+        "CHINA",
+        "BRAZIL",
+        "SCYTHIA",
+        "KABUL",
+        "BRUSSELS",
+        "LISBON",
+        "PRESLAV",
+        "NAZCA",
+        "FEZ",
+        "KANDY",
+        "JAKARTA",
+        "RAPA_NUI",
+        "FREE_CITIES",
+        "BARBARIAN",
+    ];
+    let seats = header["seats"].as_array().ok_or("missing participants")?;
+    if header["schema"] != "windows-xp2-six-v1"
+        || seats.len() != expected.len()
+        || seats.iter().zip(expected).enumerate().any(|(i, (p, key))| {
+            p["civ"] != key
+                || p["human"] != false
+                || p["major"] != (i < 6)
+                || p["owner"] != p["team"]
+                || p["owner"] != if i < 15 { i } else { i + 47 }
+        })
+        || frame["kind"] != "frame"
+        || frame["turn"] != 1
+        || frame["step"] != 0
+    {
+        return Err("unsupported opening or player configuration".into());
+    }
+    Ok(())
+}
+
+pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> Result<(), String> {
+    let terrain = match t.trim_end_matches("_HILLS") {
+        "GRASS" => Terrain::Grassland,
+        "DESERT" => Terrain::Desert,
+        "TUNDRA" => Terrain::Tundra,
+        "PLAINS" => Terrain::Plains,
+        "SNOW" => Terrain::Snow,
+        "COAST" => Terrain::Coast,
+        "OCEAN" => Terrain::Ocean,
+        mountain if mountain.ends_with("_MOUNTAIN") => Terrain::Mountain,
+        x => return Err(format!("unknown terrain {x}")),
+    };
+    w.set_terrain(p, terrain, t.ends_with("_HILLS"));
+
+    let feature = match f {
+        "" => Feature::None,
+        "VOLCANIC_SOIL" => Feature::VolcanicSoil,
+        "FOREST" => Feature::Woods,
+        "JUNGLE" => Feature::Rainforest,
+        "MARSH" => Feature::Marsh,
+        "LAKE" => Feature::Lake,
+        "ICE" => Feature::Ice,
+        "REEF" => Feature::Reef,
+        "OASIS" => Feature::Oasis,
+        "VOLCANO" => Feature::Volcano,
+        "GEOTHERMAL_FISSURE" => Feature::GeothermalFissure,
+        x if x.starts_with("FLOODPLAINS") => Feature::Floodplains,
+        x => {
+            let order = match x {
+                "TORRES_DEL_PAINE" => 9,
+                "YOSEMITE" => 11,
+                "IKKIL" => 27,
+                "VESUVIUS" => 29,
+                _ => return Err(format!("unknown landmark {x}")),
+            };
+            let idx = c6_rules::natural::SITES
+                .iter()
+                .position(|(_, d)| d.order == order)
+                .unwrap();
+            w.set_natural_wonder(p, NaturalWonderKind::new(idx as u16));
+            if x == "VESUVIUS" {
+                Feature::Volcano
+            } else {
+                Feature::None
+            }
+        }
+    };
+    w.set_feature(p, feature);
+    Ok(())
 }

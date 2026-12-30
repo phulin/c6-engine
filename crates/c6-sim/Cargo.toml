@@ -16,3 +16,7 @@ native-replay = []
 [[example]]
 name = "windows_game"
 required-features = ["native-replay"]
+
+[[example]]
+name = "native_replay"
+required-features = ["native-replay"]

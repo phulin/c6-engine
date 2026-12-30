@@ -138,6 +138,7 @@ def decode(data, header, frame, names, unit_types):
         "cities": cities(data),
         "land": land,
         "districts": list(sites.values()),
+        "wonders": {y * 74 + x: t["wonder"] for (x, y), t in tiles.items() if t.get("wonder")},
         "tiles": layers,
         "tech": research(data, names, "TECH_POTTERY", 77),
         "civic": research(data, names, "CIVIC_CODE_OF_LAWS", 61),
