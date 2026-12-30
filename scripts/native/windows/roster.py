@@ -87,7 +87,7 @@ def read_roster(data, owners, unit_types, live):
     return units
 
 
-def read_tiles(data, types):
+def read_tiles(data, types, *, details=False):
     """Locate the 74x46 Map v4 plot array as in scripts/native/map_replay.py.
 
     Each record has a terrain hash after 12 bytes and an adjacent feature
@@ -115,6 +115,10 @@ def read_tiles(data, types):
             raise ValueError(f"invalid map record {p}")
         tile = {"terrain": terrain, "feature": feature}
         tiles[p % width, p // width] = tile
+        if details:
+            for field, offset in (("resource", 15), ("improvement", 21)):
+                tile[field] = types.get(data[i + offset : i + offset + 4])
+            tile["pillaged"] = bool(data[i + 36] & 1)
         has_city = data[i + 37] & 0x40
         (count,) = struct.unpack_from("<I", data, i + 39)
         # Twelve bytes of area/landmass/region precede the next terrain.
@@ -126,6 +130,10 @@ def read_tiles(data, types):
                 raise ValueError(f"lost map alignment after plot {p}")
         if has_city:
             district, owner, wonder = struct.unpack_from("<IbI", data, i - 21)
+            if details:
+                tile["city_id"] = struct.unpack_from("<I", data, i - 25)[0]
+                if district != 0xFFFFFFFF:
+                    tile["district"] = district
             if (district, p % width, p // width) in centers:
                 tile["city"] = True
             tile["owner"] = owner

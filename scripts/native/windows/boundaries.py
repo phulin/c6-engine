@@ -1,0 +1,179 @@
+"""Decode independent Windows XP2 GameCore snapshots. Keep this stream private."""
+
+import argparse
+import hashlib
+import json
+import re
+import sqlite3
+import struct
+from pathlib import Path
+
+from audit import RULES, digest
+from capture import RE
+from game import cities, random_state
+from roster import read_roster, read_tiles
+from saves import read_save
+from territory import suzerains
+
+
+def catalog():
+    db = RE / "artifacts/rules/run-1/gameplay.sqlite"
+    if digest(db) != RULES:
+        raise ValueError("wrong XP2 catalog")
+    with sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True) as conn:
+        names = {
+            struct.pack("<i", h): t
+            for h, t in conn.execute("SELECT Hash,Type FROM Types")
+        }
+        names[b"\xff" * 4] = ""
+        units = {
+            h & 0xFFFFFFFF: (i, k)
+            for i, (k, h) in enumerate(conn.execute(
+                "SELECT UnitType,Hash FROM Units JOIN Types ON UnitType=Type ORDER BY Units.rowid"
+            ))
+        }
+    return names, units
+
+
+def research(data, names, first, size):
+    """PlayerTechs v6 and PlayerCulture have the same three ordered vectors."""
+    code = next(k for k, v in names.items() if v == first)
+    tag = struct.pack("<I", size) + code
+    stride = 4 + 5 * size
+    rows = []
+    for match in re.finditer(re.escape(tag), data):
+        pos = match.start()
+        if not all(data.startswith(tag, pos + i * stride) for i in (1, 2)):
+            continue
+        start = pos + 4
+        end = start + 2 * stride
+        known = list(struct.iter_unpack("<4sB", data[start:start + 5 * size]))
+        boosts = list(struct.iter_unpack("<4sB", data[start + stride:end - 4]))
+        progress = list(struct.iter_unpack("<4si", data[end:end + 8 * size]))
+        values = []
+        for (k, done), (b, boosted), (p, q8) in zip(known, boosts, progress, strict=True):
+            if not (b == k == p) or max(done, boosted) > 1 or q8 < 0:
+                raise ValueError(f"invalid {first} account for slot {len(rows)}")
+            if done or boosted or q8:
+                values.append([names[k], bool(done), bool(boosted), q8])
+        if first.startswith("TECH_"):
+            # Queue length varies, including no current technology.
+            offsets = [
+                pos - 20 - 4 * n for n in range(size + 1)
+                if data.startswith(struct.pack("<II", 6, n), pos - 20 - 4 * n)
+            ]
+            if len(offsets) != 1:
+                rows.append(dict(values=values, queue=None, overflow=None))
+                continue
+            queue_at = offsets[0] + 4
+        else:
+            queue_at = end + 8 * size
+        length = struct.unpack_from("<I", data, queue_at)[0]
+        if length > size:
+            raise ValueError("oversized research queue")
+        i = queue_at + 4
+        keys = [data[j:j+4] for j in range(i, i + length * 4, 4)]
+        if not set(keys).issubset(dict(known)):
+            raise ValueError("unknown research choice")
+        overflow = struct.unpack_from("<i", data, i + length * 4)[0]
+        rows.append(dict(values=values, queue=[names[k] for k in keys], overflow=overflow))
+    if len(rows) != 17:
+        raise ValueError(f"{len(rows)} accounts for {first}")
+    return rows
+
+
+def districts(data, names, tiles):
+    # City and district handles are local to a seat. Join on location as well.
+    sites = {}
+    for match in re.finditer(b"\x0f\0\0\0", data):
+        start = match.end()
+        if start + 41 > len(data):
+            break
+        uid, x, y, city, code = struct.unpack_from("<IiiI4s", data, start)
+        tile = tiles.get((x, y))
+        if not tile or tile.get("district") != uid or tile["city_id"] != city:
+            continue
+        kind = names.get(code, "")
+        if not kind.startswith("DISTRICT_") or data[start + 40] > 1:
+            continue
+        plot = y * 74 + x
+        if plot in sites:
+            raise ValueError(f"duplicate district at {plot}")
+        sites[plot] = [plot, uid, kind, bool(data[start + 40])]
+    return sites
+
+
+def decode(data, header, frame, names, unit_types):
+    if len(data) != frame["size"] or hashlib.sha256(data).hexdigest() != frame["sha256"]:
+        raise ValueError("save digest mismatch")
+    players = [p["owner"] for p in header["seats"]]
+    units = read_roster(data, players, unit_types, frame["units"])
+    if len(units) != frame["unit_count"]:
+        raise ValueError("roster count differs")
+    tiles = read_tiles(data, names, details=True)
+    sites = districts(data, names, tiles)
+    unknown = []
+    land = []
+    layers = []
+    for (x, y), tile in tiles.items():
+        plot = y * 74 + x
+        if tile.get("owner", -1) >= 0:
+            land.append([plot, tile["owner"], tile["city_id"]])
+        if "district" in tile and plot not in sites:
+            unknown.append(f"plot/{plot}/district")
+        fields = ("terrain", "feature", "resource", "improvement", "pillaged")
+        for field in fields:
+            if tile[field] is None:
+                unknown.append(f"plot/{plot}/{field}")
+        layers.append([tile[k] for k in fields])
+    return {
+        "kind": "frame",
+        "turn": frame["turn"],
+        "step": frame["step"],
+        "file": frame["file"],
+        "event_index": frame["event_index"],
+        "terminal": frame["terminal"],
+        "random": random_state(data, header["seed"]),
+        "units": units,
+        "cities": cities(data),
+        "land": land,
+        "districts": list(sites.values()),
+        "tiles": layers,
+        "tech": research(data, names, "TECH_POTTERY", 77),
+        "civic": research(data, names, "CIVIC_CODE_OF_LAWS", 61),
+        "suzerains": suzerains(data),
+        "unknown": unknown,
+    }
+
+
+def frames(run, turn=None):
+    names, units = catalog()
+    with (run / "game.jsonl").open("rb") as index:
+        header = json.loads(next(index))
+        yield header
+        seen = set()
+        for line in index:
+            if b'"kind":"frame"' not in line:
+                continue
+            f = json.loads(line)
+            if turn is not None and f["turn"] != turn:
+                continue
+            file = f["file"]
+            seen.add(file.removesuffix(".gz"))
+            try:
+                yield decode(read_save(run / file), header, f, names, units)
+            except (ValueError, KeyError, OSError, IndexError, struct.error) as e:
+                yield dict(kind="error", turn=f["turn"], file=file, error=str(e))
+        if turn is None:
+            for path in sorted(run.glob("state-*.bin*")):
+                if path.name.removesuffix(".gz") not in seen:
+                    yield dict(kind="error", file=path.name, error="unindexed save")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--turn", type=int)
+    args = parser.parse_args()
+    for row in frames(args.run, args.turn):
+        print(json.dumps(row, separators=(",", ":")))
