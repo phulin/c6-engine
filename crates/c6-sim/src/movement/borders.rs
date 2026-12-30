@@ -2,7 +2,7 @@
 use super::placement;
 mod expulsion;
 use crate::WorldMut;
-use crate::modifiers::{EvalContext, has_flag};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag, UnitDef};
@@ -46,12 +46,7 @@ pub(crate) fn influence_pass(
     patron: Option<PlayerId>,
 ) -> bool {
     patron == Some(guest)
-        || has_flag(
-            r,
-            s,
-            RuleFlag::CityStateOpenBorders,
-            &EvalContext::for_player(guest),
-        )
+        || Evaluation::for_player(r, s, guest).has_flag(RuleFlag::CityStateOpenBorders)
 }
 
 /// Enforcement is independent of diplomatic access. Before Early Empire a
@@ -167,12 +162,7 @@ pub(crate) fn policies(w: &mut WorldMut<'_>, actor: PlayerId) {
             minor(w, host, w.state().suzerain(host));
         }
     }
-    if has_flag(
-        w.rules(),
-        w.state(),
-        RuleFlag::BlockRockBands,
-        &EvalContext::for_player(actor),
-    ) {
+    if Evaluation::for_player(w.rules(), w.state(), actor).has_flag(RuleFlag::BlockRockBands) {
         for i in 0..w.state().players().slot_count() {
             let guest = PlayerId::from_index(i);
             if guest != actor {

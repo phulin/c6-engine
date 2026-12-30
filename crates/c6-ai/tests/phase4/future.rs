@@ -4,10 +4,7 @@ use c6_core::TechKind;
 use c6_rules::{Channel, Era, TargetKind};
 use c6_sim::ProgressionOrder;
 use c6_sim::state::research::Node;
-use c6_sim::{
-    modifiers::{self, EvalContext},
-    progression,
-};
+use c6_sim::{modifiers::Evaluation, progression};
 
 fn layout(seed: u64) -> GameState {
     let r = stock_rules();
@@ -264,15 +261,9 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         assert_eq!((p.science_overflow, p.culture_overflow), (7 * n, 11 * n));
         assert_eq!(p.repeated_techs, n as u32 - 1);
         assert_eq!(p.repeated_civics, n as u32 - 1);
-        let ctx = EvalContext::for_city(A, city);
+        let ctx = Evaluation::for_city(r, w.state(), A, city);
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::ProjectProductionPercent,
-                &ctx
-            ),
+            ctx.sum_i32(TargetKind::City, Channel::ProjectProductionPercent),
             5 * n
         );
     }

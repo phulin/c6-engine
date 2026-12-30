@@ -590,7 +590,7 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
 #[test]
 fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technologies() {
     use c6_rules::{Channel, TargetKind};
-    use c6_sim::modifiers::{EvalContext, sum_yields};
+    use c6_sim::modifiers::Evaluation;
     let r = stock_rules();
     let (mut sim, (home, other, unit)) = scenario(&[Major, Major], |w| {
         let other = found(w, A, 2);
@@ -612,13 +612,8 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
         (city, other, spawn(w, A, UnitKind::Warrior, 7))
     });
     let rates = |s: &GameState, owner, city| {
-        let y = sum_yields(
-            r,
-            s,
-            TargetKind::City,
-            Channel::LocalYieldPercent,
-            &EvalContext::for_city(owner, city),
-        );
+        let y = Evaluation::for_city(r, s, owner, city)
+            .sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         (y.science, y.production)
     };
     assert_eq!(rates(sim.state(), B, home), (20, 20));

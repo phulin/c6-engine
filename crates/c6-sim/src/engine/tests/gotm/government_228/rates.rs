@@ -142,13 +142,8 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
         ),
         (chancery.cost - credit as i32) * 100
     );
-    let bonus = modifiers::sum_i32(
-        r,
-        w.state(),
-        TargetKind::Player,
-        Channel::InfluencePerTurn,
-        &EvalContext::for_player(actor),
-    );
+    let bonus = Evaluation::for_player(r, w.state(), actor)
+        .sum_i32(TargetKind::Player, Channel::InfluencePerTurn);
     assert_eq!(
         i32::from(r.governments[c6_core::GovernmentKind::DigitalDemocracy.index()].influence)
             + bonus,

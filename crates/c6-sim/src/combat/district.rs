@@ -112,7 +112,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
             - strength::wound_q8(rules, s, u, i32::from(Unit::MAX_HP - u.hp));
         base = base.max(rating);
     }
-    let ctx = EvalContext::for_city(city.owner, city.id);
+    let ctx = Evaluation::for_city(rules, s, city.owner, city.id);
     let mut bonus = 0;
     if outer_hp > 0 {
         let walls = city
@@ -121,14 +121,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
             .map(|i| rules.buildings[i].defense)
             .sum::<i32>();
         if walls > 0 {
-            bonus += walls
-                + modifiers::sum_i32(
-                    rules,
-                    s,
-                    TargetKind::City,
-                    Channel::OuterDefenseStrength,
-                    &ctx,
-                );
+            bonus += walls + ctx.sum_i32(TargetKind::City, Channel::OuterDefenseStrength);
         }
     }
     for d in city
@@ -142,7 +135,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
     if owner.kind == PlayerKind::CityState {
         bonus += s.most_envoys(city.owner);
     }
-    bonus += modifiers::sum_i32(rules, s, TargetKind::City, Channel::CombatStrength, &ctx);
+    bonus += ctx.sum_i32(TargetKind::City, Channel::CombatStrength);
     let percent = i32::from(max_hp - hp) * 100 / i32::from(max_hp);
     // The damage modifier uses GetGarrisonedUnit, independently of
     // the non-air selection for the base rating.

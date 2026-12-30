@@ -2,7 +2,7 @@
 //! and follow the operating state of each Harbor building independently.
 use super::free_source_changed;
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::{BitMask64, CityId, EntityId, PlayerId};
 use c6_rules::{Alliance, Channel, CityState, Predicate, TargetKind};
@@ -21,9 +21,10 @@ pub(crate) fn building_change(
         change(w);
         return;
     }
-    let ctx = EvalContext::for_city(c.owner, city);
-    let supply =
-        |s: &GameState| modifiers::sum_i32(r, s, TargetKind::City, Channel::CityPower, &ctx);
+    let owner = c.owner;
+    let supply = |s: &GameState| {
+        Evaluation::for_city(r, s, owner, city).sum_i32(TargetKind::City, Channel::CityPower)
+    };
     let before = supply(w.state());
     change(w);
     if before != supply(w.state()) {
@@ -83,7 +84,7 @@ impl Cardiff {
                 .unwrap()
                 .cities_in_slot_order()
                 .filter(|&id| {
-                    let ctx = EvalContext::for_city(actor, id);
+                    let ctx = Evaluation::for_city(r, w.state(), actor, id);
                     r.modifiers
                         .slice(TargetKind::City, Channel::CityPower)
                         .iter()
@@ -93,9 +94,7 @@ impl Cardiff {
                             };
                             parts.contains(&Predicate::ReceivesCityStateBonus(CityState::Cardiff))
                                 && parts.iter().any(|site| {
-                                    matches!(site, Predicate::HasBuilding(_))
-                                        && modifiers::Evaluation::new(r, w.state(), &ctx)
-                                            .matches(site)
+                                    matches!(site, Predicate::HasBuilding(_)) && ctx.matches(site)
                                 })
                         })
                 })

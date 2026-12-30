@@ -45,7 +45,7 @@ fn eligible(rules: &CompiledRules, state: &GameState, u: &Unit) -> bool {
 /// advancing the capturing unit. No second unit or movement is consumed.
 pub(super) fn on_conquest(w: &mut WorldMut<'_>, id: UnitId) {
     let r = w.rules();
-    use crate::modifiers::{EvalContext, has_flag};
+    use crate::modifiers::Evaluation;
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     let owner = u.owner;
@@ -54,12 +54,8 @@ pub(super) fn on_conquest(w: &mut WorldMut<'_>, id: UnitId) {
         MilitaryFormation::Corps => MilitaryFormation::Army,
         MilitaryFormation::Army => return,
     };
-    if !has_flag(
-        r,
-        s,
-        c6_rules::RuleFlag::UpgradeFormationOnConquest,
-        &EvalContext::for_player(owner),
-    ) || u.movement.is_zero()
+    if !Evaluation::for_player(r, s, owner).has_flag(c6_rules::RuleFlag::UpgradeFormationOnConquest)
+        || u.movement.is_zero()
         || s.diplomacy().is_levied(id)
         || !eligible(r, s, u)
         || !unlocked(

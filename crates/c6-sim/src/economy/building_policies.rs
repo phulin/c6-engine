@@ -81,15 +81,9 @@ pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
                 .filter_map(|&id| s.districts().get(id))
                 .find(|d| r.district(d.kind).role == role)
         {
-            let mut ctx = crate::modifiers::EvalContext::for_city(c.owner, city);
-            ctx.plot.id = Some(d.plot);
-            let n = crate::modifiers::sum_i32(
-                r,
-                s,
-                c6_rules::TargetKind::City,
-                Channel::BuildingYieldPercent,
-                &ctx,
-            );
+            let mut ctx = crate::modifiers::Evaluation::for_city(r, s, c.owner, city);
+            ctx.plot = Some(d.plot);
+            let n = ctx.sum_i32(c6_rules::TargetKind::City, Channel::BuildingYieldPercent);
             if n != 0 {
                 percentages.push((role, n));
             }

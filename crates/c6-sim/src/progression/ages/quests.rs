@@ -1,6 +1,6 @@
 //! Dedication quests award score directly, independently of historic moments.
 use crate::WorldMut;
-use crate::modifiers::{EvalContext, has_flag};
+use crate::modifiers::Evaluation;
 use crate::state::{EraQuest, GameState, PlayerKind};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{
@@ -19,12 +19,7 @@ pub(super) fn active(
             && p.alive
             && p.kind == PlayerKind::Major
             && (!p.ages.age.is_golden()
-                || has_flag(
-                    rules,
-                    state,
-                    RuleFlag::GoldenAgeQuests,
-                    &EvalContext::for_player(actor),
-                ))
+                || Evaluation::for_player(rules, state, actor).has_flag(RuleFlag::GoldenAgeQuests))
     })
 }
 

@@ -1,6 +1,6 @@
 //! Resolve operating deficits before clamping the gold balance to zero.
 use crate::WorldMut;
-use crate::modifiers::EvalContext;
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, income::CENT};
 use crate::state::{Unit, UnitInstance};
 use crate::{Notice, diplomacy, economy, modifiers};
@@ -199,7 +199,7 @@ fn base_income(
     let mut total = economy::IncomeQ8::flat(batch.sum(
         TargetKind::Player,
         Channel::YieldFlat,
-        &EvalContext::for_player(actor),
+        &Evaluation::for_player(rules, state, actor),
     ));
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
@@ -210,7 +210,7 @@ fn base_income(
     let pct = batch.sum(
         TargetKind::Player,
         Channel::LocalYieldPercent,
-        &EvalContext::for_player(actor),
+        &Evaluation::for_player(rules, state, actor),
     );
     (total, pct)
 }
@@ -337,13 +337,8 @@ pub(crate) fn budget(
             }
         }
     });
-    let unit_disc = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::MaintenanceDiscount,
-        &EvalContext::for_player(actor),
-    );
+    let unit_disc = Evaluation::for_player(rules, state, actor)
+        .sum_i32(TargetKind::Player, Channel::MaintenanceDiscount);
     let unit_maint: i32 = player
         .units
         .iter()
@@ -368,13 +363,8 @@ pub(crate) fn budget(
                 unit_disc,
             );
 
-    let weapon_discount = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::WeaponMaintenanceDiscount,
-        &EvalContext::for_player(actor),
-    );
+    let weapon_discount = Evaluation::for_player(rules, state, actor)
+        .sum_i32(TargetKind::Player, Channel::WeaponMaintenanceDiscount);
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
     let (incoming, outgoing) = agreements(state, actor);

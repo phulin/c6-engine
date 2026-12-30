@@ -116,12 +116,9 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
                 .get(other)
                 .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            let bonus = crate::modifiers::sum_i32(
-                r,
-                s,
+            let bonus = crate::modifiers::Evaluation::for_player(r, s, owner).sum_i32(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::TradeCapacityOnMeeting,
-                &crate::modifiers::EvalContext::for_player(owner),
             );
             if bonus > 0
                 && let Some(p) = w.player_mut(owner)

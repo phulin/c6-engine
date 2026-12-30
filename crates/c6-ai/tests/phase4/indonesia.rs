@@ -5,7 +5,7 @@ use c6_rules::{Channel, Feature, Leader, TargetKind};
 use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 use c6_sim::{
     combat,
-    modifiers::{EvalContext, sum_yields},
+    modifiers::Evaluation,
     movement::{NavView, prepare_step, route},
 };
 fn unit(key: &str) -> UnitKind {
@@ -60,7 +60,7 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             w.set_terrain(plot(5), Terrain::Coast, false);
             home
         });
-        let mut ctx = EvalContext::for_city(A, city);
+        let mut ctx = Evaluation::for_city(r, sim.state(), A, city);
         let center = sim.state().board().district(plot(3)).unwrap();
         assert_eq!(
             economy::district_output(r, sim.state(), center)
@@ -80,15 +80,9 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
                 .faith,
             y.faith
         );
-        ctx.plot.id = Some(plot(4));
+        ctx.plot = Some(plot(4));
         assert_eq!(
-            sum_yields(
-                r,
-                sim.state(),
-                TargetKind::City,
-                Channel::DistrictAdjacencyFlat,
-                &ctx
-            ),
+            ctx.sum_yields(TargetKind::City, Channel::DistrictAdjacencyFlat),
             y
         );
         let mut state = sim.snapshot();

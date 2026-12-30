@@ -300,21 +300,15 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
 #[test]
 fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     use c6_rules::{Channel, TargetKind};
-    use c6_sim::modifiers::{self, EvalContext};
+    use c6_sim::modifiers::Evaluation;
     let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
         w.player_mut(A).unwrap().pantheon = Some(belief("city_patron_goddess"));
-        let ctx = EvalContext::for_city(A, city);
         let bonus = |w: &WorldMut<'_>| {
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::DistrictProductionPercent,
-                &ctx,
-            )
+            Evaluation::for_city(r, w.state(), A, city)
+                .sum_i32(TargetKind::City, Channel::DistrictProductionPercent)
         };
         assert_eq!(bonus(w), 25);
         economy::complete_item(

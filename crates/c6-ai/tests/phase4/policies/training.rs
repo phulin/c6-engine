@@ -1,20 +1,14 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_rules::{Channel, Era, GameSpeed, MilitaryFormation, TargetKind, UnitClass};
-use c6_sim::modifiers::{self, EvalContext};
+use c6_sim::modifiers::Evaluation;
 use c6_sim::state::ProductionItem::{self, Unit as Train};
 
 fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
-    let mut ctx = EvalContext::for_city(A, city);
-    ctx.unit.target = item.unit();
-    ctx.city.production = Some(item);
-    modifiers::sum_i32(
-        stock_rules(),
-        w.state(),
-        TargetKind::City,
-        Channel::UnitProductionPercent,
-        &ctx,
-    )
+    let mut ctx = Evaluation::for_city(stock_rules(), w.state(), A, city);
+    ctx.target = item.unit();
+    ctx.production = Some(item);
+    ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }
 
 fn equip(w: &mut WorldMut<'_>, key: &str) {

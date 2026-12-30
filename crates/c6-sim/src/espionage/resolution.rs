@@ -199,13 +199,8 @@ pub(super) fn threshold(
         - bonus(rules, state, actor, Channel::SpyOffense)
         - home_bonus(rules, state.players().get(actor).unwrap(), true)
         + bonus(rules, state, city.owner, Channel::SpyDefense)
-        + crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            Channel::SpyDefense,
-            &crate::modifiers::EvalContext::for_city(city.owner, city.id),
-        )
+        + crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id)
+            .sum_i32(c6_rules::TargetKind::City, Channel::SpyDefense)
         + home_bonus(rules, defender, false)
 }
 pub(super) fn classify(n: i32, needed: i32) -> Outcome {

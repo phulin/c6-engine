@@ -2,22 +2,13 @@ use super::*;
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{Channel, GameSpeed, MilitaryFormation, TargetKind};
 use c6_sim::state::PlayerKind::{CityState, FreeCities, Major};
-use c6_sim::{
-    UnitOrder,
-    modifiers::{self, EvalContext},
-};
+use c6_sim::{UnitOrder, modifiers::Evaluation};
 
 fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
     let owner = w.state().cities().get(id).unwrap().owner;
-    let mut ctx = EvalContext::for_city(owner, id);
-    ctx.unit.target = Some(kind);
-    modifiers::sum_i32(
-        stock_rules(),
-        w.state(),
-        TargetKind::City,
-        Channel::UnitProductionPercent,
-        &ctx,
-    )
+    let mut ctx = Evaluation::for_city(stock_rules(), w.state(), owner, id);
+    ctx.target = Some(kind);
+    ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }
 
 #[test]

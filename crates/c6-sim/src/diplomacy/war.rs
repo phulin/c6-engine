@@ -348,12 +348,9 @@ pub(super) fn warmonger_percent(
     cause: WarCause,
 ) -> i32 {
     let base = cause.warmonger_percent();
-    let limit = crate::modifiers::sum_i32(
-        r,
-        s,
+    let limit = crate::modifiers::Evaluation::for_player(r, s, player).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::MaxWarmongerPercent,
-        &crate::modifiers::EvalContext::for_player(player),
     );
     if limit > 0 { base.min(limit) } else { base }
 }

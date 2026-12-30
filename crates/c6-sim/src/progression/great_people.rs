@@ -7,7 +7,7 @@ use super::ages::Recruitment;
 use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{
     GameState, PlayerKind, StandingOrder, Unit,
     great_people::Offer,
@@ -34,13 +34,8 @@ pub(crate) fn activated(w: &mut WorldMut<'_>, unit: UnitId) {
     else {
         return;
     };
-    let amount = modifiers::sum_i32(
-        w.rules(),
-        s,
-        TargetKind::City,
-        Channel::GreatPersonActivationTiles,
-        &EvalContext::for_city(u.owner, city),
-    );
+    let amount = Evaluation::for_city(w.rules(), s, u.owner, city)
+        .sum_i32(TargetKind::City, Channel::GreatPersonActivationTiles);
     if amount > 0 {
         crate::economy::borders::acquire(w, city, amount as u32);
     }
@@ -204,8 +199,8 @@ fn recurring_points(
             }
         }
         let mut local = [0; Class::COUNT];
-        let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
-        for m in crate::modifiers::Evaluation::new(rules, s, &ctx).matching(
+        let mut ctx = crate::modifiers::Evaluation::for_city(rules, s, actor, cid);
+        for m in ctx.matching(
             c6_rules::TargetKind::City,
             c6_rules::Channel::GreatPersonFlat,
         ) {
@@ -235,12 +230,9 @@ fn recurring_points(
             {
                 for &(class, points) in &rules.district(d.kind).person_points {
                     ctx.great_person = Some(class);
-                    let bonus = crate::modifiers::sum_i32(
-                        rules,
-                        s,
+                    let bonus = ctx.sum_i32(
                         c6_rules::TargetKind::Player,
                         c6_rules::Channel::GreatPersonPointsFlat,
-                        &ctx,
                     );
                     local[class as usize] += i32::from(points) + bonus;
                 }
@@ -250,40 +242,28 @@ fn recurring_points(
             let base = local[class as usize];
             if base > 0 {
                 ctx.great_person = Some(class);
-                let pct = crate::modifiers::sum_i32(
-                    rules,
-                    s,
+                let pct = ctx.sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::GreatPersonPointsPercent,
-                    &ctx,
                 );
                 gains[class as usize] += base * 256 * (100 + pct).max(0) / 100;
             }
         }
     }
     for class in Class::ALL {
-        let mut ctx = crate::modifiers::EvalContext::for_player(actor);
+        let mut ctx = crate::modifiers::Evaluation::for_player(rules, s, actor);
         ctx.great_person = Some(class);
         gains[class as usize] += 256
-            * crate::modifiers::sum_i32(
-                rules,
-                s,
+            * ctx.sum_i32(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::GreatPersonFlat,
-                &ctx,
             );
         let base = &mut gains[class as usize];
         if *base > 0 {
-            if modifiers::has_flag(rules, s, RuleFlag::DisablePersonPoints, &ctx) {
+            if ctx.has_flag(RuleFlag::DisablePersonPoints) {
                 *base = 0;
             } else {
-                let pct = modifiers::sum_i32(
-                    rules,
-                    s,
-                    TargetKind::Player,
-                    Channel::GreatPersonPointsPercent,
-                    &ctx,
-                );
+                let pct = ctx.sum_i32(TargetKind::Player, Channel::GreatPersonPointsPercent);
                 // The empire rate is quantized before multiplication.
                 *base += *base * (pct.max(0) * 256 / 100) / 256;
             }
@@ -300,9 +280,9 @@ pub(crate) fn project_points(
     settlement: Activation,
 ) {
     let rules = w.rules();
-    let mut ctx = EvalContext::for_player(actor);
+    let mut ctx = Evaluation::for_player(rules, w.state(), actor);
     ctx.great_person = Some(class);
-    if modifiers::has_flag(rules, w.state(), RuleFlag::DisablePersonPoints, &ctx) {
+    if ctx.has_flag(RuleFlag::DisablePersonPoints) {
         return;
     }
     if let Some(p) = w.player_mut(actor) {
@@ -404,9 +384,9 @@ pub(crate) fn can_earn_class(
     {
         return false;
     }
-    let mut ctx = EvalContext::for_player(actor);
+    let mut ctx = Evaluation::for_player(rules, s, actor);
     ctx.great_person = Some(class);
-    !modifiers::has_flag(rules, s, RuleFlag::ExcludeGreatPerson, &ctx)
+    !ctx.has_flag(RuleFlag::ExcludeGreatPerson)
 }
 
 pub(crate) fn can_earn_here(
@@ -441,14 +421,9 @@ fn price(
         Currency::Gold => 200 + 15 * missing.max(0),
         Currency::Faith => {
             let base = 150 + 10 * missing.max(0);
-            let discount = modifiers::sum_i32(
-                rules,
-                s,
-                TargetKind::Player,
-                Channel::FaithPatronageDiscount,
-                &EvalContext::for_player(actor),
-            )
-            .max(0);
+            let discount = Evaluation::for_player(rules, s, actor)
+                .sum_i32(TargetKind::Player, Channel::FaithPatronageDiscount)
+                .max(0);
             (base - base * (discount * 256 / 100) / 256).max(1)
         }
     }
@@ -687,14 +662,9 @@ fn recruit(
     let rules = w.rules();
     // RecruitPerson and PatronizePerson convert the refund on the
     // final offer price to Q8 before adding it to the point debit.
-    let refund_percent = modifiers::sum_i32(
-        rules,
-        w.state(),
-        TargetKind::Player,
-        Channel::GreatPersonRefundPercent,
-        &EvalContext::for_player(actor),
-    )
-    .clamp(0, 100);
+    let refund_percent = Evaluation::for_player(rules, w.state(), actor)
+        .sum_i32(TargetKind::Player, Channel::GreatPersonRefundPercent)
+        .clamp(0, 100);
     let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
     if !grant(w, actor, offer, method) {
         return false;
@@ -835,15 +805,10 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
             if id == actor || !p.alive {
                 return None;
             }
-            let mut ctx = EvalContext::for_player(id);
+            let mut ctx = Evaluation::for_player(rules, world.state(), id);
             ctx.great_person = Some(class);
-            modifiers::has_flag(
-                rules,
-                world.state(),
-                RuleFlag::ForeignRecruitmentEureka,
-                &ctx,
-            )
-            .then_some(id)
+            ctx.has_flag(RuleFlag::ForeignRecruitmentEureka)
+                .then_some(id)
         })
         .collect();
     for id in recipients {
@@ -858,13 +823,8 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
             method,
         },
     );
-    let bonus = modifiers::sum_i32(
-        rules,
-        world.state(),
-        TargetKind::Player,
-        Channel::GpFavor,
-        &EvalContext::for_player(actor),
-    );
+    let bonus = Evaluation::for_player(rules, world.state(), actor)
+        .sum_i32(TargetKind::Player, Channel::GpFavor);
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
         let p = world.player_mut(actor).unwrap();

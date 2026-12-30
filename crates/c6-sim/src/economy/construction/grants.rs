@@ -96,16 +96,9 @@ pub(crate) fn grant_at_origin(
             ..Default::default()
         };
         agent.citizen = Some(crate::diplomacy::intelligence::citizen(world, owner, false));
-        let mut ctx = EvalContext::for_player(owner);
-        ctx.unit.target = Some(kind);
-        if promotion
-            || modifiers::has_flag(
-                rules,
-                world.state(),
-                c6_rules::RuleFlag::FreePromotion,
-                &ctx,
-            )
-        {
+        let mut ctx = Evaluation::for_player(rules, world.state(), owner);
+        ctx.target = Some(kind);
+        if promotion || ctx.has_flag(c6_rules::RuleFlag::FreePromotion) {
             agent.choices = crate::progression::choices::spy(world, owner, kind);
         }
         world.edit_spies(owner, |spies| {
@@ -140,19 +133,13 @@ pub(crate) fn grant_at_origin(
         ),
     };
     let extra_charges = if def.flags.can_improve {
-        let ctx = EvalContext::for_city(owner, city_id);
-        super::trained_builder_bonus(rules, world.state(), &ctx).max(0) as u8
+        let ctx = Evaluation::for_city(rules, world.state(), owner, city_id);
+        super::trained_builder_bonus(&ctx).max(0) as u8
     } else if def.flags.engineer {
-        let mut ctx = EvalContext::for_city(owner, city_id);
-        ctx.unit.target = Some(kind);
-        modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::City,
-            Channel::BuilderCharges,
-            &ctx,
-        )
-        .max(0) as u8
+        let mut ctx = Evaluation::for_city(rules, world.state(), owner, city_id);
+        ctx.target = Some(kind);
+        ctx.sum_i32(TargetKind::City, Channel::BuilderCharges)
+            .max(0) as u8
     } else {
         spread_bonus(rules, world.state(), city, def)
     };
@@ -330,11 +317,11 @@ fn spread_bonus(
     if !def.flags.can_spread_religion && !def.flags.requires_inquisition {
         return 0;
     }
-    let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.unit.target = Some(def.kind);
+    let mut ctx = Evaluation::for_city(r, s, city.owner, city.id);
+    ctx.target = Some(def.kind);
     [TargetKind::Player, TargetKind::City]
         .into_iter()
-        .map(|target| modifiers::sum_i32(r, s, target, Channel::SpreadCharges, &ctx))
+        .map(|target| ctx.sum_i32(target, Channel::SpreadCharges))
         .sum::<i32>()
         .max(0) as u8
 }

@@ -6,7 +6,7 @@ use c6_sim::state::{
     diplomacy::{Deal, Terms},
 };
 use c6_sim::{
-    modifiers::{EvalContext, sum_yields},
+    modifiers::Evaluation,
     progression::{culture, religion},
 };
 
@@ -38,13 +38,8 @@ fn check_counts(s: &GameState) {
             .iter()
             .map(|(_, c)| i32::from(c.followers(faith)))
             .sum::<i32>();
-        let income = sum_yields(
-            stock_rules(),
-            s,
-            TargetKind::Player,
-            Channel::YieldFlat,
-            &EvalContext::for_player(actor),
-        );
+        let income = Evaluation::for_player(stock_rules(), s, actor)
+            .sum_yields(TargetKind::Player, Channel::YieldFlat);
         assert_eq!(
             if actor == A {
                 income.culture

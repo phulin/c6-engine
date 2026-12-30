@@ -4,10 +4,7 @@ use super::shows::{band, found};
 use super::*;
 use crate::WorldMut;
 use crate::state::MomentKey;
-use crate::{
-    modifiers::{self, EvalContext},
-    progression::concerts,
-};
+use crate::{modifiers::Evaluation, progression::concerts};
 use c6_core::{BuildingKind, ImprovementKind, TechKind};
 use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
@@ -46,13 +43,8 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
             .count();
         assert_eq!(builders, usize::from(site == 2));
         for (city, pct) in [(capital, 0), (new, percent)] {
-            let y = modifiers::sum_yields(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::LocalYieldPercent,
-                &EvalContext::for_city(owner, city),
-            );
+            let y = Evaluation::for_city(r, w.state(), owner, city)
+                .sum_yields(TargetKind::City, Channel::LocalYieldPercent);
             assert_eq!(
                 [y.food, y.production, y.gold, y.science, y.culture, y.faith],
                 [pct; 6]
@@ -324,16 +316,10 @@ fn gotm_226_maya_observatories() {
         (eighth, 2353, 10, 50),
     ] {
         w.edit_city(city, |c| c.population = pop);
-        let mut ctx = EvalContext::for_city(owner, city);
-        ctx.plot.id = Some(PlotId::new(site));
+        let mut ctx = Evaluation::for_city(r, w.state(), owner, city);
+        ctx.plot = Some(PlotId::new(site));
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::BuildingYieldPercent,
-                &ctx
-            ),
+            ctx.sum_i32(TargetKind::City, Channel::BuildingYieldPercent),
             percent,
             "{site}"
         );
@@ -357,9 +343,9 @@ fn gotm_226_maya_observatories() {
         200
     );
     let tier = |s: &GameState| {
-        let mut ctx = EvalContext::for_city(owner, third);
-        ctx.plot.id = Some(site);
-        modifiers::sum_i32(r, s, TargetKind::City, Channel::BuildingYieldPercent, &ctx)
+        let mut ctx = Evaluation::for_city(r, s, owner, third);
+        ctx.plot = Some(site);
+        ctx.sum_i32(TargetKind::City, Channel::BuildingYieldPercent)
     };
     assert_eq!(tier(w.state()), 100);
     w.edit_city(third, |c| c.population = 14);

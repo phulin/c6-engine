@@ -11,12 +11,9 @@ pub(super) fn favor(w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
     if base == 0 {
         return;
     }
-    let bonus = crate::modifiers::sum_i32(
-        w.rules(),
-        w.state(),
+    let bonus = crate::modifiers::Evaluation::for_player(w.rules(), w.state(), actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::EmergencyFavorPercent,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
     let p = w.player_mut(actor).unwrap();
     p.change_diplomatic_favor(base * (100 + bonus) / 100);

@@ -1,6 +1,6 @@
 //! District adjacency before percentage modifiers. Each stock adjacency row
 //! divides and truncates separately (two mines, two mills, two districts...).
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::{DistrictKind, EntityId, PlotId, Yields};
 use c6_rules::{
@@ -36,21 +36,15 @@ pub(super) fn at_event(
     let unique = def.unique;
     let mut y = Yields::ZERO;
     if let Some(city) = b.city_owner(plot) {
-        let mut ctx = EvalContext::for_city(owner, city);
-        ctx.plot.id = Some(plot);
+        let mut ctx = Evaluation::for_city(rules, state, owner, city);
+        ctx.plot = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
-        ctx.city.production = Some(crate::state::ProductionItem::District {
+        ctx.production = Some(crate::state::ProductionItem::District {
             kind: district_kind,
             plot,
         });
-        y = modifiers::sum_yields(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::DistrictAdjacencyFlat,
-            &ctx,
-        );
+        y = ctx.sum_yields(TargetKind::City, Channel::DistrictAdjacencyFlat);
     }
     if let Some((amount, _)) = def.adjacent_district_culture {
         let count = b
@@ -160,15 +154,9 @@ pub(super) fn at_event(
                     + pools
                     + 2 * i32::from(landmark.is_some());
                 features += i32::from(b.feature(n) == Feature::Woods);
-                let mut ctx = EvalContext::for_player(owner);
-                ctx.plot.id = Some(n);
-                bonus += modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Plot,
-                    Channel::HolySiteAdjacency,
-                    &ctx,
-                );
+                let mut ctx = Evaluation::for_player(rules, state, owner);
+                ctx.plot = Some(n);
+                bonus += ctx.sum_i32(TargetKind::Plot, Channel::HolySiteAdjacency);
             }
             CommercialHub => bonus += 2 * pools,
             TheaterSquare => {

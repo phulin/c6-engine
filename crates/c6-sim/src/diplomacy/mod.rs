@@ -94,13 +94,8 @@ fn grant_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) 
     let rules = world.rules();
     let s = world.state();
     let bonus = |s: &GameState, channel| {
-        crate::modifiers::sum_i32(
-            rules,
-            s,
-            c6_rules::TargetKind::Player,
-            channel,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
+        crate::modifiers::Evaluation::for_player(rules, s, actor)
+            .sum_i32(c6_rules::TargetKind::Player, channel)
     };
     // XP2 changes the real delegation separately for each applicable
     // bonus. An earlier grant can change the rival, convert the capital
@@ -150,16 +145,12 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     let gov = rules.governments.get(p.government.index());
-    let bonus = crate::modifiers::sum_i32(
-        rules,
-        state,
+    let bonus = crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePerTurn,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
-    let ctx = crate::modifiers::EvalContext::for_player(actor);
-    let disabled =
-        crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::DisableInfluence, &ctx);
+    let ctx = crate::modifiers::Evaluation::for_player(rules, state, actor);
+    let disabled = ctx.has_flag(c6_rules::RuleFlag::DisableInfluence);
     let ally_bonus = state
         .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
         .map_or(0, |ally| {
@@ -179,12 +170,9 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
     let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus;
     // Monarchy also multiplies policy, building and alliance influence.
     // Keep the half point in the same hundredths account as the threshold.
-    let percent = crate::modifiers::sum_i32(
-        rules,
-        state,
+    let percent = ctx.sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePercent,
-        &ctx,
     );
     world.player_mut(actor).unwrap().influence_points += points * (100 + percent);
     check_envoys(world, actor);
@@ -236,12 +224,9 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                 continue;
             }
             let (causer, holder) = if net > 0 { (a, b) } else { (b, a) };
-            if crate::modifiers::has_flag(
-                rules,
-                s,
-                c6_rules::RuleFlag::DisableGrievanceDecay,
-                &crate::modifiers::EvalContext::for_player(causer),
-            ) {
+            if crate::modifiers::Evaluation::for_player(rules, s, causer)
+                .has_flag(c6_rules::RuleFlag::DisableGrievanceDecay)
+            {
                 continue;
             }
             let occupation = |owner, founder| {
@@ -288,14 +273,11 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     let gov = rules.governments.get(p.government.index());
-    let ctx = crate::modifiers::EvalContext::for_player(actor);
+    let ctx = crate::modifiers::Evaluation::for_player(rules, state, actor);
     let government_favor = gov.filter(|_| p.anarchy.is_none()).map_or(0, |g| {
-        let per_slot = crate::modifiers::sum_i32(
-            rules,
-            state,
+        let per_slot = ctx.sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::FavorPerWildcard,
-            &ctx,
         );
         if per_slot <= 0 {
             return g.favor;
@@ -311,31 +293,22 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
             other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)
         })
         .count();
-    let favor = 1 + crate::modifiers::sum_i32(
-        rules,
-        state,
+    let favor = 1 + crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::FavorPerSuzerainty,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
     let extra = missions::favor(rules, state, actor)
         + crate::progression::culture::tourism_favor(rules, state, actor)
-        + crate::modifiers::sum_i32(
-            rules,
-            state,
+        + ctx.sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::DiplomaticFavor,
-            &ctx,
         )
         + p.cities
             .iter()
             .map(|&city| {
-                crate::modifiers::sum_i32(
-                    rules,
-                    state,
+                crate::modifiers::Evaluation::for_city(rules, state, actor, city).sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::DiplomaticFavor,
-                    &crate::modifiers::EvalContext::for_city(actor, city),
                 )
             })
             .sum::<i32>();

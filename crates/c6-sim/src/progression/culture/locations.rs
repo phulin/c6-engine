@@ -62,7 +62,7 @@ pub(super) fn districts(
     holy: i32,
     records: &mut Records,
 ) -> (i32, Option<(c6_rules::Era, i32)>) {
-    let ctx = EvalContext::for_city(city.owner, city.id);
+    let ctx = Evaluation::for_city(r, s, city.owner, city.id);
     let mut total = 0;
     let mut changes = Vec::<(PlotId, i32)>::new();
     let mut coastal_bonus = 0;
@@ -91,8 +91,7 @@ pub(super) fn districts(
             changes.push((plot, value));
         }
     };
-    for m in modifiers::Evaluation::new(r, s, &ctx).matching(TargetKind::City, Channel::TourismFlat)
-    {
+    for m in ctx.matching(TargetKind::City, Channel::TourismFlat) {
         let value = match m.def.op {
             ModifierOp::Add(n) => n,
             ModifierOp::PerCoastalWonder(n) => {

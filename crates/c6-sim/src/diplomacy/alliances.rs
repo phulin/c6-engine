@@ -3,10 +3,7 @@
 use super::deals::treaty_duration;
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind};
-use crate::{
-    modifiers::{self, EvalContext},
-    progression,
-};
+use crate::{modifiers::Evaluation, progression};
 use c6_core::PlayerId;
 use c6_rules::{Alliance, Channel, CompiledRules, TargetKind};
 
@@ -23,15 +20,7 @@ pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: Pla
     let bonus = |channel| {
         [a, b]
             .into_iter()
-            .map(|id| {
-                modifiers::sum_i32(
-                    rules,
-                    s,
-                    TargetKind::Player,
-                    channel,
-                    &EvalContext::for_player(id),
-                )
-            })
+            .map(|id| Evaluation::for_player(rules, s, id).sum_i32(TargetKind::Player, channel))
             .sum::<i32>()
     };
     let routes = i32::from(has_route(s, a, b)) + i32::from(has_route(s, b, a));

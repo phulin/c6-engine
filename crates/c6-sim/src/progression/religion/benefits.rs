@@ -29,13 +29,7 @@ pub(super) fn player_bonus(
     actor: PlayerId,
     ch: Channel,
 ) -> i32 {
-    modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        ch,
-        &EvalContext::for_player(actor),
-    )
+    Evaluation::for_player(rules, state, actor).sum_i32(TargetKind::Player, ch)
 }
 
 /// The empire vote precedes the new city's addition and may select
@@ -47,13 +41,9 @@ pub(crate) fn colonial_religion(
 ) -> Option<ReligionId> {
     let rel = crate::progression::culture::majority_religion(s, s.players().get(owner)?)?;
     let founder = s.religions().get(rel)?.founder;
-    modifiers::has_flag(
-        rules,
-        s,
-        c6_rules::RuleFlag::ConvertNewCities,
-        &EvalContext::for_player(founder),
-    )
-    .then_some(rel)
+    Evaluation::for_player(rules, s, founder)
+        .has_flag(c6_rules::RuleFlag::ConvertNewCities)
+        .then_some(rel)
 }
 
 /// Vatican City uses the same range and protection as a theological victory,
@@ -317,16 +307,10 @@ pub fn building_cost(
     }
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
-    let mut ctx = EvalContext::for_city(actor, city);
-    ctx.city.production = Some(ProductionItem::Building(building));
+    let mut ctx = Evaluation::for_city(rules, state, actor, city);
+    ctx.production = Some(ProductionItem::Building(building));
     let role = rules.district(b.district).role;
-    let mut discount = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::FaithPurchaseDiscount,
-        &ctx,
-    );
+    let mut discount = ctx.sum_i32(TargetKind::City, Channel::FaithPurchaseDiscount);
     if b.worship {
         // An invested worship building can outlive its enabling majority.
         // Gold::GetBuildingPurchaseCost checks that majority independently.
@@ -346,7 +330,7 @@ pub fn building_cost(
         if b.outer_defense_hp > 0 {
             discount += 50;
         }
-    } else if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithBuilding, &ctx) {
+    } else if !ctx.has_flag(c6_rules::RuleFlag::FaithBuilding) {
         return Err("faith purchase unavailable");
     }
     // Purchases use definition cost, even for variable-cost Flood Barriers.

@@ -2,10 +2,7 @@ use super::*;
 use c6_core::{BuildingKind, DistrictKind, TechKind, UnitKind};
 use c6_rules::{Channel, GovernorKind as G, Leader, TargetKind, WorkKind};
 use c6_sim::state::works::{Slot, Venue, Work};
-use c6_sim::{
-    modifiers::{self, EvalContext},
-    movement,
-};
+use c6_sim::{modifiers::Evaluation, movement};
 
 fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
@@ -129,15 +126,8 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     let posts = &s.players().get(B).unwrap().governor_assignments;
     assert!(!posts.contains(&old) && p.governor_assignments.contains(&new));
     assert_eq!(s.players().get(C).unwrap().original_capital, minor);
-    let floor = |city| {
-        modifiers::sum_i32(
-            r,
-            s,
-            TargetKind::City,
-            Channel::LoyaltyFloor,
-            &EvalContext::for_city(A, city),
-        )
-    };
+    let floor =
+        |city| Evaluation::for_city(r, s, A, city).sum_i32(TargetKind::City, Channel::LoyaltyFloor);
     assert_eq!((floor(old), floor(new)), (0, 100));
     assert!(economy::can_produce(r, s, new, item).is_err());
     assert!(economy::can_produce(r, s, third, item).is_ok());

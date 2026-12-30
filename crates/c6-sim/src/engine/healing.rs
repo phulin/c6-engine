@@ -1,7 +1,7 @@
 //! End-of-round healing. Religious units use a separate health modifier
 //! group and never inherit ordinary unit auras or territory base rates.
 use crate::economy;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::movement::borders::{Territory, territory};
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlotId};
@@ -75,11 +75,11 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
             if !district.completed || r.district(district.kind).role != DistrictRole::HolySite {
                 return None;
             }
-            let mut ctx = EvalContext::for_city(city.owner, district.city);
-            ctx.plot.id = Some(plot);
+            let mut ctx = Evaluation::for_city(r, s, city.owner, district.city);
+            ctx.plot = Some(plot);
             // Holy Waters attaches to each eligible Holy Site and affects all
             // religious units nearby. The district base rate only helps its owner.
-            aura += modifiers::sum_i32(r, s, TargetKind::City, Channel::Healing, &ctx);
+            aura += ctx.sum_i32(TargetKind::City, Channel::Healing);
             if city.owner != u.owner {
                 return None;
             }
@@ -142,13 +142,8 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
                 .city_owner(u.plot)
                 .filter(|_| b.owner(u.plot) == Some(u.owner))
                 .map_or(0, |city| {
-                    modifiers::sum_i32(
-                        r,
-                        s,
-                        TargetKind::City,
-                        Channel::FriendlyNavalHealing,
-                        &EvalContext::for_city(u.owner, city),
-                    )
+                    Evaluation::for_city(r, s, u.owner, city)
+                        .sum_i32(TargetKind::City, Channel::FriendlyNavalHealing)
                 });
             20 + bonus as i16
         }

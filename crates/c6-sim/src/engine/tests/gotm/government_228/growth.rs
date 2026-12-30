@@ -209,9 +209,9 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         let stored = i64::from(num(&growth["food"]));
         let threshold = i64::from(economy::food_threshold_hundredths(c.population)) * 256 / 100;
         assert!(stored < threshold);
-        let ctx = EvalContext::for_city(c.owner, id);
+        let ctx = Evaluation::for_city(r, s, c.owner, id);
         assert_eq!(
-            modifiers::sum_i32(r, s, TargetKind::City, Channel::Housing, &ctx),
+            ctx.sum_i32(TargetKind::City, Channel::Housing),
             growth["building_housing"],
             "{}",
             row["plot"]
@@ -293,13 +293,8 @@ pub(super) fn borders(d: &Value, s: &GameState) {
         let meter = &row["border"];
         assert_eq!(c.plots_acquired, meter["acquired"], "{center}");
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                s,
-                TargetKind::City,
-                Channel::BorderGrowthPercent,
-                &EvalContext::for_city(c.owner, id)
-            ),
+            Evaluation::for_city(r, s, c.owner, id)
+                .sum_i32(TargetKind::City, Channel::BorderGrowthPercent),
             meter["bonus"]
         );
         let preview = meter["preview"].as_u64().map(|q| PlotId::new(q as u32));

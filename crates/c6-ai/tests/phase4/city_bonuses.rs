@@ -2,10 +2,7 @@ use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, WonderKind};
 use c6_rules::{Alliance, Channel, CityState, GreatPersonClass as GP, TargetKind};
-use c6_sim::{
-    modifiers::{self, EvalContext},
-    progression::great_people::settle_great_people,
-};
+use c6_sim::{modifiers::Evaluation, progression::great_people::settle_great_people};
 
 fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.set_met(A, pid);
@@ -13,14 +10,9 @@ fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.add_envoys(A, pid, 3);
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
-    modifiers::sum_yields(
-        stock_rules(),
-        w.state(),
-        TargetKind::City,
-        Channel::LocalYieldPercent,
-        &EvalContext::for_city(A, city),
-    )
-    .science
+    Evaluation::for_city(stock_rules(), w.state(), A, city)
+        .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+        .science
 }
 
 #[test]
@@ -106,15 +98,9 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
             );
         }
         let pct = |w: &WorldMut<'_>, x| {
-            let mut ctx = EvalContext::for_city(A, home);
-            ctx.plot.id = Some(plot(x));
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::DistrictAdjacencyPercent,
-                &ctx,
-            )
+            let mut ctx = Evaluation::for_city(r, w.state(), A, home);
+            ctx.plot = Some(plot(x));
+            ctx.sum_i32(TargetKind::City, Channel::DistrictAdjacencyPercent)
         };
         assert_eq!(pct(w, 3), 0);
         super::pacts::agreement(w, A, B, Some(Alliance::Military));
@@ -249,14 +235,9 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         let city = found(w, A, 4);
         let other = found(w, A, 14);
         let production = |w: &WorldMut<'_>, city| {
-            modifiers::sum_yields(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::YieldFlat,
-                &EvalContext::for_city(A, city),
-            )
-            .production
+            Evaluation::for_city(r, w.state(), A, city)
+                .sum_yields(TargetKind::City, Channel::YieldFlat)
+                .production
         };
         let before = production(w, city);
         let outside = production(w, other);

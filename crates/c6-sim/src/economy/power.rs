@@ -180,13 +180,8 @@ pub fn free_power(
         .map(|p| renewable_at(rules, state, c, p, bonus))
         .sum::<i32>();
     let local = renewable
-        + crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::CityPower,
-            &crate::modifiers::EvalContext::for_city(actor, city),
-        );
+        + crate::modifiers::Evaluation::for_city(rules, state, actor, city)
+            .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::CityPower);
     local * (100 + free_power_bonus(rules, state, c)) / 100
 }
 
@@ -223,12 +218,7 @@ pub(crate) fn posting_change<T>(
                 .any(|m| {
                     matches!(m.source, ModifierSource::Building(_))
                         && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
-                        && crate::modifiers::Evaluation::new(
-                            r,
-                            s,
-                            &crate::modifiers::EvalContext::for_city(actor, city),
-                        )
-                        .active(m)
+                        && crate::modifiers::Evaluation::for_city(r, s, actor, city).active(m)
                 })
         };
         (improvement || building()).then_some(city)
@@ -292,14 +282,12 @@ fn renewable_at(
 }
 
 fn free_power_bonus(r: &CompiledRules, s: &crate::state::GameState, c: &crate::state::City) -> i32 {
-    crate::modifiers::sum_i32(
-        r,
-        s,
-        c6_rules::TargetKind::City,
-        c6_rules::Channel::FreePowerPercent,
-        &crate::modifiers::EvalContext::for_city(c.owner, c.id),
-    )
-    .max(0)
+    crate::modifiers::Evaluation::for_city(r, s, c.owner, c.id)
+        .sum_i32(
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::FreePowerPercent,
+        )
+        .max(0)
 }
 
 /// GetFreePowerAtPlot only exposes sources when free power is amplified.
@@ -310,7 +298,7 @@ pub fn free_power_at_plot(
     s: &crate::state::GameState,
     plot: c6_core::PlotId,
 ) -> i32 {
-    use crate::modifiers::{self, EvalContext};
+    use crate::modifiers::Evaluation;
     use c6_rules::{Channel, ModifierSource, TargetKind};
     let Some(city) = s.board().city_owner(plot).and_then(|id| s.cities().get(id)) else {
         return 0;
@@ -326,12 +314,9 @@ pub fn free_power_at_plot(
         renewable_at(r, s, city, plot, renewable_bonus(player, city.id))
     } else if plot == city.plot || s.board().district(plot).is_some() {
         let mut amount = 0;
-        modifiers::scalar_contributions(
-            r,
-            s,
+        Evaluation::for_city(r, s, city.owner, city.id).scalar_contributions(
             TargetKind::City,
             Channel::CityPower,
-            &EvalContext::for_city(city.owner, city.id),
             |m, n| {
                 let location = match m.source {
                     ModifierSource::Building(k) => city.building_plot(k),

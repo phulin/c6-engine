@@ -1,7 +1,7 @@
 //! Regional effects use distance from the source district to the recipient
 //! city center. Power is checked in the source city. Yield bonuses attached
 //! to a particular building apply only in its host city.
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{City, District, GameState};
 use c6_core::Yields;
 use c6_rules::{
@@ -121,13 +121,8 @@ pub(super) fn output(
     if regional.powered_yields.production > 0 && powered {
         y += regional.powered_yields;
         y.production += 100
-            * modifiers::sum_i32(
-                r,
-                s,
-                TargetKind::City,
-                Channel::PoweredRegionalProduction,
-                &EvalContext::for_city(dest.owner, dest.id),
-            );
+            * Evaluation::for_city(r, s, dest.owner, dest.id)
+                .sum_i32(TargetKind::City, Channel::PoweredRegionalProduction);
     }
     if local {
         y += super::yields::buildings::local_changes(r, s, dest, b);

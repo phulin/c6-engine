@@ -38,7 +38,7 @@ pub use pressure::{city_pressure_q8, settle_pressure};
 
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
 use c6_core::{BeliefId, CityId, EntityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
@@ -427,14 +427,11 @@ pub fn founding_site(
             && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
     });
     let wonder = state.board().wonder(u.plot).is_some_and(|kind| {
-        let ctx = EvalContext::for_city(actor, city_id);
+        let ctx = Evaluation::for_city(rules, state, actor, city_id);
         rules
             .modifiers
             .flags(p.leader, c6_rules::RuleFlag::ProphetSite)
-            .any(|m| {
-                m.source == c6_rules::ModifierSource::Wonder(kind)
-                    && modifiers::Evaluation::new(rules, state, &ctx).active(m)
-            })
+            .any(|m| m.source == c6_rules::ModifierSource::Wonder(kind) && ctx.active(m))
     });
     if !site && !wonder {
         return Err("prophet must stand on a completed intact founding site");
@@ -450,12 +447,8 @@ fn has_holy_site(rules: &CompiledRules, state: &GameState, city_id: CityId) -> b
         state.districts().get(id).is_some_and(|d| {
             d.completed && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
         })
-    }) || modifiers::has_flag(
-        rules,
-        state,
-        c6_rules::RuleFlag::ProphetSite,
-        &EvalContext::for_city(city.owner, city_id),
-    )
+    }) || Evaluation::for_city(rules, state, city.owner, city_id)
+        .has_flag(c6_rules::RuleFlag::ProphetSite)
 }
 
 pub fn apply_found_religion(
@@ -609,13 +602,8 @@ pub fn inquisition_cost(
     {
         return Err("cannot launch inquisition");
     }
-    let cost = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::InquisitionCharges,
-        &EvalContext::for_player(actor),
-    ) as u8;
+    let cost = Evaluation::for_player(rules, state, actor)
+        .sum_i32(TargetKind::Player, Channel::InquisitionCharges) as u8;
     if cost == 0 && u.charges < def.charges {
         return Err("apostle needs full base charges");
     }

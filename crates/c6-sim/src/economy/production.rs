@@ -2,7 +2,7 @@
 use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{City, GameState, ProductionItem};
 use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
@@ -66,14 +66,10 @@ fn building_factor(
     city: &City,
     kind: c6_core::BuildingKind,
 ) -> i64 {
-    let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.city.production = Some(ProductionItem::Building(kind));
-    ONE + i64::from(modifiers::production_bonus_q8(
-        rules,
-        state,
-        Channel::BuildingProductionPercent,
-        &ctx,
-    )) + ONE * super::congress::plant_percent(state, kind) / 100
+    let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
+    ctx.production = Some(ProductionItem::Building(kind));
+    ONE + i64::from(ctx.production_bonus_q8(Channel::BuildingProductionPercent))
+        + ONE * super::congress::plant_percent(state, kind) / 100
 }
 
 fn zoning_plot(state: &GameState, item: ProductionItem) -> Option<PlotId> {
@@ -99,11 +95,10 @@ fn production_scale(
     item: ProductionItem,
     calculation: Calculation,
 ) -> i64 {
-    let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.city.production = Some(item);
-    ctx.unit.target = item.unit();
-    let factor =
-        |channel| ONE + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx));
+    let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
+    ctx.production = Some(item);
+    ctx.target = item.unit();
+    let factor = |channel| ONE + i64::from(ctx.production_bonus_q8(channel));
     let mut scale = ONE;
     let channel = match item {
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
@@ -146,12 +141,7 @@ fn production_scale(
                     // the two increments in a top-tier (40%) award.
                     scale += 51 * i64::from(p.competition_rewards.space_production) / 20;
                 }
-                scale += i64::from(modifiers::production_bonus_q8(
-                    rules,
-                    state,
-                    Channel::SpaceProductionPercent,
-                    &ctx,
-                ));
+                scale += i64::from(ctx.production_bonus_q8(Channel::SpaceProductionPercent));
             }
             Channel::ProjectProductionPercent
         }
@@ -176,8 +166,7 @@ fn production_scale(
                 _ => false,
             }
         }
-        for m in modifiers::Evaluation::new(rules, state, &ctx).matching(TargetKind::City, channel)
-        {
+        for m in ctx.matching(TargetKind::City, channel) {
             let ModifierOp::AddPercent(pct) = m.def.op else {
                 continue;
             };
@@ -195,7 +184,7 @@ fn production_scale(
     // factor on investment only. GetTurnsLeft uses the city's modifiers.
     let government =
         if calculation == Calculation::Invest && !matches!(item, ProductionItem::Project(_)) {
-            let pct = modifiers::sum_i32(rules, state, c6_rules::TargetKind::Player, channel, &ctx);
+            let pct = ctx.sum_i32(c6_rules::TargetKind::Player, channel);
             ONE + i64::from(pct) * ONE / 100
         } else {
             ONE

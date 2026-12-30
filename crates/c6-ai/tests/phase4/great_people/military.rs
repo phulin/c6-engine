@@ -6,7 +6,7 @@ use c6_sim::{CityOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_sim::{
     combat,
     diplomacy::loyalty,
-    modifiers::{self, EvalContext},
+    modifiers::{self, Evaluation},
     movement,
     progression::{self, works},
 };
@@ -56,15 +56,9 @@ fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
 }
 
 fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
-    let mut ctx = EvalContext::for_city(A, city);
-    ctx.unit.target = Some(k);
-    modifiers::sum_i32(
-        stock_rules(),
-        sim.state(),
-        TargetKind::City,
-        Channel::UnitProductionPercent,
-        &ctx,
-    )
+    let mut ctx = Evaluation::for_city(stock_rules(), sim.state(), A, city);
+    ctx.target = Some(k);
+    ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }
 
 #[test]
@@ -516,16 +510,10 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let (mut sim, _, gp) = recruit("joaquim_marques_lisboa", |_, _| {});
     activate(&mut sim, gp);
     for home in [false, true] {
-        let mut ctx = EvalContext::for_player(A);
-        ctx.plot.friendly = Some(home);
+        let mut ctx = Evaluation::for_player(r, sim.state(), A);
+        ctx.friendly = Some(home);
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                sim.state(),
-                TargetKind::Player,
-                Channel::WearinessPercent,
-                &ctx
-            ),
+            ctx.sum_i32(TargetKind::Player, Channel::WearinessPercent),
             -25
         );
     }

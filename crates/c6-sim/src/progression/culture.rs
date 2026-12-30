@@ -3,7 +3,7 @@
 mod lens;
 mod locations;
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, Player, PlayerKind, Victory, VictoryKind};
 use c6_core::Q8;
 use c6_core::{BitMask64, PlayerId, ReligionId};
@@ -28,13 +28,7 @@ struct CityTourism {
 }
 
 fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i32 {
-    modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        channel,
-        &EvalContext::for_player(id),
-    )
+    Evaluation::for_player(r, s, id).sum_i32(TargetKind::Player, channel)
 }
 
 pub(super) fn religious_tourism_bonus(
@@ -42,13 +36,8 @@ pub(super) fn religious_tourism_bonus(
     s: &GameState,
     city: &crate::state::City,
 ) -> i32 {
-    modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::City,
-        Channel::ReligiousTourismPercent,
-        &EvalContext::for_city(city.owner, city.id),
-    )
+    Evaluation::for_city(r, s, city.owner, city.id)
+        .sum_i32(TargetKind::City, Channel::ReligiousTourismPercent)
 }
 
 fn wonder_tourism(
@@ -59,13 +48,8 @@ fn wonder_tourism(
     kind: c6_core::WonderKind,
 ) -> i32 {
     let base = 2 + (player.era as i32 - r.wonder(kind).era as i32).max(0);
-    let extra = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::City,
-        Channel::WonderTourismPercent,
-        &EvalContext::for_city(player.id, id),
-    );
+    let extra = Evaluation::for_city(r, s, player.id, id)
+        .sum_i32(TargetKind::City, Channel::WonderTourismPercent);
     base * (100 + extra) / 100
 }
 
@@ -95,15 +79,8 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         }
         by_city[city.index()] += amount;
     };
-    let local = |id, channel| {
-        modifiers::sum_i32(
-            r,
-            s,
-            TargetKind::City,
-            channel,
-            &EvalContext::for_city(actor, id),
-        )
-    };
+    let local =
+        |id, channel| Evaluation::for_city(r, s, actor, id).sum_i32(TargetKind::City, channel);
     for park in s.parks() {
         // Parks are stored north-first here, XP2 identifies them by the southern tile.
         let plot = park.plots[3];
@@ -171,13 +148,8 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
                 .records
                 .collection(s, city, crate::state::works::Venue::Wonder(kind), value);
         }
-        let green = modifiers::sum_i32(
-            r,
-            s,
-            TargetKind::City,
-            Channel::GreenEnergyTourismPercent,
-            &EvalContext::for_city(actor, id),
-        );
+        let green = Evaluation::for_city(r, s, actor, id)
+            .sum_i32(TargetKind::City, Channel::GreenEnergyTourismPercent);
         if green > 0 {
             regular += green * crate::economy::power::free_power(r, s, city).max(0) / 100;
         }
@@ -234,7 +206,7 @@ fn improvement_value(
     r: &CompiledRules,
     s: &GameState,
     player: &Player,
-    ctx: EvalContext,
+    ctx: Evaluation,
     plot: c6_core::PlotId,
     kind: c6_core::ImprovementKind,
     multiplier: &mut Option<i32>,
@@ -250,7 +222,7 @@ fn improvement_value(
     {
         return None;
     }
-    let local = |channel| modifiers::sum_i32(r, s, TargetKind::City, channel, &ctx);
+    let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let mut value = improvement_tourism_source(r, s, plot, kind);
     if def.seaside_resort {
         value = value * (100 + local(Channel::ResortTourismPercent)) / 100;
@@ -269,8 +241,8 @@ fn tile_tourism(
     records: &mut locations::Records,
 ) -> i32 {
     let b = s.board();
-    let ctx = EvalContext::for_city(player.id, city.id);
-    let local = |channel| modifiers::sum_i32(r, s, TargetKind::City, channel, &ctx);
+    let ctx = Evaluation::for_city(r, s, player.id, city.id);
+    let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let per_feature = local(Channel::TourismPerFeature).max(0);
     let mut amount = 0;
     let mut multiplier = None;
@@ -463,12 +435,7 @@ fn current_rates<T>(
     };
     let out = output(r, s, p, false);
     let protected = out.religious
-        && modifiers::has_flag(
-            r,
-            s,
-            RuleFlag::ProtectReligiousTourism,
-            &EvalContext::for_player(actor),
-        );
+        && Evaluation::for_player(r, s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
     rivals(s, actor)
         .filter_map(|other| {
             let source = other.id;
@@ -716,12 +683,7 @@ fn apply_output(
         return;
     }
     let protected = out.religious
-        && modifiers::has_flag(
-            r,
-            s,
-            RuleFlag::ProtectReligiousTourism,
-            &EvalContext::for_player(actor),
-        );
+        && Evaluation::for_player(r, s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
     let mut targets = BitMask64::EMPTY;
     for other in rivals(s, actor) {
         targets.insert(other.id.index());

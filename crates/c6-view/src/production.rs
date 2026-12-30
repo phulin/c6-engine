@@ -339,13 +339,10 @@ impl<'a> PlayerView<'a> {
         ))
     }
     pub fn unit_maintenance_discount(&self) -> i32 {
-        use c6_sim::modifiers::{EvalContext, sum_i32};
-        sum_i32(
-            self.rules(),
-            self.world.state(),
+        use c6_sim::modifiers::Evaluation;
+        Evaluation::for_player(self.rules(), self.world.state(), self.actor).sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::MaintenanceDiscount,
-            &EvalContext::for_player(self.actor),
         )
     }
     pub fn coastal_city(&self, city: CityId) -> bool {
@@ -825,7 +822,7 @@ impl<'a> PlayerView<'a> {
         city: CityId,
         effect: Option<(c6_core::BuildingKind, usize)>,
     ) -> Option<i32> {
-        use c6_sim::modifiers::{self, EvalContext};
+        use c6_sim::modifiers::Evaluation;
         self.own_city(city)?;
         let predicate = if let Some((kind, index)) = effect {
             if !self.rules().content.building_enabled(kind) {
@@ -840,7 +837,7 @@ impl<'a> PlayerView<'a> {
             None
         };
         let board = self.world.board();
-        let mut ctx = EvalContext::for_city(self.actor, city);
+        let mut ctx = Evaluation::for_city(self.rules(), self.world.state(), self.actor, city);
         Some(
             self.city_radius(city)
                 .filter(|&p| {
@@ -850,11 +847,8 @@ impl<'a> PlayerView<'a> {
                     {
                         return false;
                     }
-                    ctx.plot.id = Some(p);
-                    predicate.is_none_or(|test| {
-                        modifiers::Evaluation::new(self.rules(), self.world.state(), &ctx)
-                            .matches(test)
-                    })
+                    ctx.plot = Some(p);
+                    predicate.is_none_or(|test| ctx.matches(test))
                 })
                 .count() as i32,
         )

@@ -5,7 +5,7 @@ use crate::economy::actions::{self, PillageTarget};
 use crate::{
     SimRuntime,
     combat::{CombatTarget, strength},
-    modifiers::EvalContext,
+    modifiers::Evaluation,
 };
 use c6_core::EntityId;
 use c6_rules::{AttackMode, FormationClass, MilitaryFormation, TargetKind};
@@ -334,13 +334,8 @@ pub(in crate::combat) fn support_bonus(
             .is_some_and(|c| c.owner == defender.owner)
     {
         bonus = 256
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::AntiAirStrength,
-                &EvalContext::for_city(defender.owner, city),
-            );
+            * Evaluation::for_city(rules, state, defender.owner, city)
+                .sum_i32(TargetKind::City, Channel::AntiAirStrength);
     }
     let value = |u: &Unit| {
         if u.owner != defender.owner

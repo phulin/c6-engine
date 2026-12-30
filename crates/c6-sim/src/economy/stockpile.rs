@@ -3,7 +3,7 @@
 use super::construction::OrderCheck;
 use crate::WorldMut;
 use crate::climate::{Usage, consume};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
@@ -242,13 +242,8 @@ pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i3
             .cities
             .iter()
             .map(|&id| {
-                modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::City,
-                    Channel::StockpileCapacity,
-                    &EvalContext::for_city(player.id, id),
-                )
+                Evaluation::for_city(rules, state, player.id, id)
+                    .sum_i32(TargetKind::City, Channel::StockpileCapacity)
             })
             .sum::<i32>()
 }
@@ -477,9 +472,7 @@ fn with_grants(
         let mut improved = c6_core::BitMask64::EMPTY;
         for &city in &player.cities {
             improved.0 |= modifiers::improved_types(
-                rules,
-                state,
-                &EvalContext::for_city(actor, city),
+                &Evaluation::for_city(rules, state, actor, city),
                 Some(ResourceClass::Strategic),
             )
             .0;
@@ -493,7 +486,7 @@ fn with_grants(
             }
         }
     }
-    for m in modifiers::Evaluation::new(rules, state, &EvalContext::for_player(actor))
+    for m in Evaluation::for_player(rules, state, actor)
         .matching(TargetKind::Player, Channel::FreeResource)
     {
         if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
@@ -501,10 +494,8 @@ fn with_grants(
         }
     }
     for &cid in &player.cities {
-        let ctx = EvalContext::for_city(actor, cid);
-        for m in modifiers::Evaluation::new(rules, state, &ctx)
-            .matching(TargetKind::City, Channel::FreeResource)
-        {
+        let ctx = Evaluation::for_city(rules, state, actor, cid);
+        for m in ctx.matching(TargetKind::City, Channel::FreeResource) {
             if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
                 gains[res.index()] += n;
             }
@@ -525,14 +516,9 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
         };
         // Each extracting plot receives the city's entire accumulation
         // modifier, including Defense Logistics and strategic diversity.
-        let local = modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::ResourceExtraction,
-            &EvalContext::for_city(actor, cid),
-        )
-        .max(0);
+        let local = Evaluation::for_city(rules, state, actor, cid)
+            .sum_i32(TargetKind::City, Channel::ResourceExtraction)
+            .max(0);
         for &plot in &c.territory {
             let Some(res) = b.resource(plot) else {
                 continue;
@@ -554,15 +540,9 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 || b.wonder(plot).is_some()
                 || b.wonder_site(plot).is_some_and(|site| site.city == cid)
             {
-                let mut ctx = EvalContext::for_city(actor, cid);
-                ctx.plot.id = Some(plot);
-                let bonus = modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Plot,
-                    Channel::ResourceExtraction,
-                    &ctx,
-                );
+                let mut ctx = Evaluation::for_city(rules, state, actor, cid);
+                ctx.plot = Some(plot);
+                let bonus = ctx.sum_i32(TargetKind::Plot, Channel::ResourceExtraction);
                 let rewards = player.competition_rewards;
                 let prize = if rewards.university_accumulation + rewards.lab_accumulation > 0 {
                     c.buildings

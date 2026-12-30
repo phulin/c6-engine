@@ -1,7 +1,7 @@
 //! Recurring yields, housing, amenities, district adjacency and citizen assignment.
 
 use super::trade;
-use crate::modifiers::{self, EvalContext, PlotSources};
+use crate::modifiers::{self, Evaluation, PlotSources};
 use crate::state::GameState;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
@@ -235,11 +235,11 @@ fn tile<const NATURAL: bool>(
     // CityPlots creates the plot yield effect on acquisition. A prospective
     // owner cannot apply their plot modifiers to a border candidate.
     if !NATURAL && let Some(player) = b.owner(plot) {
-        let mut ctx = EvalContext::for_player(player);
-        ctx.plot.id = Some(plot);
+        let mut ctx = Evaluation::for_player(rules, state, player);
+        ctx.plot = Some(plot);
         y += match sources {
-            Some(rows) => rows.sum(rules, state, &ctx),
-            None => modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx),
+            Some(rows) => rows.sum(&ctx),
+            None => ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat),
         };
     }
     if crate::disasters::drought_penalty(rules, state, plot) {
@@ -379,8 +379,8 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
         }
     }
     // Declarative modifiers (governments, policies, wonders).
-    let ctx = EvalContext::for_city(city.owner, city_id);
-    hundredths += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Housing, &ctx) * 100;
+    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    hundredths += ctx.sum_i32(TargetKind::City, Channel::Housing) * 100;
 
     hundredths.max(0) / 100
 }
@@ -560,9 +560,7 @@ pub(super) fn forecast_output(
 }
 
 fn production_kind_percent(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &EvalContext,
+    ctx: &Evaluation,
     order: Option<crate::state::ProductionItem>,
     kilwa_q8: i32,
 ) -> i32 {
@@ -570,8 +568,7 @@ fn production_kind_percent(
     // once. DoBuilds omits these modifiers for the overflow cap.
     let mut bonus = kilwa_q8;
     if order.and_then(crate::state::ProductionItem::unit).is_some() {
-        bonus +=
-            modifiers::production_bonus_q8(rules, state, Channel::CityUnitProductionPercent, ctx);
+        bonus += ctx.production_bonus_q8(Channel::CityUnitProductionPercent);
     }
     (bonus * 100 + 128) >> 8
 }
@@ -630,8 +627,8 @@ pub(super) fn opening_for_workers(
         if let Some(d) = state.districts().get(did)
             && d.completed
         {
-            let mut ctx = EvalContext::for_city(city.owner, city_id);
-            ctx.plot.id = Some(d.plot);
+            let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+            ctx.plot = Some(d.plot);
             let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
             } else {
@@ -639,7 +636,7 @@ pub(super) fn opening_for_workers(
             };
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
-            let boost = buildings::policy_percent(rules, state, ctx, role, raw);
+            let boost = buildings::policy_percent(ctx, role, raw);
             if boost != 0 {
                 for bi in city
                     .buildings
@@ -685,42 +682,27 @@ pub(super) fn opening_for_workers(
     let routes = trade::city_income(rules, state, city_id);
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
-    let ctx = EvalContext::for_city(city.owner, city_id);
+    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
     y += batch.sum(TargetKind::City, Channel::YieldFlat, &ctx);
     if specialties > 0 {
-        y.faith += 100
-            * specialties
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::FaithPerDistrict,
-                &ctx,
-            );
+        y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
     }
 
     let order = item.or_else(|| city.active_order().map(|o| o.item));
     let (envoys, kilwa, kilwa_q8) = batch.envoy_yields(city, order);
     let production = y.production;
     y += envoys;
-    let extra = modifiers::sum_yields(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::LocalYieldPercent,
-        &ctx,
-    );
+    let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     // XP2 combines local, production-kind, happiness and loyalty modifiers
     // in one attribute, then clamps the combined percentage once.
     let amenities = city_net_amenities(rules, state, city_id);
     let amenity_pct = happiness_yield(city, amenities);
-    let non_food_pct = amenity_pct
-        + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx);
+    let non_food_pct = amenity_pct + ctx.sum_i32(TargetKind::City, Channel::YieldPercent);
     let overflow_cap_q8 = rate(
         ticks(production) + i64::from(routes.production),
         extra.production + non_food_pct,
     );
-    let kind_pct = production_kind_percent(rules, state, &ctx, order, kilwa_q8);
+    let kind_pct = production_kind_percent(&ctx, order, kilwa_q8);
     let extra = extra + kilwa;
     let production_q8 = rate(
         ticks(y.production) + i64::from(routes.production),

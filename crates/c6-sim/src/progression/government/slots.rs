@@ -17,14 +17,9 @@ pub(super) struct SlotPlan {
 impl SlotPlan {
     pub(super) fn new(r: &CompiledRules, s: &GameState, p: &Player) -> Self {
         let bonus = |channel| {
-            crate::modifiers::sum_i32(
-                r,
-                s,
-                c6_rules::TargetKind::Player,
-                channel,
-                &crate::modifiers::EvalContext::for_player(p.id),
-            )
-            .clamp(0, 255) as u8
+            crate::modifiers::Evaluation::for_player(r, s, p.id)
+                .sum_i32(c6_rules::TargetKind::Player, channel)
+                .clamp(0, 255) as u8
         };
         let base = p.government.is_some().then(|| {
             let g = r.government(p.government);

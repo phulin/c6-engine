@@ -160,16 +160,10 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
 #[test]
 fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
     use c6_rules::{Channel, TargetKind};
-    use c6_sim::modifiers::{EvalContext, sum_i32};
+    use c6_sim::modifiers::Evaluation;
     let (sim, _) = open(Leader::QinShiHuang);
     let bonus = |id, ch| {
-        sum_i32(
-            sim.rules(),
-            sim.state(),
-            TargetKind::Player,
-            ch,
-            &EvalContext::for_player(id),
-        )
+        Evaluation::for_player(sim.rules(), sim.state(), id).sum_i32(TargetKind::Player, ch)
     };
     for ch in [Channel::EurekaPercent, Channel::InspirationPercent] {
         assert_eq!(bonus(A, ch) - bonus(B, ch), 10);

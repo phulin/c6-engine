@@ -121,14 +121,9 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
         let second = found(w, B, 22);
         effect(w, C, CityState::Singapore);
         let output = |w: &WorldMut<'_>| {
-            modifiers::sum_yields(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::YieldFlat,
-                &EvalContext::for_city(A, home),
-            )
-            .production
+            Evaluation::for_city(r, w.state(), A, home)
+                .sum_yields(TargetKind::City, Channel::YieldFlat)
+                .production
         };
         let initial = output(w);
         for (dest, count) in [(local, 0), (minor, 0), (first, 1), (second, 1), (other, 2)] {

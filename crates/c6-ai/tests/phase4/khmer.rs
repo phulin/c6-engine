@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{BeliefId, BuildingKind, DistrictKind, UnitKind};
 use c6_rules::{Channel, Leader, TargetKind};
-use c6_sim::modifiers::{EvalContext, sum_yields};
+use c6_sim::modifiers::Evaluation;
 use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 
@@ -167,14 +167,9 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     let mut state = sim.snapshot();
     let farm = |s: &GameState| economy::plot_yields(r, s, plot(5), Some(A));
     let faith = |s: &GameState| {
-        sum_yields(
-            r,
-            s,
-            TargetKind::City,
-            Channel::YieldFlat,
-            &EvalContext::for_city(A, city),
-        )
-        .faith
+        Evaluation::for_city(r, s, A, city)
+            .sum_yields(TargetKind::City, Channel::YieldFlat)
+            .faith
     };
     let aq = state.board().district(plot(4)).unwrap();
     let holy = state.board().district(plot(6)).unwrap();
@@ -258,14 +253,9 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_city(city, |c| c.population = pop);
         assert_eq!(tourism(&state) - base, extra);
-        let culture = sum_yields(
-            r,
-            &state,
-            TargetKind::City,
-            Channel::YieldFlat,
-            &EvalContext::for_city(A, city),
-        )
-        .culture;
+        let culture = Evaluation::for_city(r, &state, A, city)
+            .sum_yields(TargetKind::City, Channel::YieldFlat)
+            .culture;
         assert_eq!(culture, i32::from(pop) * 50);
     }
     sim.execute(

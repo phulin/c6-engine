@@ -1,5 +1,5 @@
 //! Primary declarations only. Defensive pacts and suzerainty have independent entry rules.
-use crate::modifiers::{EvalContext, has_flag};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use c6_core::CivicKind;
 use c6_core::PlayerId;
@@ -63,7 +63,7 @@ pub(super) fn justified(
     use WarCause::*;
     let actor = s.players().get(a).unwrap();
     let target = s.players().get(b).unwrap();
-    let flag = |p, f| has_flag(r, s, f, &EvalContext::for_player(p));
+    let flag = |p, f| Evaluation::for_player(r, s, p).has_flag(f);
     if cause == Surprise {
         return matches!(target.kind, PlayerKind::Major | PlayerKind::CityState)
             && !flag(a, RuleFlag::NoSurpriseWar)

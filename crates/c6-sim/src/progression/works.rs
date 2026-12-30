@@ -48,20 +48,11 @@ pub(super) fn split_output(
     if city.works.is_empty() {
         return (Yields::ZERO, 0, 0);
     }
-    let auto = crate::modifiers::has_flag(
-        rules,
-        state,
-        c6_rules::RuleFlag::AutomaticTheme,
-        &crate::modifiers::EvalContext::for_player(city.owner),
-    );
+    let auto = crate::modifiers::Evaluation::for_player(rules, state, city.owner)
+        .has_flag(c6_rules::RuleFlag::AutomaticTheme);
     let bonus = |channel| {
-        crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            channel,
-            &crate::modifiers::EvalContext::for_city(city.owner, city.id),
-        )
+        crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id)
+            .sum_i32(c6_rules::TargetKind::City, channel)
     };
     output_with_theme(
         rules,
@@ -73,22 +64,13 @@ pub(super) fn split_output(
         crate::diplomacy::congress::major_effects(state, city.owner),
         |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
-            let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-            ctx.city.work = Some(kind);
-            let extra = crate::modifiers::sum_i32(
-                rules,
-                state,
+            let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
+            ctx.work = Some(kind);
+            let extra = ctx.sum_i32(
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WorkTourismPercent,
-                &ctx,
             );
-            let flat = crate::modifiers::sum_yields(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::WorkYield,
-                &ctx,
-            );
+            let flat = ctx.sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::WorkYield);
             let percent = if kind == WorkKind::Relic {
                 extra + super::culture::religious_tourism_bonus(rules, state, city)
             } else {
@@ -300,12 +282,8 @@ pub(super) fn automatic_theme(
     venue: Venue,
 ) -> bool {
     auto_eligible(rules, city, venue)
-        && crate::modifiers::has_flag(
-            rules,
-            state,
-            c6_rules::RuleFlag::AutomaticTheme,
-            &crate::modifiers::EvalContext::for_player(city.owner),
-        )
+        && crate::modifiers::Evaluation::for_player(rules, state, city.owner)
+            .has_flag(c6_rules::RuleFlag::AutomaticTheme)
 }
 
 fn object_type(work: &Work) -> Option<crate::state::congress::WorkObject> {

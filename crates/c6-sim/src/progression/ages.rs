@@ -413,14 +413,9 @@ fn record_event(
         return;
     }
     let bonus = if points >= 2 {
-        crate::modifiers::sum_i32(
-            rules,
-            world.state(),
-            c6_rules::TargetKind::Player,
-            c6_rules::Channel::MomentScore,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .max(0) as u32
+        crate::modifiers::Evaluation::for_player(rules, world.state(), actor)
+            .sum_i32(c6_rules::TargetKind::Player, c6_rules::Channel::MomentScore)
+            .max(0) as u32
     } else {
         0
     };

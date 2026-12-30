@@ -54,14 +54,9 @@ pub(super) fn journey(
         })
         .unwrap_or(0);
     let reduction = reduction.saturating_add(
-        modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::Player,
-            Channel::SpyEstablishReduction,
-            &modifiers::EvalContext::for_player(actor),
-        )
-        .clamp(0, 100) as u8,
+        modifiers::Evaluation::for_player(rules, state, actor)
+            .sum_i32(TargetKind::Player, Channel::SpyEstablishReduction)
+            .clamp(0, 100) as u8,
     );
     let travel = state.game_speed().adjust(i32::from(travel)) as u32;
     let establish = if owner == actor {

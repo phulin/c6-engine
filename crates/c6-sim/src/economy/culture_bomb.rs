@@ -1,6 +1,6 @@
 //! Capture neighboring territory when a qualifying district or improvement completes.
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::ProductionItem;
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::RuleFlag;
@@ -17,10 +17,10 @@ pub(super) fn improvement(
     let r = w.rules();
     // Adjacent construction tests the new improvement but triggers
     // DoCultureBombAt at the unit's location.
-    let mut ctx = EvalContext::for_player(actor);
-    ctx.plot.id = Some(plot);
-    let capture = modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx);
-    if capture || modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombUnowned, &ctx) {
+    let mut ctx = Evaluation::for_player(r, w.state(), actor);
+    ctx.plot = Some(plot);
+    let capture = ctx.has_flag(RuleFlag::ImprovementCultureBombOwned);
+    if capture || ctx.has_flag(RuleFlag::ImprovementCultureBombUnowned) {
         annex(w, city, origin, capture);
     }
 }
@@ -36,15 +36,14 @@ pub(super) fn district(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
         .district(plot)
         .and_then(|id| s.districts().get(id))
         .map(|d| r.district(d.kind).role);
-    let mut ctx = EvalContext::for_city(c.owner, city);
-    ctx.plot.id = Some(plot);
+    let mut ctx = Evaluation::for_city(r, s, c.owner, city);
+    ctx.plot = Some(plot);
     let capture = s
         .congress()
         .outcome(crate::state::congress::Target::Borders(c.owner))
         == Some(true)
-        || modifiers::has_flag(r, s, RuleFlag::DistrictCultureBombOwned, &ctx)
-        || (role == Some(c6_rules::DistrictRole::HolySite)
-            && modifiers::has_flag(r, s, RuleFlag::HolySiteBomb, &ctx));
+        || ctx.has_flag(RuleFlag::DistrictCultureBombOwned)
+        || (role == Some(c6_rules::DistrictRole::HolySite) && ctx.has_flag(RuleFlag::HolySiteBomb));
     // MAJOR_PLAYERS_ACTIVATE_PRESERVE_CULTURE_BOMB attaches only to
     // COLLECTION_MAJOR_PLAYERS. An independent owned-territory trigger
     // takes priority over the Preserve's vacant-land trigger.
@@ -64,9 +63,9 @@ fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
     };
     let owner = c.owner;
     let center = c.plot;
-    let mut ctx = EvalContext::for_city(owner, city);
-    ctx.plot.id = Some(plot);
-    let converts = modifiers::has_flag(r, w.state(), RuleFlag::CultureBombConversion, &ctx);
+    let mut ctx = Evaluation::for_city(r, w.state(), owner, city);
+    ctx.plot = Some(plot);
+    let converts = ctx.has_flag(RuleFlag::CultureBombConversion);
     for p in w
         .state()
         .board()

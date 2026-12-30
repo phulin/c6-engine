@@ -704,9 +704,9 @@ fn gotm_222_production_categories_and_heartbeat() {
         }
         for def in &r.units {
             let n = usize::from(def.collection_index);
-            let mut ctx = crate::modifiers::EvalContext::for_city(a, id);
-            ctx.city.production = Some(Unit(def.kind));
-            ctx.unit.target = Some(def.kind);
+            let mut ctx = crate::modifiers::Evaluation::for_city(r, w.state(), a, id);
+            ctx.production = Some(Unit(def.kind));
+            ctx.target = Some(def.kind);
             let player = num(&ratings["production"]["unit_q8"][n]) as i32;
             assert_eq!(
                 player,
@@ -717,12 +717,7 @@ fn gotm_222_production_categories_and_heartbeat() {
                 }
             );
             assert_eq!(
-                256 + crate::modifiers::production_bonus_q8(
-                    r,
-                    w.state(),
-                    c6_rules::Channel::UnitProductionPercent,
-                    &ctx
-                ),
+                256 + ctx.production_bonus_q8(c6_rules::Channel::UnitProductionPercent),
                 player + num(&factors[n]) as i32,
                 "{q} {}",
                 def.key

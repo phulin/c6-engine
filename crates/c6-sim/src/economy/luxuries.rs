@@ -89,12 +89,7 @@ pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) 
     let mut supply = [Supply::default(); 64];
     domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {
-        for m in crate::modifiers::Evaluation::new(
-            r,
-            s,
-            &crate::modifiers::EvalContext::for_player(p.id),
-        )
-        .matching(
+        for m in crate::modifiers::Evaluation::for_player(r, s, p.id).matching(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::LuxuryImport,
         ) {

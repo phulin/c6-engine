@@ -3,9 +3,9 @@ use super::*;
 use crate::state::congress::UnitCost;
 use c6_rules::MilitaryFormation;
 fn discount(r: &CompiledRules, s: &GameState, city: &crate::state::City, k: UnitKind) -> i32 {
-    let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.unit.target = Some(k);
-    modifiers::sum_i32(r, s, TargetKind::City, Channel::FormationDiscount, &ctx)
+    let mut ctx = Evaluation::for_city(r, s, city.owner, city.id);
+    ctx.target = Some(k);
+    ctx.sum_i32(TargetKind::City, Channel::FormationDiscount)
 }
 /// Pre-filter the construction menu before expanding units into ranks.
 /// Unit-specific eligibility and domain discounts remain in check_item.
@@ -351,27 +351,17 @@ pub fn gold_purchase_cost_hundredths(
                 return None;
             }
 
-            let mut ctx = EvalContext::for_city(owner, city_id);
+            let mut ctx = Evaluation::for_city(rules, state, owner, city_id);
             let unit_discount = if let Some(k) = item.unit() {
-                ctx.unit.target = Some(k);
-                modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::City,
-                    Channel::UnitPurchaseDiscount,
-                    &ctx,
-                ) + military_discount(rules, state, city, k)
+                ctx.target = Some(k);
+                ctx.sum_i32(TargetKind::City, Channel::UnitPurchaseDiscount)
+                    + military_discount(rules, state, city, k)
             } else {
                 0
             };
-            let disc = modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::PurchaseDiscountPercent,
-                &ctx,
-            )
-            .saturating_add(unit_discount) as i64;
+            let disc = ctx
+                .sum_i32(TargetKind::City, Channel::PurchaseDiscountPercent)
+                .saturating_add(unit_discount) as i64;
             if let ProductionItem::Building(k) = item {
                 return Some(super::super::purchases::building_price(
                     state,
@@ -443,9 +433,9 @@ pub fn faith_order_cost(
         return Err("missing unit prerequisite building");
     }
     if def.promotion_class == c6_rules::UnitClass::Monk {
-        let mut ctx = EvalContext::for_city(city.owner, city_id);
-        ctx.unit.target = Some(unit_kind);
-        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
+        let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+        ctx.target = Some(unit_kind);
+        if !ctx.has_flag(c6_rules::RuleFlag::FaithUnit) {
             return Err("monastery requires Warrior Monks and a Temple");
         }
     }
@@ -453,10 +443,10 @@ pub fn faith_order_cost(
         return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
-        let mut ctx = EvalContext::for_city(city.owner, city_id);
-        ctx.unit.target = Some(unit_kind);
-        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx)
-            && !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithMilitaryUnit, &ctx)
+        let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+        ctx.target = Some(unit_kind);
+        if !ctx.has_flag(c6_rules::RuleFlag::FaithUnit)
+            && !ctx.has_flag(c6_rules::RuleFlag::FaithMilitaryUnit)
         {
             return Err("unit cannot be purchased with faith");
         }
@@ -480,23 +470,12 @@ pub fn faith_order_cost(
             "unit purchase origin occupied"
         });
     }
-    let mut ctx = EvalContext::for_city(city.owner, city_id);
-    ctx.unit.target = Some(unit_kind);
-    let mut founder_ctx = EvalContext::for_player(city.owner);
-    founder_ctx.unit.target = Some(unit_kind);
-    let discount = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::FaithPurchaseDiscount,
-        &ctx,
-    ) + modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::FaithPurchaseDiscount,
-        &founder_ctx,
-    );
+    let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    ctx.target = Some(unit_kind);
+    let mut founder_ctx = Evaluation::for_player(rules, state, city.owner);
+    founder_ctx.target = Some(unit_kind);
+    let discount = ctx.sum_i32(TargetKind::City, Channel::FaithPurchaseDiscount)
+        + founder_ctx.sum_i32(TargetKind::Player, Channel::FaithPurchaseDiscount);
     let discount = discount
         + military_discount(rules, state, city, unit_kind)
         + if def.promotion_class == c6_rules::UnitClass::RockBand {
@@ -504,14 +483,7 @@ pub fn faith_order_cost(
         } else {
             0
         };
-    let discount = discount
-        + modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::UnitPurchaseDiscount,
-            &ctx,
-        );
+    let discount = discount + ctx.sum_i32(TargetKind::City, Channel::UnitPurchaseDiscount);
     let production = i64::from(city_production_cost_hundredths(rules, state, city, item)) / 100;
     let faith = (2 * production * i64::from(100 - discount) / 100).max(1);
     let faith = super::super::congress::price(state, city.owner, def, UnitCost::Faith, faith);

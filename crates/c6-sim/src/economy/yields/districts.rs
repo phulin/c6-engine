@@ -15,8 +15,8 @@ pub fn district_output(
     if !district.completed || district.pillaged {
         return Some(Yields::ZERO);
     }
-    let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.plot.id = Some(district.plot);
+    let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
+    ctx.plot = Some(district.plot);
     Some(output(&mut modifiers::YieldBatch::new(rules, state), district, ctx).1)
 }
 
@@ -26,54 +26,28 @@ pub fn district_output(
 pub(super) fn output(
     batch: &mut modifiers::YieldBatch<'_>,
     d: &District,
-    ctx: EvalContext,
+    ctx: Evaluation,
 ) -> (Yields, Yields) {
     let (rules, state) = batch.snapshot();
     let role = rules.district(d.kind).role;
     let (raw, mut adj) = adjacency(rules, state, d, ctx);
     if role == HolySite && adj.faith > 0 {
-        adj.food += adj.faith
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::FaithAdjacencyFoodPercent,
-                &ctx,
-            )
-            / 100;
-        adj.production += adj.faith
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::HolySiteProductionPercent,
-                &ctx,
-            )
-            / 100;
+        adj.food +=
+            adj.faith * ctx.sum_i32(TargetKind::City, Channel::FaithAdjacencyFoodPercent) / 100;
+        adj.production +=
+            adj.faith * ctx.sum_i32(TargetKind::City, Channel::HolySiteProductionPercent) / 100;
     }
     if role == HolySite && state.great_people().holy_science == Some(d.id) {
         adj.science += adj.faith;
     }
     // Mirrored adjacency includes modifiers to the source yield.
     if matches!(role, CommercialHub | Harbor) && adj.gold > 0 {
-        adj.science += adj.gold / 100
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::GoldAdjacencySciencePercent,
-                &ctx,
-            );
+        adj.science +=
+            adj.gold / 100 * ctx.sum_i32(TargetKind::City, Channel::GoldAdjacencySciencePercent);
     }
     if role == Campus && adj.science > 0 {
         adj.production += adj.science / 100
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::ScienceAdjacencyProductionPercent,
-                &ctx,
-            );
+            * ctx.sum_i32(TargetKind::City, Channel::ScienceAdjacencyProductionPercent);
     }
     // Direct district yield changes are separate from mirrored and scaled adjacency.
     adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
@@ -84,26 +58,14 @@ fn adjacency(
     rules: &CompiledRules,
     state: &GameState,
     d: &District,
-    ctx: EvalContext,
+    ctx: Evaluation,
 ) -> (Yields, Yields) {
-    let pct = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::DistrictAdjacencyPercent,
-        &ctx,
-    );
+    let pct = ctx.sum_i32(TargetKind::City, Channel::DistrictAdjacencyPercent);
     let raw = crate::economy::district_adjacency_yields(rules, state, d.kind, d.plot);
     let production_pct = if raw.production == 0 {
         0
     } else {
-        modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::DistrictProductionYieldPercent,
-            &ctx,
-        )
+        ctx.sum_i32(TargetKind::City, Channel::DistrictProductionYieldPercent)
     };
     // District::GetAdjacencyYield returns whole units. Combine modifiers
     // before truncating each yield, before mirrors and city percentages.
@@ -126,7 +88,7 @@ pub(crate) fn adjacency_tourism(
     r: &CompiledRules,
     s: &GameState,
     d: &District,
-    mut ctx: EvalContext,
+    mut ctx: Evaluation,
 ) -> i32 {
     let copies = s
         .great_people()
@@ -139,13 +101,13 @@ pub(crate) fn adjacency_tourism(
         .adjacent_district_culture
         .is_some_and(|(_, tech)| {
             s.players()
-                .get(ctx.player)
+                .get(ctx.owner())
                 .is_some_and(|p| p.has_tech(tech))
         });
     if (copies == 0 && !culture) || !d.completed || d.pillaged {
         return 0;
     }
-    ctx.plot.id = Some(d.plot);
+    ctx.plot = Some(d.plot);
     let (_, y) = adjacency(r, s, d, ctx);
     i32::from(culture) * (y.culture / 100)
         + (y.production / 100 + y.culture / 100 + y.science / 100) * copies

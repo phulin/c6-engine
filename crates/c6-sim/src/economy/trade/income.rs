@@ -1,7 +1,7 @@
 //! Origin and destination yields share the same route and modifier inputs
 //! across previews, settlement and plunder.
 use super::{active_post, path::Search};
-use crate::modifiers::{EvalContext, TradeDestination, YieldBatch};
+use crate::modifiers::{Evaluation, TradeDestination, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
 use crate::state::{City, GameState};
 use c6_core::Q8;
@@ -171,9 +171,9 @@ pub(super) fn potential(
     }
     // Partner progress and improvements require live data. Freeze just
     // these contributions in fog. Resources and districts are in the survey.
-    let mut ctx = EvalContext::for_city(orig.owner, orig.id);
-    ctx.plot.id = Some(dest.plot);
-    let eval = crate::modifiers::Evaluation::new(rules, state, &ctx);
+    let mut ctx = Evaluation::for_city(rules, state, orig.owner, orig.id);
+    ctx.plot = Some(dest.plot);
+    let eval = ctx;
     let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
     total += YieldBatch::new(rules, state).sum_entries(
         eval,
@@ -207,8 +207,8 @@ fn by_partner(
     partner: PlayerId,
     channel: Channel,
 ) -> Yields {
-    let ctx = EvalContext::for_trade(orig, partner);
-    crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
+    let ctx = Evaluation::for_trade(rules, state, orig, partner);
+    ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }
 
 fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, partner: PlayerId) -> Yields {
@@ -277,8 +277,8 @@ impl Potential {
         partner: PlayerId,
         survey: TradeDestination,
     ) -> Self {
-        let ctx = EvalContext::for_trade(orig, partner);
-        let eval = crate::modifiers::Evaluation::new(rules, state, &ctx);
+        let ctx = Evaluation::for_trade(rules, state, orig, partner);
+        let eval = ctx;
         let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
         self.fixed +=
             YieldBatch::new(rules, state).sum_entries(eval, sent, Channel::TradeSent, Some(survey));
@@ -312,20 +312,12 @@ impl Rates {
         city: &City,
         international: bool,
     ) -> Self {
-        let pct = crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            Channel::TradeYieldPercent,
-            &crate::modifiers::EvalContext::for_player(city.owner),
-        );
+        let pct = crate::modifiers::Evaluation::for_player(rules, state, city.owner)
+            .sum_i32(c6_rules::TargetKind::Player, Channel::TradeYieldPercent);
         let foreign_pct = if international {
-            crate::modifiers::sum_i32(
-                rules,
-                state,
+            crate::modifiers::Evaluation::for_player(rules, state, city.owner).sum_i32(
                 c6_rules::TargetKind::Player,
                 Channel::InternationalTradeYieldPercent,
-                &crate::modifiers::EvalContext::for_player(city.owner),
             )
         } else {
             0
@@ -403,9 +395,9 @@ pub(super) fn route_modifiers(
     partner: &crate::state::City,
     channel: c6_rules::Channel,
 ) -> Yields {
-    let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-    ctx.plot.id = Some(partner.plot);
-    crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
+    let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
+    ctx.plot = Some(partner.plot);
+    ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }
 
 /// Settle both endpoints. A domestic route may pay distinct yields at both cities.

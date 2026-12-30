@@ -3,10 +3,7 @@ use c6_core::{DistrictKind, TechKind, UnitKind};
 use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
 use c6_sim::state::ProductionItem;
 use c6_sim::{DiplomacyOrder, ProgressionOrder};
-use c6_sim::{
-    modifiers::{self, EvalContext},
-    progression,
-};
+use c6_sim::{modifiers::Evaluation, progression};
 
 pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
     w.edit_governors(A, |gov, posts| {
@@ -55,13 +52,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
     });
     let mut state = sim.snapshot();
     let flat = |s: &GameState, id| {
-        modifiers::sum_yields(
-            rules,
-            s,
-            TargetKind::City,
-            YieldFlat,
-            &EvalContext::for_city(A, id),
-        )
+        Evaluation::for_city(rules, s, A, id).sum_yields(TargetKind::City, YieldFlat)
     };
     let before = flat(&state, city);
     let before_other = economy::city_yields(rules, &state, other);
@@ -77,19 +68,10 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         (400, 400)
     );
     assert_eq!(before_other, economy::city_yields(rules, w.state(), other));
-    let mut ctx = EvalContext::for_city(A, city);
-    let pct = modifiers::sum_yields(rules, w.state(), TargetKind::City, LocalYieldPercent, &ctx);
+    let mut ctx = Evaluation::for_city(rules, w.state(), A, city);
+    let pct = ctx.sum_yields(TargetKind::City, LocalYieldPercent);
     assert_eq!((pct.science, pct.culture), (15, 15));
-    assert_eq!(
-        modifiers::sum_i32(
-            rules,
-            w.state(),
-            TargetKind::City,
-            SpaceProductionPercent,
-            &ctx
-        ),
-        30
-    );
+    assert_eq!(ctx.sum_i32(TargetKind::City, SpaceProductionPercent), 30);
     for kind in [
         WorkKind::Writing,
         WorkKind::Art,
@@ -97,9 +79,9 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         WorkKind::Relic,
         WorkKind::Artifact,
     ] {
-        ctx.city.work = Some(kind);
+        ctx.work = Some(kind);
         assert_eq!(
-            modifiers::sum_i32(rules, w.state(), TargetKind::City, WorkTourismPercent, &ctx),
+            ctx.sum_i32(TargetKind::City, WorkTourismPercent),
             if matches!(kind, WorkKind::Relic | WorkKind::Artifact) {
                 0
             } else {
@@ -159,13 +141,7 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
     assert_eq!(bonus(city, home), 0);
     assert_eq!(bonus(rival, city), 0);
     assert_eq!(
-        modifiers::sum_i32(
-            rules,
-            &state,
-            TargetKind::City,
-            GrowthPercent,
-            &EvalContext::for_city(A, city)
-        ),
+        Evaluation::for_city(rules, &state, A, city).sum_i32(TargetKind::City, GrowthPercent),
         20
     );
     for (id, action) in [(builder, RemoveFeature), (farmer, HarvestResource)] {
@@ -204,13 +180,8 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
                 rules.unit(UnitKind::Builder).charges + u8::from(id == city)
             );
             assert_eq!(
-                modifiers::sum_i32(
-                    rules,
-                    w.state(),
-                    TargetKind::City,
-                    DistrictProductionPercent,
-                    &EvalContext::for_city(A, id)
-                ),
+                Evaluation::for_city(rules, w.state(), A, id)
+                    .sum_i32(TargetKind::City, DistrictProductionPercent),
                 if id == city { 20 } else { 0 }
             );
         }
@@ -225,20 +196,15 @@ fn reyna_and_amani_bonuses_stay_in_their_own_city() {
         let other = found(w, A, 10);
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 5);
-        let ctx = EvalContext::for_city(A, city);
-        let base = modifiers::sum_yields(rules, w.state(), TargetKind::City, YieldFlat, &ctx);
+        let base =
+            Evaluation::for_city(rules, w.state(), A, city).sum_yields(TargetKind::City, YieldFlat);
         establish(w, city, G::Reyna, &[P::Harbormaster, P::TaxCollector], 5);
         establish(w, other, G::Amani, &[P::Emissary, P::LocalInformants], 5);
-        let y = modifiers::sum_yields(rules, w.state(), TargetKind::City, YieldFlat, &ctx);
+        let y =
+            Evaluation::for_city(rules, w.state(), A, city).sum_yields(TargetKind::City, YieldFlat);
         assert_eq!(y.gold - base.gold, 1000);
         let value = |id, channel| {
-            modifiers::sum_i32(
-                rules,
-                w.state(),
-                TargetKind::City,
-                channel,
-                &EvalContext::for_city(A, id),
-            )
+            Evaluation::for_city(rules, w.state(), A, id).sum_i32(TargetKind::City, channel)
         };
         assert_eq!((value(city, SpyDefense), value(other, SpyDefense)), (0, 3));
         assert_eq!(
@@ -288,13 +254,8 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
                 fraction: 0,
             });
         });
-        let bonus = modifiers::sum_i32(
-            rules,
-            w.state(),
-            TargetKind::City,
-            ProjectProductionPercent,
-            &EvalContext::for_city(A, city),
-        );
+        let bonus = Evaluation::for_city(rules, w.state(), A, city)
+            .sum_i32(TargetKind::City, ProjectProductionPercent);
         assert_eq!(bonus, if p.weapon.is_some() { 30 } else { 0 });
     }
 }
@@ -327,16 +288,10 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         let after = economy::city_yields(rules, w.state(), city);
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
-            let mut ctx = EvalContext::for_city(A, city);
-            ctx.plot.id = Some(plot(x));
+            let mut ctx = Evaluation::for_city(rules, w.state(), A, city);
+            ctx.plot = Some(plot(x));
             assert_eq!(
-                modifiers::sum_i32(
-                    rules,
-                    w.state(),
-                    TargetKind::City,
-                    DistrictAdjacencyPercent,
-                    &ctx
-                ),
+                ctx.sum_i32(TargetKind::City, DistrictAdjacencyPercent),
                 bonus
             );
         }

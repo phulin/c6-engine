@@ -165,13 +165,8 @@ pub(super) fn strength(
             let city = state.cities().get(id)?;
             (city.majority_religion()? == unit.religion?).then(|| {
                 city.inherited_religion.combat_strength
-                    + modifiers::sum_i32(
-                        rules,
-                        state,
-                        c6_rules::TargetKind::City,
-                        Channel::TheologicalStrength,
-                        &modifiers::EvalContext::for_city(city.owner, id),
-                    )
+                    + modifiers::Evaluation::for_city(rules, state, city.owner, id)
+                        .sum_i32(c6_rules::TargetKind::City, Channel::TheologicalStrength)
             })
         })
         .unwrap_or_default();
@@ -194,9 +189,9 @@ pub(super) fn strength(
     } else {
         defender_plot
     };
-    let mut ctx = modifiers::EvalContext::for_unit(unit.owner, unit.id, plot);
-    ctx.unit.aura_observer = observer;
-    ctx.plot.ground = Some(memory.map_or_else(
+    let mut ctx = modifiers::Evaluation::for_unit(rules, state, unit.owner, unit.id, plot);
+    ctx.observer = observer;
+    ctx.ground = Some(memory.map_or_else(
         || {
             (
                 state.board().feature(defender_plot).vegetation(),
@@ -205,7 +200,7 @@ pub(super) fn strength(
         },
         |m| (m.feature.vegetation(), m.owner() == Some(unit.owner)),
     ));
-    ctx.plot.friendly = Some(
+    ctx.friendly = Some(
         memory.map_or_else(|| state.board().owner(defender_plot), |m| m.owner())
             == Some(unit.owner),
     );
@@ -214,13 +209,7 @@ pub(super) fn strength(
         + congress
         + local
         + 2 * adjacent
-        + modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Unit,
-            Channel::TheologicalStrength,
-            &ctx,
-        ))
+        + ctx.sum_i32(c6_rules::TargetKind::Unit, Channel::TheologicalStrength))
     .max(1)
 }
 
@@ -327,12 +316,8 @@ fn spread(
     // The dead unit can have a different owner and may already be detached.
     let loss = loser.religion.filter(|&id| {
         world.state().religions().get(id).is_some_and(|faith| {
-            !modifiers::has_flag(
-                rules,
-                world.state(),
-                c6_rules::RuleFlag::MonasticIsolation,
-                &modifiers::EvalContext::for_player(faith.founder),
-            )
+            !modifiers::Evaluation::for_player(rules, world.state(), faith.founder)
+                .has_flag(c6_rules::RuleFlag::MonasticIsolation)
         })
     });
     crate::progression::religion::benefits::nearby_pressure(

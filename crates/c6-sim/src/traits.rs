@@ -1,7 +1,7 @@
 //! Start, settlement and combat triggers use the same active sources and
 //! predicates as continuous modifiers. Only the effect application writes state.
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
 use c6_rules::{Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
@@ -22,7 +22,7 @@ pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderD
             }
         }
     }
-    apply(w, EvalContext::for_player(owner), Event::Start);
+    apply(w, owner, Event::Start);
 }
 
 /// OnDistrictConstructed counts currently owned completions, even pillaged
@@ -39,12 +39,7 @@ pub(crate) fn first_district(
     let s = w.state();
     let def = r.district(kind);
     if def.role == DistrictRole::Center
-        || !modifiers::has_flag(
-            r,
-            s,
-            RuleFlag::FirstDistrictReward,
-            &EvalContext::for_player(owner),
-        )
+        || !Evaluation::for_player(r, s, owner).has_flag(RuleFlag::FirstDistrictReward)
     {
         return;
     }
@@ -95,19 +90,15 @@ pub(crate) fn first_district(
 }
 
 pub fn found(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, first: bool) {
-    apply(
-        w,
-        EvalContext::for_city(owner, city),
-        Event::Found(city, first),
-    );
+    apply(w, owner, Event::Found(city, first));
 }
 
 pub(crate) fn acquired(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
-    apply(w, EvalContext::for_city(owner, city), Event::Acquired(city));
+    apply(w, owner, Event::Acquired(city));
 }
 
 pub(crate) fn conquered(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
-    apply(w, EvalContext::for_city(owner, city), Event::Conquered);
+    apply(w, owner, Event::Conquered(city));
 }
 
 pub(crate) fn route_started(
@@ -116,21 +107,15 @@ pub(crate) fn route_started(
     origin: CityId,
     destination: CityId,
 ) {
-    let mut ctx = EvalContext::for_city(owner, origin);
-    ctx.plot.id = w.state().cities().get(destination).map(|c| c.plot);
-    apply(w, ctx, Event::Route(destination));
+    apply(w, owner, Event::Route(origin, destination));
 }
 
 pub(crate) fn trader_moved(w: &mut WorldMut<'_>, owner: PlayerId, unit: UnitId, plot: PlotId) {
-    apply(
-        w,
-        EvalContext::for_unit(owner, unit, plot),
-        Event::TraderMoved(plot),
-    );
+    apply(w, owner, Event::TraderMoved(unit, plot));
 }
 
 pub(crate) fn dedicated(w: &mut WorldMut<'_>, owner: PlayerId, d: c6_rules::Dedication) {
-    apply(w, EvalContext::for_player(owner), Event::Dedication(d));
+    apply(w, owner, Event::Dedication(d));
 }
 
 /// Future-era upgrades also apply to robots trained after research.
@@ -167,7 +152,7 @@ pub(crate) fn researched(w: &mut WorldMut<'_>, owner: PlayerId, tech: TechKind) 
     if rules.tech(tech).urban_defenses > 0 {
         crate::economy::defenses::research(w, owner);
     }
-    apply(w, EvalContext::for_player(owner), Event::Research(tech));
+    apply(w, owner, Event::Research(tech));
 }
 
 pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
@@ -178,12 +163,13 @@ pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     if victim.is_combat() {
         apply(
             w,
-            EvalContext::for_unit(victor.owner, winner, defeated.plot),
+            victor.owner,
             Event::Kill(
                 winner,
                 crate::combat::air::combat_base(rules, w.state(), defeated),
                 crate::combat::unit_era(w.state(), victor.owner, rules.unit(victor.kind))
                     > crate::combat::unit_era(w.state(), defeated.owner, victim),
+                defeated.plot,
             ),
         );
     }
@@ -195,10 +181,7 @@ pub(crate) fn camp(
     plot: c6_core::PlotId,
     unit: Option<UnitId>,
 ) {
-    let mut ctx = EvalContext::for_player(owner);
-    ctx.plot.id = Some(plot);
-    ctx.unit.id = unit;
-    apply(w, ctx, Event::Camp(unit));
+    apply(w, owner, Event::Camp(unit, plot));
 }
 
 pub(crate) fn foreign_settlement(
@@ -207,15 +190,11 @@ pub(crate) fn foreign_settlement(
     city: CityId,
     plot: PlotId,
 ) {
-    apply(
-        w,
-        EvalContext::for_city(owner, city),
-        Event::NewContinent(city, plot),
-    );
+    apply(w, owner, Event::NewContinent(city, plot));
 }
 
 pub(crate) fn golden_age(w: &mut WorldMut<'_>, owner: PlayerId) {
-    apply(w, EvalContext::for_player(owner), Event::GoldenAge);
+    apply(w, owner, Event::GoldenAge);
 }
 
 pub(crate) fn district_completed(
@@ -225,9 +204,7 @@ pub(crate) fn district_completed(
     kind: c6_core::DistrictKind,
     plot: PlotId,
 ) {
-    let mut ctx = EvalContext::for_city(owner, city);
-    ctx.plot.id = Some(plot);
-    apply(w, ctx, Event::District(city, kind, plot));
+    apply(w, owner, Event::District(city, kind, plot));
 }
 
 #[derive(Clone, Copy)]
@@ -235,31 +212,31 @@ enum Event {
     GoldenAge,
     NewContinent(CityId, PlotId),
     District(CityId, c6_core::DistrictKind, PlotId),
-    Conquered,
+    Conquered(CityId),
     Start,
     Acquired(CityId),
-    Route(CityId),
-    TraderMoved(PlotId),
+    Route(CityId, CityId),
+    TraderMoved(UnitId, PlotId),
     Research(TechKind),
     Dedication(c6_rules::Dedication),
     Found(CityId, bool),
-    Kill(UnitId, i32, bool),
-    Camp(Option<UnitId>),
+    Kill(UnitId, i32, bool, PlotId),
+    Camp(Option<UnitId>, PlotId),
 }
 
-fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
+fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
     let rules = w.rules();
-    let owner = ctx.player;
+
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let hook = match event {
         Event::NewContinent(..) => ModifierHook::NewContinentFounded,
         Event::GoldenAge => ModifierHook::GoldenAgeStarted,
         Event::District(..) => ModifierHook::DistrictCompleted,
-        Event::Conquered => ModifierHook::CityConquered,
+        Event::Conquered(_) => ModifierHook::CityConquered,
         Event::Start => ModifierHook::GameStart,
         Event::Acquired(_) => ModifierHook::CityAcquired,
-        Event::Route(_) => ModifierHook::RouteStarted,
-        Event::TraderMoved(_) => ModifierHook::TraderMoved,
+        Event::Route(..) => ModifierHook::RouteStarted,
+        Event::TraderMoved(..) => ModifierHook::TraderMoved,
         Event::Research(_) => ModifierHook::TechCompleted,
         Event::Dedication(_) => ModifierHook::DedicationSelected,
         Event::Found(..) => ModifierHook::CityFounded,
@@ -267,7 +244,29 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
         Event::Camp(..) => ModifierHook::CampCleared,
     };
     for m in rules.modifiers.triggered(leader, hook) {
-        if !modifiers::Evaluation::new(rules, w.state(), &ctx).active(m) {
+        let s = w.state();
+        let mut ctx = Evaluation::for_player(rules, s, owner);
+        use Event::*;
+        match event {
+            NewContinent(id, _) | Conquered(id) | Acquired(id) | Found(id, _) => {
+                ctx.city = s.cities().get(id)
+            }
+            Route(from, to) => {
+                ctx.city = s.cities().get(from);
+                ctx.plot = s.cities().get(to).map(|c| c.plot);
+            }
+            District(id, _, plot) => {
+                ctx.city = s.cities().get(id);
+                ctx.plot = Some(plot);
+            }
+            TraderMoved(id, plot) | Kill(id, _, _, plot) | Camp(Some(id), plot) => {
+                ctx.unit = s.units().get(id);
+                ctx.plot = Some(plot);
+            }
+            Camp(None, plot) => ctx.plot = Some(plot),
+            _ => {}
+        }
+        if !ctx.active(m) {
             continue;
         }
         let ModifierOp::Grant(grant) = m.def.op else {
@@ -291,13 +290,13 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                     });
                 }
             }
-            (Event::Conquered, Grant::CaptureEureka) => {
+            (Event::Conquered(_), Grant::CaptureEureka) => {
                 crate::movement::villages::eurekas(w, owner, 1)
             }
-            (Event::Conquered, Grant::CaptureInspiration) => {
+            (Event::Conquered(_), Grant::CaptureInspiration) => {
                 crate::movement::villages::inspirations(w, owner, 1)
             }
-            (Event::Conquered, Grant::CaptureHeal(amount)) => {
+            (Event::Conquered(_), Grant::CaptureHeal(amount)) => {
                 for id in w.state().players().get(owner).unwrap().units.clone() {
                     w.edit_unit(id, |u| {
                         u.hp = u.hp.saturating_add(amount).min(crate::state::Unit::MAX_HP)
@@ -328,7 +327,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(w, owner, k);
             }
-            (Event::Route(city), Grant::TradingPost(_)) => {
+            (Event::Route(_, city), Grant::TradingPost(_)) => {
                 crate::economy::trade::route_post(w, owner, city, true);
             }
             (Event::Acquired(city), Grant::TradingPost(_)) => {
@@ -337,7 +336,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
             (Event::Acquired(city), Grant::CapitalRoad) => {
                 crate::economy::trade::connect_capital(w, owner, city)
             }
-            (Event::TraderMoved(plot), Grant::AnnexTradePlot(radius)) => {
+            (Event::TraderMoved(_, plot), Grant::AnnexTradePlot(radius)) => {
                 crate::economy::trade::annex(w, owner, plot, radius)
             }
             (
@@ -391,13 +390,13 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(..)) => {}
             (Event::Kill(unit, ..), Grant::Heal(_, amount))
-            | (Event::Camp(Some(unit)), Grant::Heal(_, amount)) => {
+            | (Event::Camp(Some(unit), _), Grant::Heal(_, amount)) => {
                 w.edit_unit(unit, |u| {
                     u.hp = u.hp.saturating_add(amount).min(crate::state::Unit::MAX_HP)
                 });
             }
             (
-                Event::Kill(_, strength, earlier),
+                Event::Kill(_, strength, earlier, _),
                 Grant::KillYield {
                     yield_kind,
                     percent,
@@ -428,8 +427,8 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                     }
                 }
             }
-            (Event::Camp(None), Grant::Heal(..)) => {}
-            (Event::Camp(unit), Grant::CampFaith(n)) => {
+            (Event::Camp(None, _), Grant::Heal(..)) => {}
+            (Event::Camp(unit, _), Grant::CampFaith(n)) => {
                 let n = if unit.is_some() {
                     w.state().game_speed().adjust(n)
                 } else {

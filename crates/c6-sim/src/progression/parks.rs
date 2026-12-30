@@ -35,13 +35,8 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     let Some(city) = b.city_owner(plot).and_then(|id| state.cities().get(id)) else {
         return base;
     };
-    base + crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::City,
-        c6_rules::Channel::Appeal,
-        &crate::modifiers::EvalContext::for_city(city.owner, city.id),
-    )
+    base + crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id)
+        .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::Appeal)
 }
 
 // CityHasNationalPark tests positive park tourism. Evaluate before adding
@@ -70,12 +65,9 @@ pub(crate) fn tourism(
     if value <= 0 {
         return value;
     }
-    let bonus = crate::modifiers::sum_i32(
-        rules,
-        state,
+    let bonus = crate::modifiers::Evaluation::for_player(rules, state, park.founder).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::ParkTourismPercent,
-        &crate::modifiers::EvalContext::for_player(park.founder),
     );
     value * ((100 + bonus) / 100)
 }
@@ -87,15 +79,9 @@ fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         .and_then(|id| state.cities().get(id))
         .map_or(0, |c| i32::from(c.engineers.appeal));
     if let Some(owner) = b.owner(plot) {
-        let mut ctx = crate::modifiers::EvalContext::for_player(owner);
-        ctx.plot.id = Some(plot);
-        extra += crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Plot,
-            c6_rules::Channel::Appeal,
-            &ctx,
-        );
+        let mut ctx = crate::modifiers::Evaluation::for_player(rules, state, owner);
+        ctx.plot = Some(plot);
+        extra += ctx.sum_i32(c6_rules::TargetKind::Plot, c6_rules::Channel::Appeal);
     }
     if b.natural_wonder(plot).is_some() {
         return extra + 5;
@@ -125,15 +111,9 @@ fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         if matches!(b.feature(n), Feature::Rainforest | Feature::Marsh)
             && let Some(city) = b.city_owner(n).and_then(|id| state.cities().get(id))
         {
-            let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-            ctx.plot.id = Some(n);
-            total += crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::FeatureAppeal,
-                &ctx,
-            );
+            let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
+            ctx.plot = Some(n);
+            total += ctx.sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::FeatureAppeal);
         }
         total += i32::from(forestry(state, n));
         // DISTRICT_WONDER contributes one independently of terrain

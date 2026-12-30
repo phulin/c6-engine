@@ -361,11 +361,11 @@ fn branch(
         }
         // The queue records at submission give the local contribution.
         // Subtract all other active production effects in the control.
-        use crate::modifiers::{self, EvalContext};
+        use crate::modifiers::Evaluation;
         let bonus = |s: &GameState, unit| {
-            let mut ctx = EvalContext::for_city(a, towns[3]);
-            ctx.unit.target = Some(unit);
-            modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
+            let mut ctx = Evaluation::for_city(r, s, a, towns[3]);
+            ctx.target = Some(unit);
+            ctx.production_bonus_q8(c6_rules::Channel::UnitProductionPercent)
         };
         let before = r
             .units

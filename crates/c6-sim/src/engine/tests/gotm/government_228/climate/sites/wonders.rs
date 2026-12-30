@@ -113,11 +113,11 @@ fn gotm_228_philadelphia_wonders() {
     let earlier = adjacency(w.state());
     assert_eq!(earlier, 300);
     let effects = |s: &GameState, id| {
-        let ctx = EvalContext::for_city(A, id);
+        let ctx = Evaluation::for_city(r, s, A, id);
         (
             economy::city_amenities(r, s, id).wonders,
-            modifiers::sum_i32(r, s, TargetKind::City, Channel::LoyaltyPerTurn, &ctx),
-            modifiers::sum_yields(r, s, TargetKind::City, Channel::YieldFlat, &ctx).culture,
+            ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTurn),
+            ctx.sum_yields(TargetKind::City, Channel::YieldFlat).culture,
         )
     };
     let baseline: Vec<_> = hosts.iter().map(|&id| effects(w.state(), id)).collect();

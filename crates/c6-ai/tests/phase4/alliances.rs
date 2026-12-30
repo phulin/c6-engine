@@ -10,7 +10,7 @@ use c6_sim::{
         self, alliances,
         deals::{self, Order::*},
     },
-    modifiers::{self, EvalContext},
+    modifiers::Evaluation,
 };
 
 fn terms(kind: Alliance) -> Terms {
@@ -205,22 +205,15 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
     let rules = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
-        let mut ctx = EvalContext::for_city(A, a);
-        ctx.unit.target = Some(UnitKind::Warrior);
-        let bonus = |w: &WorldMut<'_>, ctx: &EvalContext| {
-            modifiers::sum_i32(
-                rules,
-                w.state(),
-                TargetKind::City,
-                Channel::UnitProductionPercent,
-                ctx,
-            )
+        let bonus = |w: &WorldMut<'_>, kind| {
+            let mut ctx = Evaluation::for_city(rules, w.state(), A, a);
+            ctx.target = Some(kind);
+            ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
         };
-        assert_eq!(bonus(w, &ctx), 0);
+        assert_eq!(bonus(w, UnitKind::Warrior), 0);
         w.set_war(B, C, true);
-        assert_eq!(bonus(w, &ctx), 15);
-        ctx.unit.target = Some(UnitKind::Builder);
-        assert_eq!(bonus(w, &ctx), 0);
+        assert_eq!(bonus(w, UnitKind::Warrior), 15);
+        assert_eq!(bonus(w, UnitKind::Builder), 0);
         for points in [959, 960] {
             w.set_alliance_points(A, B, points);
             economy::construction::complete_item(w, a, ProductionItem::Unit(UnitKind::Warrior));
@@ -269,13 +262,8 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
         w.player_mut(B).unwrap().leader = Some(Leader::Poundmaker);
         route(w, a, b);
         let bonus = |actor, city| {
-            modifiers::sum_i32(
-                stock_rules(),
-                w.state(),
-                TargetKind::Player,
-                Channel::GreatPersonPointsFlat,
-                &EvalContext::for_city(actor, city),
-            )
+            Evaluation::for_city(stock_rules(), w.state(), actor, city)
+                .sum_i32(TargetKind::Player, Channel::GreatPersonPointsFlat)
         };
         assert_eq!(bonus(A, a), 1);
         assert_eq!(bonus(B, b), 0);
@@ -298,14 +286,9 @@ fn alliance_science_requires_same_or_already_known_research() {
     scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 960);
         let extra = |w: &WorldMut<'_>, id| {
-            modifiers::sum_yields(
-                rules,
-                w.state(),
-                TargetKind::Player,
-                Channel::LocalYieldPercent,
-                &EvalContext::for_player(id),
-            )
-            .science
+            Evaluation::for_player(rules, w.state(), id)
+                .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
+                .science
         };
         w.player_mut(A)
             .unwrap()

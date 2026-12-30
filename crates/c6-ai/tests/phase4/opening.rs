@@ -180,7 +180,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
     use c6_rules::{Channel, TargetKind};
     use c6_sim::{
         combat::evaluate_unit_strength,
-        modifiers::{self, EvalContext},
+        modifiers::{self, Evaluation},
     };
     let r = stock_rules();
     let (sim, (city, uid, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
@@ -191,7 +191,6 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
             spawn(w, B, UnitKind::Warrior, 18),
         )
     });
-    let ctx = EvalContext::for_city(A, city);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -221,7 +220,8 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
             assert_eq!(p.computer_difficulty(), (!human).then_some(difficulty));
         }
         let s = w.state();
-        let bonus = modifiers::sum_yields(r, s, TargetKind::City, Channel::LocalYieldPercent, &ctx);
+        let bonus = Evaluation::for_city(r, w.state(), A, city)
+            .sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         assert_eq!(
             bonus,
             Yields {

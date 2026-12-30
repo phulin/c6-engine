@@ -505,7 +505,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
 fn founder_income_counts_converted_cities_followers_and_completed_districts() {
     use c6_core::{DistrictId, ReligionId, Yields};
     use c6_rules::{Channel, TargetKind};
-    use c6_sim::modifiers::{EvalContext, sum_yields};
+    use c6_sim::modifiers::Evaluation;
     let r = stock_rules();
     for (key, expected) in [
         ("stewardship", Yields::whole(0, 0, 1, 2, 0, 0)),
@@ -562,15 +562,8 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
             add(home, DistrictKind::CommercialHub, 1, false, false);
             add(home, DistrictKind::Campus, 5, true, true)
         });
-        let income = |s| {
-            sum_yields(
-                r,
-                s,
-                TargetKind::Player,
-                Channel::YieldFlat,
-                &EvalContext::for_player(A),
-            )
-        };
+        let income =
+            |s| Evaluation::for_player(r, s, A).sum_yields(TargetKind::Player, Channel::YieldFlat);
         assert_eq!(income(sim.state()), expected, "{key}");
         let mut state = sim.snapshot();
         state

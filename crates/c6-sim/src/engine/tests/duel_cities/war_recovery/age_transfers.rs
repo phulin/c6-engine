@@ -193,14 +193,10 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
         lifecycle::placement_population(r, w.state(), ROME, replacement).0,
         4
     );
-    let ctx = crate::modifiers::EvalContext::for_city(ROME, second);
     let loyalty = |s: &GameState| {
-        crate::modifiers::sum_i32(
-            r,
-            s,
+        crate::modifiers::Evaluation::for_city(r, s, ROME, second).sum_i32(
             c6_rules::TargetKind::City,
             c6_rules::Channel::LoyaltyPerTurn,
-            &ctx,
         )
     };
     let active = loyalty(w.state());

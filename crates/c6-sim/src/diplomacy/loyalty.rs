@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
 use crate::{
     economy,
-    modifiers::{EvalContext, YieldBatch, has_flag, sum_i32},
+    modifiers::{Evaluation, YieldBatch},
     runtime::SimRuntime,
 };
 use c6_core::{CityId, PlayerId};
@@ -185,16 +185,9 @@ fn pressure_for_owner(
             if state.board().geometry().distance(city.plot, source.plot) > LOYALTY_RADIUS + 1 {
                 continue;
             }
-            let mut ctx = EvalContext::for_city(id, site);
-            ctx.plot.id = Some(city.plot);
-            let raw = ONE
-                * sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Plot,
-                    Channel::LoyaltyPerTurn,
-                    &ctx,
-                );
+            let mut ctx = Evaluation::for_city(rules, state, id, site);
+            ctx.plot = Some(city.plot);
+            let raw = ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn);
             if id == owner {
                 result.direct += raw;
                 result.friendly += raw;
@@ -227,7 +220,7 @@ fn pressure_for_owner(
         {
             continue;
         }
-        let mut ctx = EvalContext::for_player(other);
+        let mut ctx = Evaluation::for_player(rules, state, other);
         let rejected = city
             .identity
             .rejected
@@ -238,13 +231,7 @@ fn pressure_for_owner(
         {
             let works = source.works.len() as i32
                 * ONE
-                * sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Player,
-                    Channel::ForeignWorkPressure,
-                    &ctx,
-                );
+                * ctx.sum_i32(TargetKind::Player, Channel::ForeignWorkPressure);
             result.direct -= works;
             if !rejected {
                 credit(other, i64::from(works), Origin::Work);
@@ -259,13 +246,7 @@ fn pressure_for_owner(
         let age = if p.capital.is_none() {
             0
         } else {
-            sum_i32(
-                rules,
-                state,
-                TargetKind::Player,
-                Channel::CitizenPressurePercent,
-                &ctx,
-            )
+            ctx.sum_i32(TargetKind::Player, Channel::CitizenPressurePercent)
         };
         let project = match source.active_order().map(|order| order.item) {
             Some(crate::state::ProductionItem::Project(kind)) => {
@@ -282,14 +263,8 @@ fn pressure_for_owner(
         // The preview reassigns the target only for grouping sources.
         // Dominance still checks the actual owner of the destination plot.
         if other != city.owner {
-            ctx.plot.id = Some(city.plot);
-            let bonus = sum_i32(
-                rules,
-                state,
-                TargetKind::Player,
-                Channel::ForeignPressurePercent,
-                &ctx,
-            );
+            ctx.plot = Some(city.plot);
+            let bonus = ctx.sum_i32(TargetKind::Player, Channel::ForeignPressurePercent);
             raw = raw * i64::from(100 + bonus) / 100;
         }
         // A failed nuclear emergency can outweigh a Dark Age city's
@@ -320,8 +295,8 @@ fn local(
     let Some(p) = state.players().get(owner) else {
         return 0;
     };
-    let mut ctx = EvalContext::for_city(owner, city.id);
-    ctx.plot.id = Some(city.plot);
+    let mut ctx = Evaluation::for_city(rules, state, owner, city.id);
+    ctx.plot = Some(city.plot);
     let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
         2 * economy::military_tiers(rules, city)
     } else {
@@ -330,13 +305,7 @@ fn local(
     let mut points = i32::from(city.military_loyalty)
         + state.congress().emergency_loyalty(city.plot)
         + preslav
-        + sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::LoyaltyPerTurn,
-            &ctx,
-        );
+        + ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTurn);
     points += match state
         .congress()
         .outcome(crate::state::congress::Target::Migration(owner))
@@ -347,13 +316,7 @@ fn local(
     };
     if let Some(g) = p.governor_at(city.id) {
         points += 8 + i32::from(p.governor_title_count(g))
-            * sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::LoyaltyPerTitle,
-                &ctx,
-            );
+            * ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTitle);
     }
     // Martial law queries the actual district defenders. The separate
     // garrison requirement can instead select the arriving unit alone.
@@ -364,24 +327,12 @@ fn local(
         None
     };
     if city.occupied && defender.is_some() {
-        points += 8 + sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::MartialLawLoyalty,
-            &ctx,
-        );
+        points += 8 + ctx.sum_i32(TargetKind::City, Channel::MartialLawLoyalty);
     }
     if let Some(garrison) = arrival.or(defender) {
         let mut ctx = ctx;
-        ctx.unit.id = Some(garrison.id);
-        points += sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::GarrisonLoyalty,
-            &ctx,
-        );
+        ctx.unit = Some(garrison);
+        points += ctx.sum_i32(TargetKind::City, Channel::GarrisonLoyalty);
     }
     if p.kind == PlayerKind::FreeCities {
         points += 10;
@@ -479,14 +430,9 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
 }
 
 fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
-    sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::LoyaltyFloor,
-        &EvalContext::for_city(city.owner, city.id),
-    )
-    .clamp(0, 100)
+    Evaluation::for_city(rules, state, city.owner, city.id)
+        .sum_i32(TargetKind::City, Channel::LoyaltyFloor)
+        .clamp(0, 100)
 }
 
 /// The owner sees current aggregate identity pressure, not the separate
@@ -695,12 +641,7 @@ pub(crate) fn settle(
         if v > most {
             most = v;
             let pid = PlayerId::new(i as u32);
-            target = if has_flag(
-                rules,
-                state,
-                RuleFlag::SkipFreeCity,
-                &EvalContext::for_player(pid),
-            ) {
+            target = if Evaluation::for_player(rules, state, pid).has_flag(RuleFlag::SkipFreeCity) {
                 Rebellion::Join(pid)
             } else {
                 Rebellion::Free

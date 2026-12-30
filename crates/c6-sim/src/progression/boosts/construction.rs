@@ -186,18 +186,13 @@ fn foreign(s: &GameState, owner: PlayerId, plot: PlotId, district: bool) -> bool
 }
 
 pub(crate) fn wonder(w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
-    use crate::modifiers::{EvalContext, sum_i32};
+    use crate::modifiers::Evaluation;
     use c6_rules::{Channel, TargetKind};
     let rules = w.rules();
     let count = |s: &GameState, channel| {
-        sum_i32(
-            rules,
-            s,
-            TargetKind::Player,
-            channel,
-            &EvalContext::for_player(owner),
-        )
-        .max(0) as u8
+        Evaluation::for_player(rules, s, owner)
+            .sum_i32(TargetKind::Player, channel)
+            .max(0) as u8
     };
     // Player::EventManager dispatches original construction to Techs before Culture.
     let tech = count(w.state(), Channel::WonderEraTechBoosts);

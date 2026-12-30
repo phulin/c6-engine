@@ -1,5 +1,5 @@
 //! Local building yields and the district policies that multiply them.
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, Yields};
 use c6_rules::{
@@ -12,21 +12,13 @@ use c6_rules::{
 };
 
 /// CityHasHighAdjacencyDistrict uses the district's yield without multipliers.
-pub(super) fn policy_percent(
-    r: &CompiledRules,
-    s: &GameState,
-    mut ctx: EvalContext,
-    role: DistrictRole,
-    raw: Yields,
-) -> i32 {
-    ctx.city.adjacency = adjacency_value(role, raw);
+pub(super) fn policy_percent(mut ctx: Evaluation, role: DistrictRole, raw: Yields) -> i32 {
+    ctx.adjacency = adjacency_value(role, raw);
     let erased = ctx
         .city
-        .id
-        .and_then(|id| s.cities().get(id))
         .and_then(|c| c.erased_building_percent.iter().find(|(k, _)| *k == role))
         .map_or(0, |&(_, n)| n);
-    modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx) - erased
+    ctx.sum_i32(City, BuildingYieldPercent) - erased
 }
 
 pub(in crate::economy) fn adjacency_value(role: DistrictRole, raw: Yields) -> i32 {
@@ -138,22 +130,18 @@ pub(super) fn intrinsic(
 fn base(
     r: &CompiledRules,
     s: &GameState,
-    ctx: &EvalContext,
+    ctx: &Evaluation,
     b: &BuildingDef,
     powered: Option<bool>,
 ) -> Yields {
-    let mut base = ctx
-        .city
-        .id
-        .and_then(|id| s.cities().get(id))
-        .map_or(b.yields, |city| intrinsic(r, s, city, b));
+    let mut base = ctx.city.map_or(b.yields, |city| intrinsic(r, s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City
             && let ModifierOp::AddYields(v) = m.op
             && match (m.predicate == Predicate::CityPowered, powered) {
                 (true, Some(value)) => value,
-                _ => modifiers::Evaluation::new(r, s, ctx).matches(&m.predicate),
+                _ => ctx.matches(&m.predicate),
             }
         {
             base += v;
@@ -165,7 +153,7 @@ fn base(
 pub(super) fn policy_bonus(
     r: &CompiledRules,
     s: &GameState,
-    ctx: &EvalContext,
+    ctx: &Evaluation,
     b: &BuildingDef,
     percent: i32,
 ) -> Yields {
@@ -218,9 +206,9 @@ fn project_building(
 ) -> Option<Yields> {
     let c = s.cities().get(id)?;
     let b = r.buildings.get(kind.index())?;
-    let mut ctx = EvalContext::for_city(c.owner, id);
-    let flat = |channel, ctx: &EvalContext| modifiers::sum_i32(r, s, City, channel, ctx);
-    let local = modifiers::sum_yields(r, s, City, LocalYieldPercent, &ctx);
+    let mut ctx = Evaluation::for_city(r, s, c.owner, id);
+    let flat = |channel, ctx: &Evaluation| ctx.sum_i32(City, channel);
+    let local = ctx.sum_yields(City, LocalYieldPercent);
     let pct = flat(YieldPercent, &ctx) + happiness;
     // No new fuel conversion takes place in a preview. Add the load
     // exactly once, including when repairing a pillaged building.
@@ -271,13 +259,13 @@ fn project_building(
         }
     }
     if let Some(d) = district {
-        ctx.plot.id = Some(d.plot);
+        ctx.plot = Some(d.plot);
         let (raw, adj) = if d.pillaged {
             (Yields::ZERO, Yields::ZERO)
         } else {
             super::districts::output(&mut modifiers::YieldBatch::new(r, s), d, ctx)
         };
-        let boost = policy_percent(r, s, ctx, role, raw);
+        let boost = policy_percent(ctx, role, raw);
         if boost != 0 {
             y += multiply(r, b, y, boost);
         }
@@ -298,7 +286,7 @@ fn project_building(
     y += schedule.building(r, c, b, production);
     let mut local = local + schedule.percent(c);
     local.production +=
-        super::production_kind_percent(r, s, &ctx, order, schedule.production_q8(c, production));
+        super::production_kind_percent(&ctx, order, schedule.production_q8(c, production));
     let mut income = super::IncomeQ8::flat(y);
     income.modify(local, pct);
     y.food = (super::rate(super::ticks(y.food), local.food) * 100 / 256) as i32;

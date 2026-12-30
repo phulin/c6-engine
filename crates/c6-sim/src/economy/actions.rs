@@ -21,14 +21,9 @@ fn upgrade_discount(
     actor: PlayerId,
     channel: c6_rules::Channel,
 ) -> i32 {
-    crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::Player,
-        channel,
-        &crate::modifiers::EvalContext::for_player(actor),
-    )
-    .clamp(0, 100)
+    crate::modifiers::Evaluation::for_player(rules, state, actor)
+        .sum_i32(c6_rules::TargetKind::Player, channel)
+        .clamp(0, 100)
 }
 
 /// Price a future upgrade to the standard replacement, ignoring unit-level
@@ -368,7 +363,7 @@ pub(super) fn prepare_plunder(
     plot: PlotId,
     cost: MovementPoints,
 ) -> Result<PillagePlan, &'static str> {
-    use crate::modifiers::{self, EvalContext};
+    use crate::modifiers::Evaluation;
     use c6_rules::{Channel, TargetKind};
     let b = state.board();
     if b.is_impassable(plot) {
@@ -398,13 +393,8 @@ pub(super) fn prepare_plunder(
     };
     // Standard speed. Apply the policy after truncating the progress bonus.
     let progress = progress_percent(rules, state, actor);
-    let bonus = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::PillageYieldPercent,
-        &EvalContext::for_player(actor),
-    );
+    let bonus = Evaluation::for_player(rules, state, actor)
+        .sum_i32(TargetKind::Player, Channel::PillageYieldPercent);
     let scale = |kind, base: i32| {
         let mut amount = i64::from(base);
         if kind != PlunderKind::Heal {
@@ -415,14 +405,14 @@ pub(super) fn prepare_plunder(
     };
     // Harald's XP2 improvement rewards are each escalated and rounded
     // separately, using the improvement before the pillage flag is set.
-    let ctx = EvalContext::for_unit(actor, unit_id, plot);
+    let ctx = Evaluation::for_unit(rules, state, actor, unit_id, plot);
     let additional = [
         (Channel::PlunderCulture, PlunderKind::Culture),
         (Channel::PlunderScience, PlunderKind::Science),
     ]
     .into_iter()
     .find_map(|(channel, kind)| {
-        let base = modifiers::sum_i32(rules, state, TargetKind::Player, channel, &ctx);
+        let base = ctx.sum_i32(TargetKind::Player, channel);
         (base > 0).then(|| (kind, scale(kind, base)))
     });
     // Combat::Manager pays the Chapel once for each distinct positive
@@ -437,8 +427,7 @@ pub(super) fn prepare_plunder(
     } else {
         Channel::FaithOnDistrictPlunder
     };
-    let bonus_faith =
-        count * modifiers::sum_i32(rules, state, TargetKind::Unit, faith_channel, &ctx);
+    let bonus_faith = count * ctx.sum_i32(TargetKind::Unit, faith_channel);
     Ok(PillagePlan {
         target,
         unit: unit_id,
@@ -566,12 +555,8 @@ pub(super) fn resource_harvest_allowed(
     state: &GameState,
     actor: PlayerId,
 ) -> bool {
-    !crate::modifiers::has_flag(
-        rules,
-        state,
-        c6_rules::RuleFlag::PreventResourceHarvest,
-        &crate::modifiers::EvalContext::for_player(actor),
-    )
+    !crate::modifiers::Evaluation::for_player(rules, state, actor)
+        .has_flag(c6_rules::RuleFlag::PreventResourceHarvest)
 }
 
 pub(super) fn available_builder<'a>(
@@ -791,12 +776,9 @@ fn harvest_amount(
     let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
     // XP2 truncates the progression amount, applies game speed, then
     // rounds down again after applying the local harvest bonus.
-    let bonus = crate::modifiers::sum_i32(
-        rules,
-        state,
+    let bonus = crate::modifiers::Evaluation::for_city(rules, state, actor, city).sum_i32(
         c6_rules::TargetKind::City,
         c6_rules::Channel::HarvestPercent,
-        &crate::modifiers::EvalContext::for_city(actor, city),
     );
     state.game_speed().adjust(value * factor / 10_000) * (100 + bonus) / 100 * 100
 }
@@ -808,12 +790,9 @@ fn harvest_rewards(
     extra_gold: bool,
     yields: &mut c6_core::Yields,
 ) {
-    let pct = crate::modifiers::sum_i32(
-        rules,
-        state,
+    let pct = crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::HarvestFaith,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
     let harvested = yields.food + yields.production + yields.gold;
     yields.faith = harvested * pct / 100;

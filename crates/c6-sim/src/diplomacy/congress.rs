@@ -165,13 +165,11 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
         {
             let refund =
                 if issue == Issue::DiplomaticVictory && !winner.support && v.choice == winner {
-                    let pct = crate::modifiers::sum_i32(
-                        rules,
-                        world.state(),
-                        c6_rules::TargetKind::Player,
-                        c6_rules::Channel::DiplomaticVoteRefundPercent,
-                        &crate::modifiers::EvalContext::for_player(id),
-                    );
+                    let pct = crate::modifiers::Evaluation::for_player(rules, world.state(), id)
+                        .sum_i32(
+                            c6_rules::TargetKind::Player,
+                            c6_rules::Channel::DiplomaticVoteRefundPercent,
+                        );
                     v.cost(speed) * pct.clamp(0, 100) / 100
                 } else {
                     0

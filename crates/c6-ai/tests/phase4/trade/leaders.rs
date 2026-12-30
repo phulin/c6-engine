@@ -2,10 +2,7 @@ use super::*;
 use c6_core::Yields;
 use c6_core::{CivicKind, DistrictKind, TechKind, UnitKind};
 use c6_rules::{Age, Channel, Era, Leader, TargetKind, Unlock, training::Training};
-use c6_sim::{
-    modifiers::{EvalContext, sum_i32},
-    progression::ages,
-};
+use c6_sim::{modifiers::Evaluation, progression::ages};
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     let p = w.player_mut(A).unwrap();
@@ -333,17 +330,12 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         assert_eq!(p.trade_capacity, 0);
         assert!(p.units.is_empty());
         let yields = |s: &GameState| {
-            let mut ctx = EvalContext::for_city(A, city);
-            ctx.plot.id = Some(site);
-            let loyalty = sum_i32(r, s, TargetKind::City, Channel::LoyaltyPerTurn, &ctx);
-            let gold = c6_sim::modifiers::sum_yields(
-                r,
-                s,
-                TargetKind::City,
-                Channel::DistrictYieldFlat,
-                &ctx,
-            )
-            .gold;
+            let mut ctx = Evaluation::for_city(r, s, A, city);
+            ctx.plot = Some(site);
+            let loyalty = ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTurn);
+            let gold = ctx
+                .sum_yields(TargetKind::City, Channel::DistrictYieldFlat)
+                .gold;
             (loyalty, gold)
         };
         assert_eq!(yields(w.state()), (4, 200));

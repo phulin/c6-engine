@@ -2,7 +2,7 @@
 //! district sites, but never credit previously invested production as money.
 use super::{can_produce, construction::complete_immediate, district_cost, queue};
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, DistrictKind, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, GovernorPromotion, TargetKind};
@@ -93,13 +93,7 @@ fn district(
         return None;
     }
     can_produce(r, s, city, ProductionItem::District { kind, plot }).ok()?;
-    let discount = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::City,
-        channel,
-        &EvalContext::for_city(owner, city),
-    );
+    let discount = Evaluation::for_city(r, s, owner, city).sum_i32(TargetKind::City, channel);
     Some(price(
         district_cost::current(r, s, owner, kind) * if gold { 4 } else { 2 },
         discount,

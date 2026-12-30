@@ -298,12 +298,9 @@ pub fn boost_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> 
         return false;
     }
     let cost = technology_cost(world.state(), def);
-    let extra = crate::modifiers::sum_i32(
-        rules,
-        world.state(),
+    let extra = crate::modifiers::Evaluation::for_player(rules, world.state(), actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::EurekaPercent,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
     let boost = boosts::amount(cost, rules.boost_percent, extra);
     world.trigger_boost(actor, c6_rules::boosts::Reward::Eureka(tech));
@@ -342,12 +339,9 @@ pub fn boost_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) 
         return false;
     }
     let cost = civic_cost(world.state(), def);
-    let extra = crate::modifiers::sum_i32(
-        rules,
-        world.state(),
+    let extra = crate::modifiers::Evaluation::for_player(rules, world.state(), actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InspirationPercent,
-        &crate::modifiers::EvalContext::for_player(actor),
     );
     let percent = rules
         .boosts

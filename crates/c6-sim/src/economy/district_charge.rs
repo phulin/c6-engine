@@ -1,6 +1,6 @@
 //! Immediate production contributions by units with build charges.
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, TargetKind};
@@ -48,13 +48,8 @@ pub fn prepare(
     {
         return None;
     }
-    let mut percent = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::DistrictChargePercent,
-        &EvalContext::for_player(actor),
-    );
+    let mut percent = Evaluation::for_player(r, s, actor)
+        .sum_i32(TargetKind::Player, Channel::DistrictChargePercent);
     if percent <= 0 && r.unit(u.kind).flags.engineer {
         percent = i32::from(d.engineer_charge_percent);
     }
@@ -118,13 +113,8 @@ pub fn prepare_wonder(
     {
         return None;
     }
-    let percent = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::WonderChargePercent,
-        &EvalContext::for_player(actor),
-    );
+    let percent = Evaluation::for_player(r, s, actor)
+        .sum_i32(TargetKind::Player, Channel::WonderChargePercent);
     (percent > 0).then(|| Contribution {
         city: city.id,
         unit,
@@ -160,13 +150,8 @@ pub fn prepare_project(
     {
         return None;
     }
-    let per_charge = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::ProjectChargePercent,
-        &EvalContext::for_player(actor),
-    );
+    let per_charge = Evaluation::for_player(r, s, actor)
+        .sum_i32(TargetKind::Player, Channel::ProjectChargePercent);
     (per_charge > 0).then(|| Contribution {
         city: city.id,
         unit,

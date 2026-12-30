@@ -182,15 +182,10 @@ pub(in crate::economy) fn amenities_before_token(
         }
     }
     result.regional = crate::economy::regional::amenities(rules, state, city);
-    let mut ctx = EvalContext::for_city(city.owner, city_id);
+    let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
     ctx.prior_city_state_bonus = prior;
-    modifiers::scalar_contributions(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::Amenities,
-        &ctx,
-        |m, amount| match (&m.def.op, m.source) {
+    ctx.scalar_contributions(TargetKind::City, Channel::Amenities, |m, amount| {
+        match (&m.def.op, m.source) {
             (ModifierOp::ResourceDiversity(c6_rules::ResourceClass::Luxury, _), _) => {
                 result.luxuries += amount
             }
@@ -212,7 +207,7 @@ pub(in crate::economy) fn amenities_before_token(
             }
             _ if modifiers::district_bonus(m).is_some() => result.city_states += amount,
             _ => result.other_modifiers += amount,
-        },
-    );
+        }
+    });
     result
 }

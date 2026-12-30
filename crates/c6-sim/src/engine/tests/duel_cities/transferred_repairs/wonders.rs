@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::works::{Slot, Venue, Work};
 use crate::{
-    modifiers::{self, EvalContext},
+    modifiers::Evaluation,
     progression::{culture, government, parks, works},
 };
 use c6_core::{ResourceKind, UnitKind};
@@ -29,20 +29,15 @@ fn ring(s: &GameState, id: CityId) -> Vec<PlotId> {
 }
 
 fn scientist(s: &GameState, owner: PlayerId) -> bool {
-    let mut ctx = EvalContext::for_player(owner);
+    let mut ctx = Evaluation::for_player(stock_rules(), s, owner);
     ctx.great_person = Some(GreatPersonClass::Scientist);
-    modifiers::has_flag(stock_rules(), s, RuleFlag::ForeignRecruitmentEureka, &ctx)
+    ctx.has_flag(RuleFlag::ForeignRecruitmentEureka)
 }
 
 fn rate(s: &GameState, city: CityId) -> Yields {
     let c = s.cities().get(city).unwrap();
-    modifiers::sum_yields(
-        stock_rules(),
-        s,
-        TargetKind::City,
-        Channel::LocalYieldPercent,
-        &EvalContext::for_city(c.owner, city),
-    )
+    Evaluation::for_city(stock_rules(), s, c.owner, city)
+        .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
 }
 
 #[test]
@@ -235,14 +230,12 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
     let check = |s: &GameState, owner: PlayerId, on: bool| {
         let n = i32::from(on);
         assert_eq!(rate(s, id).production, 20 + 20 * n);
-        let mut ctx = EvalContext::for_player(owner);
-        ctx.plot.id = Some(plots[3]);
+        let mut ctx = Evaluation::for_player(r, s, owner);
+        ctx.plot = Some(plots[3]);
+        assert_eq!(ctx.sum_i32(TargetKind::Plot, Channel::Appeal), 2 * n);
         assert_eq!(
-            modifiers::sum_i32(r, s, TargetKind::Plot, Channel::Appeal, &ctx),
-            2 * n
-        );
-        assert_eq!(
-            modifiers::sum_yields(r, s, TargetKind::Plot, Channel::YieldFlat, &ctx).production,
+            ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat)
+                .production,
             100 * n
         );
         let player = s.players().get(owner).unwrap();

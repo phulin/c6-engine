@@ -5,7 +5,7 @@ use c6_rules::{Channel, GreatPersonClass, TargetKind};
 use c6_sim::state::ProductionItem;
 use c6_sim::{
     diplomacy,
-    modifiers::{self, EvalContext},
+    modifiers::{self, Evaluation},
 };
 
 fn government(key: &str) -> GovernmentKind {
@@ -50,22 +50,10 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: 
     );
 }
 fn flat(w: &WorldMut<'_>, city: CityId, channel: Channel) -> Yields {
-    modifiers::sum_yields(
-        stock_rules(),
-        w.state(),
-        TargetKind::City,
-        channel,
-        &EvalContext::for_city(A, city),
-    )
+    Evaluation::for_city(stock_rules(), w.state(), A, city).sum_yields(TargetKind::City, channel)
 }
 fn amount(w: &WorldMut<'_>, city: CityId, channel: Channel) -> i32 {
-    modifiers::sum_i32(
-        stock_rules(),
-        w.state(),
-        TargetKind::City,
-        channel,
-        &EvalContext::for_city(A, city),
-    )
+    Evaluation::for_city(stock_rules(), w.state(), A, city).sum_i32(TargetKind::City, channel)
 }
 #[test]
 fn all_legacy_cards_unlock_only_outside_their_own_government() {
@@ -287,13 +275,8 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
             assert_eq!(strength(w, warrior, false), defending);
             assert_eq!(strength(w, monk, true), base[1]);
             assert_eq!(
-                modifiers::sum_i32(
-                    r,
-                    w.state(),
-                    TargetKind::Player,
-                    Channel::WearinessPercent,
-                    &EvalContext::for_player(A)
-                ),
+                Evaluation::for_player(r, w.state(), A)
+                    .sum_i32(TargetKind::Player, Channel::WearinessPercent),
                 20
             );
             regime(w, government("theocracy"), legacy);
@@ -369,13 +352,8 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         assert_eq!(amount(w, city, Channel::ProjectProductionPercent), 30);
         assert_eq!(amount(w, city, Channel::CityPower), 3);
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::Player,
-                Channel::TourismPercent,
-                &EvalContext::for_player(A)
-            ),
+            Evaluation::for_player(r, w.state(), A)
+                .sum_i32(TargetKind::Player, Channel::TourismPercent),
             -10
         );
     });

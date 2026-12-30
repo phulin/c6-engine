@@ -392,12 +392,8 @@ impl Member {
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
                     || def.early_embark.is_some_and(|t| p.has_tech(t))
                     || (f.is_trader
-                        && modifiers::has_flag(
-                            r,
-                            s,
-                            RuleFlag::TraderEmbark,
-                            &modifiers::EvalContext::for_player(p.id),
-                        )))
+                        && modifiers::Evaluation::for_player(r, s, p.id)
+                            .has_flag(RuleFlag::TraderEmbark)))
         };
 
         let ability = |flag| modifiers::has_ability(r, s, u, flag);
@@ -449,12 +445,8 @@ impl Member {
                 if def.promotion_class == c6_rules::UnitClass::RockBand {
                     for (id, _) in s.players().iter() {
                         if id != u.owner
-                            && modifiers::has_flag(
-                                r,
-                                s,
-                                RuleFlag::BlockRockBands,
-                                &modifiers::EvalContext::for_player(id),
-                            )
+                            && modifiers::Evaluation::for_player(r, s, id)
+                                .has_flag(RuleFlag::BlockRockBands)
                         {
                             mask.insert(id.index());
                         }

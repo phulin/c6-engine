@@ -44,15 +44,12 @@ pub(super) fn reserve_district(
     let hp = super::defenses::district_garrison(rules.district(kind));
     // Test the original improvement before clearing it. Returning to a
     // suspended site takes the existing-district path above.
-    let mut ctx = crate::modifiers::EvalContext::for_city(owner, city);
-    ctx.plot.id = Some(plot);
-    ctx.city.production = Some(ProductionItem::District { kind, plot });
-    let per_appeal = crate::modifiers::sum_i32(
-        rules,
-        world.state(),
+    let mut ctx = crate::modifiers::Evaluation::for_city(rules, world.state(), owner, city);
+    ctx.plot = Some(plot);
+    ctx.production = Some(ProductionItem::District { kind, plot });
+    let per_appeal = ctx.sum_i32(
         c6_rules::TargetKind::City,
         c6_rules::Channel::DistrictPlacementGoldPerAppeal,
-        &ctx,
     );
     let outer = if hp > 0 {
         world.state().cities().get(city).unwrap().outer_max_hp

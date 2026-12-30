@@ -1,7 +1,7 @@
 //! Production sites. Evaluate city-wide rules once before testing plots
 //! in district territory order or the wonder’s clockwise city rings.
 use super::{CITY_WORK_RADIUS, construction::OrderCheck};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{City, GameState, Player, ProductionItem};
 use c6_core::{DistrictKind, PlotId, WonderKind};
 use c6_rules::{Channel, CompiledRules, TargetKind};
@@ -94,13 +94,8 @@ pub fn district_capacity(
     state: &GameState,
     city: &City,
 ) -> DistrictCapacity {
-    let extra = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::DistrictCapacity,
-        &EvalContext::for_city(city.owner, city.id),
-    );
+    let extra = Evaluation::for_city(rules, state, city.owner, city.id)
+        .sum_i32(TargetKind::City, Channel::DistrictCapacity);
     let cap = usize::from(city.population).div_ceil(3)
         + extra.max(0) as usize
         + usize::from(city.engineers.districts);

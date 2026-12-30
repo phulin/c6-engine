@@ -14,7 +14,7 @@ mod sources;
 mod treasury;
 use crate::{
     diplomacy, economy,
-    modifiers::{self, EvalContext},
+    modifiers::{self, Evaluation},
     progression::government,
 };
 use c6_rules::{Channel, PolicySlotKind, TargetKind};
@@ -127,13 +127,8 @@ fn gotm_228_policy_positions_and_city_culture() {
             .cities
             .iter()
             .map(|&id| {
-                modifiers::sum_i32(
-                    r,
-                    s,
-                    TargetKind::City,
-                    Channel::DiplomaticFavor,
-                    &EvalContext::for_city(actor, id),
-                )
+                Evaluation::for_city(r, s, actor, id)
+                    .sum_i32(TargetKind::City, Channel::DiplomaticFavor)
             })
             .sum::<i32>()
     };
@@ -211,14 +206,9 @@ fn gotm_228_policy_positions_and_city_culture() {
         assert_eq!(workers.len(), num(&c["pop"]) as usize);
         w.edit_city(id, |city| city.worked_plots = workers);
         let flat = |s: &GameState| {
-            modifiers::sum_yields(
-                r,
-                s,
-                TargetKind::City,
-                Channel::YieldFlat,
-                &EvalContext::for_city(actor, id),
-            )
-            .culture
+            Evaluation::for_city(r, s, actor, id)
+                .sum_yields(TargetKind::City, Channel::YieldFlat)
+                .culture
         };
         let with = flat(w.state());
         w.player_mut(actor)
@@ -372,13 +362,8 @@ fn gotm_228_policy_positions_and_city_culture() {
             w.add_envoys(PlayerId::new(id as _), minor, 3);
         }
     }
-    let rates = modifiers::sum_yields(
-        r,
-        w.state(),
-        TargetKind::Player,
-        Channel::LocalYieldPercent,
-        &EvalContext::for_player(actor),
-    );
+    let rates = Evaluation::for_player(r, w.state(), actor)
+        .sum_yields(TargetKind::Player, Channel::LocalYieldPercent);
     assert_eq!((rates.culture, rates.science), (20, 20));
 }
 
@@ -790,10 +775,10 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
     let plot = PlotId::new(41);
     let subject = PlotId::new(40);
     let kind = r.wonders.iter().find(|v| v.key == "petra").unwrap().kind;
-    let mut ctx = EvalContext::for_city(actor, city);
-    ctx.plot.id = Some(subject);
     let adjacent = |s: &GameState| {
-        modifiers::Evaluation::new(r, s, &ctx).matches(&c6_rules::Predicate::AdjacentOwnedWonder)
+        let mut ctx = Evaluation::for_city(r, s, actor, city);
+        ctx.plot = Some(subject);
+        ctx.matches(&c6_rules::Predicate::AdjacentOwnedWonder)
     };
     w.place_wonder_site(crate::state::WonderSite {
         kind,

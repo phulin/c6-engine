@@ -9,7 +9,7 @@ use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
-    TargetKind, UnitClass,
+    TargetKind,
 };
 pub(crate) use plots::PlotSources;
 mod evaluation;
@@ -18,129 +18,17 @@ use resources::LocalResources;
 pub(crate) use resources::{TradeDestination, improved_types};
 
 #[derive(Clone, Copy, Debug)]
-pub struct EvalContext {
-    pub player: PlayerId,
-    pub foreign_player: Option<PlayerId>,
-    pub city: CityContext,
-    pub unit: UnitContext,
-    pub plot: PlotContext,
-    /// Influence imports change before OnPlayerGaveInfluenceToken.
-    pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
-    pub combat: Option<CombatEvalFacts>,
-    pub great_person: Option<c6_rules::GreatPersonClass>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct CombatEvalFacts {
-    /// Only tactical projections restrict site data to an observer.
-    pub observer: Option<PlayerId>,
+pub struct CombatEvalFacts<'r> {
     pub attacking: bool,
-    /// A ship parked by a projected landing has left its escort.
     pub detached: bool,
-    /// Air support selection precedes the specific melee or ranged exchange.
     pub method: Option<AttackMode>,
-    pub opponent_owner: Option<PlayerId>,
-    pub opponent_era: Option<c6_rules::Era>,
-    pub opponent_class: Option<UnitClass>,
-    pub opponent_domain: Option<c6_rules::Domain>,
-    pub opponent_anti_air: bool,
+    pub opponent: Option<&'r c6_rules::UnitDef>,
     pub opponent_fortified: bool,
     pub opponent_is_barbarian: bool,
     pub opponent_is_wounded: bool,
     pub opponent_is_site: bool,
-    pub opponent_is_stronger: bool,
     pub attacker_plot: PlotId,
     pub defender_plot: PlotId,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CityContext {
-    pub id: Option<CityId>,
-    pub adjacency: i32,
-    pub work: Option<c6_rules::WorkKind>,
-    /// Forecasts can replace the current queue item.
-    pub production: Option<crate::state::ProductionItem>,
-}
-impl CityContext {
-    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a crate::state::City> {
-        self.id.and_then(|id| state.cities().get(id))
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct UnitContext {
-    pub id: Option<UnitId>,
-    /// A production order or a projected combat can specify a different kind.
-    pub target: Option<c6_core::UnitKind>,
-    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
-    pub aura_observer: Option<PlayerId>,
-}
-impl UnitContext {
-    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a crate::state::Unit> {
-        self.id.and_then(|id| state.units().get(id))
-    }
-}
-
-/// Planning overrides for remembered terrain and hypothetical borders.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct PlotContext {
-    pub id: Option<PlotId>,
-    pub friendly: Option<bool>,
-    pub enemy: Option<bool>,
-    pub at_war: Option<bool>,
-    /// Vegetation present and owned by the unit's player.
-    pub ground: Option<(bool, bool)>,
-}
-impl PlotContext {
-    fn friendly_to(&self, state: &GameState, player: PlayerId) -> bool {
-        self.friendly.unwrap_or_else(|| {
-            self.id
-                .is_some_and(|p| state.board().owner(p) == Some(player))
-        })
-    }
-}
-
-impl EvalContext {
-    pub fn for_player(player: PlayerId) -> Self {
-        Self {
-            player,
-            foreign_player: None,
-            city: CityContext::default(),
-            unit: UnitContext::default(),
-            plot: PlotContext::default(),
-            prior_city_state_bonus: None,
-            combat: None,
-            great_person: None,
-        }
-    }
-    pub fn for_city(player: PlayerId, city: CityId) -> Self {
-        Self {
-            city: CityContext {
-                id: Some(city),
-                ..Default::default()
-            },
-            ..Self::for_player(player)
-        }
-    }
-    pub fn for_unit(player: PlayerId, unit: UnitId, plot: PlotId) -> Self {
-        Self {
-            unit: UnitContext {
-                id: Some(unit),
-                ..Default::default()
-            },
-            plot: PlotContext {
-                id: Some(plot),
-                ..Default::default()
-            },
-            ..Self::for_player(player)
-        }
-    }
-    pub fn for_trade(origin: &crate::state::City, partner: PlayerId) -> Self {
-        let mut ctx = Self::for_city(origin.owner, origin.id);
-        ctx.foreign_player = Some(partner);
-        ctx.plot.friendly = Some(partner == origin.owner);
-        ctx
-    }
 }
 
 mod movement;
@@ -163,13 +51,8 @@ pub fn unit_bonus(
         _ => 0,
     };
     let value = training
-        + sum_i32(
-            rules,
-            state,
-            TargetKind::Unit,
-            channel,
-            &EvalContext::for_unit(u.owner, u.id, u.plot),
-        );
+        + Evaluation::for_unit(rules, state, u.owner, u.id, u.plot)
+            .sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -200,30 +83,18 @@ pub fn has_ability(
     {
         return false;
     }
-    has_flag(
-        rules,
-        state,
-        flag,
-        &EvalContext::for_unit(u.owner, u.id, u.plot),
-    )
+    Evaluation::for_unit(rules, state, u.owner, u.id, u.plot).has_flag(flag)
 }
 
-#[inline]
-pub fn has_flag(
-    rules: &CompiledRules,
-    state: &GameState,
-    flag: c6_rules::RuleFlag,
-    ctx: &EvalContext,
-) -> bool {
-    let eval = Evaluation::new(rules, state, ctx);
-    rules
-        .modifiers
-        .flags(eval.player.and_then(|p| p.leader), flag)
-        .any(|m| eval.active(m))
+impl Evaluation<'_, '_> {
+    pub fn has_flag(&self, flag: c6_rules::RuleFlag) -> bool {
+        self.rules
+            .modifiers
+            .flags(self.player.and_then(|p| p.leader), flag)
+            .any(|m| self.active(m))
+    }
 }
-
 mod production;
-pub(crate) use production::production_bonus_q8;
 
 fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
@@ -247,131 +118,114 @@ pub(crate) fn coastal_wonders<'a>(
 }
 
 /// Sum scalar modifiers for `(target, channel)`.
-#[inline]
-pub fn sum_i32(
-    rules: &CompiledRules,
-    state: &GameState,
-    target: TargetKind,
-    channel: Channel,
-    ctx: &EvalContext,
-) -> i32 {
-    scalar_contributions(rules, state, target, channel, ctx, |_, _| {})
-}
-
-/// Keep the same evaluation order and saturation for totals and breakdowns.
-#[inline]
-pub(crate) fn scalar_contributions(
-    rules: &CompiledRules,
-    state: &GameState,
-    target: TargetKind,
-    channel: Channel,
-    ctx: &EvalContext,
-    mut record: impl FnMut(&CompiledModifier, i32),
-) -> i32 {
-    let mut total = 0i32;
-    let eval = Evaluation::new(rules, state, ctx);
-    for m in eval.matching(target, channel) {
-        let before = total;
-        match m.def.op {
-            ModifierOp::HandicapScale { base, origin, step } => {
-                if let Some(d) = eval.player.and_then(|p| p.difficulty()) {
-                    total += base + step * (d as i32 - origin as i32);
-                }
-            }
-            ModifierOp::ResourceDiversity(class, amount) => {
-                total += amount * improved_types(rules, state, ctx, Some(class)).count() as i32;
-            }
-            ModifierOp::PerCompletedDistrict(role, amount) => {
-                if let Some(city) = eval.city {
-                    total += amount
-                        * city
-                            .districts
-                            .iter()
-                            .filter_map(|&id| state.districts().get(id))
-                            .filter(|d| d.completed && rules.district(d.kind).role == role)
-                            .count() as i32;
-                }
-            }
-            ModifierOp::PerCoastalWonder(amount) => {
-                if let Some(city) = eval.city {
-                    total += amount * coastal_wonders(state, city).count() as i32;
-                }
-            }
-            ModifierOp::ImprovementAmenities(k, radius, types) => {
-                let Some(center) = state
-                    .operating_wonder_city(k)
-                    .and_then(|id| state.cities().get(id))
-                    .and_then(|c| {
-                        c.territory
-                            .iter()
-                            .copied()
-                            .find(|&p| state.board().wonder(p) == Some(k))
-                    })
-                else {
-                    continue;
-                };
-                if let Some(c) = eval.city {
-                    total += c
-                        .territory
-                        .iter()
-                        .filter(|&&p| {
-                            state
-                                .board()
-                                .improvement(p)
-                                .is_some_and(|i| types.contains(&i))
-                                && !state.board().is_improvement_pillaged(p)
-                                && state.board().geometry().distance(p, center) <= radius
-                        })
-                        .count() as i32;
-                }
-            }
-            ModifierOp::PerHighestAllianceLevel(pct) => {
-                let strongest = state
-                    .living_allies(ctx.player)
-                    .map(|(id, _)| {
-                        state
-                            .diplomacy()
-                            .get(ctx.player, id)
-                            .alliance_level(state.game_speed())
-                    })
-                    .max()
-                    .unwrap_or(0);
-                total += pct * i32::from(strongest);
-            }
-            ModifierOp::PerTechCompletion(k, pct) => total += eval.tech_completions(k) * pct,
-            ModifierOp::ParkAmenities => {
-                if let Some(city) = eval.city {
-                    total += i32::from(city.park_amenities);
-                }
-            }
-            ModifierOp::BankruptcyAmenities => {
-                let loss = eval.player.map_or(0, |p| i32::from(p.bankruptcy_amenities));
-                total = total.saturating_sub(loss);
-            }
-            // Resources::ChangeResourceStockpileCap scales each source separately.
-            ModifierOp::Add(v) if channel == Channel::StockpileCapacity => {
-                total = total.saturating_add(state.game_speed().adjust(v))
-            }
-            ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
-            _ => {}
-        }
-        record(m, total.wrapping_sub(before));
+impl Evaluation<'_, '_> {
+    pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
+        self.scalar_contributions(target, channel, |_, _| {})
     }
-    total
-}
+    pub(crate) fn scalar_contributions(
+        &self,
+        target: TargetKind,
+        channel: Channel,
+        mut record: impl FnMut(&CompiledModifier, i32),
+    ) -> i32 {
+        let (rules, state) = (self.rules, self.state);
+        let mut total = 0i32;
+        for m in self.matching(target, channel) {
+            let before = total;
+            match m.def.op {
+                ModifierOp::HandicapScale { base, origin, step } => {
+                    if let Some(d) = self.player.and_then(|p| p.difficulty()) {
+                        total += base + step * (d as i32 - origin as i32);
+                    }
+                }
+                ModifierOp::ResourceDiversity(class, amount) => {
+                    total += amount * improved_types(self, Some(class)).count() as i32;
+                }
+                ModifierOp::PerCompletedDistrict(role, amount) => {
+                    if let Some(city) = self.city {
+                        total += amount
+                            * city
+                                .districts
+                                .iter()
+                                .filter_map(|&id| state.districts().get(id))
+                                .filter(|d| d.completed && rules.district(d.kind).role == role)
+                                .count() as i32;
+                    }
+                }
+                ModifierOp::PerCoastalWonder(amount) => {
+                    if let Some(city) = self.city {
+                        total += amount * coastal_wonders(state, city).count() as i32;
+                    }
+                }
+                ModifierOp::ImprovementAmenities(k, radius, types) => {
+                    let Some(center) = state
+                        .operating_wonder_city(k)
+                        .and_then(|id| state.cities().get(id))
+                        .and_then(|c| {
+                            c.territory
+                                .iter()
+                                .copied()
+                                .find(|&p| state.board().wonder(p) == Some(k))
+                        })
+                    else {
+                        continue;
+                    };
+                    if let Some(c) = self.city {
+                        total += c
+                            .territory
+                            .iter()
+                            .filter(|&&p| {
+                                state
+                                    .board()
+                                    .improvement(p)
+                                    .is_some_and(|i| types.contains(&i))
+                                    && !state.board().is_improvement_pillaged(p)
+                                    && state.board().geometry().distance(p, center) <= radius
+                            })
+                            .count() as i32;
+                    }
+                }
+                ModifierOp::PerHighestAllianceLevel(pct) => {
+                    let strongest = state
+                        .living_allies(self.owner())
+                        .map(|(id, _)| {
+                            state
+                                .diplomacy()
+                                .get(self.owner(), id)
+                                .alliance_level(state.game_speed())
+                        })
+                        .max()
+                        .unwrap_or(0);
+                    total += pct * i32::from(strongest);
+                }
+                ModifierOp::PerTechCompletion(k, pct) => total += self.tech_completions(k) * pct,
+                ModifierOp::ParkAmenities => {
+                    if let Some(city) = self.city {
+                        total += i32::from(city.park_amenities);
+                    }
+                }
+                ModifierOp::BankruptcyAmenities => {
+                    let loss = self.player.map_or(0, |p| i32::from(p.bankruptcy_amenities));
+                    total = total.saturating_sub(loss);
+                }
+                // Resources::ChangeResourceStockpileCap scales each source separately.
+                ModifierOp::Add(v) if channel == Channel::StockpileCapacity => {
+                    total = total.saturating_add(state.game_speed().adjust(v))
+                }
+                ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
+                _ => {}
+            }
+            record(m, total.wrapping_sub(before));
+        }
+        total
+    }
 
-/// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
-#[inline]
-pub fn sum_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    target: TargetKind,
-    channel: Channel,
-    ctx: &EvalContext,
-) -> Yields {
-    YieldBatch::new(rules, state).sum(target, channel, ctx)
+    /// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
+    #[inline]
+    pub fn sum_yields(&self, target: TargetKind, channel: Channel) -> Yields {
+        YieldBatch::new(self.rules, self.state).sum(target, channel, self)
+    }
 }
-
 /// Reuse derived counts across the player and every city in a single
 /// activation. The borrowed state cannot change until the batch is dropped.
 pub(crate) struct YieldBatch<'a> {
@@ -413,8 +267,8 @@ impl<'a> YieldBatch<'a> {
         (self.rules, self.state)
     }
 
-    pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &EvalContext) -> Yields {
-        let eval = Evaluation::new(self.rules, self.state, ctx);
+    pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &Evaluation) -> Yields {
+        let eval = *ctx;
         self.sum_entries(eval, eval.matching(target, channel), channel, None)
     }
 
@@ -427,7 +281,6 @@ impl<'a> YieldBatch<'a> {
     ) -> Yields {
         let rules = self.rules;
         let state = self.state;
-        let ctx = eval.ctx;
         let mut total = Yields::ZERO;
         let mut deposits = observed.map(|d| d.resources);
         for m in entries {
@@ -439,12 +292,12 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerMajorTradingPartner(y) => {
-                    if let Some(city) = ctx.city.id {
+                    if let Some(city) = eval.city.map(|c| c.id) {
                         let mut partners = c6_core::BitMask64::default();
                         for (_, route) in state.trade_routes().iter() {
                             if route.origin == city
                                 && let Some(dest) = state.cities().get(route.destination)
-                                && dest.owner != ctx.player
+                                && dest.owner != eval.owner()
                                 && !partners.contains(dest.owner.index())
                                 && state.players().get(dest.owner).is_some_and(|p| {
                                     p.alive && p.kind == crate::state::PlayerKind::Major
@@ -471,7 +324,7 @@ impl<'a> YieldBatch<'a> {
                     let count = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_))
                     {
                         observed.map(|d| d.specialties).or_else(|| {
-                            let (_, city) = state.city_at_plot(ctx.plot.id?)?;
+                            let (_, city) = state.city_at_plot(eval.plot?)?;
                             Some(resources::specialties(rules, state, city, true))
                         })
                     } else {
@@ -485,16 +338,15 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerReligion(metric, y) => {
                     let scale = self
                         .religion
-                        .scale_percent(rules, state, ctx.player, metric);
+                        .scale_percent(rules, state, eval.owner(), metric);
                     total += y.scale_percent(scale - 100);
                 }
                 // Player::Trade compares distinct techs and civics against a
                 // major partner. Partial groups round up independently.
                 ModifierOp::TradeProgressDifference(n) => {
                     if let Some(origin) = eval.player
-                        && let Some(other) = ctx
+                        && let Some(other) = eval
                             .plot
-                            .id
                             .and_then(|p| state.board().owner(p))
                             .and_then(|owner| state.players().get(owner))
                         && other.kind == PlayerKind::Major
@@ -508,7 +360,7 @@ impl<'a> YieldBatch<'a> {
                 }
                 ModifierOp::PerDestinationResource(class, y) if channel == Channel::TradeSent => {
                     if deposits.is_none()
-                        && let Some((_, city)) = ctx.plot.id.and_then(|p| state.city_at_plot(p))
+                        && let Some((_, city)) = eval.plot.and_then(|p| state.city_at_plot(p))
                     {
                         deposits = Some(LocalResources::count(rules, state, city));
                     }
@@ -531,8 +383,7 @@ impl<'a> YieldBatch<'a> {
                     let city = if channel == Channel::TradeSent
                         && matches!(m.def.op, ModifierOp::PerDestinationImprovement(..))
                     {
-                        ctx.plot
-                            .id
+                        eval.plot
                             .and_then(|p| state.city_at_plot(p))
                             .map(|(_, city)| city)
                     } else {
@@ -564,7 +415,7 @@ impl<'a> YieldBatch<'a> {
                         .filter(|entry| {
                             entry
                                 .recipient
-                                .is_some_and(|(owner, _)| owner == ctx.player)
+                                .is_some_and(|(owner, _)| owner == eval.owner())
                         })
                         .count() as i32;
                     let capped = |v: i32| (v * n).min(cap);
@@ -578,7 +429,7 @@ impl<'a> YieldBatch<'a> {
                     };
                 }
                 ModifierOp::PerImprovedResourceType(class, y) => {
-                    for _ in 0..improved_types(rules, state, ctx, class).count() {
+                    for _ in 0..improved_types(&eval, class).count() {
                         total += y;
                     }
                 }
@@ -650,7 +501,7 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerEnvoy(y) => {
                     for (id, p) in state.players().iter() {
                         if p.alive && p.kind == PlayerKind::CityState {
-                            let count = state.effective_envoys(ctx.player, id);
+                            let count = state.effective_envoys(eval.owner(), id);
                             total += y.scale_percent((count - 1) * 100);
                         }
                     }
@@ -659,14 +510,14 @@ impl<'a> YieldBatch<'a> {
                     for (id, p) in state.players().iter() {
                         if p.alive
                             && p.kind == PlayerKind::CityState
-                            && state.suzerain(id) == Some(ctx.player)
+                            && state.suzerain(id) == Some(eval.owner())
                         {
                             total += y;
                         }
                     }
                 }
                 ModifierOp::PerAdjacentTerrainPair(t, y) => {
-                    if let Some(plot) = ctx.plot.id {
+                    if let Some(plot) = eval.plot {
                         let pairs = state
                             .board()
                             .geometry()
@@ -682,7 +533,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerAdjacentFeature(_, y) | ModifierOp::PerAdjacentTerrain(_, y) => {
-                    if let Some(plot) = ctx.plot.id.or_else(|| eval.city.map(|c| c.plot)) {
+                    if let Some(plot) = eval.plot.or_else(|| eval.city.map(|c| c.plot)) {
                         for p in state
                             .board()
                             .geometry()
@@ -778,14 +629,14 @@ mod tests {
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
             for (i, actual) in movement_bonuses(&rules, s, u).into_iter().enumerate() {
-                let mut ctx = EvalContext::for_unit(owner, uid, u.plot);
-                MovementSite::ROWS[i].apply(&mut ctx);
+                let mut ctx = Evaluation::for_unit(&rules, s, owner, uid, u.plot);
+                ctx.movement = Some(MovementSite::ROWS[i]);
                 let expected = rules
                     .modifiers
                     .slice(target, channel)
                     .iter()
                     .chain(rules.modifiers.traits(leader, target, channel))
-                    .filter(|m| Evaluation::new(&rules, s, &ctx).active(m))
+                    .filter(|m| ctx.active(m))
                     .fold(0i32, |v, m| match m.def.op {
                         ModifierOp::Add(n) => v.saturating_add(n),
                         _ => unreachable!(),

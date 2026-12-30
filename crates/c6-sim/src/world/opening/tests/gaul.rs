@@ -189,14 +189,11 @@ fn gotm_227_gaul_unit_history() {
         if kind.formation != c6_rules::FormationClass::Civilian {
             noncivilian += n.as_u64().unwrap();
         }
-        let mut ctx = crate::modifiers::EvalContext::for_player(A);
-        ctx.unit.target = Some(kind.kind);
-        if crate::modifiers::sum_i32(
-            r,
-            &state,
+        let mut ctx = crate::modifiers::Evaluation::for_player(r, &state, A);
+        ctx.target = Some(kind.kind);
+        if ctx.sum_i32(
             c6_rules::TargetKind::Unit,
             c6_rules::Channel::NeighborCombatStrength,
-            &ctx,
         ) == 2
         {
             tagged += n.as_u64().unwrap();

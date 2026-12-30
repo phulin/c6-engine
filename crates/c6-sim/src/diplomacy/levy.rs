@@ -58,12 +58,7 @@ pub fn cost(
         })
         .sum();
     let mut rate = 25_i64 * 256;
-    for effect in crate::modifiers::Evaluation::new(
-        rules,
-        state,
-        &crate::modifiers::EvalContext::for_player(actor),
-    )
-    .matching(
+    for effect in crate::modifiers::Evaluation::for_player(rules, state, actor).matching(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::LevyDiscount,
     ) {

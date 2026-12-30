@@ -91,13 +91,8 @@ fn generals_use_the_encampment_and_vacant_tile_respectively() {
     let (mut sim, _, gp) = setup("trung_trac", Some(DistrictRole::Encampment), |_, _| {});
     activate(&mut sim, gp);
     assert_eq!(
-        modifiers::sum_i32(
-            r,
-            sim.state(),
-            c6_rules::TargetKind::Player,
-            Channel::WearinessPercent,
-            &modifiers::EvalContext::for_player(A)
-        ),
+        modifiers::Evaluation::for_player(r, sim.state(), A)
+            .sum_i32(c6_rules::TargetKind::Player, Channel::WearinessPercent),
         -25
     );
     let (mut sim, _, gp) = setup("dandara", None, |_, _| {});

@@ -42,12 +42,11 @@ impl LocalResources {
 /// CountLocalResourceTypes uses visible resources assigned to this city in
 /// its three rings. Any intact improvement qualifies. Districts do not count.
 pub(crate) fn improved_types(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &super::EvalContext,
+    ctx: &super::Evaluation,
     class: Option<c6_rules::ResourceClass>,
 ) -> c6_core::BitMask64 {
-    let Some(city) = ctx.city.get(state) else {
+    let (rules, state) = (ctx.rules, ctx.state);
+    let Some(city) = ctx.city else {
         return c6_core::BitMask64::EMPTY;
     };
     let Some(owner) = state.players().get(city.owner) else {
@@ -80,11 +79,7 @@ pub(super) fn industry(
     corporation: bool,
 ) -> bool {
     let super::Evaluation {
-        state,
-        ctx,
-        rules,
-        city,
-        ..
+        state, rules, city, ..
     } = eval;
     let Some(mode) = &rules.industry else {
         return false;
@@ -93,7 +88,7 @@ pub(super) fn industry(
         return false;
     };
     let b = state.board();
-    city.owner == ctx.player
+    city.owner == eval.owner()
         && city.territory.iter().any(|&plot| {
             b.improvement(plot)
                 == Some(if corporation {

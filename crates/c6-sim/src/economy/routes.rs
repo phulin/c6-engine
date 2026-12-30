@@ -66,12 +66,9 @@ fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option
     let boost = b
         .owner(plot)
         .map_or(0, |owner| {
-            crate::modifiers::sum_i32(
-                r,
-                s,
+            crate::modifiers::Evaluation::for_player(r, s, owner).sum_i32(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::ImprovedRouteLevel,
-                &crate::modifiers::EvalContext::for_player(owner),
             )
         })
         .max(0);

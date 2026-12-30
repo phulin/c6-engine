@@ -40,7 +40,7 @@ pub use tactics::{
 pub use zoc::projects as exerts_control;
 
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, StandingOrder};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
@@ -66,7 +66,7 @@ pub(crate) fn initial_movement(
 ) -> MovementPoints {
     use c6_rules::{ModifierOp, Predicate};
     let leader = s.players().get(owner).and_then(|p| p.leader);
-    let ctx = EvalContext::for_player(owner);
+    let ctx = Evaluation::for_player(r, s, owner);
     let bonus = r
         .modifiers
         .traits(leader, TargetKind::Unit, Channel::MovementAllowance)
@@ -79,7 +79,7 @@ pub(crate) fn initial_movement(
                         | Predicate::RecentTerritorialWar
                         | Predicate::RecentSurpriseWar
                 )
-                && modifiers::Evaluation::new(r, s, &ctx).matches(&m.def.predicate)
+                && ctx.matches(&m.def.predicate)
             {
                 Some(n)
             } else {
@@ -189,13 +189,8 @@ fn formation_moves(
 
 fn embarked_base(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
-    let bonus = modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::EmbarkedMovement,
-        &EvalContext::for_player(owner),
-    );
+    let bonus =
+        Evaluation::for_player(r, s, owner).sum_i32(TargetKind::Player, Channel::EmbarkedMovement);
     let bonus = bonus + modifiers::unit_bonus(r, s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
 }
@@ -235,7 +230,7 @@ pub(crate) fn allowance_in(
     } else {
         def.base_movement as u32
     };
-    let mut ctx = EvalContext::for_unit(u.owner, unit_id, plot);
+    let mut ctx = Evaluation::for_unit(rules, state, u.owner, unit_id, plot);
     let (owner, feature) = view
         .observer()
         .and_then(|id| state.players().get(id))
@@ -244,11 +239,12 @@ pub(crate) fn allowance_in(
             || (state.board().owner(plot), state.board().feature(plot)),
             |_| (None, c6_rules::Feature::None),
         );
-    ctx.plot.ground = Some((feature.vegetation(), owner == Some(u.owner)));
-    let territory = borders::territory_of(state, u.owner, owner);
-    ctx.plot.friendly = Some(territory == borders::Territory::Friendly);
-    ctx.plot.enemy = Some(territory == borders::Territory::Enemy);
-    ctx.plot.at_war = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
+    ctx.movement = Some(modifiers::MovementSite::new(
+        borders::territory_of(state, u.owner, owner),
+        owner.is_some_and(|id| state.is_at_war(u.owner, id)),
+        feature.vegetation(),
+        owner == Some(u.owner),
+    ));
     let clear = modifiers::unit_bonus(rules, state, u, Channel::ClearTerrainStartMovement);
     let clear_bonus = if !embarked && clear > 0 {
         let tile = view
@@ -262,13 +258,7 @@ pub(crate) fn allowance_in(
     } else {
         0
     };
-    let bonus = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Unit,
-        Channel::MovementAllowance,
-        &ctx,
-    );
+    let bonus = ctx.sum_i32(TargetKind::Unit, Channel::MovementAllowance);
     let commander =
         crate::progression::great_people::military::commanded_from(
             rules,

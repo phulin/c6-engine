@@ -5,27 +5,91 @@ use c6_rules::Sources;
 
 #[derive(Clone, Copy)]
 pub struct Evaluation<'a, 'r> {
-    pub(super) rules: &'r CompiledRules,
-    pub(super) state: &'a GameState,
-    pub(super) ctx: &'a EvalContext,
-    pub(super) player: Option<&'a crate::state::Player>,
-    pub(super) city: Option<&'a crate::state::City>,
-    pub(super) unit: Option<&'a crate::state::Unit>,
+    pub(crate) rules: &'r CompiledRules,
+    pub(crate) state: &'a GameState,
+    pub player: Option<&'a crate::state::Player>,
+    pub city: Option<&'a crate::state::City>,
+    pub unit: Option<&'a crate::state::Unit>,
+    pub plot: Option<PlotId>,
+    pub foreign_player: Option<&'a crate::state::Player>,
+    pub combat: Option<CombatEvalFacts<'r>>,
+    pub great_person: Option<c6_rules::GreatPersonClass>,
+    pub work: Option<c6_rules::WorkKind>,
+    pub adjacency: i32,
+    /// Forecasts can replace the current queue item.
+    pub production: Option<crate::state::ProductionItem>,
+    pub target: Option<c6_core::UnitKind>,
+    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
+    pub observer: Option<PlayerId>,
+    pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
+    pub friendly: Option<bool>,
+    pub(crate) movement: Option<MovementSite>,
+    pub(crate) ground: Option<(bool, bool)>,
 }
-
 impl<'a, 'r> Evaluation<'a, 'r> {
-    #[inline]
-    pub fn new(rules: &'r CompiledRules, state: &'a GameState, ctx: &'a EvalContext) -> Self {
+    pub fn for_player(rules: &'r CompiledRules, state: &'a GameState, id: PlayerId) -> Self {
         Self {
             rules,
             state,
-            ctx,
-            player: state.players().get(ctx.player),
-            city: ctx.city.get(state),
-            unit: ctx.unit.get(state),
+            player: state.players().get(id),
+            city: None,
+            unit: None,
+            plot: None,
+            foreign_player: None,
+            combat: None,
+            great_person: None,
+            work: None,
+            adjacency: 0,
+            production: None,
+            target: None,
+            delayed_formation: None,
+            observer: None,
+            prior_city_state_bonus: None,
+            friendly: None,
+            movement: None,
+            ground: None,
         }
     }
-
+    pub fn for_city(
+        rules: &'r CompiledRules,
+        state: &'a GameState,
+        id: PlayerId,
+        city: CityId,
+    ) -> Self {
+        Self {
+            city: state.cities().get(city),
+            ..Self::for_player(rules, state, id)
+        }
+    }
+    pub fn for_unit(
+        rules: &'r CompiledRules,
+        state: &'a GameState,
+        id: PlayerId,
+        unit: UnitId,
+        plot: PlotId,
+    ) -> Self {
+        Self {
+            unit: state.units().get(unit),
+            plot: Some(plot),
+            ..Self::for_player(rules, state, id)
+        }
+    }
+    pub(crate) fn for_trade(
+        rules: &'r CompiledRules,
+        state: &'a GameState,
+        origin: &'a crate::state::City,
+        partner: PlayerId,
+    ) -> Self {
+        Self {
+            city: Some(origin),
+            foreign_player: state.players().get(partner),
+            friendly: Some(origin.owner == partner),
+            ..Self::for_player(rules, state, origin.owner)
+        }
+    }
+    pub fn owner(&self) -> PlayerId {
+        self.player.map_or(PlayerId::NONE, |p| p.id)
+    }
     #[inline]
     pub(super) fn tech_completions(self, tech: c6_core::TechKind) -> i32 {
         self.player
@@ -34,7 +98,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
     }
     #[inline]
     pub(super) fn source(self, m: &CompiledModifier, plot_city: Option<CityId>) -> bool {
-        let Self { state, ctx, .. } = self;
+        let state = self.state;
         let source = m.source;
         let target = m.def.target;
         let Some(player) = self.player else {
@@ -70,7 +134,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
                     Worship => local().is_some_and(|r| r.worship == Some(id)),
                     // Missionary Zeal attaches to the founder's units, including
                     // those bought in cities following somebody else's religion.
-                    Enhancer if ctx.combat.is_some() || ctx.city.id.is_none() => {
+                    Enhancer if self.combat.is_some() || self.city.map(|c| c.id).is_none() => {
                         founded().is_some_and(|r| r.enhancer == Some(id))
                     }
                     Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
@@ -80,7 +144,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             ModifierSource::Government(kind) => player.government == kind,
             ModifierSource::Building(kind) if target == TargetKind::Plot => plot_city
                 .and_then(|id| state.cities().get(id))
-                .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
+                .is_some_and(|c| c.owner == self.owner() && c.has_operating_building(kind)),
             ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
                 state
                     .cities()
@@ -101,7 +165,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             ModifierSource::Wonder(kind) => state
                 .operating_wonder_city(kind)
                 .and_then(|cid| state.cities().get(cid))
-                .is_some_and(|c| c.owner == ctx.player),
+                .is_some_and(|c| c.owner == self.owner()),
             ModifierSource::Promotion(kind) => self.unit.is_some_and(|u| u.has_promotion(kind)),
             ModifierSource::Unit(kind) => self.unit.is_some_and(|u| u.kind == kind),
         }
@@ -109,9 +173,8 @@ impl<'a, 'r> Evaluation<'a, 'r> {
 
     #[inline]
     pub(crate) fn active(self, m: &CompiledModifier) -> bool {
-        let ctx = self.ctx;
         let plot_city = if m.def.target == TargetKind::Plot {
-            ctx.plot.id.and_then(|p| self.state.board().city_owner(p))
+            self.plot.and_then(|p| self.state.board().city_owner(p))
         } else {
             None
         };
@@ -130,7 +193,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             return false;
         }
         if matches!(m.def.channel, Channel::Amenities | Channel::GrowthPercent)
-            && let Some(city) = ctx.city.id
+            && let Some(city) = self.city.map(|c| c.id)
             && let Some((_, minor)) = district_bonus(m)
             && self
                 .player
@@ -139,7 +202,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             return self.matches(&Predicate::ReceivesCityStateBonus(minor));
         }
         if let Predicate::SpecialtyDistricts(n) = m.def.predicate
-            && let Some(city) = ctx.city.id
+            && let Some(city) = self.city.map(|c| c.id)
             && self
                 .player
                 .is_some_and(|p| p.retained_specialty_requirement(city, m.source, n))
@@ -148,21 +211,10 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         }
         if m.def.channel == Channel::BuildingYieldPercent
             && let ModifierSource::Policy(card) = m.source
-            && let Some(city) = ctx.city.id
+            && let Some(city) = self.city.map(|c| c.id)
             && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
         {
-            let changed = EvalContext {
-                city: CityContext {
-                    adjacency,
-                    ..ctx.city
-                },
-                ..*ctx
-            };
-            return Evaluation {
-                ctx: &changed,
-                ..self
-            }
-            .matches(&m.def.predicate);
+            return Self { adjacency, ..self }.matches(&m.def.predicate);
         }
         self.matches(&m.def.predicate)
     }
@@ -314,12 +366,12 @@ mod tests {
             w.claim_pantheon(owner, nth(&all.beliefs, step).id);
             let s = w.state();
             for ctx in [
-                EvalContext::for_player(owner),
-                EvalContext::for_city(owner, city),
-                EvalContext::for_unit(owner, uid, plot),
+                Evaluation::for_player(rules, s, owner),
+                Evaluation::for_city(rules, s, owner, city),
+                Evaluation::for_unit(rules, s, owner, uid, plot),
             ] {
                 for &(target, channel) in &hooks {
-                    let actual: Vec<_> = Evaluation::new(rules, s, &ctx)
+                    let actual: Vec<_> = ctx
                         .matching(target, channel)
                         .map(std::ptr::from_ref)
                         .collect();
@@ -329,7 +381,7 @@ mod tests {
                         .slice(target, channel)
                         .iter()
                         .chain(rules.modifiers.traits(leader, target, channel))
-                        .filter(|m| Evaluation::new(rules, s, &ctx).active(m))
+                        .filter(|m| ctx.active(m))
                         .map(std::ptr::from_ref)
                         .collect();
                     assert_eq!(actual, expected, "step {step}, {target:?} {channel:?}");

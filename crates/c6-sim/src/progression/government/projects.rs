@@ -1,7 +1,7 @@
 //! BuildQueue and city growth add each signed change in Q8.
 //! Reconstruct active bonuses normally and keep only the uncancelled ticks.
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, ModifierSource, TargetKind};
@@ -36,7 +36,6 @@ fn wonder_loss(
 pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
     let r = w.rules();
     use c6_rules::Predicate;
-    let ctx = EvalContext::for_player(actor);
     for row in &r.global_modifiers {
         let Predicate::All(conditions) = &row.predicate else {
             continue;
@@ -44,7 +43,7 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
         let [age @ Predicate::GoldenDedication(_), effect] = conditions.as_slice() else {
             continue;
         };
-        if !modifiers::Evaluation::new(r, w.state(), &ctx).matches(age) {
+        if !Evaluation::for_player(r, w.state(), actor).matches(age) {
             continue;
         }
         let ticks = remainder(row);
@@ -122,9 +121,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         let count = w.state().players().get(actor).unwrap().cities.len();
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
-            if modifiers::Evaluation::new(r, w.state(), &EvalContext::for_city(actor, id))
-                .matches(&row.predicate)
-            {
+            if Evaluation::for_city(r, w.state(), actor, id).matches(&row.predicate) {
                 w.edit_city(id, |c| match row.channel {
                     Channel::SpaceProductionPercent => c.project_rounding.space += ticks,
                     Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
@@ -138,9 +135,8 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
 // CityHasBuilding is invalidated on pillage and destruction. Integrated
 // Space Cell has one TEST_ANY set, so losing one of two sites does nothing.
 fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
-    let ctx = EvalContext::for_city(s.cities().get(city).unwrap().owner, city);
-    modifiers::Evaluation::new(r, s, &ctx)
-        .matching(TargetKind::City, Channel::SpaceProductionPercent)
+    let ctx = Evaluation::for_city(r, s, s.cities().get(city).unwrap().owner, city);
+    ctx.matching(TargetKind::City, Channel::SpaceProductionPercent)
         .filter(|m| matches!(m.source, ModifierSource::Policy(_)))
         .map(|m| remainder(&m.def))
         .sum()

@@ -209,13 +209,7 @@ pub fn validate(
 }
 
 fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Channel) -> i32 {
-    modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        channel,
-        &modifiers::EvalContext::for_player(actor),
-    )
+    modifiers::Evaluation::for_player(rules, state, actor).sum_i32(TargetKind::Player, channel)
 }
 
 fn counter_yield(world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
@@ -242,18 +236,12 @@ fn mission_duration(
     if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
         return state.game_speed().adjust(16) as u32;
     }
-    let mut ctx = modifiers::EvalContext::for_player(actor);
-    ctx.plot.id = agent
+    let mut ctx = modifiers::Evaluation::for_player(rules, state, actor);
+    ctx.plot = agent
         .station
         .and_then(|station| state.cities().get(station.city))
         .map(|c| c.plot);
-    let change = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::SpyTimePercent,
-        &ctx,
-    );
+    let change = ctx.sum_i32(TargetKind::Player, Channel::SpyTimePercent);
     // XP2 GetEspionageTimeReduction skips the matching operation and
     // returns the first other entry. Both stock lists start with Disrupt
     // Rocketry and Gain Sources at equal rates, including when stacked.

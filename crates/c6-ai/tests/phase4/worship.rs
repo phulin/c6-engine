@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{BeliefId, DistrictKind, TechKind, UnitKind};
 use c6_core::{BuildingKind, ReligionId};
 use c6_rules::{Channel, Era, GovernorPromotion as Title, Leader, TargetKind};
-use c6_sim::modifiers::{self, EvalContext};
+use c6_sim::modifiers::Evaluation;
 use c6_sim::state::ProductionItem::{Building, District};
 
 fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
@@ -165,25 +165,10 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let mut sim = crate::pacts::reload(&sim, B, 3);
     sim.execute(B, buy(foreign, "pagoda")).unwrap();
     for (actor, city, n) in [(A, home, 10), (B, foreign, 0)] {
-        let ctx = EvalContext::for_city(actor, city);
-        let y = modifiers::sum_yields(
-            r,
-            sim.state(),
-            TargetKind::City,
-            Channel::LocalYieldPercent,
-            &ctx,
-        );
+        let ctx = Evaluation::for_city(r, sim.state(), actor, city);
+        let y = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         assert_eq!((y.faith, y.science, y.culture), (n, n, n));
-        assert_eq!(
-            modifiers::sum_i32(
-                r,
-                sim.state(),
-                TargetKind::City,
-                Channel::DiplomaticFavor,
-                &ctx
-            ),
-            1
-        );
+        assert_eq!(ctx.sum_i32(TargetKind::City, Channel::DiplomaticFavor), 1);
     }
 }
 

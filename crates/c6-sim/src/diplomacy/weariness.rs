@@ -4,7 +4,7 @@ use crate::combat::{
     AttackPlan, CombatTarget,
     weapons::{Launcher, Strike},
 };
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, TargetKind};
@@ -116,15 +116,9 @@ impl Battle {
             if multiplier <= 0 {
                 continue;
             }
-            let mut ctx = EvalContext::for_player(player);
-            ctx.plot.friendly = Some(home);
-            let pct = modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::Player,
-                Channel::WearinessPercent,
-                &ctx,
-            );
+            let mut ctx = Evaluation::for_player(r, w.state(), player);
+            ctx.friendly = Some(home);
+            let pct = ctx.sum_i32(TargetKind::Player, Channel::WearinessPercent);
             let base = 2 - i32::from(home) + 3 * i32::from(dead) + 10 * i32::from(nuclear);
             // XP2 supplies +50 to the overall multiplier, despite
             // the description promising reduced weariness.

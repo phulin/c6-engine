@@ -1,7 +1,7 @@
 //! Gathering Storm resource accounting, deforestation and climate transitions.
 pub(crate) mod coast;
 use crate::WorldMut;
-use crate::modifiers::{EvalContext, sum_i32};
+use crate::modifiers::Evaluation;
 use crate::state::{
     PlayerKind,
     climate::{Climate, Consumption, Deforestation, Fuel},
@@ -40,13 +40,8 @@ pub(crate) fn consume(
     let mut weighted = raw;
     if usage == Usage::Unit {
         weighted /= 2;
-        let reduction = sum_i32(
-            rules,
-            world.state(),
-            TargetKind::Player,
-            Channel::UnitCo2Reduction,
-            &EvalContext::for_player(owner),
-        );
+        let reduction = Evaluation::for_player(rules, world.state(), owner)
+            .sum_i32(TargetKind::Player, Channel::UnitCo2Reduction);
         if reduction > 0 {
             raw = raw * (100 - reduction) / 100;
             weighted = weighted * (100 - reduction) / 100;

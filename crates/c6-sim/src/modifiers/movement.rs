@@ -30,26 +30,45 @@ impl MovementSite {
         Self::HostileVegetation,
     ];
 
-    pub(super) fn apply(self, ctx: &mut EvalContext) {
-        use MovementSite::*;
-        ctx.plot.friendly = Some(matches!(
+    pub(crate) fn new(
+        territory: crate::movement::borders::Territory,
+        war: bool,
+        vegetation: bool,
+        owned: bool,
+    ) -> Self {
+        use crate::movement::borders::Territory::*;
+        match (territory, vegetation) {
+            (Neutral, false) => Self::Neutral,
+            (Neutral, true) => Self::NeutralVegetation,
+            (Friendly, false) => Self::Friendly,
+            (Friendly, true) if owned => Self::OwnedVegetation,
+            (Friendly, true) => Self::FriendlyVegetation,
+            (Enemy, true) if war => Self::HostileVegetation,
+            (Enemy, false) if war => Self::Hostile,
+            (Enemy, true) => Self::ForeignVegetation,
+            (Enemy, false) => Self::Foreign,
+        }
+    }
+    pub(super) fn friendly(self) -> bool {
+        matches!(
             self,
-            Friendly | FriendlyVegetation | OwnedVegetation
-        ));
-        let hostile = matches!(self, Hostile | HostileVegetation);
-        ctx.plot.at_war = Some(hostile);
-        ctx.plot.enemy = Some(hostile || matches!(self, Foreign | ForeignVegetation));
-        ctx.plot.ground = Some((
-            matches!(
+            Self::Friendly | Self::FriendlyVegetation | Self::OwnedVegetation
+        )
+    }
+    pub(super) fn enemy(self) -> bool {
+        self.at_war() || matches!(self, Self::Foreign | Self::ForeignVegetation)
+    }
+    pub(super) fn at_war(self) -> bool {
+        matches!(self, Self::Hostile | Self::HostileVegetation)
+    }
+    fn ground(self) -> (bool, bool) {
+        (
+            !matches!(
                 self,
-                NeutralVegetation
-                    | FriendlyVegetation
-                    | ForeignVegetation
-                    | OwnedVegetation
-                    | HostileVegetation
+                Self::Neutral | Self::Friendly | Self::Foreign | Self::Hostile
             ),
-            matches!(self, OwnedVegetation),
-        ));
+            matches!(self, Self::OwnedVegetation),
+        )
     }
 }
 
@@ -71,25 +90,25 @@ pub(crate) fn movement_bonuses(
     }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
-    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
+    let ctx = Evaluation::for_unit(rules, state, u.owner, u.id, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
-    let eval = Evaluation::new(rules, state, &ctx);
-    for m in eval.entries(target, channel) {
+
+    for m in ctx.entries(target, channel) {
         let ModifierOp::Add(n) = m.def.op else {
             continue;
         };
-        if !eval.source(m, None) {
+        if !ctx.source(m, None) {
             continue;
         }
         if depends_on_territory(&m.def.predicate) {
             for (i, v) in total.iter_mut().enumerate() {
                 let mut site = ctx;
-                MovementSite::ROWS[i].apply(&mut site);
-                if (Evaluation { ctx: &site, ..eval }).matches(&m.def.predicate) {
+                site.movement = Some(MovementSite::ROWS[i]);
+                if site.matches(&m.def.predicate) {
                     *v = v.saturating_add(n);
                 }
             }
-        } else if eval.matches(&m.def.predicate) {
+        } else if ctx.matches(&m.def.predicate) {
             for v in &mut total {
                 *v = v.saturating_add(n);
             }
@@ -98,9 +117,10 @@ pub(crate) fn movement_bonuses(
     total
 }
 
-pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
+pub(super) fn combat_ground(ctx: Evaluation, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {
+    let state = ctx.state;
     let b = state.board();
-    c.observer
+    ctx.observer
         .and_then(|id| state.players().get(id))
         .map_or_else(
             || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
@@ -113,21 +133,24 @@ pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts) -> (bool, c6_
 
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both
 /// sides. COLLECTION_OWNER reads the unit's own plot for movement.
-pub(super) fn unit_ground(state: &GameState, ctx: &EvalContext) -> Option<(bool, bool)> {
-    ctx.plot.ground.or_else(|| {
-        let p = ctx.combat.map(|c| c.defender_plot).or(ctx.plot.id)?;
-        if let Some(viewer) = ctx
-            .combat
-            .and_then(|c| c.observer)
-            .and_then(|id| state.players().get(id))
-            .filter(|v| !v.visible.contains(p.index()))
-        {
-            let m = viewer.remembered[p.index()];
-            return Some((m.feature.vegetation(), m.owner() == Some(ctx.player)));
-        }
-        Some((
-            state.board().feature(p).vegetation(),
-            state.board().owner(p) == Some(ctx.player),
-        ))
-    })
+pub(super) fn unit_ground(state: &GameState, ctx: &Evaluation) -> Option<(bool, bool)> {
+    ctx.movement
+        .map(MovementSite::ground)
+        .or(ctx.ground)
+        .or_else(|| {
+            let p = ctx.combat.map(|c| c.defender_plot).or(ctx.plot)?;
+            if let Some(viewer) = ctx
+                .combat
+                .and(ctx.observer)
+                .and_then(|id| state.players().get(id))
+                .filter(|v| !v.visible.contains(p.index()))
+            {
+                let m = viewer.remembered[p.index()];
+                return Some((m.feature.vegetation(), m.owner() == Some(ctx.owner())));
+            }
+            Some((
+                state.board().feature(p).vegetation(),
+                state.board().owner(p) == Some(ctx.owner()),
+            ))
+        })
 }

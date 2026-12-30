@@ -2,7 +2,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_sim::BuilderAction;
-use c6_sim::modifiers::EvalContext;
+use c6_sim::modifiers::Evaluation;
 
 impl PlayerView<'_> {
     pub fn worker_plots(&self, city: CityId) -> Vec<PlotId> {
@@ -198,14 +198,12 @@ impl PlayerView<'_> {
             .visible_site(p)
             .then(|| self.visible_owning_city(p))??;
         Some(
-            c6_sim::modifiers::sum_i32(
-                self.rules(),
-                self.world.state(),
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::ImprovementTourismPercent,
-                &EvalContext::for_city(self.actor, city),
-            )
-            .max(0),
+            Evaluation::for_city(self.rules(), self.world.state(), self.actor, city)
+                .sum_i32(
+                    c6_rules::TargetKind::City,
+                    c6_rules::Channel::ImprovementTourismPercent,
+                )
+                .max(0),
         )
     }
 
@@ -249,11 +247,11 @@ impl PlayerView<'_> {
     }
 
     pub fn builder_charge_cost(&self) -> i32 {
-        let extra = economy::trained_builder_bonus(
+        let extra = economy::trained_builder_bonus(&Evaluation::for_player(
             self.rules(),
             self.world.state(),
-            &EvalContext::for_player(self.actor),
-        );
+            self.actor,
+        ));
         economy::production_cost_hundredths(
             self.rules(),
             self.world.state(),

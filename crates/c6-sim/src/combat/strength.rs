@@ -177,10 +177,10 @@ pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
         return 0;
     }
     if u.id == c6_core::UnitId::NONE {
-        let mut ctx = modifiers::EvalContext::for_player(u.owner);
-        ctx.unit.target = Some(u.kind);
-        ctx.unit.delayed_formation = Some(u.formation);
-        return modifiers::sum_i32(r, s, TargetKind::Unit, Channel::FormationStrength, &ctx);
+        let mut ctx = modifiers::Evaluation::for_player(r, s, u.owner);
+        ctx.target = Some(u.kind);
+        ctx.delayed_formation = Some(u.formation);
+        return ctx.sum_i32(TargetKind::Unit, Channel::FormationStrength);
     }
     modifiers::unit_bonus(r, s, u, Channel::FormationStrength)
 }
@@ -240,9 +240,9 @@ pub(super) fn player_strength(
     // The Military Alliance effect adjusts the player's proposed strength.
     // Its versus-type requirement accepts only unit-on-unit proposals,
     // including religious combat, and excludes both locations and districts.
-    let mut ctx = EvalContext::for_player(owner);
-    ctx.foreign_player = opposing_unit.map(|u| u.owner);
-    modifiers::sum_i32(r, s, TargetKind::Player, Channel::CombatStrength, &ctx)
+    let mut ctx = Evaluation::for_player(r, s, owner);
+    ctx.foreign_player = opposing_unit.and_then(|u| s.players().get(u.owner));
+    ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
 
 // A support comparison has no target plot in XP2. Positional support and
@@ -476,7 +476,6 @@ pub(super) fn observed_strength_q8(
     let mut fractional = -wounds;
 
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
-    let opp_class = opp_def.map(|d| d.promotion_class);
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
     // A prospective defender loses the source fortification on movement.
@@ -576,20 +575,15 @@ pub(super) fn observed_strength_q8(
         } else {
             memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
         });
-    let eval_ctx = EvalContext {
-        foreign_player: opp_owner,
-        city: crate::modifiers::CityContext {
-            id: state.board().city_owner(unit_plot),
-            ..Default::default()
-        },
-        unit: crate::modifiers::UnitContext {
-            id: Some(unit_id),
-            target: Some(unit.kind),
-            aura_observer: observer,
-            ..Default::default()
-        },
+    let eval_ctx = Evaluation {
+        foreign_player: opp_owner.and_then(|id| state.players().get(id)),
+        city: state
+            .board()
+            .city_owner(unit_plot)
+            .and_then(|id| state.cities().get(id)),
+        target: Some(unit.kind),
+        observer,
         combat: Some(CombatEvalFacts {
-            observer,
             attacking,
             detached: unit.escort.is_some()
                 && def.domain == Domain::Sea
@@ -603,20 +597,7 @@ pub(super) fn observed_strength_q8(
             // Proposed combats use the weapon, even when the final result
             // is classified as air combat.
             method: (role != StrengthRole::SupportComparison).then_some(method),
-            opponent_owner: opp_owner,
-            opponent_class: opp_class,
-            // OpponentIsStronger compares both definitions' Combat values,
-            // even for ranged attacks. Formations and wounds have no effect.
-            opponent_is_stronger: opp_def.is_some_and(|d| d.melee > def.melee),
-            // OpponentEraAtLeast uses prerequisites, including neither
-            // the player's current era nor a fallback for free units.
-            opponent_era: opp_def.and_then(|d| {
-                d.prereq_tech
-                    .map(|t| rules.tech(t).era)
-                    .max(d.prereq_civic.map(|c| rules.civic(c).era))
-            }),
-            opponent_domain: opp_def.map(|d| d.domain),
-            opponent_anti_air: opp_def.is_some_and(|d| d.flags.anti_air_class),
+            opponent: opp_def,
             opponent_fortified: attacking && turns > 0,
             opponent_is_barbarian: opp_owner
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
@@ -625,15 +606,9 @@ pub(super) fn observed_strength_q8(
             attacker_plot,
             defender_plot,
         }),
-        ..EvalContext::for_unit(unit.owner, unit_id, unit_plot)
+        ..Evaluation::for_unit(rules, state, unit.owner, unit_id, unit_plot)
     };
-    total += modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::Combat,
-        Channel::CombatStrength,
-        &eval_ctx,
-    );
+    total += eval_ctx.sum_i32(TargetKind::Combat, Channel::CombatStrength);
 
     // Unlevied units remain with their city-state. Levied units belong to
     // their commander and receive the parallel unit modifier instead.
@@ -643,13 +618,8 @@ pub(super) fn observed_strength_q8(
         .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         && let Some(suzerain) = state.suzerain(unit.owner)
     {
-        total += modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::Player,
-            Channel::SuzerainUnitStrength,
-            &modifiers::EvalContext::for_player(suzerain),
-        );
+        total += modifiers::Evaluation::for_player(rules, state, suzerain)
+            .sum_i32(TargetKind::Player, Channel::SuzerainUnitStrength);
     }
     // Formation bonuses in the global modifier table describe normal combat.
     // Both AA formation levels instead contribute +7 via GetAntiAirCombat.
@@ -869,13 +839,8 @@ pub(crate) fn city_strike_strength(
 
 pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let city = state.cities().get(city_id).unwrap();
-    modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::RangedStrikeStrength,
-        &EvalContext::for_city(city.owner, city_id),
-    )
+    Evaluation::for_city(rules, state, city.owner, city_id)
+        .sum_i32(TargetKind::City, Channel::RangedStrikeStrength)
 }
 
 /// Unit-only strength modifiers also apply in neutral combat comparisons.

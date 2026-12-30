@@ -1,5 +1,5 @@
 use super::*;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_core::{ResourceKind, Yields};
 use c6_rules::{Channel, CompiledRules, Content, Feature, GreatPersonClass, TargetKind};
@@ -77,15 +77,10 @@ fn gotm_218_final_industries() {
         w.set_resource(p, k);
         let base = economy::plot_yields(r, w.state(), p, Some(owner));
         let housing = economy::city_housing(r, w.state(), city);
-        let mut ctx = EvalContext::for_city(owner, city);
+
         let percent = |s: &GameState| {
-            modifiers::sum_yields(
-                r,
-                s,
-                TargetKind::City,
-                Channel::LocalYieldPercent,
-                &EvalContext::for_city(owner, city),
-            )
+            Evaluation::for_city(r, s, owner, city)
+                .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
         };
         let previous = percent(w.state());
         w.set_improvement(p, industry);
@@ -139,20 +134,18 @@ fn gotm_218_final_industries() {
             assert_eq!(w.state().great_people().individual(unit), Some(person));
             assert!(!w.state().board().is_improvement_pillaged(p));
         }
-        ctx.unit.target = Some(UnitKind::Galley);
+        let mut ctx = Evaluation::for_city(r, w.state(), owner, city);
+        ctx.target = Some(UnitKind::Galley);
         assert_eq!(
-            modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
+            ctx.production_bonus_q8(Channel::UnitProductionPercent),
             match index {
                 788 => 76,
                 3234 => 75,
                 _ => 0,
             }
         );
-        ctx.unit.target = Some(UnitKind::Builder);
-        assert_eq!(
-            modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
-            0
-        );
+        ctx.target = Some(UnitKind::Builder);
+        assert_eq!(ctx.production_bonus_q8(Channel::UnitProductionPercent), 0);
     }
     crate::progression::great_people::settle_great_people(&mut w, owner);
     assert_eq!(
@@ -226,13 +219,7 @@ fn gotm_218_industry_construction_and_transfer() {
     assert_eq!(w.state().board().feature(p), Feature::Rainforest);
     assert!(economy::improvement_site(r, w.state(), owner, other, industry.kind).is_err());
     let growth = |s: &GameState, player| {
-        modifiers::sum_i32(
-            r,
-            s,
-            TargetKind::City,
-            Channel::GrowthPercent,
-            &EvalContext::for_city(player, city),
-        )
+        Evaluation::for_city(r, s, player, city).sum_i32(TargetKind::City, Channel::GrowthPercent)
     };
     let ticks = |s: &GameState| economy::other_growth_q8(r, s, s.cities().get(city).unwrap());
     assert_eq!(growth(w.state(), owner), 20);
@@ -304,9 +291,10 @@ fn industry_mode_and_water_site() {
     );
     w.set_improvement(p, industry);
     assert!(!swappable(w.state()));
-    let ctx = EvalContext::for_city(owner, city);
     let faith = |s: &GameState| {
-        modifiers::sum_yields(&r, s, TargetKind::City, Channel::LocalYieldPercent, &ctx).faith
+        let ctx = Evaluation::for_city(&r, s, owner, city);
+        ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+            .faith
     };
     assert_eq!(faith(w.state()), 25);
     w.damage_improvement(p);
@@ -334,8 +322,6 @@ fn gotm_218_industry_foreign_sites() {
         String::new(),
     );
     let p = PlotId::new(2483);
-    let mut ctx = EvalContext::for_city(owner, city);
-    ctx.unit.target = Some(UnitKind::Builder);
     for (i, key, seat, pillaged) in [
         (567, "furs", 7, false),
         (1024, "tea", 4, true),
@@ -351,19 +337,15 @@ fn gotm_218_industry_foreign_sites() {
         if pillaged {
             w.damage_improvement(p);
         }
+        let mut ctx = Evaluation::for_city(&r, w.state(), owner, city);
+        ctx.target = Some(UnitKind::Builder);
         assert_eq!(
-            modifiers::production_bonus_q8(&r, w.state(), Channel::UnitProductionPercent, &ctx),
+            ctx.production_bonus_q8(Channel::UnitProductionPercent),
             if i == 567 { 76 } else { 0 }
         );
         assert_eq!(
-            modifiers::sum_yields(
-                &r,
-                w.state(),
-                TargetKind::City,
-                Channel::LocalYieldPercent,
-                &ctx
-            )
-            .science,
+            ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+                .science,
             if i == 1153 { 15 } else { 0 }
         );
         w.set_improvement(p, ImprovementKind::NONE);
@@ -444,7 +426,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
             city
         });
     let check = |s: &GameState, city, military, civilian| {
-        let mut ctx = EvalContext::for_city(s.cities().get(city).unwrap().owner, city);
+        let mut ctx = Evaluation::for_city(r, s, s.cities().get(city).unwrap().owner, city);
         for (kind, ticks) in [
             (UnitKind::Warrior, military),
             (UnitKind::BatteringRam, military),
@@ -453,9 +435,9 @@ fn gotm_218_local_unit_production_after_site_loss() {
             (UnitKind::Trader, civilian),
             (UnitKind::Missionary, 0),
         ] {
-            ctx.unit.target = Some(kind);
+            ctx.target = Some(kind);
             assert_eq!(
-                modifiers::production_bonus_q8(&r, s, Channel::UnitProductionPercent, &ctx),
+                ctx.production_bonus_q8(Channel::UnitProductionPercent),
                 ticks,
                 "{city:?} {kind:?}"
             );

@@ -15,15 +15,14 @@ impl<'a> PlotSources<'a> {
         player: PlayerId,
         city: Option<CityId>,
     ) -> Option<Self> {
-        let ctx = EvalContext::for_player(player);
-        let eval = Evaluation::new(rules, state, &ctx);
+        let ctx = Evaluation::for_player(rules, state, player);
         let mut sources = Self {
             city,
             rows: [None; 16],
             len: 0,
         };
-        for m in eval.entries(TargetKind::Plot, Channel::YieldFlat) {
-            if !eval.source(m, city) {
+        for m in ctx.entries(TargetKind::Plot, Channel::YieldFlat) {
+            if !ctx.source(m, city) {
                 continue;
             }
             // Larger or non-additive catalogs use the general evaluator.
@@ -37,15 +36,15 @@ impl<'a> PlotSources<'a> {
     }
 
     #[inline]
-    pub fn sum(&self, rules: &CompiledRules, state: &GameState, ctx: &EvalContext) -> Yields {
-        if ctx.plot.id.and_then(|p| state.board().city_owner(p)) != self.city {
-            return sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, ctx);
+    pub fn sum(&self, ctx: &Evaluation) -> Yields {
+        let state = ctx.state;
+        if ctx.plot.and_then(|p| state.board().city_owner(p)) != self.city {
+            return ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
         }
-        let eval = Evaluation::new(rules, state, ctx);
         let mut total = Yields::ZERO;
         for &m in &self.rows[..self.len] {
             let m = m.unwrap();
-            if eval.matches(&m.def.predicate) {
+            if ctx.matches(&m.def.predicate) {
                 let ModifierOp::AddYields(y) = m.def.op else {
                     unreachable!()
                 };
@@ -151,11 +150,11 @@ mod tests {
             let border_rows = PlotSources::new(rules, state, actor, None).unwrap();
             for i in 0..144 {
                 let plot = PlotId::new(i);
-                let mut ctx = EvalContext::for_player(actor);
-                ctx.plot.id = Some(plot);
-                let expected = sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
-                assert_eq!(city_rows.sum(rules, state, &ctx), expected);
-                assert_eq!(border_rows.sum(rules, state, &ctx), expected);
+                let mut ctx = Evaluation::for_player(rules, state, actor);
+                ctx.plot = Some(plot);
+                let expected = ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
+                assert_eq!(city_rows.sum(&ctx), expected);
+                assert_eq!(border_rows.sum(&ctx), expected);
                 if plot == grain || plot == border {
                     assert_eq!(expected.faith, 100);
                     assert_eq!(expected.food, 100 * i32::from(plot == grain && !pillaged));

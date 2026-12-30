@@ -1,7 +1,7 @@
 //! Live diplomatic visibility governs combat. Gossip uses the last contact
 //! recorded when each observer completed their activation.
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use crate::state::{
     GameState, PlayerKind,
     intelligence::{CitizenId, Contact, Source, Visibility},
@@ -30,11 +30,9 @@ pub fn sources(
     {
         return active;
     }
-    let mut ctx = EvalContext::for_player(observer);
-    ctx.foreign_player = Some(target);
-    for m in modifiers::Evaluation::new(r, s, &ctx)
-        .matching(TargetKind::Player, Channel::DiplomaticVisibility)
-    {
+    let mut ctx = Evaluation::for_player(r, s, observer);
+    ctx.foreign_player = s.players().get(target);
+    for m in ctx.matching(TargetKind::Player, Channel::DiplomaticVisibility) {
         active.insert(match m.def.predicate {
             Predicate::HasTech(_) => Source::Printing,
             Predicate::TradingPostInTarget => Source::TradingPost,
@@ -197,11 +195,6 @@ pub(crate) fn combat_bonus(
         return 0;
     }
     i32::from(difference)
-        * modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::Player,
-            Channel::StrengthPerVisibilityLevel,
-            &EvalContext::for_player(owner),
-        )
+        * Evaluation::for_player(rules, state, owner)
+            .sum_i32(TargetKind::Player, Channel::StrengthPerVisibilityLevel)
 }

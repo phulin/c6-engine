@@ -322,10 +322,10 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             .all(|entry| !p.has_policy_effects(entry.policy))
     );
     let training = |s: &GameState| {
-        let mut ctx = crate::modifiers::EvalContext::for_city(actor, target.unwrap());
-        ctx.unit.target = Some(def.kind);
-        ctx.city.production = Some(ProductionItem::Unit(def.kind));
-        crate::modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
+        let mut ctx = crate::modifiers::Evaluation::for_city(r, s, actor, target.unwrap());
+        ctx.target = Some(def.kind);
+        ctx.production = Some(ProductionItem::Unit(def.kind));
+        ctx.production_bonus_q8(c6_rules::Channel::UnitProductionPercent)
     };
     let tank_index = usize::from(def.collection_index);
     let saved_bonus =
@@ -784,11 +784,12 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     assert_eq!(p.active_policies, [PolicyKind::Colonization, serfdom]);
     assert_eq!(p.policies_enacted(), 3);
     assert_eq!(
-        economy::trained_builder_bonus(
+        economy::trained_builder_bonus(&crate::modifiers::Evaluation::for_city(
             r,
             sim.state(),
-            &crate::modifiers::EvalContext::for_city(actor, p.cities[0])
-        ),
+            actor,
+            p.cities[0]
+        )),
         2
     );
 }

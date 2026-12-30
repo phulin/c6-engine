@@ -73,10 +73,10 @@ pub(crate) fn retract_policy_modifiers(w: &mut WorldMut<'_>, actor: PlayerId, ca
         if delta == 0 {
             continue;
         }
-        let mut ctx = crate::modifiers::EvalContext::for_player(actor);
         for unit in &r.units {
-            ctx.unit.target = Some(unit.kind);
-            if crate::modifiers::Evaluation::new(r, w.state(), &ctx).matches(&row.predicate) {
+            let mut ctx = crate::modifiers::Evaluation::for_player(r, w.state(), actor);
+            ctx.target = Some(unit.kind);
+            if ctx.matches(&row.predicate) {
                 w.player_mut(actor)
                     .unwrap()
                     .record_unit_production_rounding(unit.kind, delta);

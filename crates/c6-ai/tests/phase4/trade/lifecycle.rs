@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_rules::{Channel, GovernorKind, TargetKind};
-use c6_sim::modifiers::{self, EvalContext};
+use c6_sim::modifiers::Evaluation;
 
 fn traffic(s: &GameState, city: CityId) -> u32 {
     s.cities().get(city).unwrap().foreign_routes_passing_through
@@ -18,14 +18,9 @@ fn reyna(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, turns: u8) {
 
 fn credit(s: &GameState, city: CityId) -> i32 {
     let c = s.cities().get(city).unwrap();
-    modifiers::sum_yields(
-        stock_rules(),
-        s,
-        TargetKind::City,
-        Channel::YieldFlat,
-        &EvalContext::for_city(c.owner, city),
-    )
-    .gold
+    Evaluation::for_city(stock_rules(), s, c.owner, city)
+        .sum_yields(TargetKind::City, Channel::YieldFlat)
+        .gold
 }
 
 fn round_trip(s: &GameState) -> Simulator {

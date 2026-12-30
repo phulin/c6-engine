@@ -2,7 +2,7 @@
 //! completed wonders, received envoys and culture.
 use crate::Activation;
 use crate::WorldMut;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
@@ -261,14 +261,9 @@ pub(crate) fn founding(w: &mut WorldMut<'_>, city: CityId) {
     let target = match kind {
         PlayerKind::Major => {
             6 + i32::from(s.start_era().opening().extra_tiles)
-                + modifiers::sum_i32(
-                    w.rules(),
-                    s,
-                    TargetKind::Player,
-                    Channel::FoundingTiles,
-                    &EvalContext::for_player(owner),
-                )
-                .max(0)
+                + Evaluation::for_player(w.rules(), s, owner)
+                    .sum_i32(TargetKind::Player, Channel::FoundingTiles)
+                    .max(0)
         }
         PlayerKind::CityState => MINOR_START,
         _ => return,
@@ -345,13 +340,8 @@ pub(super) fn activate(
         .get(owner)
         .is_some_and(|p| p.kind == PlayerKind::Major)
     {
-        let pct = modifiers::sum_i32(
-            w.rules(),
-            s,
-            TargetKind::City,
-            Channel::BorderGrowthPercent,
-            &EvalContext::for_city(owner, city),
-        );
+        let pct = Evaluation::for_city(w.rules(), s, owner, city)
+            .sum_i32(TargetKind::City, Channel::BorderGrowthPercent);
         let c = s.cities().get(city).unwrap();
         let gain = (culture * i64::from(100 + pct) / 100) * TICK;
         let excess = gain - remaining(s, c);

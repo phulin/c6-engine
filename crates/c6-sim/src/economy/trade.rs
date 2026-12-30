@@ -96,26 +96,19 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
                 .outcome(crate::state::congress::Target::Trade(actor))
                 == Some(true),
         )
-        + crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            c6_rules::Channel::TradeCapacity,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .max(0) as usize;
+        + crate::modifiers::Evaluation::for_player(rules, state, actor)
+            .sum_i32(
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::TradeCapacity,
+            )
+            .max(0) as usize;
     for &cid in &p.cities {
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        cap += crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::TradeCapacity,
-            &crate::modifiers::EvalContext::for_city(actor, cid),
-        )
-        .max(0) as usize;
+        cap += crate::modifiers::Evaluation::for_city(rules, state, actor, cid)
+            .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::TradeCapacity)
+            .max(0) as usize;
         // XP2 CityHasBuilding only reads BuildingType. Its test requires
         // an operating Market despite the Lighthouse row's MustBeFunctioning=0.
         let has_trade_bldg = c.buildings.iter_ones().any(|bi| {

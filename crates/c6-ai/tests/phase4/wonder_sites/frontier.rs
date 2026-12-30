@@ -3,7 +3,7 @@ use c6_core::Yields;
 use c6_core::{BuildingKind, ImprovementKind, ResourceKind, UnitKind};
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::{
-    modifiers::{EvalContext, sum_i32},
+    modifiers::Evaluation,
     progression::{culture, parks},
 };
 
@@ -115,9 +115,9 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         [6, 4, 6, 4, 6, 6, 6].map(plot)
     );
     let bonus = |s: &GameState, owner, city, kind| {
-        let mut ctx = EvalContext::for_city(owner, city);
-        ctx.unit.target = Some(kind);
-        sum_i32(r, s, TargetKind::City, Channel::UnitProductionPercent, &ctx)
+        let mut ctx = Evaluation::for_city(r, s, owner, city);
+        ctx.target = Some(kind);
+        ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
     };
     assert_eq!(bonus(w.state(), A, other, hoplite), 50);
     assert_eq!(bonus(w.state(), A, other, UnitKind::Archer), 0);

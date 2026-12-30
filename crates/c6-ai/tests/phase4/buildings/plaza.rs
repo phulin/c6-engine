@@ -1,10 +1,7 @@
 use super::*;
 use c6_core::{DistrictKind, ImprovementKind, UnitKind};
 use c6_rules::{Channel, GovernorKind, Leader, TargetKind};
-use c6_sim::{
-    DiplomacyOrder,
-    modifiers::{self, EvalContext},
-};
+use c6_sim::{DiplomacyOrder, modifiers::Evaluation};
 
 fn plaza(w: &mut WorldMut<'_>, city: CityId, x: u32) {
     let kind = stock_rules().building(building("gov_tall")).district;
@@ -30,13 +27,8 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         };
         let titles = |w: &WorldMut<'_>| w.state().players().get(A).unwrap().governor_titles;
         let loyalty = |w: &WorldMut<'_>| {
-            modifiers::sum_i32(
-                r,
-                w.state(),
-                TargetKind::City,
-                Channel::LoyaltyPerTurn,
-                &EvalContext::for_city(A, city),
-            )
+            Evaluation::for_city(r, w.state(), A, city)
+                .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn)
         };
         let base = loyalty(w);
         let prior = titles(w);
@@ -95,13 +87,8 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
             (
                 economy::city_housing(r, w.state(), city),
                 economy::city_net_amenities(r, w.state(), city),
-                modifiers::sum_i32(
-                    r,
-                    w.state(),
-                    TargetKind::City,
-                    Channel::LoyaltyPerTurn,
-                    &EvalContext::for_city(A, city),
-                ),
+                Evaluation::for_city(r, w.state(), A, city)
+                    .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn),
             )
         };
         let (h, a, l) = values(w);
@@ -209,14 +196,9 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         Some(8)
     );
     let bonus = |w: &WorldMut<'_>| {
-        modifiers::sum_yields(
-            r,
-            w.state(),
-            TargetKind::City,
-            Channel::LocalYieldPercent,
-            &EvalContext::for_city(A, city),
-        )
-        .production
+        Evaluation::for_city(r, w.state(), A, city)
+            .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+            .production
     };
     assert_eq!(bonus(&w), 0);
     let throne = building("gov_conquest");
@@ -253,13 +235,8 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             },
         );
         assert_eq!(
-            modifiers::sum_i32(
-                r,
-                sim.state(),
-                TargetKind::Player,
-                Channel::DiplomaticFavor,
-                &EvalContext::for_player(A)
-            ),
+            Evaluation::for_player(r, sim.state(), A)
+                .sum_i32(TargetKind::Player, Channel::DiplomaticFavor),
             if active { 3 } else { 0 }
         );
         assert_eq!(

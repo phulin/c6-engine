@@ -12,8 +12,8 @@ pub fn tourism_at(r: &CompiledRules, s: &GameState, plot: PlotId) -> i32 {
     let Some(player) = s.players().get(city.owner) else {
         return 0;
     };
-    let ctx = EvalContext::for_city(city.owner, city.id);
-    let local = |channel| modifiers::sum_i32(r, s, TargetKind::City, channel, &ctx);
+    let ctx = Evaluation::for_city(r, s, city.owner, city.id);
+    let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let percent = 100 + bonus(r, s, city.owner, Channel::TourismPercent);
     let scale = |value: i32| value * percent / 100;
     let mut total = if b.has_structure(plot) {
@@ -77,8 +77,12 @@ fn district_at(
         .district(plot)
         .and_then(|id| s.districts().get(id))
     {
-        let value =
-            crate::economy::adjacency_tourism(r, s, d, EvalContext::for_city(city.owner, city.id));
+        let value = crate::economy::adjacency_tourism(
+            r,
+            s,
+            d,
+            Evaluation::for_city(r, s, city.owner, city.id),
+        );
         if value > 0 {
             rows.add(plot, value);
         }

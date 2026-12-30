@@ -6,7 +6,7 @@ mod projects;
 use super::{queue, stockpile};
 use crate::Activation;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::Evaluation;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
 pub use improvements::*;
@@ -391,13 +391,8 @@ pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i3
     } else {
         Channel::CultureOnBuildingPercent
     };
-    let mut percent = modifiers::sum_i32(
-        rules,
-        s,
-        TargetKind::City,
-        channel,
-        &EvalContext::for_city(owner, city),
-    );
+    let mut percent =
+        Evaluation::for_city(rules, s, owner, city).sum_i32(TargetKind::City, channel);
     if !wonder && s.has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya) {
         percent += 10;
     }
@@ -405,13 +400,8 @@ pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i3
     // Citadel of God uses the same pre-placement event as Culture.
     // Its 25% grant is exactly representable in hundredths.
     if !wonder {
-        let faith = modifiers::sum_i32(
-            rules,
-            s,
-            TargetKind::City,
-            Channel::FaithOnBuildingPercent,
-            &EvalContext::for_city(owner, city),
-        );
+        let faith = Evaluation::for_city(rules, s, owner, city)
+            .sum_i32(TargetKind::City, Channel::FaithOnBuildingPercent);
         if faith > 0 {
             world
                 .player_mut(owner)
@@ -761,10 +751,10 @@ pub(super) fn finish_district(
 }
 
 /// PlayerTrainedUnits also sees free units initialized with a city.
-pub fn trained_builder_bonus(r: &CompiledRules, s: &GameState, ctx: &EvalContext) -> i32 {
+pub fn trained_builder_bonus(ctx: &Evaluation) -> i32 {
     [Channel::BuilderCharges, Channel::TrainedBuilderCharges]
         .into_iter()
-        .map(|channel| modifiers::sum_i32(r, s, TargetKind::Player, channel, ctx))
+        .map(|channel| ctx.sum_i32(TargetKind::Player, channel))
         .sum()
 }
 

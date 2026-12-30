@@ -89,21 +89,16 @@ pub(super) fn follow_on(r: &CompiledRules, mut state: GameState) {
     );
     let origin = w.state().board().city_owner(silver).unwrap();
     let other = w.state().board().city_owner(tobacco).unwrap();
-    let mut ctx = EvalContext::for_city(owner, other);
-    ctx.unit.target = Some(c6_core::UnitKind::Galley);
+    let mut ctx = Evaluation::for_city(r, w.state(), owner, other);
+    ctx.target = Some(c6_core::UnitKind::Galley);
     assert_eq!(
-        modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
+        ctx.production_bonus_q8(Channel::UnitProductionPercent),
         152 // +76 -77 +153
     );
     let gold = |s: &GameState, id| {
-        modifiers::sum_yields(
-            r,
-            s,
-            TargetKind::City,
-            Channel::LocalYieldPercent,
-            &EvalContext::for_city(owner, id),
-        )
-        .gold
+        Evaluation::for_city(r, s, owner, id)
+            .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+            .gold
     };
     assert_eq!(gold(w.state(), origin), 50);
     assert_eq!(mode.products.len(), 28);
@@ -219,13 +214,7 @@ fn corporation_takeover_and_transfer() {
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().board().improvement(rival), None);
     let growth = |s: &GameState, owner| {
-        modifiers::sum_i32(
-            &r,
-            s,
-            TargetKind::City,
-            Channel::GrowthPercent,
-            &EvalContext::for_city(owner, city),
-        )
+        Evaluation::for_city(&r, s, owner, city).sum_i32(TargetKind::City, Channel::GrowthPercent)
     };
     let ticks = |s: &GameState, plot| {
         let c = s.cities().get(s.board().city_owner(plot).unwrap()).unwrap();
