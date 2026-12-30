@@ -313,8 +313,7 @@ impl WorldMut<'_> {
                 city.trading_posts.remove(player.index());
             }
         }
-        self.state.refresh_posts();
-        self.state.refresh_trade(player);
+        self.state.refresh_posts(id);
     }
 
     pub fn add_city_siphoned_gold(&mut self, id: CityId, amount: i32) {
@@ -1016,16 +1015,7 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
     pub fn set_city_trading_post_index(&mut self, id: CityId, index: usize, has_post: bool) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            if has_post {
-                c.trading_posts.insert(index);
-            } else {
-                c.trading_posts.remove(index);
-            }
-            let owner = c.owner;
-            self.state.refresh_posts();
-            self.state.refresh_trade(owner);
-        }
+        self.set_city_trading_post(id, PlayerId::from_index(index), has_post);
     }
     pub fn clear_city_works(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {

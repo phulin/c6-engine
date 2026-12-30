@@ -1,6 +1,5 @@
 //! Recurring yields, housing, amenities, district adjacency and citizen assignment.
 
-use super::trade;
 use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::EntityId;
@@ -618,7 +617,6 @@ fn opening_for_item(
 pub(crate) struct CityParts {
     fixed: Yields,
     worked: Yields,
-    routes: trade::RouteYieldsQ8,
     envoys: super::envoys::Schedule,
 }
 fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
@@ -725,7 +723,6 @@ pub(crate) fn build_parts(
     CityParts {
         fixed: y,
         worked: worked(rules, state, city, &city.worked_plots),
-        routes: trade::city_income(rules, state, city_id),
         envoys: super::envoys::Schedule::new(rules, state, city.owner),
     }
 }
@@ -742,7 +739,7 @@ pub(super) fn food_surplus(
     let food = part.fixed.food + worked(r, s, c, workers).food + envoys.food;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     rate(
-        ticks(food) + i64::from(part.routes.food),
+        ticks(food) + i64::from(s.derived().trade.total(c.id).food),
         extra.food + kilwa.food,
     ) - i64::from(c.population) * 2 * 256
 }
@@ -756,7 +753,7 @@ fn finish(
 ) -> OpeningYields {
     let city_id = city.id;
     let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
-    let routes = parts.routes;
+    let routes = state.derived().trade.total(city.id);
     let mut y = parts.fixed + parts.worked;
     let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
     y.gold += idle as i32 * 50;

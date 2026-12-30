@@ -91,7 +91,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
     cap
 }
 
-pub(crate) use income::city_income;
+pub(crate) use income::TradeIncome;
 pub use income::{RouteYieldsQ8, city_trade_route_yields, route_yields};
 
 fn active_post(state: &GameState, city: &crate::state::City, actor: PlayerId) -> bool {

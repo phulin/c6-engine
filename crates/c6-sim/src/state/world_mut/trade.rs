@@ -202,13 +202,13 @@ impl WorldMut<'_> {
             retired: false,
         }));
 
-        self.state.refresh_trade(sender);
+        self.state.add_route_income(id);
         id
     }
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
         let removed = self.state.trade_routes.remove(id)?;
-        self.state.refresh_trade(removed.owner);
+        self.state.remove_route_income(id, &removed);
         self.update_trade_traffic(removed.owner, &removed.path, false);
         let edge = self.trade_edge(removed.origin, removed.destination);
         edge.path.clone_from(&removed.path);
@@ -337,17 +337,16 @@ impl WorldMut<'_> {
 
 impl WorldMut<'_> {
     pub(crate) fn resume_trade_route(&mut self, id: TradeRouteId, path: Vec<PlotId>, turn: u32) {
-        let Some(route) = self.state.trade_routes.get(id) else {
+        let Some(old) = self.state.trade_routes.get(id).cloned() else {
             return;
         };
-        let old = (route.owner, route.path.clone());
-        if let Some(route) = self.state.trade_routes.get_mut(id) {
-            route.turns_remaining = 0;
-            route.path = path.clone();
-            route.started_turn = turn;
-        }
-        self.update_trade_traffic(old.0, &old.1, false);
-        self.update_trade_traffic(old.0, &path, true);
-        self.state.refresh_trade(old.0);
+        self.state.remove_route_income(id, &old);
+        let route = self.state.trade_routes.get_mut(id).unwrap();
+        route.turns_remaining = 0;
+        route.path = path.clone();
+        route.started_turn = turn;
+        self.state.add_route_income(id);
+        self.update_trade_traffic(old.owner, &old.path, false);
+        self.update_trade_traffic(old.owner, &path, true);
     }
 }

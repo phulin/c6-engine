@@ -47,6 +47,7 @@ pub(crate) struct Derived {
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
+    pub(crate) trade: crate::economy::trade::TradeIncome,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Arc<Vec<[[crate::economy::luxuries::Supply; 64]; 2]>>,
@@ -95,10 +96,14 @@ impl GameState {
                 player_tick: vec![0; self.players().slot_count()],
                 city_tick: vec![0; self.cities().slot_count()],
                 units: Arc::new(UnitIndex::new(self)),
+                trade: Default::default(),
                 floods: Default::default(),
                 neighbors: Vec::new(),
                 supply: Default::default(),
             }));
+            for (id, route) in self.trade_routes().iter() {
+                work.derived_mut().trade.register(id, route);
+            }
             work.refresh_cities();
             work.derived.values.take().unwrap()
         })
@@ -157,6 +162,7 @@ impl GameState {
         // Regional buildings and trade can affect cities on either side of a border.
         for i in 0..self.cities().slot_count() {
             self.refresh_parts(CityId::from_index(i));
+            self.refresh_route_total(CityId::from_index(i));
         }
     }
 
@@ -319,6 +325,7 @@ impl GameState {
             return;
         }
         self.update_map_tile(p);
+        self.refresh_crossings(p);
         self.refresh_nearby_yields(p);
         // A candidate plot lies within three hexes of its center and
         // lasting site rules look up to two hexes beyond the candidate.
@@ -329,6 +336,7 @@ impl GameState {
             centers.push(id);
         }
         for id in centers {
+            self.refresh_city_trade(id);
             self.refresh_sites(id, Some(p));
         }
         self.refresh_supplies();
@@ -366,6 +374,7 @@ impl GameState {
         self.refresh_tiles(&plots);
         for id in cities {
             self.refresh_parts(id);
+            self.refresh_city_trade(id);
         }
     }
 
@@ -395,19 +404,82 @@ impl GameState {
         self.derived.relations(a, b);
         self.refresh_bonuses();
     }
-    pub(super) fn refresh_trade(&mut self, id: PlayerId) {
+    fn refresh_route_total(&mut self, city: CityId) {
+        if self.derived().trade.at(city).is_empty() {
+            return;
+        }
+        let income = self.derived().trade.calculate(self, city);
+        self.derived_mut().trade.record(city, income);
+    }
+    fn refresh_endpoints(&mut self, origin: CityId, destination: CityId) {
+        self.refresh_route_total(origin);
+        self.refresh_route_total(destination);
+    }
+    fn refresh_city_trade(&mut self, city: CityId) {
+        let partners: Vec<_> = self
+            .derived()
+            .trade
+            .at(city)
+            .iter()
+            .filter_map(|&id| self.trade_routes().get(id))
+            .map(|r| {
+                if city == r.origin {
+                    r.destination
+                } else {
+                    r.origin
+                }
+            })
+            .collect();
+        self.refresh_route_total(city);
+        for partner in partners {
+            self.refresh_route_total(partner);
+        }
+    }
+    fn refresh_crossings(&mut self, plot: PlotId) {
+        let origins: Vec<_> = self
+            .derived()
+            .trade
+            .crossing(plot)
+            .iter()
+            .filter_map(|&id| self.trade_routes().get(id).map(|r| r.origin))
+            .collect();
+        for origin in origins {
+            self.refresh_route_total(origin);
+        }
+    }
+    pub(super) fn add_route_income(&mut self, id: c6_core::TradeRouteId) {
         if !self.derived.warm() {
             return;
         }
-        self.touch_player(id);
-        self.refresh_income();
-        self.refresh_supplies();
+        let route = self.trade_routes.get(id).unwrap();
+        let (owner, origin, destination) = (route.owner, route.origin, route.destination);
+        Arc::make_mut(self.derived.values.get_mut().unwrap())
+            .trade
+            .register(id, route);
+        self.touch_player(owner);
+        self.refresh_endpoints(origin, destination);
     }
-    pub(super) fn refresh_posts(&mut self) {
+    pub(super) fn remove_route_income(
+        &mut self,
+        id: c6_core::TradeRouteId,
+        route: &super::TradeRoute,
+    ) {
+        if !self.derived.warm() {
+            return;
+        }
+        self.derived_mut().trade.remove(id, route);
+        self.touch_player(route.owner);
+        self.refresh_endpoints(route.origin, route.destination);
+    }
+    pub(super) fn refresh_posts(&mut self, city: CityId) {
         if !self.derived.warm() {
             return;
         }
         self.derived_mut().floods = Default::default();
+        self.touch_city(city);
+        if let Some(c) = self.cities().get(city) {
+            self.refresh_crossings(c.plot);
+        }
     }
 
     fn update_map_tile(&mut self, p: PlotId) {

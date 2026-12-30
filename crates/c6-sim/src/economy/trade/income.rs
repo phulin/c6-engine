@@ -4,9 +4,10 @@ use super::{active_post, path::Search};
 use crate::modifiers::Evaluation;
 use crate::movement::infrastructure::{bridge, canal};
 use crate::state::{City, GameState};
-use c6_core::Q8;
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
+use c6_core::{Q8, TradeRouteId};
 use c6_rules::{Channel, CompiledRules};
+use std::collections::BTreeMap;
 
 /// Prefer the actual itinerary, including when later infrastructure changes
 /// make another path cheaper. For a preview, use the same search as dispatch.
@@ -391,17 +392,97 @@ pub fn city_trade_route_yields(
     state: &GameState,
     city_id: CityId,
 ) -> Yields {
-    city_income(rules, state, city_id).hundredths()
+    if std::ptr::eq(rules, state.content.compiled()) {
+        state.derived().trade.total(city_id).hundredths()
+    } else {
+        city_income(
+            rules,
+            state,
+            city_id,
+            state.trade_routes().iter().map(|(_, r)| r),
+        )
+        .hundredths()
+    }
+}
+
+/// Active itineraries can cross other cities. A railroad, canal or trading
+/// post there affects the origin even when neither endpoint owns the tile.
+#[derive(Default, Clone)]
+pub(crate) struct TradeIncome {
+    crossings: BTreeMap<PlotId, Vec<TradeRouteId>>,
+    endpoints: BTreeMap<CityId, Vec<TradeRouteId>>,
+    totals: BTreeMap<CityId, RouteYieldsQ8>,
+}
+
+impl TradeIncome {
+    pub(crate) fn total(&self, city: CityId) -> RouteYieldsQ8 {
+        self.totals.get(&city).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn register(&mut self, id: TradeRouteId, route: &crate::state::TradeRoute) {
+        for &p in &route.path {
+            self.crossings.entry(p).or_default().push(id);
+        }
+        for city in [route.origin, route.destination] {
+            let ids = self.endpoints.entry(city).or_default();
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+
+    pub(crate) fn remove(&mut self, id: TradeRouteId, route: &crate::state::TradeRoute) {
+        for &p in &route.path {
+            if let Some(ids) = self.crossings.get_mut(&p) {
+                ids.retain(|&i| i != id);
+                if ids.is_empty() {
+                    self.crossings.remove(&p);
+                }
+            }
+        }
+        for city in [route.origin, route.destination] {
+            if let Some(ids) = self.endpoints.get_mut(&city) {
+                ids.retain(|&i| i != id);
+                if ids.is_empty() {
+                    self.endpoints.remove(&city);
+                    self.totals.remove(&city);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn crossing(&self, plot: PlotId) -> &[TradeRouteId] {
+        self.crossings.get(&plot).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn at(&self, city: CityId) -> &[TradeRouteId] {
+        self.endpoints.get(&city).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn calculate(&self, state: &GameState, city: CityId) -> RouteYieldsQ8 {
+        city_income(
+            state.content.compiled(),
+            state,
+            city,
+            self.at(city)
+                .iter()
+                .filter_map(|&id| state.trade_routes().get(id)),
+        )
+    }
+    pub(crate) fn record(&mut self, city: CityId, value: RouteYieldsQ8) {
+        self.totals.insert(city, value);
+    }
 }
 
 /// Keep the full endpoint values until after the city modifiers.
-pub(crate) fn city_income(
+fn city_income<'a>(
     rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
+    routes: impl Iterator<Item = &'a crate::state::TradeRoute>,
 ) -> RouteYieldsQ8 {
     let mut total = RouteYieldsQ8::default();
-    for (_, r) in state.trade_routes().iter() {
+    for r in routes {
         if r.origin != city_id && r.destination != city_id {
             continue;
         }
