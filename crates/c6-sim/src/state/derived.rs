@@ -655,3 +655,69 @@ impl std::fmt::Debug for SightRevision {
         f.write_str("SightRevision")
     }
 }
+
+#[test]
+fn named_writes_match_a_fresh_snapshot_between_operations() {
+    use crate::{SimRuntime, Simulator, economy, lifecycle};
+    use c6_core::{BuildingKind, ImprovementKind, UnitKind};
+    let sim = Simulator::new_stock(Default::default());
+    let mut state = sim.snapshot();
+    let actor = PlayerId::new(0);
+    let rules = sim.rules();
+    let mut runtime = SimRuntime::setup();
+    let mut w = state.world_mut(&mut runtime);
+    let settler = *w
+        .players()
+        .get(actor)
+        .unwrap()
+        .units
+        .iter()
+        .find(|&&u| w.unit(u).kind == UnitKind::Settler)
+        .unwrap();
+    let center = lifecycle::can_found_city(rules, w.state(), actor, settler).unwrap();
+    w.state().derived();
+    let city = lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());
+    let plot = *w
+        .cities()
+        .get(city)
+        .unwrap()
+        .territory
+        .iter()
+        .find(|&&p| p != center && w.board().is_passable_land(p))
+        .unwrap();
+    let check = |s: &GameState| {
+        let mut fresh = s.clone();
+        fresh.derived = Cache::default();
+        let snapshot = |s: &GameState| {
+            let c = s.cities().get(city).unwrap();
+            let player = s.players().get(actor).unwrap();
+            (
+                economy::city_yields(rules, s, city),
+                economy::luxuries::inventory(rules, s, player),
+                economy::district_sites(rules, s, c, player).collect::<Vec<_>>(),
+                economy::wonder_sites(rules, s, c, player).collect::<Vec<_>>(),
+                c.territory
+                    .iter()
+                    .map(|&p| {
+                        (
+                            s.tile(p).appeal,
+                            economy::plot_yields(rules, s, p, Some(actor)),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(snapshot(s), snapshot(&fresh));
+    };
+    check(w.state());
+    w.build_improvement(plot, ImprovementKind::Farm, Some(actor));
+    check(w.state());
+    w.damage_improvement(plot);
+    check(w.state());
+    w.add_city_building(city, BuildingKind::Granary);
+    check(w.state());
+    w.pillage_building(city, BuildingKind::Granary);
+    check(w.state());
+    w.remove_city_building(city, BuildingKind::Granary);
+    check(w.state());
+}
