@@ -444,25 +444,6 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
         }
     }
     let patron = world.state().suzerain(pid);
-    // OnPlayerDestroyed clears real tokens. A nonzero withdrawal
-    // triggers UpdateSuzerain even for a newly defeated host or donor.
-    for i in contested.iter_ones() {
-        let minor = PlayerId::from_index(i);
-        if world.state().suzerain(minor) == Some(pid)
-            && world.state().diplomacy().get(pid, minor).envoys_sent != 0
-        {
-            world.report_usurpation(pid, minor);
-        }
-    }
-    if let Some(old) = patron
-        && world
-            .state()
-            .players()
-            .iter()
-            .any(|(sender, _)| world.state().diplomacy().get(sender, pid).envoys_sent != 0)
-    {
-        world.report_usurpation(old, pid);
-    }
     world.mark_defeated(pid);
     if let Some(old) = patron {
         crate::economy::envoys::lost_patronage(world, old, pid);

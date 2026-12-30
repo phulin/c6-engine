@@ -188,7 +188,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     let source = world.state().units().get(plan.unit).unwrap();
     let experience_percent =
         crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
-    let name = world.state().unit_name(plan.unit).map(str::to_owned);
+
     let flight = world.state().flight(plan.unit).copied();
     let original = world.state().captured_from(plan.unit);
     let old = world
@@ -203,9 +203,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
         .player_mut(actor)
         .unwrap()
         .change_gold(-plan.gold_cost_hundredths);
-    if let Some(name) = name {
-        world.name_veteran(id, name);
-    }
+
     world.edit_unit(id, |u| {
         u.embarked = old.embarked;
         u.hp = old.hp;

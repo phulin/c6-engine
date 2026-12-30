@@ -171,7 +171,6 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
             && human
         {
             experience::recon(w, u.id, table.recon_experience);
-            w.check_promotion_notification(u.id);
         }
     }
     w.take_goody(plot)
@@ -380,7 +379,6 @@ pub(crate) fn meteor(
         && human
     {
         experience::recon(w, u.id, table.recon_experience);
-        w.check_promotion_notification(u.id);
     }
 
     true

@@ -147,20 +147,12 @@ pub(crate) fn begin_merge(world: &mut WorldMut<'_>, plan: Merge) -> c6_core::Bit
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;
     });
-    // SetLevelAndExperience replays the XP credit even if the primary
-    // already had the higher level and experience.
-    world.edit_unit_grants(plan.primary, |g| g.promotion_checked = false);
     b.promotions
 }
 
 /// Inherited abilities only take effect after the last promotion, while
 /// the second unit still supplies sight. FinishMoves preserves activity.
 pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
-    if world.state().unit_name(plan.primary).is_none()
-        && let Some(name) = world.state().unit_name(plan.reinforcement)
-    {
-        world.name_veteran(plan.primary, name.to_owned());
-    }
     let other = world.state().unit_grants(plan.reinforcement);
     world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
     // DelayedDestroy refreshes any survivors before removing the

@@ -33,7 +33,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 403;
+pub const SNAPSHOT_VERSION: u32 = 404;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,12 +283,6 @@ pub struct GameState {
     /// Members left behind by partial placement, including a sole survivor.
     pub(in crate::state) displaced: Vec<(UnitId, PlotId)>,
     pub(in crate::state) escorts: Vec<crate::state::world_mut::escorts::EscortGroup>,
-    /// Undismissed human notices, in delivery order until the next global turn.
-    pub(in crate::state) usurpations: Vec<(PlayerId, PlayerId, Option<PlotId>)>,
-    /// One nonblocking promotion notice per human, in notification order.
-    pub(in crate::state) promotion_notices: Vec<(PlayerId, UnitId)>,
-    /// Custom veterans only. Bands and agents carry names in their own records.
-    pub(in crate::state) veteran_names: Vec<(UnitId, String)>,
     pub(in crate::state) unit_grants: Vec<crate::state::UnitGrants>,
     pub(in crate::state) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     /// Directed edges in creation order, including failed idle searches.
@@ -421,9 +415,6 @@ impl GameState {
             placements: Placements::default(),
             displaced: Vec::new(),
             escorts: Vec::new(),
-            usurpations: Vec::new(),
-            promotion_notices: Vec::new(),
-            veteran_names: Vec::new(),
             unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),
             trade_edges: Vec::new(),

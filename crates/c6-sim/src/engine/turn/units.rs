@@ -110,7 +110,6 @@ impl Simulator {
         if wake {
             world.complete_operation(id);
         }
-        world.check_promotion_notification(id);
     }
 
     fn finish_front_operation(&mut self, id: UnitId) {

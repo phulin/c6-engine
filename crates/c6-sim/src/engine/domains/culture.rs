@@ -1,5 +1,5 @@
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, Simulator};
+use crate::engine::CommandError;
 use crate::progression;
 use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -13,30 +13,6 @@ pub enum CultureOrder {
     ChooseArtifactPlayer { player: PlayerId },
 }
 
-impl Simulator {
-    pub(super) fn name_unit(&mut self, actor: PlayerId, unit: UnitId, name: String) {
-        let kind = self.state.units().get(unit).unwrap().kind;
-        let mut w = self.world_mut();
-        if w.rules().unit(kind).promotion_class == c6_rules::UnitClass::RockBand {
-            w.player_mut(actor)
-                .unwrap()
-                .tourism
-                .bands
-                .push(crate::state::works::Band {
-                    unit,
-                    name,
-                    level: 1,
-                    sales: 0,
-                    max_level: false,
-                    max_promotions: false,
-                    played: Vec::new(),
-                });
-        } else {
-            w.name_veteran(unit, name);
-        }
-    }
-}
-
 impl Dispatch<'_> {
     pub(in crate::engine) fn culture(self, command: &CultureOrder) -> Result<(), CommandError> {
         let actor = self.actor;
@@ -47,7 +23,21 @@ impl Dispatch<'_> {
                 if !progression::concerts::can_name(r, s, actor, unit) || name.trim().is_empty() {
                     return Err("cannot name this band".into());
                 }
-                self.apply(|sim| sim.name_unit(actor, unit, name.clone()))
+                self.edit(|w|{
+            w.player_mut(actor)
+                .unwrap()
+                .tourism
+                .bands
+                .push(crate::state::works::Band {
+                    unit,
+                    name:name.clone(),
+                    level: 1,
+                    sales: 0,
+                    max_level: false,
+                    max_promotions: false,
+                    played: Vec::new(),
+                });
+})
             }
             CultureOrder::ChooseArtifactPlayer { player } => {
                 if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {

@@ -7,10 +7,6 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnitOrder {
-    NameUnit {
-        unit: UnitId,
-        name: String,
-    },
     MergeUnits {
         primary: UnitId,
         reinforcement: UnitId,
@@ -71,7 +67,7 @@ pub enum UnitOrder {
     Delete {
         unit: UnitId,
     },
-    DismissPromotionNotice,
+
 }
 
 impl Dispatch<'_> {
@@ -95,18 +91,8 @@ impl Dispatch<'_> {
             })
         };
         match *command {
-            UnitOrder::DismissPromotionNotice => {
-                s.promotion_notice(actor)
-                    .next()
-                    .ok_or("no promotion notice")?;
-                self.edit(|w| w.dismiss_promotion_notice(actor))
-            }
-            UnitOrder::NameUnit { unit, ref name } => {
-                if name.is_empty() || !progression::can_name_unit(r, s, actor, unit) {
-                    return Err("cannot name this unit".into());
-                }
-                self.apply(|sim| sim.name_unit(actor, unit, name.clone()))
-            }
+
+
             UnitOrder::Delete { unit } => {
                 if !movement::orders::can_delete(r, s, actor, unit) {
                     return Err("unit cannot be disbanded".into());

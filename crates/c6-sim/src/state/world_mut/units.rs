@@ -121,8 +121,7 @@ impl WorldMut<'_> {
             let embarked = u.embarked;
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
-            let old_level = u.level;
-            let old_xp = u.xp;
+
             f(u);
             if u.avoid_capture
                 && !matches!(
@@ -152,14 +151,9 @@ impl WorldMut<'_> {
             );
             self.runtime.nav.reset();
             let new_order = u.standing_order;
-            let current_level = u.level;
-            let current_xp = u.xp;
+
             if sight_changed {
                 self.refresh_sight(old_owner);
-            }
-            if old_level != current_level || old_xp > current_xp {
-                self.forget_promotion_notice(id);
-                self.edit_unit_grants(id, |g| g.promotion_checked = false);
             }
             // SetDamage clears the entire Heal queue and the shared path.
             // Linked units keep their destinations, but must replan.

@@ -2,7 +2,7 @@ use crate::diplomacy;
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
 use crate::state::diplomacy::{DiplomaticMission, Representation};
-use c6_core::{PlayerId, PlotId};
+use c6_core::PlayerId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,10 +55,7 @@ pub enum DiplomacyOrder {
     ReturnLevy {
         city_state: PlayerId,
     },
-    DismissUsurpation {
-        city_state: PlayerId,
-        location: Option<PlotId>,
-    },
+
 }
 
 impl Dispatch<'_> {
@@ -151,20 +148,6 @@ impl Dispatch<'_> {
                 let cost = diplomacy::levy::prepare(r, s, actor, city_state)?;
                 self.edit(|w| {
                     diplomacy::levy::apply(w, actor, city_state, cost);
-                })
-            }
-            DiplomacyOrder::DismissUsurpation {
-                city_state,
-                location,
-            } => {
-                if !(s
-                    .usurpation_notices(actor)
-                    .any(|entry| entry == (city_state, location)))
-                {
-                    return Err("no matching usurpation notice".into());
-                }
-                self.edit(|w| {
-                    w.dismiss_usurpation(actor, city_state, location);
                 })
             }
             DiplomacyOrder::ReturnLevy { city_state } => {

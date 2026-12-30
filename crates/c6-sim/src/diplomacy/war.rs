@@ -597,10 +597,6 @@ pub(super) fn align_patronage(w: &mut WorldMut<'_>, changed: Option<(PlayerId, O
     if !w.state().diplomacy().levies().is_empty() {
         super::levy::settle(w);
     }
-    // Notify the former patron after control returns, even on a tie.
-    if let Some((minor, Some(old))) = changed {
-        w.report_usurpation(old, minor);
-    }
     // UpdateSuzerain walks all living enemies of the new patron, even
     // opponents that have already responded to an earlier declaration.
     if let Some((minor, _)) = changed
