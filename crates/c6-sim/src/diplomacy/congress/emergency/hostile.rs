@@ -406,11 +406,9 @@ fn burst(
                 .get(city)
                 .is_some_and(|c| s.board().geometry().distance(plot, c.plot) <= 9)
             {
-                benefits::change(w, city, |c| c.add_religion_pressure(faith, 250));
+                benefits::add_pressure(w,city,None,faith,250*256);
                 for &other in &religions {
-                    benefits::attributed_change(w, city, target, |c| {
-                        c.remove_pressure_q8(other, 250 * 256)
-                    });
+                    benefits::remove_pressure(w,city,Some(target),other,250*256);
                 }
             }
         }

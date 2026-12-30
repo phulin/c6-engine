@@ -190,7 +190,7 @@ pub(super) fn apply(
     if kind == Population {
         if city.population > 1 {
             impact.owner(owner).population += 1;
-            crate::progression::religion::benefits::change(w, id, |c| c.population -= 1);
+            crate::progression::religion::benefits::change_population(w, id,w.cities().get(id).unwrap().population - 1);
         }
         return;
     }

@@ -622,30 +622,29 @@ fn change_food(world: &mut WorldMut<'_>, city_id: CityId, delta: i64) -> bool {
     let speed = world.state().game_speed();
     let threshold = |pop| i64::from(food_threshold_at_speed(pop, speed)) * CENT;
     let mut pop_changed = false;
-    crate::progression::religion::benefits::change(world, city_id, |c| {
+    let Some(c)=world.cities().get(city_id) else {return false};
+    let mut population = c.population;
         let mut food = Precise::from_parts(c.food_stored, c.food_fraction).0 + delta;
-        if food >= threshold(c.population) {
-            food -= threshold(c.population);
-            c.population = c.population.saturating_add(1);
-            let next = threshold(c.population);
+        if food >= threshold(population) {
+            food -= threshold(population);
+            population = population.saturating_add(1);
+            let next = threshold(population);
             if food > next {
                 food = next - 100 * CENT;
             }
             pop_changed = true;
         } else if food < 0 {
-            if c.population > 1 {
-                c.population -= 1;
+            if population > 1 {
+                population -= 1;
                 // AddGrowth charges this turn's entire deficit to the new bar.
-                food = (threshold(c.population) + delta).max(0);
+                food = (threshold(population) + delta).max(0);
                 pop_changed = true;
             } else {
                 food = 0;
             }
         }
-        c.food_stored = (food / CENT) as i32;
-        c.food_fraction = (food % CENT) as u8;
-    });
-
+    world.set_city_food(city_id,(food/CENT) as i32,(food%CENT) as u8);
+    if pop_changed { crate::progression::religion::benefits::change_population(world,city_id,population); }
     pop_changed
 }
 

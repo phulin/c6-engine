@@ -509,7 +509,7 @@ pub(crate) fn define_religion(
         .collect::<Vec<_>>();
     for city in cities {
         if Some(city) == checked_site || has_holy_site(rules, world.state(), city) {
-            benefits::change(world, city, |c| c.apply_founding_pressure(id));
+            let previous=benefits::Majority::of(world.cities().get(city).unwrap());world.apply_founding_pressure(city,id);previous.changed(world,city);
         }
     }
     super::ages::record(world, actor, super::ages::Moment::Religion);
@@ -643,7 +643,7 @@ pub fn forecast_spread(
         return None;
     }
     let mut projected = city.clone();
-    spread_effect(rules, state, unit, city, religion)(&mut projected);
+    let (remove,strength)=spread_effect(rules,state,unit,city);projected.remove_other_religions(religion,remove);projected.add_pressure_q8(religion,strength);
     Some(SpreadForecast {
         city: id,
         religion,
@@ -668,8 +668,7 @@ fn spread_effect(
     state: &GameState,
     unit: &crate::state::Unit,
     city: &crate::state::City,
-    religion: ReligionId,
-) -> impl FnOnce(&mut crate::state::City) + use<> {
+) -> (i32,i32) {
     let extra = if unit.owner != city.owner {
         modifiers::unit_bonus(rules, state, unit, Channel::SpreadStrength)
     } else {
@@ -683,10 +682,7 @@ fn spread_effect(
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, state, unit, Channel::PressureRemoval))
     .clamp(0, 100);
-    move |c| {
-        c.remove_other_religions(religion, remove);
-        c.add_pressure_q8(religion, strength);
-    }
+    (remove,strength)
 }
 
 pub fn apply_spread_religion(
@@ -709,13 +705,13 @@ pub fn apply_spread(
     let city = world.state().cities().get(city_id).unwrap();
     let owner = unit.owner;
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
-    let spread = spread_effect(rules, world.state(), unit, city, religion);
+    let (remove,strength) = spread_effect(rules,world.state(),unit,city);
     let population = i32::from(city.population);
     // The unit checks the pre-spread initiation flag and the final majority.
     // The city-change callback can award envoys and change patronage between
     // those two reads. Resolve the population reward with the new patron.
     let initiated = city.initiated(religion);
-    benefits::attributed_change(world, city_id, owner, spread);
+    let previous=benefits::Majority::of(city);world.spread_city_religion(city_id,religion,remove,strength);previous.spread(world,city_id,Some(owner));
     let initiated_now = !initiated
         && world
             .state()

@@ -97,24 +97,26 @@ pub(crate) fn nearby_pressure(
         let s = w.state();
         let protected = protected_religion(s, s.cities().get(id).unwrap());
         if let Some((faith, actor)) = loss.filter(|&(faith, _)| Some(faith) != protected) {
-            attributed_change(w, id, actor, |c| c.remove_pressure_q8(faith, amount * 256));
+            remove_pressure(w, id, Some(actor),faith,amount * 256);
         }
         if let Some(faith) = gain.filter(|&faith| Some(faith) == protected || protected.is_none()) {
-            change(w, id, |c| c.add_religion_pressure(faith, amount));
+            add_pressure(w, id,None,faith, amount.saturating_mul(256));
         }
     }
 }
 
-pub(crate) fn attributed_change(
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    actor: PlayerId,
-    edit: impl FnOnce(&mut crate::state::City),
-) -> Option<ReligionId> {
-    let previous = crate::diplomacy::statements::majority(w.state().cities().get(city)?);
-    let converted = change(w, city, edit);
-    crate::diplomacy::statements::active_spread(w, city, actor, previous);
-    converted
+pub(crate) fn add_pressure(w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>,faith:ReligionId,amount:i32){
+    let Some(c)=w.cities().get(city) else {return};
+    let previous=Majority::of(c);
+    w.add_city_pressure_q8(city,faith,amount);
+    previous.spread(w,city,actor);
+}
+
+pub(crate) fn remove_pressure(w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>,faith:ReligionId,amount:i32){
+    let Some(c)=w.cities().get(city) else {return};
+    let previous=Majority::of(c);
+    w.remove_city_pressure_q8(city,faith,amount);
+    previous.spread(w,city,actor);
 }
 
 pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
@@ -128,25 +130,8 @@ pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     };
     let city = w.state().players().get(minor).unwrap().capital;
     if w.state().cities().get(city).is_some() {
-        attributed_change(w, city, actor, |c| c.add_religion_pressure(rel, pressure));
+        add_pressure(w, city,Some(actor),rel,pressure.saturating_mul(256));
     }
-}
-
-/// Resolve changes in majority and first initiation separately. A takeover
-/// can earn a historic moment even when this faith has led the city before.
-pub(crate) fn change(
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    edit: impl FnOnce(&mut crate::state::City),
-) -> Option<ReligionId> {
-    let previous = w.state().cities().get(city)?;
-    let old_population = previous.population;
-    let faith = Majority::of(previous);
-    w.edit_city(city, edit);
-    if w.state().cities().get(city)?.population == old_population {
-        return faith.changed(w, city);
-    }
-    population_signals(w, city, old_population, faith)
 }
 
 /// CheckIfUnitFinished invokes ChangePopulation even when the amount is
@@ -179,6 +164,13 @@ fn population_signals(
 pub(crate) struct Majority(Option<ReligionId>, u16);
 
 impl Majority {
+    pub(crate) fn spread(self,w:&mut WorldMut<'_>,city:CityId,actor:Option<PlayerId>){
+        let before=(self.0,self.1);
+        self.changed(w,city);
+        if let Some(actor)=actor {
+            crate::diplomacy::statements::active_spread(w,city,actor,before);
+        }
+    }
     pub(crate) fn of(city: &crate::state::City) -> Self {
         let faith = city.majority_religion();
         Self(faith, city.followers(faith.unwrap_or(ReligionId::NONE)))

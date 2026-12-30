@@ -211,7 +211,7 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
                 .get(id)
                 .is_some_and(|c| c.population > count)
         {
-            crate::progression::religion::benefits::change(w, id, |c| c.population -= count);
+            crate::progression::religion::benefits::change_population(w, id,w.cities().get(id).unwrap().population - count);
         }
         economy::reassign_citizens(w, id);
     }

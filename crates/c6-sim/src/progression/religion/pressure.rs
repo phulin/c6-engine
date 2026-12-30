@@ -195,12 +195,7 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
                     .players()
                     .get(target.owner)
                     .is_some_and(|p| p.kind == PlayerKind::CityState);
-                benefits::change(w, to, |c| {
-                    c.add_pressure_q8(faith, amount);
-                    // Passive pressure invalidates the recipient even when
-                    // rounding leaves every follower count unchanged.
-                    c.next_religion = crate::state::NextReligion::Pending;
-                });
+                let old = benefits::Majority::of(w.cities().get(to).unwrap()); w.add_city_pressure_q8(to,faith,amount);w.set_city_next_religion(to,crate::state::NextReligion::Pending);old.changed(w,to);
                 // An envoy earned here can grant or remove Jerusalem's
                 // Holy Site multiplier before the very next destination.
                 if minor {

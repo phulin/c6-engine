@@ -441,11 +441,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     }
     if convert {
         if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
-            super::religion::benefits::change(w, city, |c| {
-                if c.majority_religion() != Some(rel) && c.population > 0 {
-                    c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
-                }
-            });
+            let c=w.cities().get(city).unwrap();if c.majority_religion()!=Some(rel)&&c.population>0 {let amount=c.pressure_needed_q8(rel);super::religion::benefits::add_pressure(w,city,None,rel,amount);}
         }
     }
     if let Some(pct) = gold {

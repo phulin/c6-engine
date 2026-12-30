@@ -111,9 +111,7 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                 inspiration,
             } => {
                 for id in world.state().players().get(owner).unwrap().cities.clone() {
-                    progression::religion::benefits::change(world, id, |c| {
-                        c.population = c.population.saturating_add(amount)
-                    });
+                    progression::religion::benefits::change_population(world,id,world.cities().get(id).unwrap().population.saturating_add(amount));
                 }
                 progression::boosts::empire_population(world, owner, inspiration);
             }

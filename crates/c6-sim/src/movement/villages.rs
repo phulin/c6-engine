@@ -232,7 +232,7 @@ fn apply(
         }
         Reward::Population { inspiration } => {
             let city = nearest(s, required_unit());
-            progression::religion::benefits::change(w, city, |c| c.population += 1);
+            progression::religion::benefits::change_population(w, city,w.cities().get(city).unwrap().population + 1);
             progression::boosts::empire_population(w, owner, inspiration);
             return Some(city);
         }

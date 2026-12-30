@@ -383,7 +383,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                 crate::economy::construction::create_building(w, city, b)
             }
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
-                crate::progression::religion::benefits::change(w, city, |c| c.population += n);
+                crate::progression::religion::benefits::change_population(w, city,w.cities().get(city).unwrap().population + n);
             }
             (Event::Found(city, true), Grant::CapitalUnit(UnitTrigger::CapitalFounded, kind)) => {
                 crate::economy::construction::grant_exact_in_city(w, city, kind);

@@ -142,9 +142,7 @@ fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
                 .is_some_and(|c| c.majority_religion() != faith)
             {
                 let id = faith.unwrap_or(c6_core::ReligionId::NONE);
-                crate::progression::religion::benefits::change(w, loser, |c| {
-                    c.add_pressure_q8(id, c.pressure_needed_q8(id).saturating_mul(2));
-                });
+                let amount=w.cities().get(loser).unwrap().pressure_needed_q8(id).saturating_mul(2);crate::progression::religion::benefits::add_pressure(w,loser,None,id,amount);
             }
         }
         if advance {

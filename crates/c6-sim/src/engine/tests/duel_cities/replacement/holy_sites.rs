@@ -385,7 +385,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     let plot = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    benefits::change(&mut w, city, |c| c.remove_pressure_q8(qin, i32::MAX));
+    benefits::remove_pressure(&mut w,city,None,qin,i32::MAX);
     assert!(
         w.state()
             .congress()

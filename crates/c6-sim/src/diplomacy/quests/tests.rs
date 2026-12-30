@@ -279,9 +279,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     assert_eq!(pool[0], [Quest::ConvertCapital(religion)]);
     assert!(pool[1].is_empty());
     assign(&mut w, A, Quest::ConvertCapital(religion));
-    progression::religion::benefits::change(&mut w, dest, |c| {
-        c.add_religion_pressure(religion, 500)
-    });
+    progression::religion::benefits::add_pressure(&mut w,dest,None,religion,500*256);
     assert_eq!(w.state().effective_envoys(A, M), 2);
     assert_eq!(w.state().effective_envoys(B, M), 0);
 }
