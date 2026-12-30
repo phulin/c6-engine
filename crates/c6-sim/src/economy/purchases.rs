@@ -124,14 +124,14 @@ pub(super) fn gold_district_cost(
 
 #[cfg(test)]
 pub(crate) fn purchase(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    purchase_with_payment(w, city, item, |_| {});
+    purchase_with_payment(w, city, item, None);
 }
 
 pub(crate) fn purchase_with_payment(
     w: &mut WorldMut<'_>,
     city: CityId,
     item: ProductionItem,
-    pay: impl FnOnce(&mut WorldMut<'_>),
+    payment: Option<(super::purchases::Currency,i64)>,
 ) {
     super::stockpile::spend_minor_purchase(w, city, item);
     if let ProductionItem::Building(k) = item {
@@ -145,7 +145,7 @@ pub(crate) fn purchase_with_payment(
     // XP2 delegates both currencies to XP1. FinishMoves synchronizes the
     // formation without processing the unit. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
-    if let Some(unit) = complete_immediate(w, city, item, pay) {
+    if let Some(unit) = complete_immediate(w, city, item, payment) {
         crate::movement::finish_preserving_activity(w, unit);
     }
     if matches!(item, ProductionItem::Building(_)) {

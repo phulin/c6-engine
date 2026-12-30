@@ -240,7 +240,7 @@ pub(super) fn check_item(
 
 /// Complete an immediate purchase or project outside a production queue.
 pub fn complete_item(world: &mut WorldMut<'_>, city_id: CityId, item: ProductionItem) {
-    complete_immediate(world, city_id, item, |_| {});
+    complete_immediate(world, city_id, item, None);
 }
 
 /// Only a unit order returns an ID. Units granted by buildings, projects
@@ -250,7 +250,7 @@ pub(super) fn complete_immediate(
 
     city_id: CityId,
     item: ProductionItem,
-    pay: impl FnOnce(&mut WorldMut<'_>),
+    payment: Option<(super::purchases::Currency,i64)>,
 ) -> Option<UnitId> {
     let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
@@ -285,7 +285,7 @@ pub(super) fn complete_immediate(
     if let Some(kind) = item.unit() {
         super::settlement::unit_creation_population(world, city_id, kind);
     }
-    pay(world);
+    if let Some((currency, cost))=payment {match currency {super::purchases::Currency::Faith=>world.change_faith(owner,-cost),super::purchases::Currency::Gold=>world.change_gold(owner,-cost)}}
     if let ProductionItem::District { kind, plot } = item {
         queue::start_district(world, city_id, kind, plot);
     }

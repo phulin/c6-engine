@@ -119,12 +119,7 @@ impl Dispatch<'_> {
                     _ => {}
                 }
                 return self.edit(|w| {
-                    economy::purchases::purchase_with_payment(w, city, item, |w| {
-                        w.edit_player(actor, |player| match currency {
-                            Currency::Faith => player.change_faith(-cost),
-                            Currency::Gold => player.change_gold(-cost),
-                        })
-                    });
+                    economy::purchases::purchase_with_payment(w, city, item, Some((currency,cost)));
                 });
             }
             CityOrder::MoveProduction { city, from, .. }
