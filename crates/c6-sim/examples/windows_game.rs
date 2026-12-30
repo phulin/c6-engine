@@ -397,20 +397,63 @@ impl Game {
     // Losing suzerainty returns a levy one unit at a time. ChangeOwner
     // finishes each replacement after its sight can trigger a quest
     // (Standard seed 44, envoy 155232, fifth placement 155308).
-    fn returned_unit(&mut self, index: usize, request: Value, result: &Value) -> Check<()> {
+    fn returned_unit(
+        &mut self,
+        prior: &c6_sim::state::GameState,
+        index: usize,
+        request: Value,
+        result: &Value,
+    ) -> Check<()> {
         let before = &request["before"];
         let id = self.unit(
             before,
             request["unit_key"].as_str().ok_or("missing unit type")?,
         )?;
         let sim = &self.sim;
-        let calls = sim
-            .runtime()
-            .scratch
-            .spawn_draws
-            .get(index)
-            .and_then(|&(unit, calls)| (id == unit).then_some(calls))
-            .ok_or_else(|| format!("missing placement for {id:?} at {}", request["event_index"]))?;
+        let city_state = seat(num(&before["owner"]));
+        let commander = prior
+            .suzerain(city_state)
+            .ok_or("levy without a suzerain")?;
+        let levies = prior.diplomacy().levies();
+        let cohort = |l: &c6_sim::state::diplomacy::Levy| {
+            l.commander == commander && l.city_state == city_state
+        };
+        // Re-run the envoy order with just the first n returning units.
+        // Each placement can reveal land and consume quest draws.
+        let members: Vec<_> = prior
+            .players()
+            .get(commander)
+            .unwrap()
+            .units_in_slot_order()
+            .filter(|u| levies.iter().any(|l| cohort(l) && l.units.contains(u)))
+            .collect();
+        if index >= members.len() || prior.units().get(id).is_some() {
+            return Err("unexpected replacement".into());
+        }
+        let mut partial = Simulator::from_snapshot(prior.clone());
+        for i in (0..levies.len()).rev().filter(|&i| cohort(&levies[i])) {
+            let mut w = partial.world_mut();
+            let mut levy = w.remove_levy(i);
+            levy.units.retain(|u| members[..=index].contains(u));
+            w.add_levy(levy);
+        }
+        partial
+            .execute(
+                prior.active_player(),
+                Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state }),
+            )
+            .map_err(|e| format!("{e:?}"))?;
+        let arrived: Vec<_> = partial
+            .state()
+            .units()
+            .iter()
+            .filter(|(id, u)| u.owner == city_state && prior.units().get(*id).is_none())
+            .map(|(id, _)| id)
+            .collect();
+        if arrived.len() != index + 1 || !arrived.contains(&id) {
+            return Err(format!("missing replacement for {id:?}"));
+        }
+        let calls = partial.state().rng().gameplay.call_count();
         for row in [&request, result] {
             if row["calls"] != calls || !row["choices"].is_null() {
                 return Err(format!(
@@ -2354,20 +2397,23 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         } else {
             None
         };
+        let returning = (row["name"] == "envoy"
+            && !game.sim.state().diplomacy().levies().is_empty())
+        .then(|| game.sim.snapshot());
         if let Err(e) = game.step_with_next(&row, next) {
             return Err(format!(
                 "turn {} event {} after {} commands, {} AI choices and {} unit results: {e}",
                 row["turn"], row["event_index"], game.orders, game.ai, game.results
             ));
         }
-        if row["name"] == "envoy" {
+        if let Some(prior) = returning {
             let mut index = 0;
             while rows.peek().is_some_and(|next| {
                 next["name"] == "finish_moves" && next["owner"] == row["choice"]
             }) {
                 let request = rows.next().unwrap();
                 let result = rows.next().ok_or("missing levy return result")?;
-                game.returned_unit(index, request, &result)?;
+                game.returned_unit(&prior, index, request, &result)?;
                 index += 1;
             }
         }
@@ -3193,15 +3239,21 @@ fn envoy_return_checks_the_replacements_movement_and_draws() {
         units: vec![old],
         expires: 30,
     });
-    let mut game = Game::new(Simulator::from_snapshot(state));
+    let mut game = Game::new(Simulator::from_snapshot(state.clone()));
     game.issue(
         actor,
         Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state }),
     )
     .unwrap();
-    let [(id, calls)] = game.sim.runtime().scratch.spawn_draws[..] else {
-        panic!("expected one replacement")
-    };
+    let id = game
+        .sim
+        .state()
+        .units()
+        .iter()
+        .find(|(id, u)| u.owner == city_state && state.units().get(*id).is_none())
+        .unwrap()
+        .0;
+    let calls = game.sim.state().rng().gameplay.call_count();
     game.units.insert((city_state, 1), id);
     let before = json!({
         "owner": 2, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
@@ -3214,11 +3266,11 @@ fn envoy_return_checks_the_replacements_movement_and_draws() {
     reply["after"]["moves"] = json!(0);
     let mut bad = request.clone();
     bad["calls"] = json!(calls + 1);
-    assert!(game.returned_unit(0, bad, &reply).is_err());
+    assert!(game.returned_unit(&state, 0, bad, &reply).is_err());
     let mut bad = request.clone();
     bad["before"]["moves"] = json!(256);
-    assert!(game.returned_unit(0, bad, &reply).is_err());
-    game.returned_unit(0, request, &reply).unwrap();
+    assert!(game.returned_unit(&state, 0, bad, &reply).is_err());
+    game.returned_unit(&state, 0, request, &reply).unwrap();
     assert_eq!((game.orders, game.results), (1, 1));
 }
 

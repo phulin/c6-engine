@@ -15,10 +15,6 @@ pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
-    /// Gameplay draws after each ordered spawn's sight and first contacts.
-    #[cfg(feature = "native-replay")]
-    pub spawn_draws: Vec<(UnitId, u32)>,
-
     pub(crate) spotted: Vec<UnitId>,
 
     pub(crate) route: RouteBuffers,

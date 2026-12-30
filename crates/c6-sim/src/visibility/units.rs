@@ -407,11 +407,6 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
             introductions.arrival(src.owner, src.plot);
         }
         introductions.finish_step(world);
-        #[cfg(feature = "native-replay")]
-        if ch.id.is_some() && ch.before.is_none() {
-            let count = world.state().rng().gameplay.call_count();
-            world.runtime_mut().scratch.spawn_draws.push((ch.id, count));
-        }
     }
     if ch.after.is_none() && !cold.is_empty() {
         introductions.finish_step(world);

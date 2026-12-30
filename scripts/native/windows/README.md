@@ -63,7 +63,7 @@ run=artifacts/windows-xp2/standard-43
 python3 -B scripts/native/windows/capture.py standard --seed 43 --routes-through 55 --output "$run"
 python3 -B scripts/native/windows/audit.py --prefix "$run"
 python3 -B scripts/native/windows/game.py "$run"
-cargo run -p c6-sim --features native-replay --example windows_game -- "$run/game.jsonl"
+cargo run -p c6-sim --example windows_game -- "$run/game.jsonl"
 ```
 
 A run that reaches the last of these saves stops with an error about the
@@ -159,7 +159,7 @@ to repeat it after changing how the recording is read.
 ```sh
 run=artifacts/windows-xp2/full-standard/seed-42
 python3 -B scripts/native/windows/game.py "$run"
-cargo run -q -p c6-sim --features native-replay --example windows_game -- "$run/game.jsonl"
+cargo run -q -p c6-sim --example windows_game -- "$run/game.jsonl"
 ```
 
 New captures also write `deals.jsonl`. The probe records working deals
@@ -282,7 +282,7 @@ amount needed on turn 86. To check Standard through the start of
 turn 106, run
 
 ```sh
-cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
+cargo test -p c6-sim --example windows_game -- --ignored windows_opening_standard
 ```
 
 The normal command above always attempts the entire game.
@@ -520,7 +520,7 @@ generated JSONL private alongside the recording.
 ```sh
 run=artifacts/windows-xp2/full-standard/seed-42
 python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
-cargo run -p c6-sim --features native-replay --example native_replay -- "$run" "$run/boundaries.jsonl"
+cargo run -p c6-sim --example native_replay -- "$run" "$run/boundaries.jsonl"
 ```
 
 The Python reader checks size and digest, unit table counts and handles,
