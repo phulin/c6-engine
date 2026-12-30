@@ -12,11 +12,6 @@ use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
 use settlement::{Item, Ledger};
 
-#[derive(Default)]
-pub(super) struct Plan {
-    steps: Vec<Step>,
-}
-
 pub fn tradable_city(s: &GameState, id: CityId, from: PlayerId, to: PlayerId, peace: bool) -> bool {
     let Some(city) = s.cities().get(id) else {
         return false;
@@ -53,7 +48,7 @@ fn valid_city(s: &GameState, id: CityId, from: PlayerId) -> bool {
     })
 }
 
-enum Step {
+pub(crate) enum Step {
     Item(PlayerId, Exchange, Item),
     Work(PlayerId, WorkIdentity),
     City(CityId, PlayerId, PlayerId),
@@ -401,126 +396,128 @@ pub(super) fn ordered_items(t: &Terms) -> Result<Vec<(Exchange, usize)>, &'stati
     Ok(result)
 }
 
-impl Plan {
-    pub(super) fn prepare(
-        r: &CompiledRules,
-        s: &GameState,
-        d: &Deal,
-        accepting: bool,
-    ) -> Result<Self, &'static str> {
-        use Exchange::*;
-        let t = &d.terms;
-        if accepting && t.attachments.iter().any(|a| matches!(*a,
+pub(super) fn prepare(
+    r: &CompiledRules,
+    s: &GameState,
+    d: &Deal,
+    accepting: bool,
+) -> Result<Vec<Step>, &'static str> {
+    use Exchange::*;
+    let t = &d.terms;
+    if accepting && t.attachments.iter().any(|a| matches!(*a,
             Attachment::City { city, generation } if s.cities().get(city).is_none_or(|c| c.ownership_generation != generation)
         )) {
             return Err("negotiated city no longer exists");
         }
-        let give = outgoing(r, accepting, s, t, d.from, d.to, &t.give)?;
-        let take = outgoing(r, accepting, s, t, d.to, d.from, &t.request)?;
-        check_slots(r, s, d.to, &give, &take)?;
-        check_slots(r, s, d.from, &take, &give)?;
-        let mut plan = Self::default();
-        for (kind, n) in ordered_items(t)? {
-            let (from, to, p, out) = match kind {
-                GiveCity | GiveWork | GiveCaptive | GiveGold | GiveFavor | GiveResource
-                | GiveGoldPerTurn | GiveOpenBorders | Alliance => (d.from, d.to, &t.give, &give),
-                _ => (d.to, d.from, &t.request, &take),
-            };
-            let step = match kind {
-                GiveGold | RequestGold => Step::Item(from, kind, Item::Gold(p.gold)),
-                GiveFavor | RequestFavor => Step::Item(from, kind, Item::Favor(p.favor)),
-                GiveGoldPerTurn | RequestGoldPerTurn => {
-                    Step::Item(from, kind, Item::Income(p.gold_per_turn))
-                }
-                GiveOpenBorders | RequestOpenBorders => Step::Item(from, kind, Item::Access),
-                Alliance => Step::Item(from, kind, Item::Alliance),
-                GiveResource | RequestResource => {
-                    let (resource, n) = p.resources[p.resources.len() - n];
-                    Step::Item(from, kind, Item::Resource(resource, n))
-                }
-                GiveWork | RequestWork => Step::Work(from, p.works[p.works.len() - n]),
-                GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - n], from, to),
-                GiveCaptive | RequestCaptive => {
-                    Step::Captive(from, to, out.prisoners[out.prisoners.len() - n])
-                }
-                PeaceCity => {
-                    let items = t.peace.as_ref().unwrap();
-                    Step::Peace(items[items.len() - n])
-                }
-            };
-            plan.steps.push(step);
-        }
-        Ok(plan)
+    let give = outgoing(r, accepting, s, t, d.from, d.to, &t.give)?;
+    let take = outgoing(r, accepting, s, t, d.to, d.from, &t.request)?;
+    check_slots(r, s, d.to, &give, &take)?;
+    check_slots(r, s, d.from, &take, &give)?;
+    let items = ordered_items(t)?;
+    if !accepting {
+        return Ok(Vec::new());
     }
+    let mut steps = Vec::with_capacity(items.len());
+    for (kind, n) in items {
+        let (from, to, p, out) = match kind {
+            GiveCity | GiveWork | GiveCaptive | GiveGold | GiveFavor | GiveResource
+            | GiveGoldPerTurn | GiveOpenBorders | Alliance => (d.from, d.to, &t.give, &give),
+            _ => (d.to, d.from, &t.request, &take),
+        };
+        let step = match kind {
+            GiveGold | RequestGold => Step::Item(from, kind, Item::Gold(p.gold)),
+            GiveFavor | RequestFavor => Step::Item(from, kind, Item::Favor(p.favor)),
+            GiveGoldPerTurn | RequestGoldPerTurn => {
+                Step::Item(from, kind, Item::Income(p.gold_per_turn))
+            }
+            GiveOpenBorders | RequestOpenBorders => Step::Item(from, kind, Item::Access),
+            Alliance => Step::Item(from, kind, Item::Alliance),
+            GiveResource | RequestResource => {
+                let (resource, n) = p.resources[p.resources.len() - n];
+                Step::Item(from, kind, Item::Resource(resource, n))
+            }
+            GiveWork | RequestWork => Step::Work(from, p.works[p.works.len() - n]),
+            GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - n], from, to),
+            GiveCaptive | RequestCaptive => {
+                Step::Captive(from, to, out.prisoners[out.prisoners.len() - n])
+            }
+            PeaceCity => {
+                let items = t.peace.as_ref().unwrap();
+                Step::Peace(items[items.len() - n])
+            }
+        };
+        steps.push(step);
+    }
+    Ok(steps)
+}
 
-    pub(super) fn apply(self, w: &mut WorldMut<'_>, d: &Deal) {
-        let r = w.rules();
-        let mut held = Vec::new();
-        let mut ledger = Ledger::default();
-        for step in self.steps {
-            match step {
-                Step::Item(from, kind, item) => ledger.enact(w, d, from, kind, item),
-                Step::Work(from, id) => {
-                    // City transfers may already have moved the work, rebuilt
-                    // its venue or recycled an earlier receiving city slot.
-                    let source =
-                        tradable_works(r, w.state(), from).find(|work| work.identity() == Some(id));
-                    if let Some(work) = source {
-                        w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
-                        let to = d.partner(from).unwrap();
-                        if !receive(w, to, work) {
-                            held.push((to, work));
-                        }
-                    }
-                }
-                Step::City(id, from, to) => super::conquest::exchange(w, id, from, to),
-                Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term]),
-                Step::Captive(from, to, spy) => {
-                    let release = espionage::Order::Release { owner: to, spy };
-                    if espionage::validate(r, w.state(), from, release).is_ok() {
-                        espionage::apply(w, from, release);
+pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, steps: Vec<Step>) {
+    let r = w.rules();
+    let mut held = Vec::new();
+    let mut ledger = Ledger::default();
+    for step in steps {
+        match step {
+            Step::Item(from, kind, item) => ledger.enact(w, d, from, kind, item),
+            Step::Work(from, id) => {
+                // City transfers may already have moved the work, rebuilt
+                // its venue or recycled an earlier receiving city slot.
+                let source =
+                    tradable_works(r, w.state(), from).find(|work| work.identity() == Some(id));
+                if let Some(work) = source {
+                    w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
+                    let to = d.partner(from).unwrap();
+                    if !receive(w, to, work) {
+                        held.push((to, work));
                     }
                 }
             }
-        }
-        // Associated items are appended by Validate. Luxury children are
-        // zero-duration and have no transfer. Accumulating children debit
-        // the old stock (clamped to zero) and credit the full stated rate.
-        for &a in &d.terms.attachments {
-            if let Attachment::Resource { city, kind, amount } = a
-                && r.resource(kind).class == c6_rules::ResourceClass::Strategic
-            {
-                let to = w.state().cities().get(city).unwrap().owner;
-                let from = if d.from == to { d.to } else { d.from };
-                settlement::ship(w, from, to, kind, amount);
+            Step::City(id, from, to) => super::conquest::exchange(w, id, from, to),
+            Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term]),
+            Step::Captive(from, to, spy) => {
+                let release = espionage::Order::Release { owner: to, spy };
+                if espionage::validate(r, w.state(), from, release).is_ok() {
+                    espionage::apply(w, from, release);
+                }
             }
         }
-        // GreatWork::PostEnact makes exactly one more attempt. A work
-        // with no remaining host stays out of every city's collection.
-        for (to, work) in held {
-            receive(w, to, work);
-        }
-        // GetNextCapturedCityID scans the finished recipient list. A
-        // later transfer can reuse an earlier slot than the first gift.
-        let actor = w.state().active_player();
-        if d.partner(actor).is_some()
-            && (!d.terms.give.cities.is_empty()
-                || !d.terms.request.cities.is_empty()
-                || d.terms.peace.is_some())
+    }
+    // Associated items are appended by Validate. Luxury children are
+    // zero-duration and have no transfer. Accumulating children debit
+    // the old stock (clamped to zero) and credit the full stated rate.
+    for &a in &d.terms.attachments {
+        if let Attachment::Resource { city, kind, amount } = a
+            && r.resource(kind).class == c6_rules::ResourceClass::Strategic
         {
-            crate::lifecycle::ownership::queue_accession(w, actor);
+            let to = w.state().cities().get(city).unwrap().owner;
+            let from = if d.from == to { d.to } else { d.from };
+            settlement::ship(w, from, to, kind, amount);
         }
-        // Friendship persists under an alliance until their common end.
-        // Retire its standalone clock after all payment indices are consumed.
-        if d.terms.alliance.is_some()
-            && let Some(index) = w
-                .state()
-                .diplomacy()
-                .deals()
-                .iter()
-                .position(|old| old.active && old.between(d.from, d.to) && old.terms.friendship)
-        {
-            w.remove_deal(index);
-        }
+    }
+    // GreatWork::PostEnact makes exactly one more attempt. A work
+    // with no remaining host stays out of every city's collection.
+    for (to, work) in held {
+        receive(w, to, work);
+    }
+    // GetNextCapturedCityID scans the finished recipient list. A
+    // later transfer can reuse an earlier slot than the first gift.
+    let actor = w.state().active_player();
+    if d.partner(actor).is_some()
+        && (!d.terms.give.cities.is_empty()
+            || !d.terms.request.cities.is_empty()
+            || d.terms.peace.is_some())
+    {
+        crate::lifecycle::ownership::queue_accession(w, actor);
+    }
+    // Friendship persists under an alliance until their common end.
+    // Retire its standalone clock after all payment indices are consumed.
+    if d.terms.alliance.is_some()
+        && let Some(index) = w
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .position(|old| old.active && old.between(d.from, d.to) && old.terms.friendship)
+    {
+        w.remove_deal(index);
     }
 }

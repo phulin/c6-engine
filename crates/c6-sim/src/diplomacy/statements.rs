@@ -41,14 +41,7 @@ pub(crate) fn denounce(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) 
 
 use crate::state::diplomacy::{PromiseKind, PromiseStatus};
 const FAVOR: i32 = 30;
-pub fn can_request(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    can_request_kind(s, a, b, PromiseKind::Conversion)
-}
-pub fn can_answer(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    can_answer_kind(s, a, b, PromiseKind::Conversion)
-}
-
-pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
+pub fn can_request(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
     if kind == PromiseKind::Troops
         || !partners(s, a, b)
         || super::sessions::busy(s, a, b)
@@ -62,12 +55,7 @@ pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKi
             s.turn().saturating_sub(turn) <= 50 && h.promise.is_none_or(|p| turn > p.turn)
         })
 }
-pub fn can_answer_kind(
-    s: &GameState,
-    actor: PlayerId,
-    requester: PlayerId,
-    kind: PromiseKind,
-) -> bool {
+pub fn can_answer(s: &GameState, actor: PlayerId, requester: PlayerId, kind: PromiseKind) -> bool {
     partners(s, actor, requester) && s.diplomacy().promise(requester, actor, kind).requested
 }
 

@@ -70,13 +70,8 @@ fn request(w: &mut WorldMut<'_>) {
     reported(w, 3);
     start(w, 10);
 
-    assert!(!statements::can_request_kind(
-        w.state(),
-        CHINA,
-        ROME,
-        Troops
-    ));
-    assert!(statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
+    assert!(!statements::can_request(w.state(), CHINA, ROME, Troops));
+    assert!(statements::can_answer(w.state(), ROME, CHINA, Troops));
     assert!(!statements::can_denounce(w.state(), ROME, CHINA));
     assert_eq!(score(w, NearBorder), -2);
 }
@@ -109,7 +104,7 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
     let mut copy = reload(&w);
     let mut w = copy.world_mut(&mut context);
     start(&mut w, 12);
-    assert!(statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
+    assert!(statements::can_answer(w.state(), ROME, CHINA, Troops));
     w.observe_armies(CHINA, &[], true);
     w.observe_armies(CHINA, &[ids[4], ids[5], civilian], false);
     start(&mut w, 13);
@@ -245,11 +240,11 @@ fn busy_pair_drops_message_and_still_throttles_for_twenty_turns() {
         w.observe_armies(CHINA, &ids, true);
         start(&mut w, t);
         assert_eq!(
-            statements::can_answer_kind(w.state(), ROME, CHINA, Troops),
+            statements::can_answer(w.state(), ROME, CHINA, Troops),
             t == 31
         );
         w.close_diplomatic_sessions(ROME);
-        assert!(!statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
+        assert!(!statements::can_answer(w.state(), ROME, CHINA, Troops));
     }
 }
 
@@ -325,7 +320,7 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
     w.remove_deal(0);
     borders::treaties(&mut w);
     start(&mut w, 13);
-    assert!(statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
+    assert!(statements::can_answer(w.state(), ROME, CHINA, Troops));
     w.begin_war(ROME, CHINA, WarCause::Surprise);
     assert!(
         !w.state()
@@ -333,7 +328,7 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
             .opinion(CHINA, ROME, NearBorder)
             .active
     );
-    assert!(!statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
+    assert!(!statements::can_answer(w.state(), ROME, CHINA, Troops));
 }
 
 #[test]

@@ -240,7 +240,7 @@ fn gotm_226_grievances_at_declaration_and_interception() {
 
         if turn == 209 {
             w.player_mut(mali).unwrap().change_diplomatic_favor(30);
-            assert!(statements::can_request_kind(w.state(), mali, norway, kind));
+            assert!(statements::can_request(w.state(), mali, norway, kind));
             statements::request(kind, &mut w, mali, norway);
 
             statements::answer(kind, &mut w, norway, mali, true);

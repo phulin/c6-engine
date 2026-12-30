@@ -8,7 +8,7 @@ use crate::diplomacy::{
 use c6_core::ResourceKind;
 
 #[derive(Clone, Copy)]
-pub(super) enum Item {
+pub(crate) enum Item {
     Gold(u32),
     Favor(u16),
     Resource(ResourceKind, u16),

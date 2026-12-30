@@ -60,10 +60,7 @@ pub(crate) fn reply(s: &GameState, actor: PlayerId, command: &Command) -> bool {
     match command {
         Command::Deal(order) => order.is_reply(),
         Command::Diplomacy(
-            AnswerFirstMeeting { .. }
-            | AnswerMission { .. }
-            | AnswerPromise { .. }
-            | AnswerConversionPromise { .. },
+            AnswerFirstMeeting { .. } | AnswerMission { .. } | AnswerPromise { .. },
         ) => true,
         // Warning::Process uses the negative troop reply for surprise
         // war. Ignoring the warning goes through AnswerPromise(false).
@@ -71,8 +68,7 @@ pub(crate) fn reply(s: &GameState, actor: PlayerId, command: &Command) -> bool {
             target,
             cause: WarCause::Surprise,
         }) => {
-            human(s, actor)
-                && super::statements::can_answer_kind(s, actor, *target, PromiseKind::Troops)
+            human(s, actor) && super::statements::can_answer(s, actor, *target, PromiseKind::Troops)
         }
         _ => false,
     }

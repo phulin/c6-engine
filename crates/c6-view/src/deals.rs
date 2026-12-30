@@ -383,7 +383,7 @@ impl<'a> PlayerView<'a> {
         target: PlayerId,
         kind: c6_sim::state::diplomacy::PromiseKind,
     ) -> bool {
-        diplomacy::statements::can_request_kind(self.world.state(), self.actor, target, kind)
+        diplomacy::statements::can_request(self.world.state(), self.actor, target, kind)
     }
     pub fn can_answer_promise(
         &self,
@@ -391,19 +391,7 @@ impl<'a> PlayerView<'a> {
         kind: c6_sim::state::diplomacy::PromiseKind,
     ) -> bool {
         self.can_reply()
-            && diplomacy::statements::can_answer_kind(
-                self.world.state(),
-                self.actor,
-                requester,
-                kind,
-            )
-    }
-    pub fn can_request_conversion_promise(&self, target: PlayerId) -> bool {
-        diplomacy::statements::can_request(self.world.state(), self.actor, target)
-    }
-    pub fn can_answer_conversion_promise(&self, requester: PlayerId) -> bool {
-        self.can_reply()
-            && diplomacy::statements::can_answer(self.world.state(), self.actor, requester)
+            && diplomacy::statements::can_answer(self.world.state(), self.actor, requester, kind)
     }
 }
 

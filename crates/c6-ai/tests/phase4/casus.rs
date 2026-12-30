@@ -333,7 +333,7 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
             u
         })
     });
-    assert!(!view(&sim).can_request_conversion_promise(B));
+    assert!(!view(&sim).can_request_promise(B, c6_sim::state::diplomacy::PromiseKind::Conversion));
     sim.execute(
         B,
         Command::Religion(ReligionOrder::SpreadReligion { unit: units[0] }),
@@ -345,9 +345,15 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
 #[test]
 fn attributed_conversion_triggers_holy_war_and_incursion_expires_separately() {
     let (mut sim, _) = incursion();
-    assert!(view(&sim).can_request_conversion_promise(B));
-    assert!(view(&reload(&sim, A, 60)).can_request_conversion_promise(B));
-    assert!(!view(&reload(&sim, A, 61)).can_request_conversion_promise(B));
+    assert!(view(&sim).can_request_promise(B, c6_sim::state::diplomacy::PromiseKind::Conversion));
+    assert!(
+        view(&reload(&sim, A, 60))
+            .can_request_promise(B, c6_sim::state::diplomacy::PromiseKind::Conversion)
+    );
+    assert!(
+        !view(&reload(&sim, A, 61))
+            .can_request_promise(B, c6_sim::state::diplomacy::PromiseKind::Conversion)
+    );
     sim = reload(&sim, A, 61);
     sim.execute(
         A,
@@ -363,20 +369,24 @@ fn answer(accept: bool) -> (Simulator, [UnitId; 3]) {
     let (mut sim, units) = incursion();
     sim.execute(
         A,
-        Command::Diplomacy(DiplomacyOrder::RequestConversionPromise { target: B }),
+        Command::Diplomacy(DiplomacyOrder::RequestPromise {
+            kind: c6_sim::state::diplomacy::PromiseKind::Conversion,
+            target: B,
+        }),
     )
     .unwrap();
-    assert!(!view(&sim).can_request_conversion_promise(B));
+    assert!(!view(&sim).can_request_promise(B, c6_sim::state::diplomacy::PromiseKind::Conversion));
     assert_eq!(sim.state().players().get(A).unwrap().diplomatic_favor, 0);
     sim = reload(&sim, B, 11);
     assert!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .can_answer_conversion_promise(A)
+            .can_answer_promise(A, c6_sim::state::diplomacy::PromiseKind::Conversion)
     );
     sim.execute(
         B,
-        Command::Diplomacy(DiplomacyOrder::AnswerConversionPromise {
+        Command::Diplomacy(DiplomacyOrder::AnswerPromise {
+            kind: c6_sim::state::diplomacy::PromiseKind::Conversion,
             requester: A,
             accept,
         }),

@@ -42,13 +42,6 @@ pub enum DiplomacyOrder {
         target: PlayerId,
         cause: crate::state::diplomacy::WarCause,
     },
-    RequestConversionPromise {
-        target: PlayerId,
-    },
-    AnswerConversionPromise {
-        requester: PlayerId,
-        accept: bool,
-    },
     RequestPromise {
         target: PlayerId,
         kind: crate::state::diplomacy::PromiseKind,
@@ -123,47 +116,20 @@ impl Dispatch<'_> {
                 })
             }
             DiplomacyOrder::RequestPromise { target, kind } => {
-                if !diplomacy::statements::can_request_kind(s, actor, target, kind) {
+                if !diplomacy::statements::can_request(s, actor, target, kind) {
                     return Err("cannot request promise".into());
                 }
                 self.edit(|w| diplomacy::statements::request(kind, w, actor, target))
-            }
-            DiplomacyOrder::RequestConversionPromise { target } => {
-                if !diplomacy::statements::can_request(s, actor, target) {
-                    return Err("cannot request promise".into());
-                }
-                self.edit(|w| {
-                    diplomacy::statements::request(
-                        crate::state::diplomacy::PromiseKind::Conversion,
-                        w,
-                        actor,
-                        target,
-                    )
-                })
             }
             DiplomacyOrder::AnswerPromise {
                 requester,
                 kind,
                 accept,
             } => {
-                if !diplomacy::statements::can_answer_kind(s, actor, requester, kind) {
+                if !diplomacy::statements::can_answer(s, actor, requester, kind) {
                     return Err("no promise request".into());
                 }
                 self.edit(|w| diplomacy::statements::answer(kind, w, actor, requester, accept))
-            }
-            DiplomacyOrder::AnswerConversionPromise { requester, accept } => {
-                if !diplomacy::statements::can_answer(s, actor, requester) {
-                    return Err("no conversion request".into());
-                }
-                self.edit(|w| {
-                    diplomacy::statements::answer(
-                        crate::state::diplomacy::PromiseKind::Conversion,
-                        w,
-                        actor,
-                        requester,
-                        accept,
-                    )
-                })
             }
             DiplomacyOrder::MakePeace { target } => {
                 diplomacy::can_make_peace(s, actor, target)?;

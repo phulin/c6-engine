@@ -1,4 +1,5 @@
 //! Bilateral consent and settlement. A proposal never reserves assets.
+use super::assets::{self, Step};
 use c6_core::CivicKind;
 mod resources;
 use crate::WorldMut;
@@ -57,21 +58,10 @@ impl Order {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Status {
-    Proposed,
-    Accepted,
-    Declined,
-    Withdrawn,
-    Expired,
-    Countered,
-}
-
-pub(crate) struct Plan {
-    assets: super::assets::Plan,
-    status: Status,
-    deal: Deal,
-    index: Option<usize>,
+pub(crate) enum Plan {
+    Propose { deal: Deal, replace: Option<usize> },
+    Accept { index: usize, steps: Vec<Step> },
+    Remove(usize),
 }
 
 /// Demand tribute is available in neutral, friendly, unfriendly and denounced
@@ -159,9 +149,10 @@ pub fn proposal(
     actor: PlayerId,
     order: Order,
 ) -> Option<Deal> {
-    checked_order(rules, s, actor, order)
-        .filter(|plan| matches!(plan.status, Status::Proposed | Status::Countered))
-        .map(|plan| plan.deal)
+    match checked_order(rules, s, actor, order)? {
+        Plan::Propose { deal, .. } => Some(deal),
+        _ => None,
+    }
 }
 
 fn checked_order(
@@ -210,14 +201,20 @@ pub(crate) fn prepare(
             .position(|d| d == proposal)
             .ok_or("proposal has changed")
     };
-    let order = match order {
-        Order::AcceptOffer { proposal } => {
-            pending(&proposal)?;
-            Order::Accept {
-                from: proposal.from,
-            }
-        }
-        other => other,
+    let matching = |from, to| {
+        deals
+            .iter()
+            .position(|d| !d.active && d.from == from && d.to == to && d.expires > state.turn())
+            .ok_or("no matching proposal")
+    };
+    let accept = |index: usize| {
+        let deal = &deals[index];
+        let steps = if validate_terms(state, deal)?.is_some() {
+            Vec::new()
+        } else {
+            payments(rules, state, deal, true)?
+        };
+        Ok(Plan::Accept { index, steps })
     };
     let propose = |to, mut terms: Terms, index: Option<usize>| {
         if index.is_none() && super::sessions::busy(state, actor, to) {
@@ -227,24 +224,29 @@ pub(crate) fn prepare(
         if index.is_none() && deals.iter().any(|d| !d.active && d.between(actor, to)) {
             return Err("already negotiating");
         }
-        Ok(Plan {
-            assets: Default::default(),
-            status: if index.is_some() {
-                Status::Countered
-            } else {
-                Status::Proposed
-            },
-            index,
-            deal: Deal {
-                from: actor,
-                to,
-                terms,
-                active: false,
-                expires: state.turn() + 2,
-            },
+        let mut deal = Deal {
+            from: actor,
+            to,
+            terms,
+            active: false,
+            expires: state.turn() + 2,
+        };
+        if let Some(limit) = validate_terms(state, &deal)? {
+            deal.expires = deal.expires.min(limit);
+        } else {
+            assets::bind(rules, state, &mut deal)?;
+            payments(rules, state, &deal, false)?;
+        }
+        Ok(Plan::Propose {
+            deal,
+            replace: index,
         })
     };
-    let mut plan = match order {
+    match order {
+        Order::Decline { from } => Ok(Plan::Remove(matching(from, actor)?)),
+        Order::Withdraw { to } => Ok(Plan::Remove(matching(actor, to)?)),
+        Order::Accept { from } => accept(matching(from, actor)?),
+        Order::AcceptOffer { proposal } => accept(pending(&proposal)?),
         Order::Counter { proposal, terms } => {
             let index = pending(&proposal)?;
             if proposal.terms.demand || terms.demand {
@@ -258,7 +260,7 @@ pub(crate) fn prepare(
             {
                 return Err("standalone diplomatic statements cannot be countered");
             }
-            propose(proposal.from, terms, Some(index))?
+            propose(proposal.from, terms, Some(index))
         }
         Order::Demand { to, request } => {
             // The XP2 demand panel omits lump sums, favor and agreements.
@@ -278,51 +280,20 @@ pub(crate) fn prepare(
                     ..Default::default()
                 },
                 None,
-            )?
+            )
         }
         Order::Offer { to, terms } => {
             if terms.demand {
                 return Err("use the demand order for tribute");
             }
-            propose(to, terms, None)?
+            propose(to, terms, None)
         }
-        _ => {
-            let (from, to, status) = match order {
-                Order::Accept { from } => (from, actor, Status::Accepted),
-                Order::Decline { from } => (from, actor, Status::Declined),
-                Order::Withdraw { to } => (actor, to, Status::Withdrawn),
-                _ => unreachable!(),
-            };
-            let (i, deal) = deals
-                .iter()
-                .enumerate()
-                .find(|(_, d)| {
-                    !d.active && d.from == from && d.to == to && d.expires > state.turn()
-                })
-                .ok_or("no matching proposal")?;
-            let deal = deal.clone();
-            if status != Status::Accepted {
-                return Ok(Plan {
-                    assets: Default::default(),
-                    status,
-                    deal,
-                    index: Some(i),
-                });
-            }
-            Plan {
-                assets: Default::default(),
-                status,
-                deal,
-                index: Some(i),
-            }
-        }
-    };
-    let Deal {
-        from,
-        to,
-        ref terms,
-        ..
-    } = plan.deal;
+    }
+}
+
+// Renewals are standalone statements, limited by the current alliance's expiry.
+fn validate_terms(state: &GameState, deal: &Deal) -> Result<Option<u32>, &'static str> {
+    let (from, to, terms) = (deal.from, deal.to, &deal.terms);
     if from == to
         || [from, to].iter().any(|&id| {
             !state
@@ -385,7 +356,9 @@ pub(crate) fn prepare(
             {
                 return Err("alliance renewal is a standalone statement");
             }
-            let current = deals
+            let current = state
+                .diplomacy()
+                .deals()
                 .iter()
                 .find(|d| d.active && d.between(from, to) && d.terms.alliance == Some(kind))
                 .ok_or("no matching alliance")?;
@@ -393,8 +366,7 @@ pub(crate) fn prepare(
                 return Err("alliance renewal requires five or fewer turns remaining");
             }
             // A renewal must never turn into a new alliance after expiry.
-            plan.deal.expires = plan.deal.expires.min(current.expires.saturating_add(1));
-            return Ok(plan);
+            return Ok(Some(current.expires.saturating_add(1)));
         }
         for id in [from, to] {
             if !state
@@ -408,74 +380,68 @@ pub(crate) fn prepare(
             }
         }
     }
-    if plan.status != Status::Accepted {
-        super::assets::bind(rules, state, &mut plan.deal)?;
-    }
-    let terms = &plan.deal.terms;
-    check_payment(
-        rules,
-        state,
-        from,
-        to,
-        terms,
-        &terms.give,
-        plan.status == Status::Accepted,
-    )?;
-    check_payment(
-        rules,
-        state,
-        to,
-        from,
-        terms,
-        &terms.request,
-        plan.status == Status::Accepted,
-    )?;
-    super::agreements::validate(rules, state, &plan.deal)?;
-    plan.assets =
-        super::assets::Plan::prepare(rules, state, &plan.deal, plan.status == Status::Accepted)?;
-    Ok(plan)
+    Ok(None)
+}
+
+fn payments(
+    rules: &CompiledRules,
+    state: &GameState,
+    deal: &Deal,
+    accepting: bool,
+) -> Result<Vec<Step>, &'static str> {
+    let (from, to, t) = (deal.from, deal.to, &deal.terms);
+    check_payment(rules, state, from, to, t, &t.give, accepting)?;
+    check_payment(rules, state, to, from, t, &t.request, accepting)?;
+    super::agreements::validate(rules, state, deal)?;
+    assets::prepare(rules, state, deal, accepting)
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
-    let mut d = plan.deal;
+    let (mut d, steps) = match plan {
+        Plan::Remove(index) => {
+            world.remove_deal(index);
+            return;
+        }
+        Plan::Propose { deal, replace } => {
+            if let Some(index) = replace {
+                world.remove_deal(index);
+            }
+            world.add_deal(deal);
+            return;
+        }
+        Plan::Accept { index, steps } => (world.remove_deal(index), steps),
+    };
     let (from, to) = (d.from, d.to);
-    if let Some(index) = plan.index {
-        world.remove_deal(index);
-    }
-    if matches!(plan.status, Status::Proposed | Status::Countered) {
+    use super::intelligence::gossip::{Gossip, notify};
+    d.active = true;
+    d.expires = world.state().turn() + treaty_duration(world.state());
+    if d.terms.alliance.is_some() && world.state().diplomacy().get(from, to).alliance {
+        world.renew_alliance(from, to, d.expires);
+    } else if d.terms.friendship {
+        // SetFriend declares the same relationship from each side.
+        // Neither declaration enacts a working deal.
         world.add_deal(d);
-    } else if plan.status == Status::Accepted {
-        use super::intelligence::gossip::{Gossip, notify};
-        d.active = true;
-        d.expires = world.state().turn() + treaty_duration(world.state());
-        if d.terms.alliance.is_some() && world.state().diplomacy().get(from, to).alliance {
-            world.renew_alliance(from, to, d.expires);
-        } else if d.terms.friendship {
-            // SetFriend declares the same relationship from each side.
-            // Neither declaration enacts a working deal.
-            world.add_deal(d);
-            notify(world, Gossip::Friendship, from, Some(to));
-            notify(world, Gossip::Friendship, to, Some(from));
-        } else {
-            if d.terms.peace.is_some() {
-                super::war::peace(world, from, to);
-            }
-            plan.assets.apply(world, &d);
-            super::agreements::apply(world, &d);
-            // OnDealEnacted follows the last item's PostEnact.
-            super::congress::emergency::gift(world, &d);
-            notify(world, Gossip::Deal, from, Some(to));
-            // EnactWorkingDeal also invokes the global cleanup. This
-            // path does not run the participant's DoTurn listeners.
-            expire(world, Sweep::Enacted);
-            if d.terms.demand {
-                let mut h = world.state().diplomacy().get(to, from).history;
-                h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
-                    .def()
-                    .incident(h.demands.value);
-                h.demands.turns_since_change = 0;
-                world.set_diplomatic_history(to, from, h);
-            }
+        notify(world, Gossip::Friendship, from, Some(to));
+        notify(world, Gossip::Friendship, to, Some(from));
+    } else {
+        if d.terms.peace.is_some() {
+            super::war::peace(world, from, to);
+        }
+        assets::apply(world, &d, steps);
+        super::agreements::apply(world, &d);
+        // OnDealEnacted follows the last item's PostEnact.
+        super::congress::emergency::gift(world, &d);
+        notify(world, Gossip::Deal, from, Some(to));
+        // EnactWorkingDeal also invokes the global cleanup. This
+        // path does not run the participant's DoTurn listeners.
+        expire(world, Sweep::Enacted);
+        if d.terms.demand {
+            let mut h = world.state().diplomacy().get(to, from).history;
+            h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
+                .def()
+                .incident(h.demands.value);
+            h.demands.turns_since_change = 0;
+            world.set_diplomatic_history(to, from, h);
         }
     }
 }

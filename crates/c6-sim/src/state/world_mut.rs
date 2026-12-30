@@ -932,7 +932,7 @@ impl<'a> WorldMut<'a> {
         self.runtime.changes.diplomacy_changed(a, b);
     }
 
-    pub fn remove_deal(&mut self, index: usize) {
+    pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
         let deal = self.state.diplomacy.deals.remove(index);
         let (a, b) = (deal.from, deal.to);
         if deal.active {
@@ -950,6 +950,7 @@ impl<'a> WorldMut<'a> {
         self.state.waypoints.clear();
         self.runtime.nav.reset();
         self.runtime.changes.diplomacy_changed(a, b);
+        deal
     }
 
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {

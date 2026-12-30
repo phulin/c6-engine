@@ -93,7 +93,7 @@ fn blocked(s: &Simulator, responder: PlayerId) {
         assert!(!v.can_offer_friendship(b));
         assert!(!v.can_demand(b));
         assert_eq!(v.available_mission(b), None);
-        assert!(!v.can_request_conversion_promise(b));
+        assert!(!v.can_request_promise(b, c6_sim::state::diplomacy::PromiseKind::Conversion));
         for cmd in offers(b) {
             assert!(s.validate(a, &cmd).is_err());
         }
@@ -321,9 +321,14 @@ fn off_turn_surprise_war_is_a_response_only_to_the_live_troop_warning() {
         execute(
             &mut sim,
             a,
-            Command::Diplomacy(RequestConversionPromise { target: b }),
+            Command::Diplomacy(RequestPromise {
+                kind: c6_sim::state::diplomacy::PromiseKind::Conversion,
+                target: b,
+            }),
         );
-        assert!(view(&sim, b).can_answer_conversion_promise(a));
+        assert!(
+            view(&sim, b).can_answer_promise(a, c6_sim::state::diplomacy::PromiseKind::Conversion)
+        );
         assert_eq!(
             sim.validate(b, &declare),
             Err(CommandError::NotActivePlayer)
@@ -331,7 +336,8 @@ fn off_turn_surprise_war_is_a_response_only_to_the_live_troop_warning() {
         execute(
             &mut sim,
             b,
-            Command::Diplomacy(AnswerConversionPromise {
+            Command::Diplomacy(AnswerPromise {
+                kind: c6_sim::state::diplomacy::PromiseKind::Conversion,
                 requester: a,
                 accept: true,
             }),
