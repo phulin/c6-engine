@@ -53,7 +53,7 @@ impl Dispatch<'_> {
 
         if sim.state.phase() == Phase::Finished {
             if matches!(command, Command::OneMoreTurn) && sim.state.can_extend_game(actor) {
-                if let Some((sim, _)) = self.commit() {
+                if let Some(sim) = self.commit() {
                     sim.world_mut().set_phase(Phase::Decisions);
 
                     if sim.state.congress().agenda.is_empty() {
@@ -80,7 +80,8 @@ impl Dispatch<'_> {
 
         // Activation grants precede unit refresh and camp recruitment. Until
         // research is resolved there is no valid board for unit orders.
-        if sim.awaiting_barbarian_research(actor)
+        if sim.state.phase() == Phase::BarbarianResearch
+            && sim.state.active_player() == actor
             && !matches!(
                 command,
                 Command::EndTurn
@@ -99,7 +100,7 @@ impl Dispatch<'_> {
         {
             if congress.submitted(actor) {
                 if matches!(command, Command::EndTurn | Command::ForceEndTurn) {
-                    if let Some((sim, _)) = self.commit() {
+                    if let Some(sim) = self.commit() {
                         sim.continue_session();
                     }
                     return Ok(());
@@ -171,7 +172,7 @@ impl Dispatch<'_> {
             }
             Command::Vote(vote) => {
                 diplomacy::congress::validate_with_rules(r, s, actor, *vote)?;
-                if let Some((sim, _)) = self.commit() {
+                if let Some(sim) = self.commit() {
                     diplomacy::congress::cast(&mut sim.world_mut(), actor, *vote);
                     sim.finish_action();
                     if sim.state.phase() != Phase::Finished {
@@ -204,11 +205,11 @@ impl Dispatch<'_> {
                 {
                     return Err(CommandError::PendingObligation(ob));
                 }
-                if let Some((sim, pending)) = self.commit() {
+                if let Some(sim) = self.commit() {
                     if matches!(command, Command::ForceEndTurn) {
                         super::dispatch::clear_unassigned_overflow(&mut sim.world_mut(), actor);
                     }
-                    if pending {
+                    if sim.state.phase() == Phase::BarbarianResearch {
                         sim.resume_barbarians(actor);
                     }
                     sim.finish_activation(actor);

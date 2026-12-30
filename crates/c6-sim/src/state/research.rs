@@ -31,9 +31,6 @@ impl Node {
 /// boost in the same command may complete another node before the NPC acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
-    /// Direct grants suspend barbarian activation before units refresh.
-    /// Progress completions can also arrive later, during a raid.
-    pub activation_grant: bool,
     pub completion: crate::state::reports::ResearchCompletion,
     #[serde(with = "words")]
     pub known: BitMask128,

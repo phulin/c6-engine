@@ -439,17 +439,24 @@ impl Simulator {
             diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor);
             economy::power::activate_economy(&mut w, actor, None);
-        } else {
-            crate::world::barbarians::activate_research(&mut self.world_mut(), actor);
-            if self.awaiting_barbarian_research(actor) {
-                self.finish_action();
-                return;
-            }
+        } else if crate::world::barbarians::activate_research(&mut w, actor)
+            && w.state().phase() != Phase::Finished
+        {
+            w.set_phase(Phase::BarbarianResearch);
+            self.finish_action();
+            return;
         }
         self.continue_activation(actor);
     }
 
-    pub(super) fn continue_activation(&mut self, actor: PlayerId) {
+    pub(super) fn resume_barbarians(&mut self, actor: PlayerId) {
+        let mut w = self.world_mut();
+        w.set_phase(Phase::Decisions);
+        w.player_mut(actor).unwrap().research_reports.clear();
+        self.continue_activation(actor);
+    }
+
+    fn continue_activation(&mut self, actor: PlayerId) {
         let player_kind = self.state.players().get(actor).unwrap().kind;
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.

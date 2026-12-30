@@ -42,13 +42,9 @@ impl Player {
     pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
         assert_eq!(self.kind, crate::state::PlayerKind::Barbarian);
         if self.techs.insert(tech.index()) {
-            self.research_reports.push(crate::state::research::Report {
-                activation_grant: true,
-                completion: ResearchCompletion::Technology {
-                    player: self.id,
-                    tech,
-                },
-                known: self.techs,
+            self.capture_research(ResearchCompletion::Technology {
+                player: self.id,
+                tech,
             });
         }
     }
@@ -66,7 +62,6 @@ impl Player {
                 ResearchCompletion::Civic { .. } => self.civics,
             };
             self.research_reports.push(crate::state::research::Report {
-                activation_grant: false,
                 completion: item,
                 known,
             });

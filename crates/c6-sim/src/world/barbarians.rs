@@ -20,17 +20,16 @@ pub(crate) use recruitment::{activate, combat_loss};
 /// TurnManager samples the era even for barbarians, before AI control
 /// adopts free and shared research. Newly acquired knowledge affects
 /// the next activation, including the target era saved for archaeology.
-pub(crate) fn activate_research(w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn activate_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     crate::progression::activate_era(w, actor);
-    share_research(w, actor);
+    share_research(w, actor)
 }
 
-/// XP2 Barbarian::Manager::AcquireTechsAndCivics, on first activation.
-/// Only knowledge gained since the previous activation needs counting.
-fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
+/// Return whether newly granted technologies require an opening choice.
+fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
-        return;
+        return false;
     };
     let sharing = rules.barbarian_research;
     let mut techs = BitMask128(p.techs.0 | sharing.free_techs.0);
@@ -62,7 +61,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
     let added_techs = BitMask128(techs.0 & !p.techs.0);
     let added_civics = BitMask128(civics.0 & !p.civics.0);
     if added_techs.is_empty() && added_civics.is_empty() {
-        return;
+        return false;
     }
     {
         let mut p = w.player_mut(actor).unwrap();
@@ -105,6 +104,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
             crate::visibility::reveal_resource(w, actor, resource);
         }
     }
+    !added_techs.is_empty()
 }
 
 pub(crate) fn enter_camp(world: &mut WorldMut<'_>, plot: PlotId, id: UnitId) -> bool {

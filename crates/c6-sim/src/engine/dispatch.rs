@@ -41,25 +41,6 @@ impl Simulator {
         combat::weapons::apply(&mut world, actor, strike);
     }
 
-    pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
-        self.state.active_player() == actor
-            && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == crate::state::PlayerKind::Barbarian
-                    && p.research_reports
-                        .iter()
-                        .any(|report| report.activation_grant)
-            })
-    }
-
-    pub(super) fn resume_barbarians(&mut self, actor: PlayerId) {
-        self.world_mut()
-            .player_mut(actor)
-            .unwrap()
-            .research_reports
-            .clear();
-        self.continue_activation(actor);
-    }
-
     /// Validate `command` against `&GameState` without mutating anything.
     pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
         Dispatch {
@@ -138,76 +119,37 @@ impl<'a> Dispatch<'a> {
     }
 
     // Only a validated order advances the RNG.
-    pub(super) fn commit(self) -> Option<(&'a mut Simulator, bool)> {
+    pub(super) fn commit(self) -> Option<&'a mut Simulator> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
         };
-        let pending = sim.awaiting_barbarian_research(self.actor);
-        sim.begin_order(self.actor, self.command, cursor, pending);
-        Some((sim, pending))
-    }
-
-    pub(super) fn apply(self, f: impl FnOnce(&mut Simulator)) -> Result<(), CommandError> {
-        let (actor, command) = (self.actor, self.command);
-        if let Some((sim, pending)) = self.commit() {
-            f(sim);
-            if pending {
-                sim.resume_barbarians(actor);
-            } else {
-                sim.settle_order(matches!(command, Command::Movement(m) if m.is_unit_order()));
-            }
-        }
-        Ok(())
-    }
-    pub(super) fn edit(self, f: impl FnOnce(&mut crate::WorldMut<'_>)) -> Result<(), CommandError> {
-        self.apply(|sim| f(&mut sim.world_mut()))
-    }
-}
-impl Simulator {
-    fn begin_order(
-        &mut self,
-        actor: PlayerId,
-        command: &Command,
-        cursor: Option<c6_core::StockRng>,
-        pending: bool,
-    ) {
-        self.runtime.output.clear();
-        self.runtime.output.recipient = Some(actor);
+        sim.runtime.output.clear();
+        sim.runtime.output.recipient = Some(self.actor);
         #[cfg(feature = "native-replay")]
-        self.runtime.scratch.spawn_draws.clear();
+        sim.runtime.scratch.spawn_draws.clear();
         if let Some(cursor) = cursor {
-            *self.world_mut().gameplay_rng() = cursor;
+            *sim.world_mut().gameplay_rng() = cursor;
         }
-        // An in-turn discovery also asks Research for an exclusive choice.
-        // Consume its signals only after validation. The units already have
-        // their movement budgets and camps have already acted this turn.
-        if !pending
-            && matches!(
-                command,
-                Command::Progression(
-                    super::ProgressionOrder::ChooseTech { .. }
-                        | super::ProgressionOrder::QueueTech { .. }
-                )
-            )
-            && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == crate::state::PlayerKind::Barbarian && !p.research_reports.is_empty()
-            })
-        {
-            self.world_mut()
-                .player_mut(actor)
-                .unwrap()
-                .research_reports
-                .clear();
-        }
-
-        if let Some(id) = command.operation_issuer()
-            && self
+        if let Some(id) = self.command.operation_issuer()
+            && sim
                 .state
                 .units()
                 .get(id)
                 .is_some_and(|u| u.standing_order != crate::state::StandingOrder::None)
         {
-            crate::movement::orders::clear(&mut self.world_mut(), id, true);
+            crate::movement::orders::clear(&mut sim.world_mut(), id, true);
         }
+        Some(sim)
+    }
+    pub(super) fn apply(self, f: impl FnOnce(&mut Simulator)) -> Result<(), CommandError> {
+        let command = self.command;
+        if let Some(sim) = self.commit() {
+            f(sim);
+            sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
+        }
+        Ok(())
+    }
+    pub(super) fn edit(self, f: impl FnOnce(&mut crate::WorldMut<'_>)) -> Result<(), CommandError> {
+        self.apply(|sim| f(&mut sim.world_mut()))
     }
 }

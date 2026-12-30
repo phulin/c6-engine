@@ -85,10 +85,25 @@ impl Dispatch<'_> {
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
         let set_tech = |edit: Option<Vec<TechKind>>, dispatch: Self| {
-            dispatch.edit(|w| {
-                let Some(edit) = edit else { return };
-                w.player_mut(actor).unwrap().set_tech_queue(&edit);
-            })
+            if let Some(sim) = dispatch.commit() {
+                let mut w = sim.world_mut();
+                if let Some(edit) = edit {
+                    w.player_mut(actor).unwrap().set_tech_queue(&edit);
+                }
+                if w.state().phase() == crate::state::Phase::BarbarianResearch
+                    && w.state().active_player() == actor
+                {
+                    sim.resume_barbarians(actor);
+                } else {
+                    // A discovery during a raid cannot replay the opening.
+                    let p = w.player_mut(actor).unwrap();
+                    if p.kind == crate::state::PlayerKind::Barbarian {
+                        p.research_reports.clear();
+                    }
+                    sim.settle_order(false);
+                }
+            }
+            Ok(())
         };
         let set_civic = |edit: Option<Vec<CivicKind>>, dispatch: Self| {
             dispatch.edit(|w| {

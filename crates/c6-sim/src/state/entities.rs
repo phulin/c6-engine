@@ -29,6 +29,8 @@ pub enum Phase {
     #[default]
     Decisions = 0,
     Finished = 1,
+    /// Shared techs are known. Unit readiness and camp recruitment are still pending.
+    BarbarianResearch = 2,
 }
 
 #[repr(u8)]

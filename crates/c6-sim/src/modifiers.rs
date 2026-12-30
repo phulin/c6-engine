@@ -338,9 +338,7 @@ pub(crate) fn scalar_contributions(
                     .unwrap_or(0);
                 total += pct * i32::from(strongest);
             }
-            ModifierOp::PerTechCompletion(k, pct) => {
-                total+=eval.tech_completions(k)*pct
-            }
+            ModifierOp::PerTechCompletion(k, pct) => total += eval.tech_completions(k) * pct,
             ModifierOp::ParkAmenities => {
                 if let Some(city) = eval.city {
                     total += i32::from(city.park_amenities);
