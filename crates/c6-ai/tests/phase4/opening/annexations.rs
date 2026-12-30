@@ -124,9 +124,13 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
         serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(),
     );
     let view = PlayerView::from_simulator(&sim, B).unwrap();
-    assert!(view.legal_step_moves(ship).contains(&plot(6)));
     assert!(
-        view.spatial_queries()
+        view.iter_legal_step_moves(ship)
+            .collect::<Vec<_>>()
+            .contains(&plot(6))
+    );
+    assert!(
+        view.spatial_queries(Default::default())
             .reach(ship, 1)
             .iter()
             .any(|a| a.plot == plot(6))

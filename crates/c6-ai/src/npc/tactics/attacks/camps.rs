@@ -255,7 +255,7 @@ impl MinorSeat {
         targets: &Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let cmd = self.defend_camps(v, targets, &mut q);
         *scratch = q.into_scratch(None);
         cmd

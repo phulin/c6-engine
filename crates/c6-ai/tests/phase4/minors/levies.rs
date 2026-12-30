@@ -119,7 +119,7 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
     let new = sim.state().diplomacy().levies()[0].units[0];
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.own_unit(old).is_none() && view.own_unit(new).is_some());
-    assert!(view.legal_promotions(new).is_empty());
+    assert!(view.iter_legal_promotions(new).next().is_none());
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut context = c6_sim::SimRuntime::setup();

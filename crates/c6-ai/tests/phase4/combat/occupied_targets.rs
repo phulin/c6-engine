@@ -44,7 +44,7 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
         assert_eq!(v.visible_field_target(p), Some(CombatTarget::Unit(b)));
         assert_eq!(v.can_attack(a, AttackMode::Melee, p), legal);
         assert_eq!(v.iter_legal_attacks(a).any(|o| o.target_plot == p), legal);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(
             q.attack_origins(a, AttackMode::Melee, p, 1)
                 .contains(&plot(7)),
@@ -90,7 +90,7 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
     assert_eq!(v.visible_field_target(to), Some(CombatTarget::Unit(guard)));
     assert!(!v.can_step(winner, to));
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .attack_origins(winner, AttackMode::Melee, to, 1)
             .contains(&from)
     );
@@ -345,7 +345,7 @@ fn two_independent_blockers_cannot_offer_a_single_firing_swap() {
             (a, other)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(v.can_swap_units(a, other), !double);
         let offered = q
             .attack_positions(a, AttackMode::Ranged, plot(8))

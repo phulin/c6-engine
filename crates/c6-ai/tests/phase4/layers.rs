@@ -35,7 +35,7 @@ fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.can_step(unit, plot(10)));
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .reach(unit, 1)
             .iter()
             .any(|a| a.plot == plot(10) && a.can_stop)
@@ -87,7 +87,11 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
             other
         ));
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(v.spatial_queries().route(builder, plot(10)).is_some());
+        assert!(
+            v.spatial_queries(Default::default())
+                .route(builder, plot(10))
+                .is_some()
+        );
         sim.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit {
@@ -125,7 +129,7 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
             mover
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let a = q
             .reach(mover, 1)
             .iter()

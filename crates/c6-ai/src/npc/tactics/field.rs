@@ -351,7 +351,7 @@ impl MinorSeat {
         rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let cmd = loop {
             let Some(unit) = self.activation.patrol.as_mut().and_then(Vec::pop) else {
                 break None;

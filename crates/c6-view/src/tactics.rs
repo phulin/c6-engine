@@ -252,7 +252,8 @@ impl<'a> PlayerView<'a> {
     /// Uses the last observed tunnel network. A hidden change can
     /// invalidate the crossing when the order actually executes.
     pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
-        self.spatial_queries().can_cross_tunnel(unit, to)
+        self.spatial_queries(Default::default())
+            .can_cross_tunnel(unit, to)
     }
 
     /// All members in formation order, including the selected unit.
@@ -351,12 +352,7 @@ impl<'a> PlayerView<'a> {
         movement::can_escort(self.rules(), self.world.state(), self.actor, guard, charge)
     }
 
-    /// A batch of observed queries with independent reusable search storage.
-    pub fn spatial_queries(&self) -> movement::SpatialQueries<'a> {
-        self.spatial_queries_with_scratch(Default::default())
-    }
-
-    pub fn spatial_queries_with_scratch(
+    pub fn spatial_queries(
         &self,
         scratch: movement::SpatialScratch,
     ) -> movement::SpatialQueries<'a> {
@@ -421,10 +417,6 @@ impl<'a> PlayerView<'a> {
         movement::can_jump(self.world, self.actor, unit, to)
     }
 
-    pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
-        self.iter_legal_step_moves(unit).collect()
-    }
-
     /// Capture and levy can preserve the previous controller's embarkation
     /// permission. Only disclose the effective permission for our own units.
     pub fn can_embark(&self, unit: UnitId) -> bool {
@@ -469,10 +461,6 @@ impl<'a> PlayerView<'a> {
             })
             .filter_map(PlotId::into_option)
             .filter(move |&to| self.can_step(unit, to))
-    }
-
-    pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
-        self.iter_legal_attacks(unit).collect()
     }
 
     /// Resolve the visible defender, including a garrisoned city, before

@@ -645,11 +645,6 @@ impl<'a> PlayerView<'a> {
             .filter_map(|&cid| self.world.state().cities().get(cid).map(|c| (cid, c)))
     }
 
-    /// All currently visible foreign units (strictly fog-redacted).
-    pub fn visible_foreign_units(&self) -> Vec<VisibleUnit> {
-        self.iter_visible_foreign_units().collect()
-    }
-
     pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
         c6_sim::visibility::observed_units(self.world, self.player).filter_map(|(u, plot)| {
             (u.owner != self.actor).then_some(VisibleUnit {
@@ -661,11 +656,6 @@ impl<'a> PlayerView<'a> {
                 hp: u.hp,
             })
         })
-    }
-
-    /// All currently visible foreign cities (strictly fog-redacted).
-    pub fn visible_foreign_cities(&self) -> Vec<VisibleCity> {
-        self.iter_visible_foreign_cities().collect()
     }
 
     pub fn iter_visible_foreign_cities(&self) -> impl Iterator<Item = VisibleCity> + '_ {
@@ -763,10 +753,6 @@ impl<'a> PlayerView<'a> {
         progression::ages::available(self.player, self.world.world_era())
     }
 
-    pub fn obligations(&self) -> Vec<Obligation> {
-        self.iter_obligations().collect()
-    }
-
     pub fn iter_obligations(&self) -> impl Iterator<Item = Obligation> + '_ {
         c6_sim::engine::iter_obligations(self.rules(), self.world.state(), self.actor)
     }
@@ -835,10 +821,6 @@ impl<'a> PlayerView<'a> {
         self.world.promotion_notice(self.actor)
     }
 
-    pub fn legal_promotions(&self, unit: UnitId) -> Vec<PromotionKind> {
-        self.iter_legal_promotions(unit).collect()
-    }
-
     pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
         self.promotion_options(unit, false)
     }
@@ -885,10 +867,6 @@ impl<'a> PlayerView<'a> {
         currency
             .quote(self.rules(), self.world.state(), self.actor, city, item)
             .ok()
-    }
-
-    pub fn can_upgrade_unit(&self, unit: UnitId) -> bool {
-        self.upgrade_quote(unit).is_some()
     }
 
     /// AI Targets only includes active Traders. An idle Trader can still

@@ -54,8 +54,7 @@ impl Activation {
                 if !v.rules().unit(u.kind).flags.can_found_city || !self.homeland_recruit(v, u) {
                     continue;
                 }
-                let q = queries
-                    .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
+                let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
                 if v.player().cities.is_empty() {
                     self.done.push(id);
                     if v.can_found_city(id) {

@@ -278,7 +278,7 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
         // the stationary blocker before the guard condemns the target.
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(
-            v.spatial_queries()
+            v.spatial_queries(Default::default())
                 .planning_reach(field)
                 .iter()
                 .any(|a| a.plot == plot(9) && a.turn == 1 && !a.remaining.is_zero())
@@ -327,7 +327,7 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             (unit, friend, target)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.occupation_positions(target, plot(8)).is_empty());
         assert!(q.occupation_positions(unit, plot(18)).is_empty());
         let positions = q.occupation_positions(unit, plot(8));
@@ -597,7 +597,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
         // Both units can stop on the same tile. Recruitment and planning
         // must agree even when roster and plot order run in reverse.
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         for unit in [first, second] {
             q.reach(unit, if kind == UnitKind::Trader { 1 } else { 2 });
             assert!(q.arrival(plot(10)).is_some());

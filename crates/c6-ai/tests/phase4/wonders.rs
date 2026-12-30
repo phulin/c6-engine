@@ -488,7 +488,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
     }
     let next = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .spatial_queries()
+        .spatial_queries(Default::default())
         .route(missionary, plot(8))
         .unwrap()[0];
     sim.execute(

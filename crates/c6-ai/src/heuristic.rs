@@ -160,7 +160,7 @@ impl Policy for HeuristicPolicy {
                     });
                 }
                 Obligation::ChooseProduction(city) => {
-                    let options = view.producible_items(city);
+                    let options = view.iter_producible_items(city).collect::<Vec<_>>();
                     let city_count = view.player().cities.len();
                     let unit_count = view.player().units.len();
                     let pick = pick_production(&options, city_count, unit_count, rng);
@@ -340,7 +340,7 @@ impl Policy for HeuristicPolicy {
             }
 
             // Upgrade eligible units in friendly territory.
-            if view.can_upgrade_unit(uid) {
+            if view.upgrade_quote(uid).is_some() {
                 self.acted_units.push(uid);
                 return Command::Unit(UnitOrder::UpgradeUnit { unit: uid });
             }

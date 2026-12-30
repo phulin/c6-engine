@@ -79,12 +79,18 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
         assert_eq!(u.level, 0);
     }
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.legal_promotions(new).len(), 8);
-    assert!(!view.legal_promotions(new).contains(&martyr));
+    assert_eq!(view.iter_legal_promotions(new).count(), 8);
+    assert!(
+        !view
+            .iter_legal_promotions(new)
+            .collect::<Vec<_>>()
+            .contains(&martyr)
+    );
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .legal_promotions(other)
+            .iter_legal_promotions(other)
+            .collect::<Vec<_>>()
             .len(),
         3
     );
@@ -101,7 +107,7 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
     end(&mut sim, B);
     sim.execute(C, Command::EndTurn).unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.legal_promotions(new).len(), 7);
+    assert_eq!(view.iter_legal_promotions(new).count(), 7);
     sim.execute(A, promote(new, "debater")).unwrap();
     let u = sim.state().units().get(new).unwrap();
     assert_eq!(u.level, 2);
@@ -320,10 +326,10 @@ fn end(sim: &mut Simulator, actor: PlayerId) {
         let view = PlayerView::from_simulator(sim, actor).unwrap();
         let cmd = match obligation {
             Obligation::ChooseTech => Command::Progression(ProgressionOrder::ChooseTech {
-                tech: view.available_techs()[0],
+                tech: view.iter_available_techs().collect::<Vec<_>>()[0],
             }),
             Obligation::ChooseCivic => Command::Progression(ProgressionOrder::ChooseCivic {
-                civic: view.available_civics()[0],
+                civic: view.iter_available_civics().collect::<Vec<_>>()[0],
             }),
             Obligation::ChooseProduction(city) => Command::City(CityOrder::Produce {
                 append: false,
@@ -378,7 +384,7 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
         (attacker, defender)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let attacks = view.legal_attacks(attacker);
+    let attacks = view.iter_legal_attacks(attacker).collect::<Vec<_>>();
     assert_eq!(attacks[0].forecast.attacker_strength, 120);
     end(&mut sim, A);
     end(&mut sim, B);

@@ -68,7 +68,7 @@ fn blocked_destination_is_not_a_firing_origin_even_if_friendly_transit_is_legal(
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(
-        !v.spatial_queries()
+        !v.spatial_queries(Default::default())
             .attack_origins(second, AttackMode::Ranged, plot(8), 1)
             .contains(&plot(10))
     );
@@ -97,7 +97,7 @@ fn unseen_target_is_not_a_projection_and_a_lost_spotter_cancels_queued_approach(
             .is_none()
     );
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .attack_origins(second, AttackMode::Ranged, plot(8), 1)
             .is_empty()
     );
@@ -134,7 +134,7 @@ fn contested_firing_position_goes_to_the_greater_expected_damage() {
         (weak, strong)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     for id in [weak, strong] {
         assert_eq!(
             q.attack_origins(id, AttackMode::Ranged, plot(8), 1),
@@ -214,7 +214,7 @@ fn next_turn_bombardment_repositions_without_firing_or_reassigning_on_resume() {
         spawn(w, C, UnitKind::Catapult, 11)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(
         q.attack_positions(unit, AttackMode::Bombard, plot(8))
             .iter()
@@ -273,7 +273,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
     sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(
         q.attack_positions(unit, AttackMode::Ranged, plot(8))
             .iter()
@@ -395,7 +395,7 @@ fn field_recruitment_requires_the_exact_weapon_ring_even_for_a_legal_adjacent_sh
             });
             let v = PlayerView::from_simulator(&sim, C).unwrap();
             assert!(v.can_attack(unit, mode, plot(9)));
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             q.reach(unit, 2);
             assert_eq!(q.arrival(plot(11)).map(|a| a.remaining.is_zero()), approach);
             let expected = approach.is_some_and(|spent| !spent || mode == AttackMode::Bombard);

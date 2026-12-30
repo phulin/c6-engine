@@ -297,7 +297,7 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             )
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let items = v.producible_items(city);
+        let items = v.iter_producible_items(city).collect::<Vec<_>>();
         assert!(items.contains(&ProductionItem::Unit(k)));
         assert!(!items.contains(&ProductionItem::Unit(UnitKind::Infantry)));
         let forecast = v

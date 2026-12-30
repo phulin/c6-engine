@@ -47,10 +47,6 @@ impl PlayerView<'_> {
         ))
     }
 
-    pub fn available_techs(&self) -> Vec<TechKind> {
-        self.iter_available_techs().collect()
-    }
-
     pub fn iter_available_techs(&self) -> impl Iterator<Item = TechKind> + '_ {
         self.rules()
             .techs
@@ -59,10 +55,6 @@ impl PlayerView<'_> {
                 progression::can_research_tech(self.rules(), self.world.state(), self.actor, t.kind)
             })
             .map(|t| t.kind)
-    }
-
-    pub fn available_civics(&self) -> Vec<CivicKind> {
-        self.iter_available_civics().collect()
     }
 
     pub fn iter_available_civics(&self) -> impl Iterator<Item = CivicKind> + '_ {

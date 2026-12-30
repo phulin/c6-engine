@@ -126,7 +126,8 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
     });
     let mut other = restore(&sim);
     let option = view(&sim)
-        .legal_attacks(unit)
+        .iter_legal_attacks(unit)
+        .collect::<Vec<_>>()
         .into_iter()
         .find(|a| a.target_plot == plot(7))
         .unwrap();
@@ -158,7 +159,7 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
         });
         let v = view(&sim);
         assert!(!v.is_discovered(plot(6)) && v.is_visible(plot(11)));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let paths = (
             q.ordered(unit, plot(11), MovePolicy::PREVIEW)
                 .unwrap()
@@ -208,14 +209,15 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
             v.visible_city_defenses(city).next().unwrap().1,
             (rating - if walls { 0 } else { 10 }).max(0)
         );
-        let influence = v.spatial_queries().observed_influence();
+        let influence = v.spatial_queries(Default::default()).observed_influence();
         assert_eq!(influence[plot(7).index()], rating as u16);
         assert_eq!(
             influence[plot(6).index()],
             if walls { shot as u16 } else { 1 }
         );
         let hit = v
-            .legal_attacks(unit)
+            .iter_legal_attacks(unit)
+            .collect::<Vec<_>>()
             .into_iter()
             .find(|a| a.target_plot == plot(7))
             .unwrap();

@@ -46,7 +46,8 @@ fn fire(a: UnitId) -> Command {
 fn preview(sim: &Simulator, a: UnitId) -> Option<CapturePreview> {
     PlayerView::from_simulator(sim, A)
         .unwrap()
-        .legal_attacks(a)
+        .iter_legal_attacks(a)
+        .collect::<Vec<_>>()
         .into_iter()
         .find(|o| o.target_plot == plot(7) && o.mode == AttackMode::Ranged)
         .unwrap()
@@ -245,7 +246,7 @@ fn naval_raiders_and_longships_ignore_control_in_search_and_execution() {
     }) {
         let (mut sim, (a, _)) = battle(def.kind, UnitKind::Galley, PlayerKind::Major, |_, _, _| {});
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut query = view.spatial_queries();
+        let mut query = view.spatial_queries(Default::default());
         let path = query.route(a, plot(6)).unwrap();
         let expected = if def.kind == UnitKind::Galley {
             MovementPoints::ZERO

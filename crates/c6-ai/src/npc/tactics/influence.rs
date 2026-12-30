@@ -178,7 +178,7 @@ mod tests {
             w.collect_exploration_regions(BARB);
             let sim = restore(state);
             let v = PlayerView::from_simulator(&sim, BARB).unwrap();
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             assert_eq!(q.barbarian_scout_regional_stop(guard), None);
             let stop = q.barbarian_scout_regional_stop(scout).unwrap();
             let goal = if current_region { plot(21) } else { plot(11) };
@@ -186,7 +186,9 @@ mod tests {
             assert!(v.is_discovered(stop));
             let major = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
             assert_eq!(
-                major.spatial_queries().barbarian_scout_regional_stop(scout),
+                major
+                    .spatial_queries(Default::default())
+                    .barbarian_scout_regional_stop(scout),
                 None
             );
         }
@@ -206,7 +208,7 @@ mod tests {
         w.set_camp_regions(labels);
         let sim = restore(state);
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(!v.is_discovered(plot(6)));
         assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(5)));
         assert!(q.take_path_to(scout, plot(6)).is_none());
@@ -219,7 +221,7 @@ mod tests {
             .move_unit(guard, plot(13));
         let sim = restore(s);
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
-        let expected = v.spatial_queries().observed_influence();
+        let expected = v.spatial_queries(Default::default()).observed_influence();
         let mut scratch = SpatialScratch::default();
         let mut targets = Targets::default();
         let mut seat = MinorSeat::default();
@@ -233,14 +235,10 @@ mod tests {
         assert_eq!(targets.influence.builds, 1);
         let mut cold = Targets::default();
         cold.observe(&v);
-        let reference = seat
-            .clone()
-            .shelter(&v, &mut cold, &mut v.spatial_queries());
-        let shared = seat.shelter(
-            &v,
-            &mut targets,
-            &mut v.spatial_queries_with_scratch(scratch),
-        );
+        let reference =
+            seat.clone()
+                .shelter(&v, &mut cold, &mut v.spatial_queries(Default::default()));
+        let shared = seat.shelter(&v, &mut targets, &mut v.spatial_queries(scratch));
         assert_eq!(shared, reference);
         assert_eq!(cold.influence.values, expected);
         assert_eq!(targets.influence.builds, 1);
@@ -271,7 +269,7 @@ mod tests {
             w.move_unit(worker, plot(worker_x));
             let sim = restore(s);
             let v = PlayerView::from_simulator(&sim, BARB).unwrap();
-            let expected = v.spatial_queries().observed_influence();
+            let expected = v.spatial_queries(Default::default()).observed_influence();
             assert_eq!(expected[plot(10).index()] > 0, exposed);
             assert_eq!(expected[plot(17).index()] > 0, city);
             let mut fresh = driver.clone();

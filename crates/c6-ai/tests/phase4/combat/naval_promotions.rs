@@ -147,9 +147,9 @@ fn moving_before_an_extra_shot_is_legal_but_moving_between_shots_is_not() {
         sim.execute(A, shot()).unwrap();
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.can_attack(unit, AttackMode::Ranged, plot(7)));
-        assert!(v.legal_step_moves(unit).is_empty());
+        assert!(v.iter_legal_step_moves(unit).next().is_none());
         assert!(sim.validate(A, &step(4)).is_err());
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.reach(unit, 1).iter().all(|a| a.plot == plot(5)));
         assert_eq!(
             q.attack_origins(unit, AttackMode::Ranged, plot(7), 1),

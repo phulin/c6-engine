@@ -28,7 +28,7 @@ fn route(sim: &Simulator, unit: UnitId, x: u32, expected: bool) {
         .is_ok(),
         expected
     );
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     assert_eq!(
         q.reach(unit, 1)
             .iter()

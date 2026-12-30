@@ -28,7 +28,8 @@ fn encounter(own: UnitKind, other: UnitKind) -> (Simulator, (UnitId, UnitId)) {
 
 fn preview(sim: &Simulator, a: UnitId) -> Option<CapturePreview> {
     let view = PlayerView::from_simulator(sim, A).unwrap();
-    view.legal_attacks(a)
+    view.iter_legal_attacks(a)
+        .collect::<Vec<_>>()
         .into_iter()
         .find(|o| o.target_plot == plot(8))
         .unwrap()
@@ -194,7 +195,10 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
             c6_sim::movement::max_movement(r, sim.state(), id),
             MovementPoints::from_whole(5)
         );
-        let step = view.spatial_queries().route(id, plot(4)).unwrap()[0];
+        let step = view
+            .spatial_queries(Default::default())
+            .route(id, plot(4))
+            .unwrap()[0];
         assert_eq!(step.remaining, MovementPoints::from_whole(3));
     }
     sim.execute(

@@ -370,7 +370,7 @@ fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() 
         enemy
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     assert_eq!(q.danger()[plot(10).index()], 0);
     assert_eq!(q.next_turn_danger()[plot(10).index()], 1);
     assert_eq!(q.danger()[plot(10).index()], 0);

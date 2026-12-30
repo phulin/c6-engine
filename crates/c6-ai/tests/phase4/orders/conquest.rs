@@ -91,7 +91,7 @@ fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
         });
         let destination = plot(enemy);
         let v = view(&sim);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         if enemy == 6 {
             assert!(!v.can_attack(unit, AttackMode::Melee, destination));
             assert!(q.ordered(unit, destination, MovePolicy::PREVIEW).is_none());

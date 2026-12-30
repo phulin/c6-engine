@@ -368,7 +368,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     });
     let check = |sim: &Simulator, used, limit| {
         let view = PlayerView::from_simulator(sim, A).unwrap();
-        let (_, forecasts) = view.research_and_production();
+        let (_, forecasts) = view.income_and_production();
         let cap = forecasts[0].district_capacity();
         assert_eq!(cap, economy::DistrictCapacity { used, limit });
         let holy = District {

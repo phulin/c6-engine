@@ -34,7 +34,10 @@ fn one_link_charges_one_leg_and_the_trader_reverses_after_reload() {
         for step in 1..=30usize {
             if step == 3 {
                 let v = PlayerView::from_simulator(&sim, A).unwrap();
-                assert!(!v.spatial_queries().can_cross_tunnel(t, plot(10)));
+                assert!(
+                    !v.spatial_queries(Default::default())
+                        .can_cross_tunnel(t, plot(10))
+                );
                 assert!(
                     sim.execute(
                         A,

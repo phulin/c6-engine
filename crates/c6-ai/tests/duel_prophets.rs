@@ -146,7 +146,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         if u.plot != destination
             && !u.movement.is_zero()
             && !u.moved_into_zoc
-            && v.spatial_queries()
+            && v.spatial_queries(Default::default())
                 .route(prophet, destination)
                 .is_some_and(|route| {
                     route
@@ -235,7 +235,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     }
     if let Some(ob) = v.iter_obligations().next() {
         match ob {
-            Obligation::ChooseTech if v.available_techs().contains(&TechKind::Astrology) => {
+            Obligation::ChooseTech
+                if v.iter_available_techs()
+                    .collect::<Vec<_>>()
+                    .contains(&TechKind::Astrology) =>
+            {
                 return Command::Progression(PolicyOrder::ChooseTech {
                     tech: TechKind::Astrology,
                 });
@@ -247,7 +251,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                     CivicKind::EarlyEmpire,
                 ]
                 .into_iter()
-                .find(|c| v.available_civics().contains(c))
+                .find(|c| v.iter_available_civics().collect::<Vec<_>>().contains(c))
                 {
                     return Command::Progression(PolicyOrder::ChooseCivic { civic });
                 }
@@ -478,7 +482,7 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             // The just-completed Prayers payout joins the Holy Site's two
             // unused points in the next income step, outside city modifiers.
             let city_faith = v.city_yields(p.capital).faith;
-            let ticks = v.income_q8().faith;
+            let ticks = v.income_and_production().0.faith;
             assert_eq!(
                 (ticks - 256 * i64::from(p.gp_earned[GP] / 100)) * 100 / 256,
                 i64::from(city_faith)
@@ -822,7 +826,9 @@ fn qin_converts_rome() {
         // raiders block the land route.
         let cmd = if actor == QIN
             && matches!(v.iter_obligations().next(), Some(Obligation::ChooseTech))
-            && v.available_techs().contains(&TechKind::Shipbuilding)
+            && v.iter_available_techs()
+                .collect::<Vec<_>>()
+                .contains(&TechKind::Shipbuilding)
         {
             Some(Command::Progression(PolicyOrder::ChooseTech {
                 tech: TechKind::Shipbuilding,

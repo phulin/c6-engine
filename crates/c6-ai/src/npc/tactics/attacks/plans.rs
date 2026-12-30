@@ -248,7 +248,7 @@ impl Plans {
                 priority: tier,
             });
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         for source in &mut self.sources {
             source.attacks.clear();
             source.occupations.clear();

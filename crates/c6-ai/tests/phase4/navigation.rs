@@ -375,7 +375,7 @@ fn observed_queries_intersect_reach_and_count_each_visible_attacker_once() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(6)));
     assert!(!view.is_visible(plot(7)));
-    let mut spatial = view.spatial_queries();
+    let mut spatial = view.spatial_queries(Default::default());
     assert!(spatial.reach(enemy, 1).is_empty());
     assert!(spatial.route(hidden, plot(4)).is_none());
     assert!(spatial.route(unit, plot(7)).is_none());
@@ -717,8 +717,8 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
         for actor in [A, B, C, A] {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
             let unit = units[actor.index()];
-            let mut fresh = view.spatial_queries();
-            let mut reuse = view.spatial_queries_with_scratch(scratch);
+            let mut fresh = view.spatial_queries(Default::default());
+            let mut reuse = view.spatial_queries(scratch);
             assert!(reuse.take_path_to(unit, plot(5)).is_none());
             let local = reuse.take_movement_danger();
             for (id, u) in view.owned_units().filter(|(_, u)| !u.movement.is_zero()) {
@@ -749,7 +749,7 @@ fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
         (a, b)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let legal = v.legal_step_moves(a);
+    let legal = v.iter_legal_step_moves(a).collect::<Vec<_>>();
     assert!(!legal.is_empty());
     for p in (0..v.plot_count())
         .map(PlotId::from_index)
@@ -814,9 +814,9 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
                 scout
             });
             let view = PlayerView::from_simulator(&sim, A).unwrap();
-            let mut q = view.spatial_queries();
+            let mut q = view.spatial_queries(Default::default());
             let risk = q.take_movement_danger_for(|u| u.id == scout);
-            let mut full = view.spatial_queries();
+            let mut full = view.spatial_queries(Default::default());
             let oracle = full.next_turn_danger();
             for p in std::iter::once(plot(2)).chain(q.reach(scout, 1).iter().map(|a| a.plot)) {
                 assert_eq!(
@@ -852,7 +852,7 @@ fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
             scout
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = view.spatial_queries();
+        let mut q = view.spatial_queries(Default::default());
         let mut hint: Vec<_> = (3..=12).map(plot).collect();
         let cost = |a: &[movement::Arrival]| a.last().map(|a| (a.turn, a.remaining));
         let optimal = cost(q.frontier(scout).unwrap());
@@ -913,7 +913,7 @@ fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
             (scout, other)
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = view.spatial_queries_with_scratch(scratch);
+        let mut q = view.spatial_queries(scratch);
         assert_eq!(q.route(scout, plot(8)).is_none(), blocked);
         assert_eq!(
             q.route_with_hint(scout, Some(plot(7)), &[]).is_none(),

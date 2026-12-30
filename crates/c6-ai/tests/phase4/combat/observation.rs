@@ -188,7 +188,7 @@ fn prospective_origins_gain_and_lose_assistance_and_carry_linked_observers() {
         });
         assert_eq!(
             view(&sim)
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .attack_origins(gun, Bombard, plot(9), 1)
                 .contains(&plot(6)),
             ready,
@@ -258,7 +258,7 @@ fn hidden_drones_do_not_extend_observed_threats_or_projected_counters() {
             63 + 5 * i32::from(visible)
         );
         assert_eq!(
-            v.spatial_queries().danger()[plot(4).index()],
+            v.spatial_queries(Default::default()).danger()[plot(4).index()],
             u16::from(visible)
         );
     }
@@ -295,7 +295,7 @@ fn partial_placement_separates_the_observer_until_the_next_formation_move() {
         assert_eq!(v.attack_range(gun, Bombard), Some(2));
         assert!(!v.can_attack(gun, Bombard, target));
         assert!(
-            !v.spatial_queries()
+            !v.spatial_queries(Default::default())
                 .attack_origins(gun, Bombard, target, 1)
                 .contains(&from)
         );
@@ -351,7 +351,7 @@ fn escort_changes_sample_live_allowances_and_preserve_the_original_groups_moved_
         assert!(sim.validate(A, &step(id, 6)).is_err());
         assert!(
             !view(&sim)
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .reach(id, 1)
                 .iter()
                 .any(|a| a.plot == plot(6))

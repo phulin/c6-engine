@@ -192,7 +192,7 @@ impl MinorSeat {
                 self.activation.assaults.refit = Some((slot, Default::default()));
                 continue;
             }
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let mut q = v.spatial_queries(std::mem::take(scratch));
             self.begin_assault(v, targets, &mut q, slot);
             *scratch = q.into_scratch(None);
             if let Some(order) = self.development.next_clear(v) {
@@ -275,7 +275,7 @@ impl MinorSeat {
         if let Some(cmd) = self.protect_assaults(v, targets, scratch) {
             return Some(cmd);
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let cmd = self.assault_orders(v, targets, &mut q);
         *scratch = q.into_scratch(None);
         cmd

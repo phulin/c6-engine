@@ -206,7 +206,10 @@ fn rival_selection_skips_same_faith_then_prefers_strength_and_preserves_civilian
             (a, d, builder, others)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.legal_attacks(a)[0].target, CombatTarget::Unit(d));
+        assert_eq!(
+            v.iter_legal_attacks(a).collect::<Vec<_>>()[0].target,
+            CombatTarget::Unit(d)
+        );
         replay(&mut sim, strike(a, WEST));
         let units = sim.state().units();
         assert!(units.get(d).is_none());
@@ -307,7 +310,10 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
     assert!(u.has_promotion(martyr));
     next(&mut sim, A);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.legal_promotions(id), vec![orator, debater]);
+    assert_eq!(
+        view.iter_legal_promotions(id).collect::<Vec<_>>(),
+        vec![orator, debater]
+    );
     let promote = |promotion| {
         Command::Unit(UnitOrder::PromoteUnit {
             unit: id,
@@ -323,7 +329,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
     next(&mut sim, A);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.inquisition_cost(id), Some(5));
-    assert!(v.legal_promotions(id).is_empty());
+    assert!(v.iter_legal_promotions(id).next().is_none());
     replay(
         &mut sim,
         Command::Religion(ReligionOrder::LaunchInquisition { apostle: id }),
@@ -388,7 +394,7 @@ fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology
         a
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let f = v.legal_attacks(a)[0].forecast;
+    let f = v.iter_legal_attacks(a).collect::<Vec<_>>()[0].forecast;
     assert_eq!(f.defender_strength, 116);
 }
 
@@ -412,7 +418,8 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
         let site = PlotId::new(697);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let action = v
-            .legal_attacks(a)
+            .iter_legal_attacks(a)
+            .collect::<Vec<_>>()
             .into_iter()
             .find(|x| x.target_plot == site)
             .unwrap();

@@ -73,7 +73,7 @@ impl MinorSeat {
         {
             return false;
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let eligible = |state: &MinorSeat, u: &Unit, q: &SpatialQueries<'_>| {
             state.activation.available(u.id)
                 && q.can_explore_with_scout(u.id)

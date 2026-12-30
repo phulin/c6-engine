@@ -52,8 +52,18 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
     ] {
         let c = sim.state().cities().get(id).unwrap();
         assert_eq!((c.outer_hp, c.outer_max_hp), (hp, 400));
-        assert!(!view.producible_items(id).contains(&Building(wall)));
-        assert_eq!(view.producible_items(id).contains(&repair()), id == city);
+        assert!(
+            !view
+                .iter_producible_items(id)
+                .collect::<Vec<_>>()
+                .contains(&Building(wall))
+        );
+        assert_eq!(
+            view.iter_producible_items(id)
+                .collect::<Vec<_>>()
+                .contains(&repair()),
+            id == city
+        );
     }
 }
 
@@ -199,10 +209,15 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         .set_turn(7);
     sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.producible_items(city).contains(&item));
+    assert!(
+        view.iter_producible_items(city)
+            .collect::<Vec<_>>()
+            .contains(&item)
+    );
     assert!(
         !view
-            .producible_items(city)
+            .iter_producible_items(city)
+            .collect::<Vec<_>>()
             .contains(&Building(BuildingKind::MedievalWalls))
     );
     sim.execute(A, set).unwrap();
@@ -231,7 +246,8 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     let sim = Simulator::from_snapshot(state);
     let options = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(city);
+        .iter_producible_items(city)
+        .collect::<Vec<_>>();
     assert!(options.contains(&Building(BuildingKind::MedievalWalls)));
     assert!(!options.contains(&item));
 }

@@ -511,7 +511,11 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
             view.iter_wonder_plots(city, kind).collect::<Vec<_>>(),
             [plot(1)]
         );
-        assert!(view.producible_items(city).contains(&item));
+        assert!(
+            view.iter_producible_items(city)
+                .collect::<Vec<_>>()
+                .contains(&item)
+        );
         assert!(!view.can_contribute_wonder_production(builder));
         let other = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(other.own_wonder_count(city), 0);

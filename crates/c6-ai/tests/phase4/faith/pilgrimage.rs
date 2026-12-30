@@ -286,7 +286,8 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     let apostle = attacker;
     let choices = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .legal_promotions(apostle);
+        .iter_legal_promotions(apostle)
+        .collect::<Vec<_>>();
     let promotion = choices[0];
     issue(
         &mut sim,
@@ -335,7 +336,8 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     next(&mut sim, A);
     let attacks = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .legal_attacks(apostle);
+        .iter_legal_attacks(apostle)
+        .collect::<Vec<_>>();
     let attack = attacks
         .iter()
         .find(|a| a.target_plot == PlotId::new(539))

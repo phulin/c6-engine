@@ -126,7 +126,12 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
                 .is_none()
         );
         let eligible = i + 1 == node.prereqs.count() as usize;
-        assert_eq!(view.available_techs().contains(&tech), eligible);
+        assert_eq!(
+            view.iter_available_techs()
+                .collect::<Vec<_>>()
+                .contains(&tech),
+            eligible
+        );
         assert_eq!(sim.validate(A, &cmd).is_ok(), eligible);
     }
     sim.execute(A, cmd).unwrap();
@@ -164,7 +169,12 @@ fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites(
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.technology_cost(tech), Some(276000));
     assert_eq!(view.player().tech_progress[tech.index()], 109900);
-    assert!(!view.available_techs().contains(&tech));
+    assert!(
+        !view
+            .iter_available_techs()
+            .collect::<Vec<_>>()
+            .contains(&tech)
+    );
 }
 
 #[test]
@@ -208,7 +218,12 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         assert_eq!(view.civic_node(civic), Some(node));
         assert_eq!(view.civic_cost(civic), Some(330000));
         let eligible = i + 1 == node.prereqs.count() as usize;
-        assert_eq!(view.available_civics().contains(&civic), eligible);
+        assert_eq!(
+            view.iter_available_civics()
+                .collect::<Vec<_>>()
+                .contains(&civic),
+            eligible
+        );
         assert_eq!(sim.validate(A, &cmd).is_ok(), eligible);
     }
     sim.execute(A, cmd).unwrap();
@@ -332,7 +347,12 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
             assert_eq!(edges.count(), count);
             assert!(edges.contains(buttress.index()));
             assert!(!edges.contains(TechKind::Shipbuilding.index()));
-            assert_eq!(view.available_techs().contains(&target), actor == A);
+            assert_eq!(
+                view.iter_available_techs()
+                    .collect::<Vec<_>>()
+                    .contains(&target),
+                actor == A
+            );
         }
         assert!(
             sim.validate(
@@ -393,7 +413,9 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         let view = PlayerView::from_simulator(&restored, B).unwrap();
         assert_eq!(view.civic_node(future.kind), Some(node));
         assert_eq!(
-            view.available_civics().contains(&future.kind),
+            view.iter_available_civics()
+                .collect::<Vec<_>>()
+                .contains(&future.kind),
             position + 1 == node.prereqs.count() as usize
         );
     }

@@ -496,7 +496,12 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
             p.set_gold(100_000);
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.producible_items(city).contains(&item), legal);
+        assert_eq!(
+            v.iter_producible_items(city)
+                .collect::<Vec<_>>()
+                .contains(&item),
+            legal
+        );
         assert_eq!(
             v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
                 .is_some(),

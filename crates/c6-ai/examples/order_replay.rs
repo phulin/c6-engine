@@ -131,7 +131,7 @@ fn write_frame(sim: &Simulator, id: PlayerId, tag: &str) {
 let c=s.cities().get(id).unwrap();
 json!({"id":id,"xy":xy(sim,c.plot),"population":c.population,"queue":c.queue,"yields":v.city_yields(id),"food":c.food_stored})
 }).collect::<Vec<_>>();
-    let i = v.income_q8();
+    let i = v.income_and_production().0;
     let owned = (0..s.board().plot_count())
         .map(|i| PlotId::new(i as u32))
         .filter(|&plot| s.board().owner(plot) == Some(id))

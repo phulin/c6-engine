@@ -630,7 +630,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(11)));
     assert!(view.is_visible(plot(8)));
-    assert!(view.legal_attacks(attacker).is_empty());
+    assert!(view.iter_legal_attacks(attacker).next().is_none());
     let order = Order::Dispatch { spy: 0, city };
     assert!(!view.can_order_spy(order));
     let before = sim.snapshot();

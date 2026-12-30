@@ -83,7 +83,7 @@ impl MinorSeat {
                 .any(|c| c.event == *event && c.destination(v).is_some()),
             _ => targets.jobs.contains(job),
         });
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let cmd = self.run_jobs(v, &mut q, targets);
         *scratch = q.into_scratch(None);
         cmd

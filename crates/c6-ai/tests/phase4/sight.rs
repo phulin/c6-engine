@@ -37,8 +37,8 @@ fn a_visible_sea_plot_can_hold_an_undetected_raider() {
         assert!(!view.iter_visible_foreign_units().any(|u| u.id == raider));
         // The enemy can initiate contact without revealing its own unit.
         assert!(view.has_met(B));
-        assert!(view.legal_attacks(archer).is_empty());
-        let mut queries = view.spatial_queries();
+        assert!(view.iter_legal_attacks(archer).next().is_none());
+        let mut queries = view.spatial_queries(Default::default());
         assert_eq!(queries.next_turn_danger()[plot(4).index()], 0);
         assert!(queries.route(ship, plot(6)).is_some());
         assert!(
@@ -103,7 +103,8 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .legal_attacks(archer)
+            .iter_legal_attacks(archer)
+            .collect::<Vec<_>>()
             .iter()
             .any(|a| a.target_plot == plot(6))
     );
@@ -123,7 +124,8 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .legal_attacks(archer)
+            .iter_legal_attacks(archer)
+            .collect::<Vec<_>>()
             .is_empty()
     );
 }
@@ -212,21 +214,22 @@ fn a_spotter_does_not_enable_fire_through_a_mountain() {
         assert!(shooter.is_visible(plot(6)));
         assert_eq!(
             shooter
-                .legal_attacks(archer)
+                .iter_legal_attacks(archer)
+                .collect::<Vec<_>>()
                 .iter()
                 .any(|a| a.target_plot == plot(6)),
             !mountain
         );
         assert_eq!(
             shooter
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .attack_origins(archer, AttackMode::Ranged, plot(6), 1)
                 .is_empty(),
             mountain
         );
         let viewer = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            viewer.spatial_queries().danger()[plot(6).index()],
+            viewer.spatial_queries(Default::default()).danger()[plot(6).index()],
             u16::from(!mountain)
         );
     }
@@ -244,12 +247,13 @@ fn melee_danger_respects_land_and_water_boundaries() {
     let shooter = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(
         !shooter
-            .legal_attacks(warrior)
+            .iter_legal_attacks(warrior)
+            .collect::<Vec<_>>()
             .iter()
             .any(|a| a.target_plot == plot(5))
     );
     let viewer = PlayerView::from_simulator(&sim, A).unwrap();
-    let mut queries = viewer.spatial_queries();
+    let mut queries = viewer.spatial_queries(Default::default());
     let danger = queries.next_turn_danger();
     assert_eq!(danger[plot(5).index()], 0);
     assert_eq!(danger[plot(3).index()], 1);
@@ -300,7 +304,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             !blocked
         );
         let viewer = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut queries = viewer.spatial_queries();
+        let mut queries = viewer.spatial_queries(Default::default());
         assert_eq!(queries.danger()[plot(6).index()], u16::from(!blocked));
         assert_eq!(
             queries.take_next_turn_danger()[plot(6).index()],

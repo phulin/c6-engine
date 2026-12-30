@@ -85,8 +85,7 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                let q = queries
-                    .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
+                let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
                 targets.influence.get(q)
             };
             if !exposed(v, u, power[u.plot.index()]) {
@@ -206,7 +205,7 @@ impl MinorSeat {
                 }
                 continue;
             };
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let mut q = v.spatial_queries(std::mem::take(scratch));
             let cmd = q
                 .ordered(unit, to, MovePolicy::MOVE)
                 .and_then(|path| movement(v, u, path));

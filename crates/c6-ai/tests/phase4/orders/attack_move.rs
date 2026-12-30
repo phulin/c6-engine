@@ -16,7 +16,7 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let (mut sim, (unit, enemy)) = encounter(UnitKind::Horseman, 7);
     let destination = plot(7);
     let v = view(&sim);
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.route(unit, destination).is_none());
     let path = q.ordered(unit, destination, MovePolicy::PREVIEW).unwrap();
     assert_eq!(
@@ -87,7 +87,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     let v = view(&game);
     assert!(!v.is_visible(destination));
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .ordered(unit, destination, MovePolicy::PREVIEW)
             .is_none()
     );
@@ -165,7 +165,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
         assert_eq!(v.own_unit(unit).unwrap().plot, plot(5));
         assert!(!v.can_step(unit, plot(6)));
         assert!(!v.can_cancel(unit));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.ordered(unit, plot(6), MovePolicy::PREVIEW).is_none());
         assert!(q.route(unit, plot(6)).is_none());
         issue(

@@ -306,7 +306,7 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
         );
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         assert_eq!(
-            view.spatial_queries()
+            view.spatial_queries(Default::default())
                 .reach(unit, 1)
                 .iter()
                 .any(|a| a.plot == plot(x)),
@@ -393,7 +393,7 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
             let step = prepare_step(sim.world(), A, unit, dest).unwrap();
             assert_eq!(step.cost, MovementPoints::ONE);
             let v = PlayerView::from_simulator(&sim, A).unwrap();
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             let arrival = q.reach(unit, 1).iter().find(|a| a.plot == dest).unwrap();
             assert_eq!(arrival.remaining, MovementPoints::ONE);
             assert_eq!(arrival.embarked, entering);
@@ -479,7 +479,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     let view = PlayerView::from_simulator(&game, A).unwrap();
     assert!(view.can_step(id, plot(11)));
     assert!(
-        view.spatial_queries()
+        view.spatial_queries(Default::default())
             .reach(id, 1)
             .iter()
             .any(|p| p.plot == plot(11) && p.can_stop)

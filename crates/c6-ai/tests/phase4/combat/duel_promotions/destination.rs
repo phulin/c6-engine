@@ -44,7 +44,7 @@ fn destination_cancels_overlapping_control_only_when_it_projects_across_the_edge
             },
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let stop = *q.reach(unit, 1).iter().find(|a| a.plot == mid).unwrap();
         assert!(stop.remaining.is_zero());
         assert_eq!(stop.unit_remaining, Some(MovementPoints::ONE));
@@ -82,7 +82,7 @@ fn concealed_destination_interrupts_attack_move_before_a_new_order_can_strike() 
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.is_visible(to) && v.visible_field_target(to).is_none());
     assert_eq!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .ordered(unit, to, MovePolicy::PREVIEW)
             .unwrap()[0]
             .remaining,
@@ -115,7 +115,7 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
             |b, [a, m, c]| !b.crosses_river(a, m) && !b.crosses_river(m, c),
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(
             q.attack_origins(unit, AttackMode::Melee, to, 1)
                 .contains(&mid)
@@ -136,7 +136,7 @@ fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
         if escort_moves == 1 {
             assert!(v.can_cancel(unit));
             assert_eq!(
-                v.spatial_queries()
+                v.spatial_queries(Default::default())
                     .ordered(unit, to, MovePolicy::PREVIEW)
                     .unwrap()[0]
                     .turn,
@@ -186,7 +186,7 @@ fn a_control_lock_keeps_personal_readiness_and_the_adjacent_node() {
     assert!(v.ready_to_move(unit));
     assert!(!v.can_step(unit, from));
     assert_eq!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .ordered(unit, to, MovePolicy::PREVIEW)
             .unwrap()[0]
             .turn,

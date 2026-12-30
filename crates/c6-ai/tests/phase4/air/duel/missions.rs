@@ -240,7 +240,8 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
     assert!(f.from_anti_air > 0 && f.from_interceptor > 0 && f.to_interceptor > 0);
     assert!(!f.combat.pillaged);
     assert_eq!(
-        v.legal_attacks(bomber)
+        v.iter_legal_attacks(bomber)
+            .collect::<Vec<_>>()
             .iter()
             .find(|a| a.target_plot == target)
             .unwrap()
@@ -428,7 +429,7 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         .find(|(_, u)| u.kind == UnitKind::Fighter)
         .unwrap();
     assert_eq!((u.xp, u.level, u.hp), (150, 3, 37));
-    assert!(u.can_promote() && v.legal_promotions(unit).is_empty());
+    assert!(u.can_promote() && v.iter_legal_promotions(unit).next().is_none());
     let grants = sim.state().unit_grants(unit);
     assert_eq!(
         (grants.training.xp_bonus(), grants.experience_percent),
@@ -444,7 +445,11 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         .unwrap()
         .kind;
     let v = view(&sim);
-    assert!(v.legal_promotions(unit).contains(&promotion));
+    assert!(
+        v.iter_legal_promotions(unit)
+            .collect::<Vec<_>>()
+            .contains(&promotion)
+    );
     assert_eq!(v.attack_range(unit, AttackMode::Ranged), Some(5));
     let hp = v.own_unit(unit).unwrap().hp;
     issue(

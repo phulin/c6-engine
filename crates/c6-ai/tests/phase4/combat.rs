@@ -20,7 +20,7 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
         (warrior, rock)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let options = view.legal_promotions(warrior);
+    let options = view.iter_legal_promotions(warrior).collect::<Vec<_>>();
     assert!(options.contains(&promo("commando")));
     assert!(!options.contains(&promo("amphibious")));
     for def in &r.promotions {

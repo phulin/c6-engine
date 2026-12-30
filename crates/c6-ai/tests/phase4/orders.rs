@@ -193,13 +193,14 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         w.edit_unit(guard, |u| u.xp = 15);
         (guard, charge)
     });
-    assert!(view(&sim).legal_promotions(guard).is_empty());
+    assert!(view(&sim).iter_legal_promotions(guard).next().is_none());
     issue(&mut sim, Cancel { unit: guard });
     let v = view(&sim);
     assert!(v.can_cancel(charge) && !v.ready_to_move(guard));
     assert_eq!(v.formation_members(guard).unwrap().count(), 2);
     assert!(
-        v.legal_promotions(guard)
+        v.iter_legal_promotions(guard)
+            .collect::<Vec<_>>()
             .contains(&PromotionKind::Battlecry)
     );
     let mut state = sim.snapshot();

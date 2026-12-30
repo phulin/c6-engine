@@ -37,7 +37,7 @@ fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
 
 fn first(sim: &Simulator, unit: UnitId) -> PlotId {
     let v = PlayerView::from_simulator(sim, A).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.can_cross_tunnel(unit, plot(9)));
     assert!(q.can_cross_tunnel(unit, plot(34)));
     let route = q.ordered(unit, plot(10), MovePolicy::KNOWN).unwrap();
@@ -63,7 +63,7 @@ fn equal_cost_links_use_activation_order_including_repair_and_snapshot_restore()
 fn exploration_unknown_goal_does_not_relax_an_ordinary_path() {
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| spawn(w, A, UnitKind::Scout, 2));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.route(u, plot(10)).is_none());
     for future in [false, true] {
         let path = q

@@ -407,7 +407,7 @@ impl MinorSeat {
         targets: &mut Targets,
     ) -> Option<Command> {
         self.routes.prune(v);
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         if let Some(cmd) = self
             .heal(v, &mut q, targets)
             .or_else(|| self.chase(v, targets))

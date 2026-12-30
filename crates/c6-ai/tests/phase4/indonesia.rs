@@ -328,7 +328,7 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         let plan = prepare_step(sim.world(), A, apostle, plot(x)).unwrap();
         let path = PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .route(apostle, plot(x))
             .unwrap()[0];
         if x == 7 {
@@ -417,12 +417,13 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .legal_step_moves(id)
+                .iter_legal_step_moves(id)
+                .collect::<Vec<_>>()
                 .contains(&plot(x))
         );
         let predicted = PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .route(id, plot(x))
             .unwrap()[0];
         sim.execute(
@@ -616,7 +617,7 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.promotion_notice().eq([second, first]));
-    assert!(view.legal_promotions(first).is_empty());
+    assert!(view.iter_legal_promotions(first).next().is_none());
     assert!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()

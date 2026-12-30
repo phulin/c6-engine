@@ -242,7 +242,7 @@ impl MinorSeat {
             let candidate = best(&rows, science);
             if science {
                 let target = &mut self.research_target;
-                let mut legal = v.available_techs();
+                let mut legal = v.iter_available_techs().collect::<Vec<_>>();
                 legal.sort_by_key(|&t| r.tech(t).collection_index);
                 if let Some(current) = p.current_tech {
                     // Research::DoTurnActivate protects research already in

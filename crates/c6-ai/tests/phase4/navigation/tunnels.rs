@@ -52,7 +52,7 @@ fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.can_cross_tunnel(u, plot(10)));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let path = q.route(u, plot(10)).unwrap();
         assert_eq!(path.len(), 1);
         assert!(path[0].tunnel);
@@ -88,7 +88,7 @@ fn fresh_minimum_does_not_apply_to_partial_movement_and_rail_allows_long_jumps()
             u
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(q.can_cross_tunnel(u, plot(16)), rail);
         assert_eq!(q.route(u, plot(16)).unwrap()[0].turn, u32::from(!rail));
         assert_eq!(q.reach(u, 1).iter().any(|a| a.plot == plot(16)), rail);
@@ -116,7 +116,7 @@ fn a_shared_tunnel_cannot_bypass_adjacent_terrain() {
     assert_eq!(v.distance(plot(3), plot(27)), 1);
     assert!(!v.can_cross_tunnel(u, plot(3)));
     assert!(
-        !v.spatial_queries()
+        !v.spatial_queries(Default::default())
             .route(u, plot(3))
             .unwrap()
             .last()
@@ -147,7 +147,7 @@ fn pillage_closes_a_tunnel_exit_in_fog() {
     assert!(!v.is_visible(plot(11)));
     assert!(!v.can_cross_tunnel(u, plot(12)));
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .ordered(u, plot(12), MovePolicy::KNOWN)
             .is_none_or(|path| !path[0].tunnel)
     );
@@ -170,7 +170,7 @@ fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.can_cross_tunnel(u, plot(10)));
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let path = q.ordered(u, plot(11), MovePolicy::KNOWN).unwrap();
     assert!(path[0].tunnel && !path[0].can_stop);
     assert_eq!(path.last().unwrap().remaining, Mp::from_whole(2) - Mp::HALF);
@@ -208,7 +208,12 @@ fn tunnel_built_after_exploration_opens_a_fogged_exit_without_reporting_the_rail
     assert_eq!(exit.improvement, ImprovementKind::MountainTunnel);
     assert_eq!(exit.route, RouteTier::None);
     assert!(v.can_cross_tunnel(unit, plot(12)));
-    assert!(v.spatial_queries().route(unit, plot(12)).unwrap()[0].tunnel);
+    assert!(
+        v.spatial_queries(Default::default())
+            .route(unit, plot(12))
+            .unwrap()[0]
+            .tunnel
+    );
     sim.execute(A, cross(unit, 12)).unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(12));
 }

@@ -129,7 +129,7 @@ fn issue(v: &PlayerView<'_>, budget: &mut Savings, u: &Unit) -> Option<UnitOrder
         .prereq_resource
         .is_some();
     if let Some(price) = v.upgrade_terms(unit) {
-        if budget.try_upgrade(price) && v.can_upgrade_unit(unit) {
+        if budget.try_upgrade(price) && v.upgrade_quote(unit).is_some() {
             return Some(UnitOrder::UpgradeUnit { unit });
         }
         if needs_resource
@@ -205,7 +205,7 @@ impl Pass {
         if self.recruits.iter().all(|(_, goal)| goal.is_none()) {
             return None;
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         if !self.prepared {
             self.prepared = true;
             // All nodes update before any command is executed. The move

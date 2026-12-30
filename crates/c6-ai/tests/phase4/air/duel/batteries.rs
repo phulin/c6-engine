@@ -184,7 +184,7 @@ fn danger_includes_an_attack_below_the_patrol_and_drops_after_return() {
     let danger = |s: &Simulator| {
         PlayerView::from_simulator(s, B)
             .unwrap()
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .danger()[reef.index()]
     };
     assert_eq!(danger(&sim), 1);

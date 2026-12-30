@@ -417,7 +417,7 @@ impl Contracts {
         if builders.is_empty() {
             return None;
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let danger = q.take_movement_danger_for(|u| u.kind == UnitKind::Builder);
         let result = self.assign(activation, v, &builders, &mut q, &danger);
         *scratch = q.into_scratch(Some(danger));
@@ -535,7 +535,7 @@ impl Contracts {
                 }
             } else {
                 activation.done.push(unit);
-                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+                let mut q = v.spatial_queries(std::mem::take(scratch));
                 let cmd = q.route(unit, plot).and_then(|path| movement(v, u, path));
                 *scratch = q.into_scratch(None);
                 if cmd.is_some() {

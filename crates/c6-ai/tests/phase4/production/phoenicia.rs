@@ -303,7 +303,7 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         assert_eq!(plan.cost, MovementPoints::ONE);
         let path = PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .route(unit, plot(x))
             .unwrap()[0];
         sim.execute(

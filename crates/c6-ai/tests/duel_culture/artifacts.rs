@@ -55,7 +55,8 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         }
         Some(Obligation::ChooseProduction(city)) => {
             let item = v
-                .producible_items(city)
+                .iter_producible_items(city)
+                .collect::<Vec<_>>()
                 .into_iter()
                 .min_by_key(|&item| match item {
                     RepairBuilding(_) | RepairDistrict(_) => 0,
@@ -138,7 +139,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             return Command::Culture(CultureOrder::ExtractArtifact { unit });
         }
         if !marched && !u.movement.is_zero() {
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             let destination = v
                 .player()
                 .discovered

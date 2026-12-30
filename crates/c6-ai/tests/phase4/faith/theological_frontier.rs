@@ -36,7 +36,10 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
         .unwrap();
     assert_eq!(q.target, CombatTarget::Unit(d));
     assert_eq!(q.forecast.attacker_strength, 75 + 35 + 15);
-    assert_eq!(v.legal_attacks(a)[0].forecast, q.forecast);
+    assert_eq!(
+        v.iter_legal_attacks(a).collect::<Vec<_>>()[0].forecast,
+        q.forecast
+    );
     assert!(v.forecast_return(a, same).is_none());
     assert_eq!(v.forecast_return(a, d).unwrap().attacker_strength, 130);
     let before = sim.state().units().get(a).unwrap().charges;
@@ -85,7 +88,8 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
     });
     let visible = PlayerView::from_simulator(&sim, A).unwrap();
     let exact = visible
-        .legal_attacks(a)
+        .iter_legal_attacks(a)
+        .collect::<Vec<_>>()
         .into_iter()
         .find(|x| x.target == CombatTarget::Unit(d))
         .unwrap()
@@ -114,7 +118,10 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
         .projected_attack(a, AttackMode::Theological, WEST)
         .unwrap()
         .forecast;
-    assert_eq!(v.legal_attacks(a)[0].forecast, exact);
+    assert_eq!(
+        v.iter_legal_attacks(a).collect::<Vec<_>>()[0].forecast,
+        exact
+    );
     assert_eq!(
         exact.defender_strength - restricted.defender_strength,
         faith + 5 + 2

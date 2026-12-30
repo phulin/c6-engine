@@ -214,7 +214,7 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
             (attacker, defender, near, far, first, second)
         });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let attacks = view.legal_attacks(attacker);
+    let attacks = view.iter_legal_attacks(attacker).collect::<Vec<_>>();
     assert_eq!(attacks.len(), 1);
     assert_eq!(attacks[0].mode, AttackMode::Theological);
     assert_eq!(attacks[0].forecast.attacker_strength, 130);

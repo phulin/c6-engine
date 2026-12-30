@@ -269,5 +269,8 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     );
     let cold = PlayerView::from_simulator(&resumed, A).unwrap();
     assert_eq!(cold.city_state_quest(C), Some(quest));
-    assert_eq!(cold.legal_step_moves(unit), view.legal_step_moves(unit));
+    assert_eq!(
+        cold.iter_legal_step_moves(unit).collect::<Vec<_>>(),
+        view.iter_legal_step_moves(unit).collect::<Vec<_>>()
+    );
 }

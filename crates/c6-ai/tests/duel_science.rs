@@ -324,7 +324,8 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 .first()
                 .is_some_and(|o| !matches!(o.item, Project(k) if r.project(k).space.is_some()))
             && let Some(item) = v
-                .producible_items(capital)
+                .iter_producible_items(capital)
+                .collect::<Vec<_>>()
                 .into_iter()
                 .find(|item| matches!(item, Project(k) if r.project(*k).space.is_some()))
         {
@@ -516,7 +517,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let r = v.rules();
     let rome = v.actor() == ROME;
     let capital = p.capital;
-    let opts = v.producible_items(city);
+    let opts = v.iter_producible_items(city).collect::<Vec<_>>();
     let town = v.own_city(city)?;
     let fund_research = rome && city != capital && town.has_building(BuildingKind::Market);
     // Once labs are unlocked, keep satellite campuses funding the
@@ -747,7 +748,7 @@ fn units(
             if let Some(promotion) = v.iter_legal_promotions(unit).next() {
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
-            if u.kind == UnitKind::Slinger && v.can_upgrade_unit(unit) {
+            if u.kind == UnitKind::Slinger && v.upgrade_quote(unit).is_some() {
                 return Some(Command::Unit(UnitOrder::UpgradeUnit { unit }));
             }
             if let Some(t) = v.iter_legal_attacks(unit).min_by_key(|t| t.target_hp) {
@@ -832,7 +833,7 @@ fn units(
                     Site::SpaceProject => c6_rules::DistrictRole::Spaceport,
                     Site::Near(kind) => {
                         use c6_rules::great_people::actions::Surrounding;
-                        let mut q = v.spatial_queries();
+                        let mut q = v.spatial_queries(Default::default());
                         let destination = q
                             .reach(unit, 2)
                             .iter()

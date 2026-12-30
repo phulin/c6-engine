@@ -546,7 +546,7 @@ fn place(
             to: home_plot,
         });
     }
-    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+    let mut q = v.spatial_queries(std::mem::take(scratch));
     let reachable = q
         .reach(unit, 1)
         .iter()

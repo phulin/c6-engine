@@ -210,8 +210,16 @@ mod tests {
         let mut bids = Vec::new();
         for kind in [PlayerKind::FreeCities, PlayerKind::CityState] {
             npc_fixture(kind, false, |v| {
-                assert!(v.available_civics().contains(&CivicKind::CodeOfLaws));
-                assert!(v.available_techs().contains(&c6_core::TechKind::Mining));
+                assert!(
+                    v.iter_available_civics()
+                        .collect::<Vec<_>>()
+                        .contains(&CivicKind::CodeOfLaws)
+                );
+                assert!(
+                    v.iter_available_techs()
+                        .collect::<Vec<_>>()
+                        .contains(&c6_core::TechKind::Mining)
+                );
                 let (research, cities) = Research::forecasts(v);
                 let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
                 let bid =
@@ -275,7 +283,7 @@ mod tests {
     fn policy_preview_read_before_refresh_and_government_uses_previous_slot_maximum() {
         fixture(false, |v| {
             let contracts = crate::npc::Contracts::default();
-            let effects = Effects::new(v, &[], &contracts, &v.research_and_production().1);
+            let effects = Effects::new(v, &[], &contracts, &v.income_and_production().1);
             let r = v.rules();
             let mut cache = Previews::default();
             let law = CivicKind::CodeOfLaws;

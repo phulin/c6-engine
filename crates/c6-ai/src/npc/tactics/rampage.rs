@@ -76,8 +76,7 @@ impl MinorSeat {
             else {
                 continue;
             };
-            let q = queries
-                .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
+            let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
             let Some((plot, goal)) = select(v, &self.activation.battle.plans, targets, u, owner)
             else {
                 continue;

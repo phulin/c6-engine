@@ -51,7 +51,7 @@ fn linked_convoy_keeps_siege_mobile_while_a_stationary_source_falls_behind() {
             },
         );
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let stop = q.reach(unit, 2).iter().find(|a| a.plot == to).unwrap();
         assert_eq!(
             (stop.turn, stop.unit_remaining),
@@ -138,7 +138,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     assert_eq!(mp(enemy), MovementPoints::from_whole(2));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.unit_recovery(unit), Some(50));
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let stop = q.reach(unit, 2).iter().find(|a| a.plot == plot(5)).unwrap();
     assert_eq!(stop.unit_remaining, Some(MovementPoints::from_whole(3)));
 }

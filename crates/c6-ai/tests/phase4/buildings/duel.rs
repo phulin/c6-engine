@@ -498,8 +498,8 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
                 r.resource(ResourceKind::Coal).extraction
             }
         );
-        let expected =
-            p.tech_progress_precise(TechKind::Rocketry.index()) + v.income_q8().science * TICK;
+        let expected = p.tech_progress_precise(TechKind::Rocketry.index())
+            + v.income_and_production().0.science * TICK;
         let output = v
             .building_output(home, BuildingKind::ResearchLab)
             .unwrap()

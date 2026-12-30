@@ -98,7 +98,8 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .can_upgrade_unit(old)
+                .upgrade_quote(old)
+                .is_some()
         );
         let new = upgrade(&mut sim, old);
         let mut restored: GameState =

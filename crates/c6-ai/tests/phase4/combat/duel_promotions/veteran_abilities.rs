@@ -92,7 +92,7 @@ fn breakthrough_uses_clear_start_for_reach_and_both_attacks_after_activation() {
         );
         let expected = MovementPoints::from_whole(if rough { 2 } else { 3 });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = view.spatial_queries();
+        let mut q = view.spatial_queries(Default::default());
         let arrival = q.reach(id, 2).iter().find(|a| a.plot == mid).unwrap();
         assert_eq!(arrival.turn, 1);
         assert_eq!(
@@ -206,7 +206,7 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
                 bonus
             );
             let v = PlayerView::from_simulator(&sim, A).unwrap();
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             let at = q.reach(id, 2).iter().find(|a| a.plot == plot(7)).unwrap();
             assert_eq!(
                 (at.turn, at.remaining),

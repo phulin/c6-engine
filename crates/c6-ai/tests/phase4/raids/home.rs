@@ -735,7 +735,7 @@ fn wounded_scout_reports_on_arrival_before_another_shelter_check() {
     )
     .unwrap();
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    assert!(v.spatial_queries().observed_influence()[plot(13).index()] > 0);
+    assert!(v.spatial_queries(Default::default()).observed_influence()[plot(13).index()] > 0);
     assert_eq!(choose(&sim, &mut NpcDriver::new()), report);
     sim.execute(C, report).unwrap();
     assert!(sim.state().tribes()[0].report.is_none());

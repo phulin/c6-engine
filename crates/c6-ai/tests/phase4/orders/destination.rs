@@ -32,7 +32,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
         });
         let v = view(&sim);
         assert!(v.is_visible(plot(7)));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(
             q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none(),
             "{blocker:?}"
@@ -55,7 +55,7 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
             spawn(w, A, kind, 5)
         });
         let v = view(&sim);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(
             q.reach(unit, 1)
                 .iter()
@@ -110,7 +110,7 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
             (unit, enemy)
         });
         let v = view(&sim);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(
             q.attack_origins(unit, AttackMode::Theological, plot(7), 1)
                 .contains(&plot(6)),
@@ -174,7 +174,7 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
             expected
         );
         let v = view(&sim);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let mut plan = q.prepare_reach(unit, 2).unwrap();
         assert!(plan.bound() >= 4);
         let at = plan.reach().arrival(plot(8)).unwrap();
@@ -204,7 +204,7 @@ fn ranged_pursuit_can_reach_a_defender_without_booking_an_illegal_melee_attack()
         spawn(w, A, UnitKind::Archer, 5)
     });
     let v = view(&sim);
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.can_reach_defender(unit, plot(7), 2));
     assert!(q.ordered(unit, plot(7), MovePolicy::PREVIEW).is_none());
     assert!(

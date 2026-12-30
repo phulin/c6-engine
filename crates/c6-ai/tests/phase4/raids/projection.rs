@@ -34,7 +34,7 @@ fn visible_defender_at_only_predecessor_allows_future_projection_but_no_ordinary
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.is_visible(plot(6)));
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.route(u, plot(5)).is_none());
     assert!(q.route(u, plot(2)).is_none());
     let path = q.ordered(u, plot(5), MovePolicy::KNOWN).unwrap();
@@ -84,7 +84,7 @@ fn immediate_enemies_noncombatants_and_real_terrain_barriers_stay_blocked() {
             u
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_none());
         assert!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_none());
         assert!(q.route(u, plot(5)).is_none());
@@ -102,7 +102,7 @@ fn ignored_future_stack_stays_illegal_on_the_current_turn() {
         u
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(!v.can_step(u, plot(8)));
     assert!(q.route(u, plot(5)).is_none());
     let projected = q.ordered(u, plot(5), MovePolicy::KNOWN).unwrap();
@@ -129,7 +129,7 @@ fn observed_city_gate_preserves_ranged_and_bombard_district_restrictions() {
             u
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(v.is_visible(plot(6)));
         assert!(q.route(u, plot(5)).is_none());
         assert_eq!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(), allowed);
@@ -151,7 +151,7 @@ fn hidden_units_do_not_change_projection() {
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(!v.is_visible(plot(5)));
         let path = v
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .ordered(u, plot(4), MovePolicy::KNOWN)
             .unwrap()
             .to_vec();
@@ -250,7 +250,7 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.is_visible(plot(6)));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.route(u, plot(5)).is_none());
         assert_eq!(q.ordered(u, plot(5), MovePolicy::KNOWN).is_some(), ship);
     }
@@ -274,7 +274,7 @@ fn defender_on_expensive_first_edge_needs_a_real_refill_not_a_voluntary_wait() {
             u
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         let projected = q.ordered(u, plot(7), MovePolicy::KNOWN);
         if partial {
             let path = projected.unwrap();

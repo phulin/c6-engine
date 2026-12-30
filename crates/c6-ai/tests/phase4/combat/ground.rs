@@ -47,7 +47,11 @@ fn melee_breaks_a_fort_after_ranged_depletion_and_captures_its_occupants() {
             .unwrap();
         assert_eq!(option.target, CombatTarget::District(site));
         assert_eq!(option.forecast.pillaged, mode == AttackMode::Melee);
-        assert!(!v.legal_step_moves(soldier).contains(&plot(6)));
+        assert!(
+            !v.iter_legal_step_moves(soldier)
+                .collect::<Vec<_>>()
+                .contains(&plot(6))
+        );
         sim.execute(
             A,
             Command::Combat(CombatOrder::Attack {
@@ -107,7 +111,12 @@ fn undefended_fort_blocks_steps_but_accepts_naval_ranged_attacks() {
             (site, spawn(w, A, ship, 5), soldier)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.legal_step_moves(soldier).contains(&plot(6)), pillaged);
+        assert_eq!(
+            v.iter_legal_step_moves(soldier)
+                .collect::<Vec<_>>()
+                .contains(&plot(6)),
+            pillaged
+        );
         assert_eq!(v.can_attack(boat, AttackMode::Ranged, plot(6)), !pillaged);
         if !pillaged {
             let mut rng = sim.state().rng().gameplay;
@@ -454,7 +463,7 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
         let firing = plot(origin + 1);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            v.spatial_queries()
+            v.spatial_queries(Default::default())
                 .attack_origins(unit, AttackMode::Bombard, plot(6), 1)
                 .contains(&firing),
             can_fire,

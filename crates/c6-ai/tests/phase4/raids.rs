@@ -642,7 +642,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     );
     // Only discovered stops for the current turn are published. The
     // next activation must independently choose the same exploration line.
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     let next = q.barbarian_scout_regional_stop(scout).unwrap();
     assert_eq!(next, plot(7));
     assert!(q.take_path_to(scout, plot(18)).is_none());

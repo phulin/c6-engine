@@ -94,7 +94,8 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     });
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(home);
+        .iter_producible_items(home)
+        .collect::<Vec<_>>();
     assert!(items.contains(&Building(k)) && !items.contains(&Building(BuildingKind::Market)));
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -117,7 +118,8 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .producible_items(home)
+            .iter_producible_items(home)
+            .collect::<Vec<_>>()
             .contains(&Building(BuildingKind::Bank))
     );
 }
@@ -262,7 +264,8 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .producible_items(city)
+            .iter_producible_items(city)
+            .collect::<Vec<_>>()
             .contains(&ProductionItem::Unit(k))
     );
     assert_eq!(

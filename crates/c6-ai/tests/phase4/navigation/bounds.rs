@@ -4,11 +4,11 @@ use c6_core::UnitKind;
 pub(super) fn compare(sim: &Simulator, id: UnitId) {
     let view = PlayerView::from_simulator(sim, A).unwrap();
     let start = sim.state().units().get(id).unwrap().plot;
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     for turns in [1, 2] {
         let bound = q.step_bound(id, turns);
         let stops = q.reach(id, turns).to_vec();
-        let mut independent = view.spatial_queries();
+        let mut independent = view.spatial_queries(Default::default());
         let mut plan = independent.prepare_reach(id, turns).unwrap();
         assert_eq!(plan.bound(), bound);
         for (index, at) in stops.iter().enumerate() {
@@ -109,7 +109,7 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
         (id, spawn(w, B, UnitKind::Warrior, 12))
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert_eq!(q.step_bound(id, 1), 0);
     assert_eq!(q.step_bound(id, 2), 2);
     assert_eq!(q.step_bound(other, 2), 0);
@@ -150,7 +150,7 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
                 assert!(q.take_path_to(id, plot(4)).is_none());
             }
             _ => {
-                q = v.spatial_queries_with_scratch(q.into_scratch(None));
+                q = v.spatial_queries(q.into_scratch(None));
             }
         }
         assert!(q.arrival_index(plot(4)).is_none());
@@ -170,7 +170,7 @@ fn full_fractional_pool_still_allows_one_ordinary_step() {
         id
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert_eq!(q.step_bound(id, 1), 1);
     assert!(q.reach(id, 1).iter().any(|a| a.plot == plot(4)));
     compare(&sim, id);

@@ -144,7 +144,7 @@ fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.can_attack_after_moving(id), has_crew);
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(q.occupation_positions(id, plot(6))[0].next_turn, !has_crew);
         if !has_crew {
             assert_eq!(

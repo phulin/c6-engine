@@ -235,20 +235,24 @@ fn unit_preview_adds_to_production_rate_without_changing_the_queue() {
     let base = view
         .production_turns(city, c6_sim::state::ProductionItem::Unit(UnitKind::Builder))
         .unwrap();
+    let forecast = view
+        .income_and_production()
+        .1
+        .into_iter()
+        .find(|f| f.city().id == city)
+        .unwrap();
     assert_eq!(
-        view.unit_turns_with_bonus(city, UnitKind::Builder, 0),
+        forecast.unit_turns_with_bonus(UnitKind::Builder, 0),
         Some(base)
     );
     assert!(
-        view.unit_turns_with_bonus(city, UnitKind::Builder, 30)
+        forecast
+            .unit_turns_with_bonus(UnitKind::Builder, 30)
             .unwrap()
             < base
     );
     assert!(view.own_city(city).unwrap().queue.is_empty());
     let foreign = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(
-        foreign.unit_turns_with_bonus(city, UnitKind::Builder, 30),
-        None
-    );
+    assert_eq!(foreign.own_city(city).map(|c| c.id), None);
     assert_eq!(foreign.settled_island_status(), None);
 }

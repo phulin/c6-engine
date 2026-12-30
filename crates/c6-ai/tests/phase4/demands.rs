@@ -111,8 +111,8 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     });
     // A must be ready to end its turn to tick B's diplomatic opinion.
     let v = view(&sim, A);
-    let tech = v.available_techs()[0];
-    let civic = v.available_civics()[0];
+    let tech = v.iter_available_techs().collect::<Vec<_>>()[0];
+    let civic = v.iter_available_civics().collect::<Vec<_>>()[0];
     let city = v.player().capital;
     sim.execute(
         A,

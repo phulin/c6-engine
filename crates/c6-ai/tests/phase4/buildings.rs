@@ -14,7 +14,9 @@ fn building(key: &str) -> BuildingKind {
 fn eligible(sim: &Simulator, city: CityId, item: ProductionItem, expected: bool) {
     let view = PlayerView::from_simulator(sim, A).unwrap();
     assert_eq!(
-        view.producible_items(city).contains(&item),
+        view.iter_producible_items(city)
+            .collect::<Vec<_>>()
+            .contains(&item),
         expected,
         "{item:?}"
     );

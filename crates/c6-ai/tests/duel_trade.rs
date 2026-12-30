@@ -53,7 +53,9 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     }
     match v.iter_obligations().next() {
         Some(Obligation::ChooseCivic)
-            if v.available_civics().contains(&CivicKind::ForeignTrade) =>
+            if v.iter_available_civics()
+                .collect::<Vec<_>>()
+                .contains(&CivicKind::ForeignTrade) =>
         {
             Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: CivicKind::ForeignTrade,

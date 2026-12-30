@@ -64,7 +64,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
         });
         let sim = observe(&sim, BurningWoods, true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = view.spatial_queries();
+        let mut q = view.spatial_queries(Default::default());
         assert_eq!(q.route(id, plot(6)).is_none(), blocked);
         // A failed search must not exclude a later goal on the same row or column as the fire.
         for goal in [PlotId::new(101), PlotId::new(124), CROSSING] {
@@ -80,7 +80,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
         assert_eq!(q.observed_influence()[CROSSING.index()], 80);
         let cooled = observe(&sim, BurntWoods, true);
         let view = PlayerView::from_simulator(&cooled, A).unwrap();
-        let mut q = view.spatial_queries();
+        let mut q = view.spatial_queries(Default::default());
         assert!(q.route(id, plot(6)).is_some());
         assert_eq!(q.observed_influence()[CROSSING.index()], 0);
     }
@@ -108,7 +108,8 @@ fn fire_trade_uses_live_features_for_quotes_and_dispatch() {
             open
         );
         assert_eq!(
-            view.spatial_queries().observed_influence()[CROSSING.index()],
+            view.spatial_queries(Default::default())
+                .observed_influence()[CROSSING.index()],
             influence
         );
         let command = Command::Unit(UnitOrder::EstablishTradeRoute {
@@ -130,7 +131,7 @@ fn fire_out_of_sight_does_not_block_formation_routes_or_refresh_influence() {
             let sim = observe(&sim, live, false);
             let view = PlayerView::from_simulator(&sim, A).unwrap();
             assert!(!view.is_visible(CROSSING));
-            let mut q = view.spatial_queries();
+            let mut q = view.spatial_queries(Default::default());
             let path = q.route(id, plot(6)).unwrap().to_vec();
             (path, q.observed_influence())
         };
@@ -174,7 +175,9 @@ fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() 
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.is_discovered(plot(1)));
-    let influence = view.spatial_queries().observed_influence();
+    let influence = view
+        .spatial_queries(Default::default())
+        .observed_influence();
     assert_eq!(influence[plot(1).index()], 0);
     assert_eq!(influence[plot(3).index()], 80);
     assert_eq!(influence[plot(5).index()], 10);
@@ -200,7 +203,7 @@ fn frontier_hint_on_a_burning_road_has_no_destination_axis_exemption() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(3)));
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     let hint = [3, 4, 5, 6].map(plot);
     let route = q.route_with_hint(unit, Some(plot(6)), &hint).unwrap();
     assert_eq!(route[0].plot, plot(3));

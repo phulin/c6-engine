@@ -320,7 +320,8 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
             .has_operating_building(BuildingKind::Barracks)
     );
     assert!(
-        v.producible_items(f.city)
+        v.iter_producible_items(f.city)
+            .collect::<Vec<_>>()
             .contains(&Building(BuildingKind::RenaissanceWalls))
     );
 }

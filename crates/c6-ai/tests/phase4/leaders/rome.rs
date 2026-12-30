@@ -65,7 +65,8 @@ fn duel_opening_grants_monument_palace_and_post_before_first_production() {
     assert!(view.observed_trading_post(id));
     assert!(
         !view
-            .producible_items(id)
+            .iter_producible_items(id)
+            .collect::<Vec<_>>()
             .contains(&ProductionItem::Building(BuildingKind::Monument))
     );
     let culture = view.city_yields(id).culture;

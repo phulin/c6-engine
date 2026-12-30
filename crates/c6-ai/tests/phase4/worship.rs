@@ -337,7 +337,8 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
     let mut sim = Simulator::from_snapshot(s);
     let promotion = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .legal_promotions(id)[0];
+        .iter_legal_promotions(id)
+        .collect::<Vec<_>>()[0];
     sim.execute(
         A,
         Command::Unit(UnitOrder::PromoteUnit {

@@ -192,7 +192,8 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
         let item = ProductionItem::Unit(kind);
         let items = PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .producible_items(city);
+            .iter_producible_items(city)
+            .collect::<Vec<_>>();
         assert!(!items.contains(&ProductionItem::Unit(UnitKind::Horseman)));
         assert!(!items.contains(&ProductionItem::Unit(UnitKind::Swordsman)));
         assert!(items.contains(&item));

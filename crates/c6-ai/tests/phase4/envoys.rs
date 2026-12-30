@@ -364,7 +364,8 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let (rates, forecasts) = v.research_and_production();
+        let (income, forecasts) = v.income_and_production();
+        let rates = income.research();
         assert_eq!(rates, v.research_yields());
         assert_eq!(forecasts.len(), 1);
         let forecast = forecasts[0];
@@ -402,12 +403,6 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
                 forecast.turns(item),
                 v.production_turns(city, item),
                 "{kind:?} {item:?}"
-            );
-        }
-        for percent in [0, 13, 50, 100] {
-            assert_eq!(
-                forecast.unit_turns_with_bonus(UnitKind::Warrior, percent),
-                v.unit_turns_with_bonus(city, UnitKind::Warrior, percent)
             );
         }
         assert!(

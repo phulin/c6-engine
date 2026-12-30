@@ -155,7 +155,7 @@ fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
         (ship, guard)
     });
     for id in [ship, guard] {
-        let mut q = view(&sim).spatial_queries();
+        let mut q = view(&sim).spatial_queries(Default::default());
         let at = q.route(id, p.beach).unwrap()[0];
         assert_eq!(
             (at.plot, at.turn, at.remaining, at.unit_remaining),
@@ -204,7 +204,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
         for id in units {
             let plan = c6_sim::movement::prepare_step(sim.world(), A, id, p.beach).unwrap();
             assert!(plan.triggers_zoc);
-            let mut q = view(&sim).spatial_queries();
+            let mut q = view(&sim).spatial_queries(Default::default());
             let at = q.route(id, p.beach).unwrap()[0];
             assert!(at.remaining.is_zero() && !at.embarked);
             assert!(q.reach(id, 1).contains(&at));
@@ -218,7 +218,11 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
                 (p.beach, false, true)
             );
             assert!(!view(&sim).can_step(id, p.sea));
-            assert!(view(&sim).spatial_queries().in_enemy_zone_of_control(id));
+            assert!(
+                view(&sim)
+                    .spatial_queries(Default::default())
+                    .in_enemy_zone_of_control(id)
+            );
         }
     }
 }
@@ -260,7 +264,7 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
         (archer, ship)
     });
     let mode = AttackMode::Ranged;
-    let mut q = view(&sim).spatial_queries();
+    let mut q = view(&sim).spatial_queries(Default::default());
     assert!(!q.attack_origins(ship, mode, p.inland, 2).contains(&p.beach));
     let at = q.route(archer, p.beach).unwrap()[0];
     assert_eq!((at.remaining, at.unit_remaining), (Mp::ZERO, Some(Mp::ONE)));
@@ -299,7 +303,7 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
             archer
         });
         let qin = PlayerView::from_simulator(&sim, B).unwrap();
-        let mut q = qin.spatial_queries();
+        let mut q = qin.spatial_queries(Default::default());
         assert_eq!(q.danger()[p.inland.index()], u16::from(balance > 3));
         assert_eq!(q.next_turn_danger()[p.inland.index()], 0);
         step(&mut sim, archer, p.beach);
@@ -410,7 +414,7 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
         );
         let river = sim.state().board().crosses_river(p.beach, p.inland);
         let deferred = moves == 3 || river;
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(
             q.ordered(unit, p.inland, MovePolicy::PREVIEW).unwrap()[0].turn,
             u32::from(deferred)

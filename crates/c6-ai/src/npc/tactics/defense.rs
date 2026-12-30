@@ -313,7 +313,7 @@ impl MinorSeat {
                 .iter()
                 .any(|o| matches!(o, NpcOperation::Relief { .. }))
             {
-                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+                let mut q = v.spatial_queries(std::mem::take(scratch));
                 self.prepare_defense(v, &previous, targets, &mut q);
                 *scratch = q.into_scratch(None);
             }
@@ -361,7 +361,7 @@ impl MinorSeat {
                         return Some(Command::Movement(order));
                     }
                 }
-                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+                let mut q = v.spatial_queries(std::mem::take(scratch));
                 let cmd = self.defense_orders(v, targets, &mut q, home);
                 *scratch = q.into_scratch(None);
                 if cmd.is_some() {
@@ -524,7 +524,7 @@ impl MinorSeat {
             return None;
         }
         let follow = |action| Task { action, ..task };
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let mut q = v.spatial_queries(std::mem::take(scratch));
         let mut step = |goal, retain| {
             let danger = targets.influence.get(&mut q);
             let to = workers::safest_towards(

@@ -190,9 +190,7 @@ impl MinorSeat {
                         v,
                         targets,
                         u,
-                        queries.get_or_insert_with(|| {
-                            v.spatial_queries_with_scratch(std::mem::take(scratch))
-                        }),
+                        queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch))),
                     )
                 {
                     lines.endangered.push((tribe, u.id));
@@ -222,9 +220,7 @@ impl MinorSeat {
                     v,
                     targets,
                     guard,
-                    queries.get_or_insert_with(|| {
-                        v.spatial_queries_with_scratch(std::mem::take(scratch))
-                    }),
+                    queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch))),
                 )
             {
                 lines.endangered.push((TribeId::NONE, guard.id));

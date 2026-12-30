@@ -492,7 +492,11 @@ mod tests {
         let r = stock_rules();
         let (sim, me) = minor();
         let v = PlayerView::from_simulator(&sim, me).unwrap();
-        assert!(v.available_techs().contains(&c6_core::TechKind::Writing));
+        assert!(
+            v.iter_available_techs()
+                .collect::<Vec<_>>()
+                .contains(&c6_core::TechKind::Writing)
+        );
         for (priority, expected) in [
             (1, c6_core::TechKind::AnimalHusbandry),
             (3, c6_core::TechKind::Mining),
@@ -558,7 +562,7 @@ mod tests {
         }
         let mut sim = Simulator::from_snapshot(s);
         let v = PlayerView::from_simulator(&sim, me).unwrap();
-        let mut legal = v.available_civics();
+        let mut legal = v.iter_available_civics().collect::<Vec<_>>();
         legal.sort_by_key(|&k| r.civic(k).collection_index);
         let civic = legal[expected_rng.draw_index(legal.len())];
         let decision = driver.decide_from_view(&v, None);

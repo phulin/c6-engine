@@ -117,7 +117,7 @@ fn crowded_escort_must_clear_the_firing_plot_even_for_expert_marksman() {
     assert!(!view(&sim).can_attack(a, Ranged, plot(9)));
     assert!(
         !view(&sim)
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .attack_origins(a, Ranged, plot(9), 1)
             .contains(&plot(7))
     );
@@ -133,7 +133,7 @@ fn crowded_escort_must_clear_the_firing_plot_even_for_expert_marksman() {
     sim.execute(A, shot.clone()).unwrap();
     let mut saved = resume(&sim);
     assert!(view(&saved).can_attack(a, Ranged, plot(9)));
-    assert!(view(&saved).legal_step_moves(a).is_empty());
+    assert!(view(&saved).iter_legal_step_moves(a).next().is_none());
     sim.execute(A, shot.clone()).unwrap();
     saved.execute(A, shot).unwrap();
     assert_eq!(saved.state(), sim.state());
@@ -213,7 +213,7 @@ fn escort_neither_discounts_pillage_nor_keeps_next_turn_threat_exhausted() {
             .is_err()
     );
     let v = view(&sim);
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert_eq!(q.danger()[plot(7).index()], 0);
     assert_eq!(q.next_turn_danger()[plot(7).index()], 1);
 }
@@ -263,7 +263,7 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
         });
         scout
     });
-    let options = view(&sim).legal_promotions(unit);
+    let options = view(&sim).iter_legal_promotions(unit).collect::<Vec<_>>();
     assert!(options.contains(&k("sentry")) && options.contains(&k("guerrilla")));
     assert!(!options.contains(&k("spyglass")) && !options.contains(&k("ambush")));
     assert!(view(&sim).can_alert(unit));

@@ -19,7 +19,7 @@ impl MinorSeat {
     ) -> Option<Command> {
         if !self.activation.city_events.raids_done {
             targets.observe(v);
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let mut q = v.spatial_queries(std::mem::take(scratch));
             let cmd = self
                 .fire(v, targets, &mut q)
                 .or_else(|| self.retaliate(v, targets, &mut q));

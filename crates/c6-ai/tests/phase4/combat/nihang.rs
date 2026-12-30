@@ -199,7 +199,8 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
     let faith = promotion("nihang_faith_for_victories");
     let options = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .legal_promotions(id);
+        .iter_legal_promotions(id)
+        .collect::<Vec<_>>();
     assert_eq!(options, [flanked, faith]);
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

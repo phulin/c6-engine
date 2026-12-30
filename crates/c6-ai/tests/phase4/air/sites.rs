@@ -38,7 +38,8 @@ fn preview(
 ) -> Option<(CombatTarget, CombatForecast)> {
     let view = PlayerView::from_simulator(sim, A).unwrap();
     let option = view
-        .legal_attacks(plane)
+        .iter_legal_attacks(plane)
+        .collect::<Vec<_>>()
         .into_iter()
         .find(|p| p.target_plot == plot(6) && p.mode == mode);
     assert_eq!(option.is_some(), view.can_attack(plane, mode, plot(6)));

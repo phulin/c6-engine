@@ -49,7 +49,8 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
     });
     let choices = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(city);
+        .iter_producible_items(city)
+        .collect::<Vec<_>>();
     assert!(choices.contains(&ProductionItem::Unit(domrey)));
     assert!(!choices.contains(&ProductionItem::Unit(trebuchet)));
     assert_eq!(

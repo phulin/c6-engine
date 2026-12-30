@@ -93,7 +93,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
             view.movement_allowance(id),
             Some(MovementPoints::from_whole(8))
         );
-        assert!(view.legal_promotions(id).is_empty());
+        assert!(view.iter_legal_promotions(id).next().is_none());
         assert_eq!(
             c6_sim::modifiers::unit_bonus(r, sim.state(), u, c6_rules::Channel::AntiAirStrength),
             40

@@ -677,8 +677,8 @@ fn restored_trader_moves_cannot_be_spent_on_a_detour() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(!sim.state().units().get(unit).unwrap().movement.is_zero());
         assert!(!v.can_queue_move_to(unit, plot(x)));
-        assert!(v.legal_step_moves(unit).is_empty());
-        let mut q = v.spatial_queries();
+        assert!(v.iter_legal_step_moves(unit).next().is_none());
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(q.step_bound(unit, 2), 0);
         assert!(q.reach(unit, 2).is_empty());
         assert!(q.route(unit, plot(x)).is_none());

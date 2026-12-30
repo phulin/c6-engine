@@ -120,7 +120,8 @@ pub(super) fn upgrade(
     }
     let (unit, price) = best?;
     budget.upgrade(price);
-    v.can_upgrade_unit(unit)
+    v.upgrade_quote(unit)
+        .is_some()
         .then_some(c6_sim::UnitOrder::UpgradeUnit { unit })
 }
 

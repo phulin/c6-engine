@@ -15,7 +15,7 @@ fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch(
         spawn(w, C, UnitKind::Warrior, 5)
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let reach = q.planning_reach(unit);
     assert_eq!(reach[0].plot, plot(5));
     assert_eq!(
@@ -51,7 +51,7 @@ fn civilian_planning_keeps_alternate_incoming_edges_for_a_ranged_captor() {
         )
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let choices = q.planned_positions(unit, AttackMode::Ranged, plot(8), true);
     assert_eq!((choices[0].plot, choices[0].turn), (plot(9), 1));
     assert!(choices.iter().any(|p| p.turn == 2 && p.plot != plot(9)));
@@ -84,7 +84,7 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
         u
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.planner_can_reach(unit, plot(10), 1, 0, false));
     assert!(
         q.planned_positions(unit, AttackMode::Melee, plot(10), false)
@@ -120,7 +120,7 @@ fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
         u
     });
     let v = PlayerView::from_simulator(&s, A).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let origins = q.planned_positions(unit, AttackMode::Ranged, plot(8), false);
     assert!(origins.iter().all(|p| p.plot != plot(6)));
     assert!(origins.iter().any(|p| p.plot == plot(7)));
@@ -190,7 +190,7 @@ fn controlled_parents_cannot_continue_to_a_civilian_or_empty_stop() {
         spawn(w, C, UnitKind::Warrior, 5)
     });
     let v = PlayerView::from_simulator(&s, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.planner_can_reach(u, plot(6), 1, 0, true));
     assert!(!q.planner_can_reach(u, plot(7), 2, 0, false));
     assert!(

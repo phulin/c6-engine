@@ -42,7 +42,7 @@ fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote()
         )
         .unwrap();
         assert_eq!(view(sim).own_unit(archer).unwrap().xp, 15);
-        assert!(view(sim).legal_promotions(archer).is_empty());
+        assert!(view(sim).iter_legal_promotions(archer).next().is_none());
         assert_eq!(
             view(sim).attack_experience(archer, AttackMode::Ranged, target),
             None

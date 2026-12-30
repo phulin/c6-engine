@@ -77,7 +77,7 @@ fn surviving_unit_retains_last_formation_location_through_death_or_exit() {
         assert!(view(&sim).can_step(guard, plot(8)));
         assert_eq!(
             view(&sim)
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .route(guard, plot(8))
                 .unwrap()
                 .len(),
@@ -146,7 +146,7 @@ fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
     assert!(sim.execute(A, swap.clone()).is_err());
     assert_eq!(sim.state(), &before);
     link(&mut sim, block, second);
-    let mut query = view(&sim).spatial_queries();
+    let mut query = view(&sim).spatial_queries(Default::default());
     assert!(
         query
             .attack_positions(first, AttackMode::Melee, plot(7))
@@ -240,7 +240,7 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
     let forecast = v.projected_attack(guard, mode, p.inland).unwrap().forecast;
     assert!(forecast.wall_damage > 0);
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .ordered(ram, p.inland, MovePolicy::PREVIEW)
             .is_none()
     );

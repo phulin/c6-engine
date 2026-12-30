@@ -34,7 +34,7 @@ fn newly_detected_guard_interrupts_movement_but_leaves_an_attack() {
             (unit, guard, row)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(v.is_visible(to));
         assert!(v.visible_field_target(to).is_none());
         assert!(q.route(unit, to).is_some());
@@ -65,7 +65,7 @@ fn newly_detected_guard_interrupts_movement_but_leaves_an_attack() {
             Some(combat::CombatTarget::Unit(guard))
         );
         assert!(v.can_attack(unit, AttackMode::Melee, to));
-        let mut q = v.spatial_queries_with_scratch(scratch);
+        let mut q = v.spatial_queries(scratch);
         assert!(q.in_enemy_zone_of_control(unit));
         assert!(q.next_turn_danger()[mid.index()] > 0);
         assert!(q.reach(unit, 1).is_empty());
@@ -93,7 +93,7 @@ fn observed_control_stops_travel_and_allows_a_same_turn_attack_move() {
     });
     let mut q = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .spatial_queries();
+        .spatial_queries(Default::default());
     let a = q.reach(unit, 1).iter().find(|a| a.plot == mid).unwrap();
     assert!(a.remaining.is_zero());
     assert_eq!(a.unit_remaining, Some(MovementPoints::ONE));
@@ -160,7 +160,8 @@ fn killing_the_last_controller_releases_the_formation_even_after_restore() {
             assert!(
                 !PlayerView::from_simulator(&sim, A)
                     .unwrap()
-                    .legal_step_moves(unit)
+                    .iter_legal_step_moves(unit)
+                    .collect::<Vec<_>>()
                     .is_empty()
             );
         }
@@ -194,7 +195,10 @@ fn naval_controller_clears_on_activation_without_leaving_sight() {
     }
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.own_unit(ship).unwrap().moved_into_zoc);
-    assert!(v.spatial_queries().in_enemy_zone_of_control(ship));
+    assert!(
+        v.spatial_queries(Default::default())
+            .in_enemy_zone_of_control(ship)
+    );
     assert!(v.can_step(ship, from));
 }
 
@@ -269,7 +273,7 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
             (ship, enemy, hidden, row)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(
             v.visible_field_target(to),
             Some(combat::CombatTarget::Unit(enemy))
@@ -321,7 +325,7 @@ fn a_visible_passenger_does_not_reveal_a_stronger_raider_until_contact() {
         v.visible_target(AttackMode::Ranged, to),
         Some(combat::CombatTarget::Unit(passenger))
     );
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(!q.route(ship, mid).unwrap()[0].remaining.is_zero());
     let mut rt = SimRuntime::rebuild(sim.state());
     let plan = route(

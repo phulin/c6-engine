@@ -78,7 +78,7 @@ fn overlapping_archer_reach_contributes_once_and_defensible_home_is_safe() {
         spawn(w, A, UnitKind::Warrior, 2);
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     let mut values = q.observed_influence();
     assert_eq!(
         values[plot(9).index()],
@@ -298,7 +298,8 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(
-            view.spatial_queries().observed_influence()[plot(14).index()],
+            view.spatial_queries(Default::default())
+                .observed_influence()[plot(14).index()],
             if formation == MilitaryFormation::Corps {
                 35
             } else {
@@ -460,7 +461,7 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
             ) = cmd
                 && unit == reserve
             {
-                let mut q = v.spatial_queries();
+                let mut q = v.spatial_queries(Default::default());
                 let options = q
                     .planning_reach(reserve)
                     .iter()
@@ -563,7 +564,7 @@ fn naval_camp_patrol_bids_on_the_first_unknown_coast_only() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.is_discovered(plot(12)) && !v.is_discovered(plot(13)));
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(q.planning_reach(ship).iter().all(|a| a.plot != plot(13)));
         let mut expected = vec![plot(11), plot(12)];
         if coast {

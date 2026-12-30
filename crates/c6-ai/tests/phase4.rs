@@ -164,7 +164,10 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
         view.legal_dispositions(city).collect::<Vec<_>>(),
         [Choice::Keep]
     );
-    assert_eq!(view.obligations(), sim.obligations(A));
+    assert_eq!(
+        view.iter_obligations().collect::<Vec<_>>(),
+        sim.obligations(A)
+    );
     assert_eq!(
         sim.trace_decision(A, Command::EndTurn),
         Err(CommandError::PendingObligation(Obligation::ResolveCapture(
@@ -707,7 +710,7 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
             found(w, A, 2)
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        let candidates = view.producible_items(city);
+        let candidates = view.iter_producible_items(city).collect::<Vec<_>>();
         assert_eq!(candidates.contains(&Unit(unique)), unlocked);
         for def in &r.units {
             let item = Unit(def.kind);

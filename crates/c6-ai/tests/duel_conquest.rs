@@ -84,7 +84,7 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
                     Command::Progression(ProgressionOrder::ChooseCivic { civic })
                 }
                 Obligation::ChooseProduction(city) => {
-                    let items = v.producible_items(city);
+                    let items = v.iter_producible_items(city).collect::<Vec<_>>();
                     let archers = v
                         .owned_units()
                         .filter(|(_, u)| u.kind == UnitKind::Archer)
@@ -314,7 +314,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
         );
         return;
     }
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let mut goals = v.neighbors(target).to_vec();
     if u.kind == UnitKind::Archer {
         goals = goals

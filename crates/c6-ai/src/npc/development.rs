@@ -114,7 +114,7 @@ impl Research<'_> {
     #[cfg(test)]
     pub(crate) fn new(v: &PlayerView<'_>) -> Self {
         Self {
-            rates: v.income_q8(),
+            rates: v.income_and_production().0,
             costs: None,
         }
     }

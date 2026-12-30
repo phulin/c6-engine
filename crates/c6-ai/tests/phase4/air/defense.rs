@@ -59,7 +59,8 @@ fn independent_patrol_and_battery_exchange_in_rng_order() {
     assert_eq!(forecast.defender_damage, 48);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        view.legal_attacks(plane)
+        view.iter_legal_attacks(plane)
+            .collect::<Vec<_>>()
             .into_iter()
             .find(|p| p.target_plot == plot(6))
             .unwrap()
@@ -191,7 +192,8 @@ fn fighter_targets_patrol_but_bomber_resolves_location_and_neither_targets_civil
                 (30, 30)
             );
             assert!(
-                view.legal_attacks(plane)
+                view.iter_legal_attacks(plane)
+                    .collect::<Vec<_>>()
                     .iter()
                     .any(|p| p.target == plan.target)
             );
@@ -253,7 +255,8 @@ fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(
-        view.legal_attacks(plane)
+        view.iter_legal_attacks(plane)
+            .collect::<Vec<_>>()
             .iter()
             .any(|p| p.target_plot == plot(9))
     );

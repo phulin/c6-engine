@@ -79,7 +79,10 @@ fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually()
         let to = plot(4 + i as u32);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(!view.can_escort(id, ship));
-        let step = view.spatial_queries().route(id, to).unwrap()[0];
+        let step = view
+            .spatial_queries(Default::default())
+            .route(id, to)
+            .unwrap()[0];
         assert_eq!(step.remaining, MovementPoints::from_whole(4 - i as u32));
         assert_eq!(step.embarked, id != ship);
         sim.execute(
@@ -197,7 +200,10 @@ fn cavalry_protects_its_entire_group_from_zone_of_control() {
     for id in [rider, ram, worker] {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.spatial_queries().route(id, plot(6)).unwrap()[0].remaining,
+            view.spatial_queries(Default::default())
+                .route(id, plot(6))
+                .unwrap()[0]
+                .remaining,
             MovementPoints::ONE
         );
     }
@@ -251,7 +257,7 @@ fn ordinary_shore_leaves_ship_behind_and_changes_the_captain_of_a_saved_order() 
     for id in members {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.can_step(id, plot(4)));
-        let mut nav = v.spatial_queries();
+        let mut nav = v.spatial_queries(Default::default());
         let path = nav.route(id, plot(5)).unwrap();
         assert_eq!(
             path.iter()
@@ -341,7 +347,7 @@ fn a_landing_cannot_leave_the_naval_member_on_a_transit_only_stack() {
     w.set_terrain(plot(2), Terrain::Mountain, false);
     let game = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&game, A).unwrap();
-    let mut nav = view.spatial_queries();
+    let mut nav = view.spatial_queries(Default::default());
     assert!(nav.route(ship, plot(5)).is_none());
 }
 
@@ -363,7 +369,7 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
     let mut game = Simulator::from_snapshot(state);
     {
         let view = PlayerView::from_simulator(&game, A).unwrap();
-        let mut nav = view.spatial_queries();
+        let mut nav = view.spatial_queries(Default::default());
         for id in [ship, soldier, ram, admiral] {
             assert!(view.can_step(id, plot(4)));
             assert!(nav.route(id, plot(4)).is_some());
@@ -418,7 +424,11 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         for id in [guard, charge] {
             assert!(v.can_step(id, plot(8)));
-            assert!(v.spatial_queries().route(id, plot(8)).is_some());
+            assert!(
+                v.spatial_queries(Default::default())
+                    .route(id, plot(8))
+                    .is_some()
+            );
         }
         sim.execute(
             A,
@@ -648,7 +658,10 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
                 .unwrap()
                 .cost;
             assert_eq!(cost, MovementPoints::from_whole(whole));
-            let step = v.spatial_queries().route(id, plot(5)).unwrap()[0];
+            let step = v
+                .spatial_queries(Default::default())
+                .route(id, plot(5))
+                .unwrap()[0];
             assert_eq!(
                 step.remaining,
                 MovementPoints::from_whole((if shares { 4 } else { 2 }) - whole)

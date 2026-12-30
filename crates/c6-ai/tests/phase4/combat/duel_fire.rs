@@ -35,7 +35,7 @@ fn ready(sim: &Simulator, gun: UnitId, mode: AttackMode, target: PlotId, expecte
     );
     assert_eq!(v.attack_experience(gun, mode, target).is_some(), expected);
     assert_eq!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .attack_origins(gun, mode, target, 1)
             .contains(&from),
         expected
@@ -76,7 +76,7 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            v.spatial_queries()
+            v.spatial_queries(Default::default())
                 .attack_origins(gun, Bombard, plot(7), 1)
                 .contains(&plot(5)),
             expected
@@ -146,10 +146,11 @@ fn duel_expert_marksman_cannot_move_between_shots_by_changing_escorts() {
     ready(&sim, a, Ranged, to, true);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     for id in [a, b] {
-        assert!(v.legal_step_moves(id).is_empty());
+        assert!(v.iter_legal_step_moves(id).next().is_none());
     }
     assert_eq!(
-        v.spatial_queries().attack_origins(a, Ranged, to, 1),
+        v.spatial_queries(Default::default())
+            .attack_origins(a, Ranged, to, 1),
         &[from]
     );
     replay(&mut sim, fire(a, Ranged, to));
@@ -224,7 +225,7 @@ fn hidden_generals_do_not_expand_projected_counters_or_next_turn_danger() {
             v.forecast_return(target, gun).unwrap().attacker_strength,
             18 + 5 * i32::from(visible)
         );
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert_eq!(q.danger()[plot(4).index()], u16::from(visible));
         assert_eq!(q.next_turn_danger()[plot(4).index()], u16::from(visible));
     }
@@ -252,12 +253,15 @@ fn entering_command_range_enables_the_projected_shot_and_its_danger() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!v.can_attack_after_moving(gun));
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .attack_origins(gun, Bombard, plot(7), 1)
             .contains(&plot(5))
     );
     let enemy = PlayerView::from_simulator(&sim, B).unwrap();
-    assert_eq!(enemy.spatial_queries().danger()[plot(7).index()], 1);
+    assert_eq!(
+        enemy.spatial_queries(Default::default()).danger()[plot(7).index()],
+        1
+    );
     replay(&mut sim, step(gun, plot(5)));
     ready(&sim, gun, Bombard, plot(7), true);
     replay(&mut sim, fire(gun, Bombard, plot(7)));
@@ -337,14 +341,14 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
         ready(&sim, gun, Bombard, plot(6), false);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            v.spatial_queries()
+            v.spatial_queries(Default::default())
                 .attack_origins(gun, Bombard, plot(6), 1)
                 .contains(&plot(5)),
             can_fire
         );
         let enemy = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(
-            enemy.spatial_queries().danger()[plot(6).index()],
+            enemy.spatial_queries(Default::default()).danger()[plot(6).index()],
             u16::from(can_fire)
         );
         replay(&mut sim, step(gun, plot(5)));
@@ -376,7 +380,7 @@ fn partial_placement_does_not_grant_a_distant_linked_generals_bonus_until_the_gr
         .forecast
         .attacker_strength;
     assert!(
-        v.spatial_queries()
+        v.spatial_queries(Default::default())
             .attack_origins(gun, Bombard, plot(7), 1)
             .contains(&plot(6))
     );
@@ -418,7 +422,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.own_unit(gun).unwrap().attacks_remaining, 1);
     assert_eq!(v.own_unit(worker), Some(&before));
-    assert!(v.legal_step_moves(worker).is_empty());
+    assert!(v.iter_legal_step_moves(worker).next().is_none());
     assert!(v.can_queue_range_attack(gun, to));
     ready(&sim, gun, Ranged, to, true);
     replay(&mut sim, fire(gun, Ranged, to));

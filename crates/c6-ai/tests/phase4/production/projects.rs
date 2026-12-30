@@ -18,7 +18,11 @@ fn project(
         extra(w, city);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(view.producible_items(city).contains(&Project(def.kind)));
+    assert!(
+        view.iter_producible_items(city)
+            .collect::<Vec<_>>()
+            .contains(&Project(def.kind))
+    );
     set(&mut sim, city, Project(def.kind));
     (sim, city, def.kind)
 }

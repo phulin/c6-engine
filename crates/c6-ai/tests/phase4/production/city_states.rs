@@ -79,7 +79,7 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
             Some(20000)
         );
         assert_eq!(v.production_cost(city, builder), Some(5000));
-        let (_, outputs) = v.research_and_production();
+        let (_, outputs) = v.income_and_production();
         let forecast = outputs[0];
         let rate = i64::from(forecast.yields().production) * 64 / 25;
         for (item, multiplier) in [
@@ -224,7 +224,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let (_, forecasts) = v.research_and_production();
+        let (_, forecasts) = v.income_and_production();
         let forecast = forecasts[0];
         let base = i64::from(forecast.yields().production) * 64 / 25;
         assert!(base > 0);

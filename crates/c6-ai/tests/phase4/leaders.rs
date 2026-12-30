@@ -149,7 +149,8 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let sim = Simulator::from_snapshot(state);
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(city);
+        .iter_producible_items(city)
+        .collect::<Vec<_>>();
     assert!(items.contains(&Unit(legion)) && !items.contains(&Unit(UnitKind::Swordsman)));
     assert!(!items.contains(&Unit(UnitKind::Warrior)));
     let plan = economy::actions::prepare_upgrade(rules, sim.state(), A, warrior).unwrap();

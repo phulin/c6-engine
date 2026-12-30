@@ -15,7 +15,7 @@ fn view(sim: &Simulator, player: PlayerId) -> PlayerView<'_> {
 struct Seat(HeuristicPolicy);
 impl Policy for Seat {
     fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut c6_core::Rng) -> Command {
-        if v.actor() == B && v.obligations().is_empty() {
+        if v.actor() == B && v.iter_obligations().next().is_none() {
             if v.incoming_mission(A).is_some() {
                 return Command::Diplomacy(AnswerMission {
                     sender: A,

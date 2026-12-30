@@ -193,7 +193,11 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
         let order = project(Some(new));
         assert!(economy::can_produce(r, sim.state(), city, project(Some(old))).is_err());
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(view.producible_items(city).contains(&order));
+        assert!(
+            view.iter_producible_items(city)
+                .collect::<Vec<_>>()
+                .contains(&order)
+        );
         set(&mut sim, city, order);
         assert_eq!(credit(&mut sim, city, cost - 100), None);
         assert!(sim.state().cities().get(city).unwrap().has_building(old));
@@ -322,7 +326,8 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         });
         let available = PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .producible_items(city);
+            .iter_producible_items(city)
+            .collect::<Vec<_>>();
         for target in [
             BuildingKind::CoalPowerPlant,
             BuildingKind::OilPowerPlant,

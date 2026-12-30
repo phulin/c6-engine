@@ -136,7 +136,7 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
 
     // Fog of war: Player 0 must not see foreign units on non-visible plots.
     let view = PlayerView::from_simulator(&sim, p0).unwrap();
-    for u in view.visible_foreign_units() {
+    for u in view.iter_visible_foreign_units().collect::<Vec<_>>() {
         assert!(view.is_visible(u.plot));
     }
 }

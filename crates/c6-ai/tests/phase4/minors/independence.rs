@@ -457,7 +457,7 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
         if let Command::Movement(MovementOrder::MoveUnit { unit: id, to }) = cmd {
             assert_eq!(id, unit);
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             let choices = q
                 .planning_reach(unit)
                 .iter()

@@ -39,7 +39,7 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
         if let Some(charge) = worker {
             replay(&mut sim, Escort { guard, charge });
         }
-        let mut q = view(&sim).spatial_queries();
+        let mut q = view(&sim).spatial_queries(Default::default());
         let route = q.route(guard, p.inland).unwrap();
         assert_eq!(route[0].plot, p.beach);
         assert!(!route[0].can_stop);
@@ -94,7 +94,7 @@ fn embarkation_prices_the_departure_domain_and_locks_in_the_arrival_domain() {
             unit
         });
         let to = if landing { p.beach } else { p.sea };
-        let mut q = view(&sim).spatial_queries();
+        let mut q = view(&sim).spatial_queries(Default::default());
         let path = q.ordered(unit, to, MovePolicy::MOVE).unwrap();
         assert_eq!(path[0].remaining.is_zero(), landing);
         let at = q.reach(unit, 1).iter().find(|a| a.plot == to).unwrap();

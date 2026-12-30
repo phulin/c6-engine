@@ -100,7 +100,7 @@ fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defense
         let u = v.own_unit(a).unwrap();
         assert!(sim.state().units().get(b).is_none());
         assert_eq!((u.plot, u.fortified_turns, u.xp), (plot(8), turns, 15));
-        assert!(u.can_promote() && v.legal_promotions(a).is_empty());
+        assert!(u.can_promote() && v.iter_legal_promotions(a).next().is_none());
         assert!(!v.can_attack(a, Melee, plot(8)));
         assert_eq!(u.attacks_remaining, 0);
     }
@@ -135,7 +135,8 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .legal_promotions(a)
+                .iter_legal_promotions(a)
+                .collect::<Vec<_>>()
                 .contains(&PromotionKind::Battlecry)
         );
         sim.execute(A, cmd.clone()).unwrap();
@@ -199,7 +200,8 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.own_unit(primary).unwrap().hp, 61);
     assert!(
-        v.legal_promotions(primary)
+        v.iter_legal_promotions(primary)
+            .collect::<Vec<_>>()
             .contains(&PromotionKind::Battlecry)
     );
 }

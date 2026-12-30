@@ -380,7 +380,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         return manage(city, c.locked_plots[0]);
     }
     match v.iter_obligations().next() {
-        Some(Obligation::ChooseTech) if v.available_techs().contains(&TechKind::Pottery) => {
+        Some(Obligation::ChooseTech)
+            if v.iter_available_techs()
+                .collect::<Vec<_>>()
+                .contains(&TechKind::Pottery) =>
+        {
             Command::Progression(ProgressionOrder::ChooseTech {
                 tech: TechKind::Pottery,
             })

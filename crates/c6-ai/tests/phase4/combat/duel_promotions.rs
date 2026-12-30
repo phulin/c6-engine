@@ -333,7 +333,8 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .legal_promotions(a)
+                .iter_legal_promotions(a)
+                .collect::<Vec<_>>()
                 .is_empty()
         );
         let pending = sim
@@ -505,8 +506,17 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
         });
         let select = promotion(path[3]);
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
-        assert!(v.legal_promotions(id).contains(&select), "{key}");
-        assert!(!v.legal_promotions(id).contains(&promotion(path[2])));
+        assert!(
+            v.iter_legal_promotions(id)
+                .collect::<Vec<_>>()
+                .contains(&select),
+            "{key}"
+        );
+        assert!(
+            !v.iter_legal_promotions(id)
+                .collect::<Vec<_>>()
+                .contains(&promotion(path[2]))
+        );
         let gold = v.player().gold;
         let cmd = Command::Unit(UnitOrder::PromoteUnit {
             unit: id,

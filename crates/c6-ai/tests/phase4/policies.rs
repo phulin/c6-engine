@@ -461,8 +461,18 @@ fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
             spawn(w, B, band, 4)
         });
         let v = PlayerView::from_simulator(&sim, B).unwrap();
-        assert_eq!(v.legal_step_moves(unit).contains(&plot(3)), !block);
-        assert_eq!(v.spatial_queries().route(unit, plot(3)).is_some(), !block);
+        assert_eq!(
+            v.iter_legal_step_moves(unit)
+                .collect::<Vec<_>>()
+                .contains(&plot(3)),
+            !block
+        );
+        assert_eq!(
+            v.spatial_queries(Default::default())
+                .route(unit, plot(3))
+                .is_some(),
+            !block
+        );
     }
 }
 
@@ -544,8 +554,8 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         .filter(|(_, u)| u.kind == band)
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
-    let limited = v.legal_promotions(units[0]);
-    let all = v.legal_promotions(units[1]);
+    let limited = v.iter_legal_promotions(units[0]).collect::<Vec<_>>();
+    let all = v.iter_legal_promotions(units[1]).collect::<Vec<_>>();
     assert_eq!(limited.len(), 3);
     assert_eq!(all.len(), 12);
     let promote = |promotion| {

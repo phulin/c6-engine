@@ -198,7 +198,7 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         )
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let items = view.producible_items(city);
+    let items = view.iter_producible_items(city).collect::<Vec<_>>();
     assert!(
         items.contains(&ProductionItem::Unit(immortal()))
             && !items.contains(&ProductionItem::Unit(UnitKind::Swordsman))

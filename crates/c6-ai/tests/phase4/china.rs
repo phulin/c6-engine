@@ -61,7 +61,8 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .producible_items(city)
+            .iter_producible_items(city)
+            .collect::<Vec<_>>()
             .contains(&item)
     );
     start(&mut sim, city, item);

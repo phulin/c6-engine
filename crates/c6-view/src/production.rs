@@ -99,10 +99,6 @@ impl<'a> PlayerView<'a> {
         economy::religious_purchase(self.rules(), self.world.state(), self.actor, city, unit)
     }
 
-    pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
-        self.iter_producible_items(city).collect()
-    }
-
     /// Repairs, trainable units and constructible buildings, in menu order.
     pub fn iter_city_construction(
         &self,
@@ -626,13 +622,6 @@ impl<'a> PlayerView<'a> {
                 || self.can_train_naval(city))
     }
 
-    /// Read research rates and recurring outputs in one budget pass,
-    /// preserving the order of owned cities.
-    pub fn research_and_production(&self) -> (Yields, Vec<ProductionForecast<'_>>) {
-        let (rates, cities) = self.income_and_production();
-        (rates.research(), cities)
-    }
-
     /// Gross Q8 rates before paying upkeep, with the same city forecasts.
     pub fn income_and_production(&self) -> (economy::IncomeQ8, Vec<ProductionForecast<'_>>) {
         let mut cities = Vec::with_capacity(self.player.cities.len());
@@ -660,18 +649,6 @@ impl<'a> PlayerView<'a> {
     pub fn production_turns(&self, city: CityId, item: ProductionItem) -> Option<i32> {
         let c = self.production_city(city, item)?;
         economy::forecast_turns(self.rules(), self.world.state(), c, item, 0)
-    }
-
-    /// Unit construction forecast including a prospective production bonus.
-    pub fn unit_turns_with_bonus(
-        &self,
-        city: CityId,
-        unit: c6_core::UnitKind,
-        percent: u8,
-    ) -> Option<i32> {
-        let item = ProductionItem::Unit(unit);
-        let c = self.production_city(city, item)?;
-        economy::forecast_turns(self.rules(), self.world.state(), c, item, percent)
     }
 
     /// Cost in hundredths of production for an item that can start now.

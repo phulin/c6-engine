@@ -308,7 +308,7 @@ fn only_the_active_tribal_scout_gets_terrain_aware_counts_at_known_stops() {
     let count = |sim: &Simulator| {
         let view = PlayerView::from_simulator(sim, C).unwrap();
         let mut score = None;
-        view.spatial_queries()
+        view.spatial_queries(Default::default())
             .barbarian_scout_outlooks(scout, |p, new, _, _| {
                 assert!(view.is_discovered(p));
                 assert_ne!(p, plot(9));
@@ -330,7 +330,7 @@ fn only_the_active_tribal_scout_gets_terrain_aware_counts_at_known_stops() {
     });
     PlayerView::from_simulator(&major, A)
         .unwrap()
-        .spatial_queries()
+        .spatial_queries(Default::default())
         .barbarian_scout_outlooks(unit, |_, _, _, _| panic!("major got a tribal forecast"));
 }
 
@@ -376,7 +376,7 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut tied = vec![];
-    view.spatial_queries()
+    view.spatial_queries(Default::default())
         .barbarian_scout_outlooks(scout, |p, new, _, _| {
             if p == cell(13, 1) || p == cell(14, 3) {
                 tied.push((p, new));
@@ -408,7 +408,11 @@ fn second_pass_keeps_activation_influence_after_sighting_and_reload() {
         if x == 12 {
             let view = PlayerView::from_simulator(&sim, C).unwrap();
             assert!(view.is_visible(plot(13)));
-            assert!(view.spatial_queries().observed_influence()[plot(x).index()] > 0);
+            assert!(
+                view.spatial_queries(Default::default())
+                    .observed_influence()[plot(x).index()]
+                    > 0
+            );
             ai = NpcDriver::from_state(
                 bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
             );
@@ -458,7 +462,7 @@ fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
         );
         let danger = PlayerView::from_simulator(&sim, C)
             .unwrap()
-            .spatial_queries()
+            .spatial_queries(Default::default())
             .observed_influence();
         assert_ne!(danger[plot(10).index()], 0);
         sim.execute(C, cmd).unwrap();

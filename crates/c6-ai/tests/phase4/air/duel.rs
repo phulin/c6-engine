@@ -289,7 +289,8 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
         );
         assert!(f.from_interceptor > 0 && f.from_anti_air > 0 && f.to_interceptor > 0);
         assert_eq!(
-            v.legal_attacks(bomber)
+            v.iter_legal_attacks(bomber)
+                .collect::<Vec<_>>()
                 .into_iter()
                 .find(|o| o.target_plot == plot)
                 .unwrap()

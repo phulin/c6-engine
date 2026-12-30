@@ -74,7 +74,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let mut sim = Simulator::from_snapshot(state);
         {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let mut q = v.spatial_queries();
+            let mut q = v.spatial_queries(Default::default());
             for (id, _) in v.owned_units() {
                 for target in [PlotId::new(59), PlotId::new(107)] {
                     let entries =

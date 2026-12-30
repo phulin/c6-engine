@@ -304,7 +304,7 @@ fn coastal_radius_includes_target_one_beyond_last_second_turn_stop() {
         spawn(w, C, ship("privateer"), 18)
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let stop = q
         .reach(unit, 2)
         .iter()
@@ -366,9 +366,9 @@ fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
     let mut scratch = Default::default();
     let mut check = |sim: &Simulator, actor| {
         let v = PlayerView::from_simulator(sim, actor).unwrap();
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(&mut scratch));
+        let mut q = v.spatial_queries(std::mem::take(&mut scratch));
         if actor == C {
-            let mut cold = v.spatial_queries();
+            let mut cold = v.spatial_queries(Default::default());
             assert_eq!(q.step_bound(unit, 1), cold.step_bound(unit, 1));
         }
         scratch = q.into_scratch(None);
@@ -430,7 +430,7 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
     let snapshot = bincode::serialize(sim.state()).unwrap();
     let mut restored = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let legal = view.available_techs();
+    let legal = view.iter_available_techs().collect::<Vec<_>>();
     let mut driver = NpcDriver::new();
     let mut log = vec![];
     let decision = driver.decide_from_view(&view, Some(&mut log));

@@ -57,7 +57,7 @@ fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.production_turns(city, item), Some(1));
-    assert_eq!(v.research_and_production().1[0].turns(item), Some(1));
+    assert_eq!(v.income_and_production().1[0].turns(item), Some(1));
     let state = settle(&sim, city);
     let c = state.cities().get(city).unwrap();
     assert!(c.queue.is_empty());

@@ -224,7 +224,7 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
     // Regional goals remain private. Check the whole reachable prefix of
     // the westbound route, including the end of the first movement budget.
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = view.spatial_queries();
+    let mut q = view.spatial_queries(Default::default());
     assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(8)));
     assert!(q.take_path_to(scout, plot(4)).is_none());
 }
@@ -326,7 +326,7 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
     });
     let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert!(q.can_reach_ring_with_moves(unit, plot(3), 2));
     assert!(q.expedition_advance(tribe).is_none());
     assert!(sim.validate(C, &advance).is_err());
@@ -356,7 +356,7 @@ fn naval_staging_uses_remembered_city_and_water_domains_without_uncovering_land(
         tribe
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let q = v.spatial_queries();
+    let q = v.spatial_queries(Default::default());
     assert!(q.observed_naval_terrain(plot(3)));
     assert!(q.observed_naval_terrain(plot(4)));
     assert!(!q.observed_naval_terrain(plot(2)));
@@ -555,7 +555,7 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
     let restored = resume(sim.snapshot());
     let run = |sim: &Simulator| {
         let v = PlayerView::from_simulator(sim, C).unwrap();
-        let mut q = v.spatial_queries();
+        let mut q = v.spatial_queries(Default::default());
         assert!(v.has_observed_region(plot(3)));
         assert!(!v.has_observed_region(plot(2)));
         assert!(q.observed_stop(unit, plot(2)).is_none());
@@ -628,7 +628,7 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(!v.is_visible(plot(4)));
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let stop = q.observed_stop(unit, plot(4)).unwrap();
     assert!(!v.allows_deployment_station(&stop));
     assert!(v.allows_deployment_station(&q.observed_stop(scout, plot(4)).unwrap()));
@@ -653,7 +653,7 @@ fn first_turn_exposure_checks_refill_edge_and_leaves_normal_routes_intact() {
         unit
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     let mut influence = vec![0; v.plot_count()];
     for x in [4, 5, 6] {
         influence.fill(0);
@@ -714,7 +714,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
         },
     );
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let mut q = v.spatial_queries();
+    let mut q = v.spatial_queries(Default::default());
     assert_eq!(
         v.deployment_region(q.observed_stop(unit, plot(14)).unwrap()),
         Some(DeploymentRegion::Same)

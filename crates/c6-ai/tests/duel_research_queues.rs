@@ -51,7 +51,12 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         }),
     )
     .unwrap();
-    assert!(view(&sim).obligations().contains(&Obligation::ChooseTech));
+    assert!(
+        view(&sim)
+            .iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseTech)
+    );
     sim.execute(
         A,
         tech(
@@ -78,10 +83,16 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         ),
     )
     .unwrap();
-    assert!(!view(&sim).available_techs().contains(&TechKind::Writing));
     assert!(
         !view(&sim)
-            .available_civics()
+            .iter_available_techs()
+            .collect::<Vec<_>>()
+            .contains(&TechKind::Writing)
+    );
+    assert!(
+        !view(&sim)
+            .iter_available_civics()
+            .collect::<Vec<_>>()
             .contains(&CivicKind::EarlyEmpire)
     );
     let mut replay = Simulator::from_snapshot(
@@ -127,16 +138,34 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
         CivicKind::StateWorkforce,
         CivicKind::PoliticalPhilosophy
     ]));
-    assert!(!v.obligations().contains(&Obligation::ChooseTech));
-    assert!(!v.obligations().contains(&Obligation::ChooseCivic));
+    assert!(
+        !v.iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseTech)
+    );
+    assert!(
+        !v.iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseCivic)
+    );
     for cmd in [
         tech(Exclusive, Path(vec![])),
         civic(Exclusive, Path(vec![])),
     ] {
         sim.execute(A, cmd).unwrap();
     }
-    assert!(view(&sim).obligations().contains(&Obligation::ChooseTech));
-    assert!(view(&sim).obligations().contains(&Obligation::ChooseCivic));
+    assert!(
+        view(&sim)
+            .iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseTech)
+    );
+    assert!(
+        view(&sim)
+            .iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseCivic)
+    );
 }
 
 #[test]
@@ -343,7 +372,15 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let v = view(&live);
     assert!(v.tech_queue().eq([TechKind::Pottery]));
     assert!(v.civic_queue().eq([CivicKind::ForeignTrade]));
-    assert!(!v.obligations().contains(&Obligation::ChooseTech));
-    assert!(!v.obligations().contains(&Obligation::ChooseCivic));
+    assert!(
+        !v.iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseTech)
+    );
+    assert!(
+        !v.iter_obligations()
+            .collect::<Vec<_>>()
+            .contains(&Obligation::ChooseCivic)
+    );
     assert!(v.player().science_overflow > 0 && v.player().culture_overflow > 0);
 }

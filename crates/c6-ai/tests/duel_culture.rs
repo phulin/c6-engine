@@ -73,7 +73,8 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             }
             Obligation::ChooseProduction(city) => {
                 let item = v
-                    .producible_items(city)
+                    .iter_producible_items(city)
+                    .collect::<Vec<_>>()
                     .into_iter()
                     .min_by_key(|&item| match item {
                         RepairDistrict(_) | RepairBuilding(_) => 0,

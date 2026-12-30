@@ -206,7 +206,7 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     assert_eq!(v.player().gold, 50_000 - cost);
     assert!(v.own_unit(units[0]).is_none());
     assert!(v.owned_units().any(|(_, u)| u.kind == kind));
-    assert!(v.can_upgrade_unit(units[1]));
+    assert!(v.upgrade_quote(units[1]).is_some());
     let bytes = serde_json::to_vec(driver.state()).unwrap();
     let mut restored = NpcDriver::from_state(serde_json::from_slice(&bytes).unwrap());
     let after = next(&sim, &mut restored);
@@ -692,7 +692,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
         let repair = ProductionItem::RepairDistrict(d.id);
         assert!(view.production_cost(city, repair).is_some());
         assert_eq!(
-            view.research_and_production().1[0]
+            view.income_and_production().1[0]
                 .district_capacity()
                 .available(),
             0
@@ -927,7 +927,8 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
     assert!(
         PlayerView::from_simulator(&sim, C)
             .unwrap()
-            .can_upgrade_unit(ready)
+            .upgrade_quote(ready)
+            .is_some()
     );
     let command = next(&sim, &mut driver);
     assert_eq!(command, next(&sim, &mut copy));

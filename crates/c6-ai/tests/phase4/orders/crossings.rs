@@ -96,7 +96,7 @@ fn rail_tunnel_transit_wakes_the_stack_and_clears_the_escort_order() {
         (guard, charge)
     });
     replay(&mut sim, Sleep { unit: charge });
-    let mut q = view(&sim).spatial_queries();
+    let mut q = view(&sim).spatial_queries(Default::default());
     let path = q.route(guard, plot(9)).unwrap();
     assert!(path[0].tunnel && !path[0].can_stop);
     assert_eq!(path[1].remaining, Mp::ONE + Mp::HALF);
@@ -140,7 +140,7 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
         let left = Mp::from_whole(4) - plan.cost;
         assert_eq!(
             view(&sim)
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .reach(unit, 1)
                 .iter()
                 .find(|a| a.plot == plot(5))
@@ -183,7 +183,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
         let remaining = if landing { Mp::ZERO } else { Mp::ONE };
         assert_eq!(
             view(&sim)
-                .spatial_queries()
+                .spatial_queries(Default::default())
                 .ordered(unit, to, MovePolicy::MOVE)
                 .unwrap()[0]
                 .remaining,
@@ -212,7 +212,7 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
         });
         unit
     });
-    let mut q = view(&sim).spatial_queries();
+    let mut q = view(&sim).spatial_queries(Default::default());
     let route = q.route(unit, plot(6)).unwrap();
     assert_eq!(route[0].exit_cost, Mp::from_whole(2));
     assert_eq!(route[1].remaining, Mp::ZERO);
@@ -226,7 +226,7 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     );
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.plot, u.movement), (plot(6), Mp::ZERO));
-    let mut q = view(&sim).spatial_queries();
+    let mut q = view(&sim).spatial_queries(Default::default());
     let fresh = q.ordered(unit, plot(8), MovePolicy::MOVE).unwrap();
     assert_eq!(fresh[0].turn, 1);
 }

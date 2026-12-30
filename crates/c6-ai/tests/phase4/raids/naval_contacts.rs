@@ -82,10 +82,11 @@ fn naval_contact_requires_exactly_one_tick_and_at_most_two_hexes() {
         let (sim, ship, _) = pursuit(age, last);
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let mut count = 0;
-        v.spatial_queries().naval_contacts(ship, |c| {
-            assert_eq!((c.plot, c.origin, c.turn), (plot(7), plot(8), 1));
-            count += 1;
-        });
+        v.spatial_queries(Default::default())
+            .naval_contacts(ship, |c| {
+                assert_eq!((c.plot, c.origin, c.turn), (plot(7), plot(8), 1));
+                count += 1;
+            });
         assert_eq!(count, expected, "age {age}, prior x {last}");
     }
 }
@@ -100,7 +101,7 @@ fn naval_explorer_spends_the_last_point_staging_for_a_second_turn_attack() {
     let mut sim = resume(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let mut positions = vec![];
-    v.spatial_queries()
+    v.spatial_queries(Default::default())
         .naval_contacts(ship, |c| positions.push((c.origin, c.turn)));
     assert_eq!(positions, [(plot(8), 2)]);
     let mut ai = NpcDriver::new();

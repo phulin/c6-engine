@@ -134,7 +134,7 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
     );
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.can_name_unit(unit));
-    assert!(v.legal_promotions(unit).is_empty());
+    assert!(v.iter_legal_promotions(unit).next().is_none());
     replay(
         &mut sim,
         Command::Unit(UnitOrder::NameUnit {

@@ -54,7 +54,8 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
     let city = sim.state().players().get(A).unwrap().capital;
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(city);
+        .iter_producible_items(city)
+        .collect::<Vec<_>>();
     assert!(items.contains(&ProductionItem::Unit(k)));
     assert!(!items.contains(&ProductionItem::Unit(UnitKind::Warrior)));
     let b = r
@@ -93,7 +94,8 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
     });
     let items = PlayerView::from_simulator(&sim, A)
         .unwrap()
-        .producible_items(city);
+        .iter_producible_items(city)
+        .collect::<Vec<_>>();
     assert!(items.contains(&Building(b)) && !items.contains(&Building(BuildingKind::Arena)));
 }
 

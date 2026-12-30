@@ -194,7 +194,7 @@ fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
     let v = view(&sim, A);
     assert!(!v.is_visible(plot(12)));
     assert_eq!(v.city_yields(host), c6_core::Yields::ZERO);
-    assert!(v.visible_foreign_cities().is_empty());
+    assert!(v.iter_visible_foreign_cities().next().is_none());
     assert_eq!(
         v.city_intelligence(host).unwrap().production.unwrap().kind,
         ProductionType::Unit(UnitKind::Warrior, MilitaryFormation::Single)

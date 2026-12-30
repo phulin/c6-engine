@@ -85,12 +85,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     crate::npc::homeland::observe(&view, &mut memory, true);
     assert!(memory.iter().any(|s| s.unit == enemy));
     let contracts = Contracts::default();
-    let military = Effects::new(
-        &view,
-        &memory,
-        &contracts,
-        &view.research_and_production().1,
-    );
+    let military = Effects::new(&view, &memory, &contracts, &view.income_and_production().1);
     // Each selected modifier contributes once. The civic preview has no
     // extra per-government copy of the active government rows.
     for (gov, amount) in [
@@ -157,12 +152,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     for s in &mut memory {
         s.age = 11;
     }
-    let later = Effects::new(
-        &view,
-        &memory,
-        &contracts,
-        &view.research_and_production().1,
-    );
+    let later = Effects::new(&view, &memory, &contracts, &view.income_and_production().1);
     assert_eq!(later.policy(&[discipline], 50), 0);
     assert_eq!(later.policy(&[strength(Predicate::Always)], 50), 10 * ONE);
 }
@@ -217,7 +207,7 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         p.highest_melee_strength = 1;
         let rt = SimRuntime::rebuild(w.state());
         let view = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), me).unwrap();
-        let effects = Effects::new(&view, &[], &contracts, &view.research_and_production().1);
+        let effects = Effects::new(&view, &[], &contracts, &view.income_and_production().1);
         assert_eq!(effects.policy(policy, 50) > 0, positive, "{era:?} {unlock}");
     }
 }

@@ -341,7 +341,8 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             let mut branch = checkpoint(&sim);
             let v = view(&branch);
             let f = v
-                .legal_attacks(id)
+                .iter_legal_attacks(id)
+                .collect::<Vec<_>>()
                 .into_iter()
                 .find(|a| a.target_plot == plot)
                 .unwrap();
