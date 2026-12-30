@@ -280,7 +280,14 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     });
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    let before = w.state().players().get(ROME).unwrap().ages.era_score;
+    let before = w
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .ages
+        .quest_scores
+        .total();
     w.runtime_mut().collect_notices_for(ROME);
     capture(&mut w, city, ROME);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -317,7 +324,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         })
         .count();
     assert_eq!(
-        s.players().get(ROME).unwrap().ages.era_score - before,
+        s.players().get(ROME).unwrap().ages.quest_scores.total() - before,
         (inspirations + 2) as u32
     );
 }

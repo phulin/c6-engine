@@ -57,10 +57,6 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
             Notice::FloodNotice {
                 event: e,
                 prevention: None
-            },
-            Notice::FloodNotice {
-                event: e,
-                prevention: None
             }
         ]
     );

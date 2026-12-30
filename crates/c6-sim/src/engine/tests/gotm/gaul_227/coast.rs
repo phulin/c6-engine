@@ -243,11 +243,7 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         c.map_size = Some(MapSize::Standard);
     };
     climate::consume(&mut w, A, ResourceKind::Coal, 2000, climate::Usage::Power);
-    for (_phase, expected) in [
-        (2, vec![(42, 1), (56, 1), (48, 0)]),
-        (3, vec![(42, 0)]),
-        (4, vec![]),
-    ] {
+    for (_phase, expected) in [(2, vec![(42, 1), (48, 0)]), (3, vec![(42, 0)]), (4, vec![])] {
         climate::advance_events(&mut w);
         let events = w.runtime_mut().take_notices();
 

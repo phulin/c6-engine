@@ -153,7 +153,7 @@ fn gotm_222_strategic_balances() {
     power::military_upkeep(&mut w, a);
     crate::economy::power::refresh_demand(&mut w, a);
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
-    w.runtime_mut().changes = Default::default();
+    w.runtime_mut().collect_notices_for(a);
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert!(events.is_empty());
@@ -300,7 +300,7 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     p.power_fuel.push((ResourceKind::Coal, 4));
     p.extracted_resources
         .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
-    w.runtime_mut().changes = Default::default();
+    w.runtime_mut().collect_notices_for(a);
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert_eq!(
@@ -311,7 +311,7 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
     let p = w.player_mut(a).unwrap();
     p.extracted_resources[0].1 = 12;
     p.extracted_resources[1].1 = 4;
-    w.runtime_mut().changes = Default::default();
+    w.runtime_mut().collect_notices_for(a);
     stockpile::check_notifications(&mut w, a);
     let events = w.runtime().notices();
     assert!(events.is_empty());

@@ -91,7 +91,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     p.civic_progress[civic.index()] = 6800;
     p.set_culture_overflow(101);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;
-    let (sim, events) = activate_qin(s);
+    let (sim, _) = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.culture_overflow, 101 + rate);
     assert!(p.current_civic.is_none() && p.policy_unlocked_this_turn);
