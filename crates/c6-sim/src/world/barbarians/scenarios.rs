@@ -360,6 +360,7 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.set_tribe_boldness(ID, 10);
+    w.reset_tribe_queue_check(ID);
     w.add_tribe_delivered_report(
         ID,
         crate::state::ScoutReport {

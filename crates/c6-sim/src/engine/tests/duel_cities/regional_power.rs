@@ -84,7 +84,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         w.add_city_building(remote, k);
     }
     promote(&mut w, remote, Promotion::Industrialist);
-    w.set_first_governor_site_turns(CHINA, 1);
+    let governor=Promotion::Industrialist.governor(); w.set_governor_site_turns(CHINA, governor, governor.turns_to_establish()-1);
     let sea = w
         .state()
         .board()

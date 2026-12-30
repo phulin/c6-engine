@@ -264,7 +264,7 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
         let mut s = sim.snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.remove_city_religion_pressure(city, qin, i32::MAX);
+        w.remove_city_pressure_q8(city, qin, i32::MAX);
         if invested {
             w.set_city_order_fraction(city, 0, 25);
         };

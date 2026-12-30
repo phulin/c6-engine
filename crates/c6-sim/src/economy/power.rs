@@ -590,3 +590,23 @@ pub(crate) fn dispatch(
     }
     deliveries
 }
+impl Load {
+    fn serve(&mut self, output: u16, remaining: &mut i32, extra: &mut u16) {
+        if self.project || self.demand == self.supplied {
+            return;
+        }
+        let reused = (*extra).min(self.demand - self.supplied);
+        *extra -= reused;
+        self.supplied += reused;
+        if self.demand == self.supplied || *remaining == 0 {
+            return;
+        }
+        let missing = u32::from(self.demand - self.supplied);
+        let rate = u32::from(output) + u32::from(self.industrialist);
+        let units = missing.div_ceil(rate).min(*remaining as u32);
+        *remaining -= units as i32;
+        let generated = units * rate;
+        self.supplied += generated.min(missing) as u16;
+        *extra = generated.saturating_sub(missing) as u16;
+    }
+}

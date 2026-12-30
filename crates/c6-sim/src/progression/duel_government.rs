@@ -83,7 +83,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     w.set_current_tech(QIN, Some(TechKind::Construction));
     w.set_science_overflow(QIN, 100_000);
     w.set_current_civic(QIN, Some(civic));
-    w.set_civic_progress_precise(QIN, civic.index(), 6800);
+    w.set_civic_progress(QIN, civic.index(), 6800);
     w.set_culture_overflow(QIN, 101);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;
     let sim = activate_qin(s);
