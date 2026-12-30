@@ -16,8 +16,6 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let other = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -39,26 +37,10 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
             v.discovered.insert(p.index());
         });
     }
-    let mut events = Vec::new();
     *w.gameplay_rng() = StockRng::from_seed(7);
     let e = crate::disasters::resolve_at(&mut w, flood(Severity::Major), 0);
-    events.extend(w.runtime_mut().take_notices());
     assert!(!e.mitigated);
     assert_eq!(w.state().rng().gameplay.call_count(), 12);
-    assert_eq!(
-        events,
-        [
-            Notice::FloodAvoided {
-                plot: a,
-                owner: actor,
-                severity: Severity::Major
-            },
-            Notice::FloodNotice {
-                event: e,
-                prevention: None
-            }
-        ]
-    );
 }
 
 #[test]
@@ -100,8 +82,6 @@ fn gotm_228_lena_protection_and_wadi_population() {
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let lena = PlayerId::new(4);
     let wadi = PlayerId::new(1);
     for (index, start) in [1422, 3441].into_iter().enumerate() {
@@ -136,18 +116,12 @@ fn gotm_228_lena_protection_and_wadi_population() {
             x.below(100) < event.casualties
         })
         .unwrap();
-    let mut events = Vec::new();
     w.update_player_sight(wadi, |v, _, _| {
         v.discovered.insert(3356);
     });
     let hit = crate::disasters::resolve_at(&mut w, event, 1);
-    events.extend(w.runtime_mut().take_notices());
     assert_eq!(hit.population_lost, row["pop"]);
     assert_eq!(w.state().cities().get(city).unwrap().population, 9);
-    assert!(events.contains(&Notice::FloodNotice {
-        event: hit,
-        prevention: None
-    }));
     let center = PlotId::new(1339);
     let bath = PlotId::new(1255);
     let city =
@@ -182,18 +156,12 @@ fn gotm_228_lena_protection_and_wadi_population() {
                     == num(&row["gains"])
             })
             .unwrap();
-        events.clear();
         let e = crate::disasters::resolve_at(&mut w, flood(severity), 0);
-        events.extend(w.runtime_mut().take_notices());
         assert_eq!(e.mitigated, row["protected"]);
         assert_eq!(e.fertility_added, row["gains"]);
         assert_eq!(e.tiles_damaged, row["tiles"]);
         assert_eq!(e.population_lost, row["pop"]);
         assert_eq!(w.state().rng().gameplay.call_count(), 30);
-        assert!(events.contains(&Notice::FloodNotice {
-            event: e,
-            prevention: Some(bath)
-        }));
         assert_eq!(
             economy::plot_yields(r, w.state(), center, Some(lena)).faith,
             faith

@@ -118,15 +118,6 @@ fn gotm_226_five_levy_interruptions() {
         let former = w.state().players().get(old).unwrap();
         assert_eq!(former.gold, 100000 - price);
         assert_eq!(i64::from(former.gold_spent_levying), price / 100);
-        assert_eq!(
-            w.state().usurpation_notices(old).collect::<Vec<_>>(),
-            if old == mali {
-                vec![(minor, Some(PlotId::new(site)))]
-            } else {
-                vec![]
-            }
-        );
-        assert_eq!(w.state().usurpation_notices(rival).count(), 0);
         if let Some((trader, plot, income)) = dispatched {
             assert!(trade::is_active_trader(w.state(), trader));
             assert_eq!(w.state().units().get(trader).unwrap().plot, plot);

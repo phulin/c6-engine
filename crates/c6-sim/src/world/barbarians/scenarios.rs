@@ -670,13 +670,10 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
             p.remembered.fill(old);
         });
     }
-    log.collect_notices_for(major);
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
-    let events = log.take_notices();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
-    assert_eq!(events, [Notice::NewBarbarianCamp { plot }]);
     let recipient = s.players().get(major).unwrap();
     assert!(!recipient.visible.contains(plot.index()));
     let notified = RememberedPlot {

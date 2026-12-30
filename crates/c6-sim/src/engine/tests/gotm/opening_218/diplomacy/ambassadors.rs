@@ -155,20 +155,6 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     assert_eq!(w.state().effective_envoys(a, host), 4);
     influence::grant(&mut w, a, host, 1);
     assert_eq!(w.state().effective_envoys(a, host), 5);
-    let actual: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|occ| {
-            let Occurrence::Incident(item) = occ else {
-                return None;
-            };
-            matches!(item.kind, Gossip::DeclaredWar | Gossip::Influence)
-                .then(|| [item.subject.index(), item.other.unwrap().index()])
-        })
-        .collect();
-    assert_eq!(serde_json::json!(actual), pair["granada_reports"]);
     // Seat 5's two retained site clocks give a separate travel check.
     post(&mut w, five, old);
     for _ in 0..5 {

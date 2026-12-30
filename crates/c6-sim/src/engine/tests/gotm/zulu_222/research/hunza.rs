@@ -265,28 +265,6 @@ fn begin_archive(w: &mut WorldMut<'_>) {
     );
 }
 
-fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {
-    use crate::state::intelligence::Occurrence;
-    s.intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|item| match *item {
-            Occurrence::EraChanged {
-                turn,
-                subject,
-                old,
-                new,
-            } if subject == player => Some(serde_json::json!([
-                turn,
-                subject.index(),
-                old.map(|e| e as u8),
-                new as u8
-            ])),
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
 fn ancient_conversion_has_one_initial_era_after_reload() {
     let r = stock_rules();
@@ -304,11 +282,7 @@ fn ancient_conversion_has_one_initial_era_after_reload() {
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let owner = s.city_at_plot(site).unwrap().1.owner;
     progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
-    assert_eq!(
-        era_signals(&s, owner),
-        [serde_json::json!([80, 3, null, 0])]
-    );
-    assert!(s.intelligence().reports(PlayerId::new(0)).is_empty());
+    assert_eq!(s.players().get(owner).unwrap().era, c6_rules::Era::Ancient);
 }
 
 #[test]
@@ -377,9 +351,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
         world::barbarians::activate(&mut s.world_with_rules(r, &mut context), barb);
         let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
         assert_eq!(s.players().get(owner).unwrap().era, start);
-        assert_eq!(era_signals(&s, owner), expected[..1]);
         progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
-        assert_eq!(era_signals(&s, owner), expected);
     }
     let mut s = opening(&pair, Leader::Shaka);
     let mut w = s.world_mut(&mut context);
@@ -424,14 +396,6 @@ fn gotm_222_seven_initial_eras_and_shaka() {
             progression::activate_era(&mut w, actor);
         }
     }
-    assert_eq!(
-        era_signals(&s, actor),
-        ledger
-            .iter()
-            .filter(|x| x[1] == 0)
-            .cloned()
-            .collect::<Vec<_>>()
-    );
 }
 
 #[test]

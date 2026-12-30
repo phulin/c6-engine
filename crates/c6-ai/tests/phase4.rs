@@ -7,8 +7,8 @@ use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_sim::{
-    CaptureDisposition as Choice, Command, CommandError, Notice, Obligation, Observation,
-    SimRuntime, Simulator, economy, lifecycle,
+    CaptureDisposition as Choice, Command, CommandError, Obligation, Observation, SimRuntime,
+    Simulator, economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_view::PlayerView;

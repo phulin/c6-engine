@@ -4,7 +4,7 @@ use super::*;
 use crate::state::{
     diplomacy::{CitySettlement, WarCause},
     great_people::Past,
-    intelligence::{Contact, Gossip},
+    intelligence::Contact,
     works::Venue,
 };
 use crate::{
@@ -337,15 +337,6 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
             economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(hydro.kind));
         }
         economy::power::settle(&mut w, ROME);
-        assert_eq!(
-            w.state()
-                .intelligence()
-                .pending
-                .iter()
-                .filter(|g| g.subject == ROME && g.kind == Gossip::Power(city))
-                .count(),
-            1
-        );
         w.pillage_building(city, hydro.kind);
         ownership::transfer(&mut w, city, CHINA, 100);
         assert!(!w.state().cities().get(city).unwrap().ever_generated_power);

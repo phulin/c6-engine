@@ -8,7 +8,7 @@ fn assign(governor: GovernorKind, city: CityId) -> Command {
     Command::Progression(ProgressionOrder::AssignGovernor { governor, city })
 }
 
-fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<Notice>) {
+fn activate(mut state: GameState, actor: PlayerId) -> Simulator {
     let previous = if actor == ROME {
         state
             .players()
@@ -42,18 +42,11 @@ fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<Notice>) {
         .unwrap();
     }
     let mut resumed = loaded(sim.state());
-    let events = sim
-        .execute_with_notices(previous, Command::EndTurn)
-        .unwrap();
-    assert_eq!(
-        resumed
-            .execute_with_notices(previous, Command::EndTurn)
-            .unwrap(),
-        events
-    );
+    let events = sim.execute(previous, Command::EndTurn).unwrap();
+    assert_eq!(resumed.execute(previous, Command::EndTurn).unwrap(), events);
     assert_eq!(sim.state(), resumed.state());
     assert_eq!(sim.state().active_player(), actor);
-    (sim, events)
+    sim
 }
 
 #[test]
@@ -98,7 +91,7 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         )
         .income
         .culture;
-        let (sim, _) = activate(state, actor);
+        let sim = activate(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         assert!(p.is_established(Pingala));
         assert_eq!(p.science_overflow_precise(), before.science * TICK);
@@ -157,7 +150,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         );
         let before = economy::treasury::budget(r, &state, actor, |_, _| {});
         let production = economy::city_yields(r, &state, home).production;
-        let (mut sim, _) = activate(state, actor);
+        let mut sim = activate(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(p.science_overflow_precise(), before.total.science * TICK);
         assert_eq!(sim.state().effective_envoys(actor, minor), 3);
@@ -267,12 +260,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     *w.gameplay_rng() = seed(215, 2);
     let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
     let balance = state.players().get(CHINA).unwrap().gold_precise();
-    let (sim, events) = activate(state, CHINA);
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Notice::SpyMissionResolved { .. }))
-    );
+    let sim = activate(state, CHINA);
     let s = sim.state();
     let p = s.players().get(CHINA).unwrap();
     assert_eq!(p.gold_precise(), balance + before.net_precise());
@@ -318,7 +306,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
     w.player_mut(CHINA).unwrap().techs.insert(tech.index());
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::StealTechBoost))
         .unwrap();
     sim.execute(
@@ -340,7 +328,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         .unwrap()
         .set_tech_progress_precise(tech.index(), cost - TICK);
     assert_eq!(spies::best_boost(r, w.state(), ROME, CHINA), Some(tech));
-    let (sim, _) = activate(state, ROME);
+    let sim = activate(state, ROME);
     assert!(
         agent(sim.state(), ROME, 0)
             .station
@@ -375,7 +363,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
         let order = assign(Victor, city);
         assert!(loaded(w.state()).validate(actor, &order).is_err());
-        let (mut sim, _events) = activate(state, actor);
+        let mut sim = activate(state, actor);
 
         sim.execute(actor, order).unwrap();
         let mut state = sim.snapshot();
@@ -393,7 +381,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
             crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
             city,
         );
-        let (sim, _) = activate(state, actor);
+        let sim = activate(state, actor);
         assert!(
             sim.state()
                 .players()
@@ -437,7 +425,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     let campus = w.state().board().district(plot).unwrap();
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (arrived, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let arrived = resolve(sim.state(), end(sim.state(), 0), 0);
     let mut state = arrived.snapshot();
     state.world_mut(&mut context).set_active_player(CHINA);
     let mut sim = loaded(&state);
@@ -457,7 +445,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     let mut sim = loaded(&state);
     sim.execute(ROME, operate(0, Mission::FomentUnrest))
         .unwrap();
-    let (caught, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let caught = resolve(sim.state(), end(sim.state(), 0), 0);
     assert_eq!(agent(caught.state(), CHINA, 1).choices.count(), 3);
     assert_eq!(agent(caught.state(), CHINA, 0).choices.count(), 0);
     assert_eq!(
@@ -557,13 +545,13 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
         sim.execute(ROME, Command::Movement(MovementOrder::SkipUnit { unit }))
             .unwrap();
     }
-    let (sim, _) = activate(sim.snapshot(), CHINA);
+    let sim = activate(sim.snapshot(), CHINA);
     assert_eq!(sim.state().units().get(ready).unwrap().hp, 60);
     assert_eq!(
         sim.state().units().get(ready).unwrap().standing_order,
         StandingOrder::Skip
     );
-    let (sim, _) = activate(sim.snapshot(), ROME);
+    let sim = activate(sim.snapshot(), ROME);
     let unit = |id| sim.state().units().get(id).unwrap();
     assert_eq!(unit(spent).hp, 60);
     assert!(unit(ready).hp > 60 && unit(sentry).hp > 60);
@@ -628,7 +616,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
             name: None,
         });
     };
-    let (sim, _) = activate(state, ROME);
+    let sim = activate(state, ROME);
     let state = sim.state();
     let report = state
         .climate()
@@ -702,7 +690,7 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
             [ResourceKind::Iron.index()]
     };
     assert_eq!(amount(&state), 4);
-    let (mut sim, _events) = activate(state, CHINA);
+    let mut sim = activate(state, CHINA);
 
     assert_eq!(
         sim.state()

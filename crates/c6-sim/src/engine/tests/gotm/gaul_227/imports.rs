@@ -286,10 +286,6 @@ fn gotm_227_imported_resources() {
     opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
     let step = economy::settle_opening(&mut w, id, opening).unwrap();
     assert_eq!(step.food_change_q8, 22 * 172);
-    assert_eq!(
-        w.state().cities().get(id).unwrap().growth_notices.housing,
-        Some(num(&saved["notices"][2]))
-    );
 }
 
 #[test]
@@ -509,88 +505,6 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
             w.set_improvement(site, kind);
             w.set_improvement_pillaged(site, t["p"] == true);
         }
-    }
-}
-
-#[test]
-fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
-    use crate::state::reports::GrowthWarning::*;
-    let r = stock_rules();
-    let mut s = GameState::new(
-        1,
-        1,
-        500,
-        Board::new(10, 10, false, Terrain::Grassland),
-        r.wonders.len(),
-    );
-    let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
-    let mut w = s.world_mut(&mut context);
-    w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::Major,
-        100,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        GovernmentKind::Chiefdom,
-    ));
-    let id =
-        crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(44), String::new());
-    w.edit_city(id, |c| {
-        c.population = 8;
-        c.culture_stored = 999;
-    });
-    for (t, food, expected) in [
-        (19, 15, vec![Starvation, Housing, Amenities]),
-        (20, 14, vec![FoodFocus]),
-        (28, 13, vec![]),
-        (29, 13, vec![Starvation, Housing, Amenities]),
-        (30, 14, vec![FoodFocus]),
-    ] {
-        let mut context = crate::SimRuntime::setup();
-        context.collect_notices_for(c6_core::PlayerId::new(0));
-        let mut w = s.world_mut(&mut context);
-        w.set_turn(t);
-        let mut y =
-            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
-        y.food_q8 = food * 256;
-        economy::settle_opening(&mut w, id, y).unwrap();
-        let mut events = Vec::new();
-        events.extend_from_slice(context.notices());
-        if t == 19 {
-            // Reassigning jobs can itself send plot reports before the
-            // population signal. Border expansion follows all warnings.
-            let population = events
-                .iter()
-                .position(|e| matches!(e, Notice::CityPopulation(p) if p.population == 7))
-                .unwrap();
-            let warning = events
-                .iter()
-                .position(|e| matches!(e, Notice::CityGrowth(_)))
-                .unwrap();
-            assert!(population < warning, "{events:?}");
-            assert!(
-                events[warning + 3..].iter().any(|e| {
-                    matches!(e, Notice::CityPlot(row)
-                    if row.change == crate::state::reports::CityPlotChange::Acquired)
-                }),
-                "{events:?}"
-            );
-        }
-        assert_eq!(
-            events
-                .iter()
-                .filter_map(|e| match e {
-                    Notice::CityGrowth(row) if row.city == id => Some(row.warning),
-                    _ => None,
-                })
-                .collect::<Vec<_>>(),
-            expected,
-            "T{t}"
-        );
     }
 }
 

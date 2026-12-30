@@ -98,15 +98,14 @@ fn settlers(w: &mut WorldMut<'_>) {
     }
 }
 
-fn round(sim: &mut Simulator) -> Vec<Notice> {
+fn round(sim: &mut Simulator) {
     let turn = sim.state().turn();
     loop {
-        let report = sim
-            .execute_with_notices(sim.state().active_player(), Command::EndTurn)
+        sim.execute(sim.state().active_player(), Command::EndTurn)
             .unwrap();
         assert_ne!(sim.state().phase(), c6_sim::state::Phase::Finished);
         if sim.state().turn() != turn {
-            return report;
+            return;
         }
     }
 }
@@ -183,9 +182,9 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
         sim.state().players().get(A).unwrap().active_policies,
         [card]
     );
-    let mut events = round(&mut sim);
+    round(&mut sim);
 
-    events.extend(super::congress::finish(&mut sim));
+    super::congress::finish(&mut sim);
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.ages.age, Age::Normal);
     assert!(p.active_policies.is_empty());

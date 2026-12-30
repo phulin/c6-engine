@@ -634,7 +634,7 @@ pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool
 
 #[test]
 fn caguana_first_envoy_reports_only_the_two_token_tie() {
-    use crate::state::intelligence::{Contact, Gossip, Occurrence};
+    use crate::state::intelligence::{Contact, Gossip};
     let r = stock_rules();
     let mut s = GameState::new(
         1,
@@ -665,7 +665,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
         actor,
         Contact {
             since: 1,
-            level: 0,
+            level: Gossip::Influence.level(),
             source: None,
             citizen: None,
         },
@@ -687,18 +687,17 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
         let mut case = s.clone();
         caguana(&mut case.world_mut(&mut context), actor, true, rival);
         let intel = case.intelligence();
-        let reports = intel
-            .occurrences()
-            .iter()
-            .filter(|item| {
-                matches!(item, Occurrence::Incident(i)
-                if i.turn == 51 && i.subject == actor
+        assert_eq!(
+            intel
+                .candidates
+                .iter()
+                .filter(|i| i.turn == 51
+                    && i.subject == actor
                     && i.other == Some(PlayerId::new(11))
                     && i.kind == Gossip::Influence)
-            })
-            .count();
-        assert_eq!(reports, count);
-        assert!(intel.pending.is_empty());
+                .count(),
+            count
+        );
     }
 }
 
@@ -757,28 +756,7 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
     );
     assert_eq!(sim.state(), &before);
     add.push(card(1, serfdom));
-    let report = sim.execute_with_notices(actor, edit(add)).unwrap();
-    let events: Vec<_> = report
-        .into_iter()
-        .filter_map(|e| match e {
-            crate::Notice::Government { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        events,
-        [
-            PolicyCleared(PolicyKind::UrbanPlanning),
-            PolicyEnacted(serfdom),
-            PolicyCleared(PolicyKind::Colonization),
-            PolicyEnacted(PolicyKind::UrbanPlanning),
-            PolicyCleared(serfdom),
-            PolicyEnacted(PolicyKind::Colonization),
-            PolicyCleared(PolicyKind::UrbanPlanning),
-            PolicyEnacted(serfdom),
-            PoliciesChanged
-        ]
-    );
+    sim.execute(actor, edit(add)).unwrap();
     let p = sim.state().players().get(actor).unwrap();
     assert_eq!(p.active_policies, [PolicyKind::Colonization, serfdom]);
     assert_eq!(p.policies_enacted(), 3);

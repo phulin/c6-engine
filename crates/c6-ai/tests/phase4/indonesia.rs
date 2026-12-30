@@ -611,37 +611,25 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
         });
         let scout = spawn(w, B, UnitKind::Scout, 17);
         w.edit_unit(scout, |u| u.xp = 15);
-        for id in [scout, ships[1], ships[0], ships[1]] {
-            w.check_promotion_notification(id);
-        }
+
         ships
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(sim.world().promotion_notice(A).eq([second, first]));
     assert!(view.iter_legal_promotions(first).next().is_none());
-    assert!(sim.world().promotion_notice(B).next().is_none());
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.remove_unit(second);
-    assert!(w.state().promotion_notice(A).eq([first]));
     sim = Simulator::from_snapshot(state);
-    let dismiss = Command::Unit(UnitOrder::DismissPromotionNotice);
-    sim.execute(A, dismiss.clone()).unwrap();
-    assert!(sim.validate(A, &dismiss).is_err());
+
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    w.check_promotion_notification(first);
-    assert!(w.state().promotion_notice(A).next().is_none());
     assert!(w.state().units().get(first).unwrap().can_promote());
     w.edit_unit(first, |u| {
         u.level = 1;
         u.xp = 45;
     });
-    w.check_promotion_notification(first);
-    assert!(w.state().promotion_notice(A).eq([first]));
     w.transfer_unit(first, B);
-    assert!(w.state().promotion_notice(A).next().is_none());
 }
 
 #[test]
@@ -669,20 +657,14 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         }
         let old = spawn(w, A, unit("quadrireme"), 4);
         w.edit_unit(old, |u| u.xp = 15);
-        w.check_promotion_notification(old);
         (old, spawn(w, A, jong, 5))
     });
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    assert!(w.state().promotion_notice(A).eq([old]));
     let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
     assert_eq!(plan.next_kind, jong);
     let new = economy::actions::apply_upgrade(&mut w, A, plan);
-    assert!(w.state().promotion_notice(A).next().is_none());
-    w.check_promotion_notification(new);
-    assert!(w.state().promotion_notice(A).eq([new]));
-    w.dismiss_promotion_notice(A);
     w.edit_unit(new, |u| u.movement = MovementPoints::ONE);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
@@ -693,9 +675,4 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         }),
     )
     .unwrap();
-    let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut context);
-    assert!(w.state().promotion_notice(A).next().is_none());
-    w.check_promotion_notification(new);
-    assert!(w.state().promotion_notice(A).eq([new]));
 }

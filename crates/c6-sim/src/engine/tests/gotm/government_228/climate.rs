@@ -327,21 +327,16 @@ fn gotm_228_drought_traversal_and_expiry() {
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let rows = d["climate"]["droughts"].as_array().unwrap();
-    let mut events = Vec::new();
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
         w.set_turn(turn);
         crate::disasters::resume_weather(&mut w);
-        events.extend(w.runtime_mut().take_notices());
         for row in rows.iter().filter(|row| row["turn"] == turn) {
             // Condition on the recorded start. Intervening clearing and
             // farm builds outside America are missing from the graph.
             let center = PlotId::new(num(&row["plots"][0]));
             let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
             crate::disasters::start_weather_at(&mut w, event, center);
-            events.extend(w.runtime_mut().take_notices());
             let ds = &w.state().climate().disasters;
             let last = ds.droughts.last().unwrap();
             assert_eq!(ds.history[last.history].end_turn, row["end"]);
@@ -357,7 +352,6 @@ fn gotm_228_drought_traversal_and_expiry() {
             assert_eq!(drought.active, turn < num(&rows[drought.history]["end"]));
         }
     }
-    assert_eq!(events.len(), 12);
 }
 
 #[test]

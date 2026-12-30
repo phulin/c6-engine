@@ -6,8 +6,8 @@ use c6_core::{MovementPoints, UnitId};
 
 fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
     let mut restored = replay(sim);
-    let report = sim.execute_with_notices(actor, order.clone()).unwrap();
-    assert_eq!(report, restored.execute_with_notices(actor, order).unwrap());
+    let report = sim.execute(actor, order.clone()).unwrap();
+    assert_eq!(report, restored.execute(actor, order).unwrap());
     assert_eq!(sim.state, restored.state);
 }
 
@@ -204,7 +204,6 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     assert_eq!(scout.plot, next);
     assert!(scout.can_promote() && !scout.movement.is_zero());
     assert_eq!(scout.standing_order, StandingOrder::AutomateExploration);
-    assert!(sim.state().promotion_notice(ROME).next().is_none());
     let previous = sim
         .state
         .players()
@@ -217,7 +216,6 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     let scout = sim.state.units().get(unit).unwrap();
     assert_eq!(scout.plot, next);
     assert_eq!(scout.standing_order, StandingOrder::None);
-    assert!(sim.state().promotion_notice(ROME).eq([unit]));
 }
 
 #[test]

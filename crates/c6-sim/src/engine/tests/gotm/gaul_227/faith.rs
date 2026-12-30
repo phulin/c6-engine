@@ -307,7 +307,7 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 }
 
 #[test]
-fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
+fn sixth_conversion_grants_inspiration_once() {
     let r = stock_rules();
     let mut s = GameState::new(
         1,
@@ -317,7 +317,6 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         r.wonders.len(),
     );
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(PlayerId::new(1));
     let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
@@ -353,32 +352,16 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         a.dedications
             .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
     });
-    let mut conversion = crate::SimRuntime::setup();
-    let mut copy = s.clone();
-    conversion.collect_notices_for(b);
-    let mut w = s.world_mut(&mut conversion);
+    let before = w.state().players().get(A).unwrap().civic_boosts.clone();
     religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 100));
-    religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 1));
-    let mut founder = crate::SimRuntime::setup();
-    founder.collect_notices_for(A);
-    religion::benefits::change(&mut copy.world_mut(&mut founder), target, |c| {
-        c.add_religion_pressure(faith, 100)
-    });
-    assert!(
-        founder
-            .notices()
-            .iter()
-            .any(|e| matches!(e, crate::Notice::ResearchBoosted { .. }))
+    assert_eq!(
+        w.state().cities().get(target).unwrap().majority_religion(),
+        Some(faith)
     );
-    let reports = |d: &crate::SimRuntime| {
-        d.notices()
-            .iter()
-            .filter_map(|ev| match ev {
-                Notice::CityReligion(row) if row.city == target => Some(row.change),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(reports(&context), [Religion(None), Followers]);
-    assert_eq!(reports(&conversion), [Religion(Some(faith)), Followers]);
+    let boosted = w.state().players().get(A).unwrap().civic_boosts.clone();
+    assert_ne!(boosted, before);
+    let score = w.state().players().get(A).unwrap().ages.era_score;
+    religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 1));
+    assert_eq!(w.state().players().get(A).unwrap().ages.era_score, score);
+    assert_eq!(w.state().players().get(A).unwrap().civic_boosts, boosted);
 }

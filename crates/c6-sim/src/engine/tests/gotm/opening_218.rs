@@ -29,8 +29,6 @@ fn gotm_218_opening_through_foreign_trade() {
     let mut state = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_with_rules(r, &mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let capital = &pair["cities"][0];
@@ -162,7 +160,7 @@ fn gotm_218_opening_through_foreign_trade() {
         if let Some(id) = second_city {
             economy::settle_city_activation(&mut w, id);
         }
-        dark::capacity(&mut w, t);
+
         match t {
             37 => order(&mut w, city, ProductionItem::Unit(UnitKind::Trader)),
             33 => {
@@ -413,7 +411,6 @@ fn gotm_218_opening_through_foreign_trade() {
         serde_json::json!([[39, "POLICY_COLONIZATION"], [39, "POLICY_DISCIPLINE"]])
     );
     dark::evidence(&pair);
-    let mut events = Vec::new();
     let second = second_city.unwrap();
     let mut towns = vec![city, second];
     let bologna = bologna.unwrap();
@@ -837,7 +834,7 @@ fn gotm_218_opening_through_foreign_trade() {
                     .contains(TechKind::Masonry.index())
             );
         }
-        dark::capacity(&mut w, t);
+
         if matches!(t, 69 | 70 | 73) {
             dark::training(&mut w, city, second, t);
         }
@@ -876,10 +873,7 @@ fn gotm_218_opening_through_foreign_trade() {
         if (65..=68).contains(&t) {
             artemis::step(&mut w, &pair, city, second, t);
         }
-        events.clear();
-        events.extend(w.runtime_mut().take_notices());
 
-        dark::posts(&events, t, city, second);
         if t == 39 || t == 50 {
             let civic = if t == 39 {
                 CivicKind::EarlyEmpire
@@ -914,8 +908,6 @@ fn gotm_218_opening_through_foreign_trade() {
                 .kind;
             economy::complete_item(&mut w, city, ProductionItem::Building(building));
         }
-        events.clear();
-        events.extend(w.runtime_mut().take_notices());
     }
 }
 mod aquarium;

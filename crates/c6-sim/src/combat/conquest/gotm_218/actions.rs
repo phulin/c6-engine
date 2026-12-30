@@ -3,9 +3,8 @@ use super::*;
 use crate::state::{
     PolicyPlacement, PolicyPosition,
     intelligence::{Contact, Gossip, Source},
-    reports::GovernmentEvent::*,
 };
-use crate::{Command, Notice, ProgressionOrder, Simulator};
+use crate::{Command, ProgressionOrder, Simulator};
 use c6_core::{PolicyKind, UnitKind};
 use c6_rules::{Era, PolicySlotKind::Wildcard};
 
@@ -99,7 +98,7 @@ fn gotm_218_policy_occurrences_follow_command_order() {
             assert_eq!(
                 sim.state()
                     .intelligence()
-                    .reports(OTHER)
+                    .known_gossip(OTHER)
                     .last()
                     .unwrap()
                     .kind,
@@ -117,7 +116,7 @@ fn gotm_218_policy_occurrences_follow_command_order() {
         let reported: Vec<_> = sim
             .state()
             .intelligence()
-            .pending
+            .candidates
             .iter()
             .filter_map(|v| match v.kind {
                 Gossip::Policy(k) => Some(k),
@@ -197,26 +196,11 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     assert!(sim.execute(OWNER, edit(vec![pos, pos])).is_err());
     assert!(sim.execute(OWNER, edit(vec![])).is_err());
     assert_eq!(sim.state(), &before);
-    let report = sim.execute_with_notices(OWNER, edit(vec![pos])).unwrap();
-    let events: Vec<_> = report
-        .into_iter()
-        .filter_map(|e| match e {
-            Notice::Government { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        events,
-        [
-            PolicyCleared(army.kind),
-            PolicyEnacted(army.kind),
-            PoliciesChanged
-        ]
-    );
+    sim.execute(OWNER, edit(vec![pos])).unwrap();
     let p = sim.state().players().get(OWNER).unwrap();
     assert_eq!(p.policies_enacted(), 2);
     assert_eq!(price(sim.state()), reduced);
-    let news = sim.state().intelligence().pending.last().unwrap();
+    let news = sim.state().intelligence().candidates.last().unwrap();
     assert_eq!((news.turn, news.kind), (95, Gossip::Policy(army.kind)));
 }
 
@@ -246,24 +230,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
         add: vec![economic, military],
     });
     let mut sim = Simulator::from_snapshot(s);
-    let result = sim.execute_with_notices(OWNER, command.clone()).unwrap();
-    let events: Vec<_> = result
-        .into_iter()
-        .filter_map(|e| match e {
-            Notice::Government { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        events,
-        [
-            PolicyCleared(ilkum.kind),
-            PolicyCleared(PolicyKind::Discipline),
-            PolicyEnacted(ilkum.kind),
-            PolicyEnacted(PolicyKind::Discipline),
-            PoliciesChanged
-        ]
-    );
+    sim.execute(OWNER, command.clone()).unwrap();
     let p = sim.state().players().get(OWNER).unwrap();
     assert!(p.has_policy_effects(ilkum.kind));
     assert_eq!(p.gold, 100000 - price);

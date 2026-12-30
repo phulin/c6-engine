@@ -1,7 +1,7 @@
 //! Opening scores and the four enacted tiers in 791528.
 use super::*;
 use crate::lifecycle::{ScoreBreakdown, live_score, victory_score};
-use crate::state::{MomentKey, reports::GovernmentEvent};
+use crate::state::MomentKey;
 use c6_core::GovernmentKind;
 
 const US: PlayerId = PlayerId::new(0);
@@ -48,10 +48,7 @@ fn gotm_228_government_moments_and_closing_score() {
     let r = stock_rules();
     let mut state = final_map(&d);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     // Exercise the four tier transitions in isolation on the closing map.
     // The intervening policy choices and government reviews are unknown.
     w.remember_moment(PlayerId::new(3), MomentKey::GovernmentTier(1));
@@ -178,18 +175,6 @@ fn gotm_228_government_moments_and_closing_score() {
     );
     government::can_adopt_government(r, w.state(), US, GovernmentKind::DigitalDemocracy).unwrap();
     government::adopt(&mut w, US, GovernmentKind::DigitalDemocracy);
-    let events = w
-        .runtime_mut()
-        .take_notices()
-        .into_iter()
-        .collect::<Vec<_>>();
-    assert!(
-        matches!(events.as_slice(),[
-        crate::Notice::ResearchBoosted {reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
-        crate::Notice::Government {event:GovernmentEvent::GovernmentChanged(g),..}
-    ] if *k==future && *g==GovernmentKind::DigitalDemocracy),
-        "{events:?}"
-    );
     assert_eq!(w.state().players().get(US).unwrap().ages.era_score, 246);
     let p = w.state().players().get(US).unwrap();
     assert_eq!(

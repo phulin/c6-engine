@@ -112,7 +112,7 @@ pub(crate) fn select(w: &mut WorldMut<'_>) {
         let id = PlayerId::from_index(i);
         let s = w.state();
         let intel = s.intelligence();
-        let prior = intel.knowledge(id).map_or(&[][..], |k| k.gossip.as_slice());
+        let prior = intel.known_gossip(id);
         let best = intel
             .candidates
             .iter()

@@ -28,16 +28,16 @@ fn restored(s: GameState) -> Simulator {
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
 }
 
-fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<Notice>) {
+fn step(sim: &Simulator, turn: u32) -> Simulator {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.set_active_player(B);
     let mut sim = restored(state);
-    let events = sim.execute_with_notices(B, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);
-    (sim, events)
+    sim
 }
 
 fn ballot(kind: Kind, support: bool, votes: u16) -> Command {
@@ -98,7 +98,7 @@ fn positive_member_majority_enrolls_supporters_and_a_tie_rejects_without_resolut
             assert_eq!(p.diplomatic_victory_points, 0);
             assert_eq!(p.diplomatic_favor, favor);
         }
-        let (sim, _events) = step(&sim, 31);
+        let sim = step(&sim, 31);
 
         assert_eq!(sim.state().congress().member(kind, A), yes > no);
         assert!(!sim.state().congress().member(kind, B));
@@ -169,7 +169,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     assert_eq!(project.cost, 200);
     let item = ProductionItem::Project(project.kind);
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
-    let (mut sim, _) = step(&sim, 31);
+    let mut sim = step(&sim, 31);
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
@@ -187,7 +187,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
         w.state().congress().competition(kind).unwrap().score(A),
         Some(50)
     );
-    let (sim, _events) = step(&restored(state), 60);
+    let sim = step(&restored(state), 60);
 
     assert!(!sim.state().congress().member(kind, A));
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
@@ -246,7 +246,7 @@ fn scores(kind: Kind, score_a: i32, score_b: i32) -> Simulator {
                 .push(record(kind, Stage::Active, &[(A, score_a), (B, score_b)]));
         };
     });
-    step(&sim, 60).0
+    step(&sim, 60)
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .congress_mut()
         .next_session = 120;
-    let (sim, _) = step(&restored(state), 118);
+    let sim = step(&restored(state), 118);
     assert_eq!(
         sim.state()
             .congress()
@@ -272,14 +272,14 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
             .stage,
         Stage::Completed
     );
-    let (sim, _) = step(&sim, 119);
+    let sim = step(&sim, 119);
     assert!(
         sim.state()
             .congress()
             .competition(Kind::ClimateAccords)
             .is_none()
     );
-    let (sim, _) = step(&sim, 120);
+    let sim = step(&sim, 120);
     assert_eq!(
         sim.state()
             .congress()
@@ -322,7 +322,7 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
             c.account_mut(B).current = -4;
         };
     });
-    let (sim, _) = step(&sim, 31);
+    let sim = step(&sim, 31);
     let event = sim
         .state()
         .congress()
@@ -330,7 +330,7 @@ fn climate_scoring_uses_changes_in_footprint_and_the_worst_global_increase() {
         .unwrap();
     assert_eq!(event.score(A), Some(54));
     assert_eq!(event.score(B), Some(0));
-    let (sim, _) = step(&sim, 32);
+    let sim = step(&sim, 32);
     assert_eq!(
         sim.state()
             .congress()
@@ -425,7 +425,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         };
         city
     });
-    let (mut sim, _) = step(&sim, 31);
+    let mut sim = step(&sim, 31);
     let project = r
         .projects
         .iter()
@@ -455,7 +455,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
     );
     w.player_mut(A).unwrap().space.space_stage = 4;
     w.edit_city(city, |c| c.orbital_speed = 1);
-    let (sim, _) = step(&restored(state), 60);
+    let sim = step(&restored(state), 60);
     assert_eq!(c6_sim::progression::space::speed(r, sim.state(), A), 4);
     assert_eq!(
         sim.state()
@@ -490,7 +490,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
             .unwrap()
             .score(A)
     };
-    let (sim, _) = step(&sim, 31);
+    let sim = step(&sim, 31);
     assert_eq!(score(&sim), Some(0));
     let mut state = sim.snapshot();
     {
@@ -500,9 +500,9 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
         p.change_diplomatic_favor(-21);
         p.change_diplomatic_favor(10);
     }
-    let (sim, _) = step(&restored(state), 32);
+    let sim = step(&restored(state), 32);
     assert_eq!(score(&sim), Some(31));
-    let (sim, _) = step(&sim, 33);
+    let sim = step(&sim, 33);
     assert_eq!(score(&sim), Some(31));
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(
@@ -583,7 +583,7 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
     });
     let tourism =
         |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(r, s.state(), A);
-    let (sim, _) = step(&sim, 31);
+    let sim = step(&sim, 31);
     assert_eq!(
         sim.state()
             .congress()
@@ -594,7 +594,7 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
     );
     assert_eq!(sim.state().players().get(A).unwrap().capital, home);
     let before = tourism(&sim);
-    let (sim, _) = step(&sim, 60);
+    let sim = step(&sim, 60);
     assert_eq!(tourism(&sim), before + 2);
 }
 
@@ -615,7 +615,7 @@ fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
         assert_eq!(c6_sim::lifecycle::reconcile_defeats(w), vec![C]);
         assert!(!w.state().congress().member(Kind::WorldGames, C));
     });
-    let (sim, _) = step(&sim, 36);
+    let sim = step(&sim, 36);
     let c = sim
         .state()
         .congress()

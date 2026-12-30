@@ -288,8 +288,20 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .ages
         .quest_scores
         .total();
-    w.runtime_mut().collect_notices_for(ROME);
+    let prior = w.state().players().get(ROME).unwrap().civic_boosts.count();
     capture(&mut w, city, ROME);
+    let inspirations = w.state().players().get(ROME).unwrap().civic_boosts.count() - prior;
+    assert_eq!(
+        w.state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .ages
+            .quest_scores
+            .total()
+            - before,
+        inspirations + 2
+    );
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let c = s.cities().get(city).unwrap();
     assert!(!c.has_building(gallery));
@@ -310,23 +322,6 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     );
     // Each inspiration also scores. Only the surviving Amphitheater
     // and Archaeological Museum grant construction awards.
-    let inspirations = context
-        .notices()
-        .iter()
-        .filter(|d| {
-            matches!(
-                d,
-                crate::Notice::ResearchBoosted {
-                    reward: c6_rules::boosts::Reward::Inspiration(_),
-                    ..
-                }
-            )
-        })
-        .count();
-    assert_eq!(
-        s.players().get(ROME).unwrap().ages.quest_scores.total() - before,
-        (inspirations + 2) as u32
-    );
 }
 
 #[test]

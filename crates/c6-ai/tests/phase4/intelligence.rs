@@ -50,14 +50,14 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     assert!(sim.world().intelligence().contact(B, A).is_none());
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
         .unwrap();
-    let news = sim.state().intelligence().reports(A)[0];
+    let news = &sim.state().intelligence().known_gossip(A)[0];
     assert_eq!(
         (news.kind, news.subject, news.other),
         (Gossip::Denounced, Some(B), None)
     );
     assert_eq!(news.contact, contact);
     for p in [B, C] {
-        assert!(sim.state().intelligence().reports(p).is_empty());
+        assert!(sim.state().intelligence().known_gossip(p).is_empty());
     }
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup()).set_met(A, C);
@@ -85,10 +85,10 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     );
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
         .unwrap();
-    assert!(sim.state().intelligence().reports(A).is_empty());
+    assert!(sim.state().intelligence().known_gossip(A).is_empty());
     sim.execute(B, Command::Diplomacy(Order::DeclareWar { target: C }))
         .unwrap();
-    let news = sim.state().intelligence().reports(A);
+    let news = &sim.state().intelligence().known_gossip(A);
     assert_eq!(news.len(), 1);
     assert_eq!(
         (news[0].kind, news[0].subject, news[0].other),
@@ -96,7 +96,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     );
     let mut sim = reload(&sim, B, 1);
     sim.execute(B, Command::EndTurn).unwrap();
-    let news = sim.state().intelligence().reports(A);
+    let news = &sim.state().intelligence().known_gossip(A);
     assert_eq!(news.len(), 2);
     assert_eq!(
         (news[1].kind, news[1].subject, news[1].other),
@@ -153,10 +153,10 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
         }),
     )
     .unwrap();
-    assert!(sim.state().intelligence().reports(A).is_empty());
+    assert!(sim.state().intelligence().known_gossip(A).is_empty());
     let mut sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
-    let news = sim.state().intelligence().reports(A);
+    let news = &sim.state().intelligence().known_gossip(A);
     assert_eq!(news.len(), 1);
     assert_eq!(
         (news[0].kind, news[0].subject, news[0].other),
@@ -237,7 +237,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
 
 #[test]
 fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
-    use c6_sim::espionage::{Order as SpyOrder, Outcome};
+    use c6_sim::espionage::Order as SpyOrder;
     use c6_sim::state::{
         ProductionItem,
         espionage::{Assignment, Mission as Operation, Spy, Station},
@@ -328,28 +328,14 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
             });
         });
         *w.gameplay_rng() = crate::espionage::roll_seed(108..135);
-        w.runtime_mut().collect_notices_for(C);
         c6_sim::espionage::settle(&mut w, C);
-        let events = w.runtime_mut().take_notices();
         if trained {
             let spy = w.state().players().get(C).unwrap().espionage.spies[0].unwrap();
             assert_eq!(spy.choices.count(), if rank == 3 { 0 } else { 3 });
-            assert!(matches!(
-                events.first(),
-                Some(Notice::SpyMissionResolved {
-                    outcome: Outcome::Success,
-                    ..
-                })
-            ));
-        } else {
-            assert!(matches!(
-                events.first(),
-                Some(Notice::SpyEscapeRequired { success: true, .. })
-            ));
         }
         let mut result = reload(&Simulator::from_snapshot(state), A, 1);
         result.execute(A, Command::EndTurn).unwrap();
-        let reports = result.state().intelligence().reports(A);
+        let reports = result.state().intelligence().known_gossip(A);
         let news = reports
             .iter()
             .find(|m| m.kind == Gossip::SabotageProduction)

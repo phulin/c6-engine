@@ -4,7 +4,7 @@ use super::*;
 use c6_core::UnitKind;
 use c6_core::{Direction, PromotionKind};
 use c6_rules::{Feature, Leader, MilitaryFormation, training::Training};
-use c6_sim::state::intelligence::{Contact, Gossip};
+use c6_sim::state::intelligence::Contact;
 use c6_sim::{combat, visibility};
 
 pub(super) fn kind(key: &str) -> UnitKind {
@@ -149,29 +149,7 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
             );
             (id, to)
         });
-        sim.execute(
-            A,
-            Command::Unit(UnitOrder::NameUnit {
-                unit: id,
-                name: "Vigil".into(),
-            }),
-        )
-        .unwrap();
         check_visible(&sim, id, false);
-        assert_eq!(
-            sim.state()
-                .units()
-                .get(id)
-                .filter(|u| u.owner == B
-                    || c6_sim::visibility::sees_unit(
-                        sim.rules(),
-                        sim.state(),
-                        PlayerView::from_simulator(&sim, B).unwrap().player(),
-                        u
-                    ))
-                .and_then(|_| sim.state().unit_name(id)),
-            None
-        );
         let command = fire(id, target);
         let mut replay = restore(sim.state());
         assert_eq!(
@@ -180,20 +158,6 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
         );
         assert_eq!(sim.state(), replay.state());
         check_visible(&sim, id, true);
-        assert_eq!(
-            sim.state()
-                .units()
-                .get(id)
-                .filter(|u| u.owner == B
-                    || c6_sim::visibility::sees_unit(
-                        sim.rules(),
-                        sim.state(),
-                        PlayerView::from_simulator(&sim, B).unwrap().player(),
-                        u
-                    ))
-                .and_then(|_| sim.state().unit_name(id)),
-            Some("Vigil")
-        );
         assert!(!sim.state().units().get(id).unwrap().movement.is_zero());
         if sea {
             assert_eq!(sim.state().units().get(id).unwrap().attacks_remaining, 1);
@@ -307,7 +271,7 @@ fn intelligence(w: &mut WorldMut<'_>) {
 #[test]
 fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level() {
     for sea in [false, true] {
-        let (mut sim, (a, b, k, path)) = duel(|w, [from, middle, _]| {
+        let (mut sim, (a, b, k)) = duel(|w, [from, middle, _]| {
             let k = if sea {
                 UnitKind::Galley
             } else {
@@ -337,7 +301,7 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
                 .civics
                 .insert(c6_core::CivicKind::Nationalism.index());
             intelligence(w);
-            (a, b, k, path)
+            (a, b, k)
         });
         let merge = Command::Unit(UnitOrder::MergeUnits {
             primary: a,
@@ -357,18 +321,6 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
                 .collect::<Vec<_>>()
                 .is_empty()
         );
-        let pending = sim
-            .state()
-            .intelligence()
-            .pending
-            .iter()
-            .filter_map(|i| match i.kind {
-                Gossip::LandPromotion(unit, p) if !sea && unit == k => Some(p),
-                Gossip::NavalPromotion(unit, p) if sea && unit == k => Some(p),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(pending, [promotion(path[1]), promotion(path[2])]);
         assert_eq!(
             visibility::sight_range(sim.rules(), sim.state(), u),
             u32::from(sim.rules().unit(k).sight) + u32::from(sea)
@@ -430,18 +382,6 @@ fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops(
         (25, 2)
     );
     assert!(grants.training.has(Alpine));
-    let pending = sim
-        .state()
-        .intelligence()
-        .pending
-        .iter()
-        .filter_map(|i| match i.kind {
-            Gossip::LandPromotion(k, p) if k == spec => Some(p),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(pending, ["ranger", "sentry", "spyglass"].map(promotion));
-    assert!(pending.iter().all(|&p| u.has_promotion(p)));
 }
 
 // One legal path through each stock military tree. Verify promotion cost

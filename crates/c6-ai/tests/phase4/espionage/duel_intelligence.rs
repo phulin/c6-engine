@@ -216,7 +216,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
             Some(2)
         );
         assert_eq!(view(game, B).player().espionage.missions()[0].target, A);
-        let reports = game.state().intelligence().reports(B);
+        let reports = game.state().intelligence().known_gossip(B);
         assert!(reports.iter().any(
             |n| n.kind == Gossip::LandPromotion(UnitKind::Spy, third) && n.contact == observer
         ));
@@ -337,7 +337,7 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
                 && (135..160).contains(&rng.below(216))
         })
         .unwrap();
-    let (sim, _) = advance(state, 15);
+    let sim = advance(state, 15);
     let pending = view(&sim, A).player().espionage.missions()[0];
     assert_eq!(
         (pending.initial, pending.loot, pending.plot, pending.level),

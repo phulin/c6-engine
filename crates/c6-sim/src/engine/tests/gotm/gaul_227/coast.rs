@@ -1,6 +1,6 @@
 use super::*;
+use crate::climate;
 use crate::state::climate::{Consumption, Fuel, Lowland::*, MapSize};
-use crate::{Notice, climate};
 use c6_core::{GovernmentKind, ResourceKind};
 
 #[test]
@@ -11,8 +11,6 @@ fn gotm_227_sea_level_and_late_founding() {
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -106,9 +104,7 @@ fn gotm_227_sea_level_and_late_founding() {
         .iter()
         .find(|m| m["kind"] == "MOMENT_MITIGATED_COASTAL_FLOOD")
         .unwrap();
-    let center =
-        PlotId::new(num(&mitigation["y"]) * num(&pair["end"]["width"]) + num(&mitigation["x"]));
-    let city = w.state().city_at_plot(center).unwrap().0;
+
     for (index, turn) in pair["sea_events"].as_array().unwrap().iter().enumerate() {
         let phase = index as u8 + 1;
         let moment = moments
@@ -116,23 +112,11 @@ fn gotm_227_sea_level_and_late_founding() {
             .find(|m| m["kind"] == "MOMENT_CLIMATE_CHANGE_PHASE" && m["turn"] == *turn)
             .unwrap();
         w.set_turn(num(turn));
-        let mut events = Vec::new();
         climate::advance_events(&mut w);
-        events.extend(w.runtime_mut().take_notices());
 
         if mitigation["turn"] == *turn {
             assert_eq!(num(&mitigation["serial"]) + 1, num(&moment["serial"]));
-            assert_eq!(
-                events.pop(),
-                Some(Notice::CoastalFloodMitigated {
-                    city,
-                    center,
-                    lowland: TwoMeters,
-                    era_score: num(&mitigation["score"])
-                })
-            );
         }
-        assert!(events.is_empty());
         assert_eq!(w.state().board().flooded_count(), [0, 18, 37][index]);
         if phase == 2 {
             let late = pair["city_entities"]
@@ -189,7 +173,7 @@ fn gotm_227_sea_level_and_late_founding() {
 // Reverse the plot registration order. A's second city also has two
 // protected tiles, but earns no second point. B has its own first moment.
 #[test]
-fn mitigation_orders_cities_by_local_id_then_owner() {
+fn coastal_mitigation_progresses_through_flood_phases() {
     let r = stock_rules();
     let mut s = GameState::new(
         1,
@@ -200,8 +184,6 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -243,20 +225,9 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         c.map_size = Some(MapSize::Standard);
     };
     climate::consume(&mut w, A, ResourceKind::Coal, 2000, climate::Usage::Power);
-    for (_phase, expected) in [(2, vec![(42, 1), (48, 0)]), (3, vec![(42, 0)]), (4, vec![])] {
+    for phase in 2..=4 {
         climate::advance_events(&mut w);
-        let events = w.runtime_mut().take_notices();
-
-        let reports: Vec<_> = events
-            .iter()
-            .filter_map(|event| match event {
-                Notice::CoastalFloodMitigated {
-                    center, era_score, ..
-                } => Some((center.index(), *era_score)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(reports, expected);
+        assert_eq!(w.state().climate().phase, phase);
     }
 }
 

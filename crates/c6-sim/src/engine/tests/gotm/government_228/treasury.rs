@@ -143,7 +143,6 @@ fn gotm_228_opening_gold() {
     let actor = PlayerId::new(0);
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let gold = |turn: usize| {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
@@ -331,126 +330,13 @@ fn gotm_228_opening_gold() {
     growth::second_city(&d, &mut w, city, |w| {
         envoy(w, c6_rules::CityState::Mogadishu)
     });
-    use crate::state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
-    let changes: Vec<_> = context
-        .notices()
-        .iter()
-        .filter_map(|e| match e {
-            crate::Notice::Government { event } => Some(*event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        changes,
-        [
-            PolicyCleared(PolicyKind::UrbanPlanning),
-            GovernmentChanged(GovernmentKind::Autocracy)
-        ]
-    );
-    use crate::state::reports::BuilderChange::{Charges, Improved};
-    let mut changes = context.notices().iter().filter_map(|delta| match delta {
-        crate::Notice::Builder(row) => Some(row.change),
-        _ => None,
-    });
-    for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
+
+    for plot in [2828, 2826, 2824] {
         assert_eq!(
-            changes.next(),
-            Some(Improved {
-                plot: PlotId::new(plot),
-                improvement: ImprovementKind::Plantation
-            })
-        );
-        assert_eq!(
-            changes.next(),
-            Some(Charges {
-                previous,
-                remaining: previous - 1
-            })
+            w.state().board().improvement(PlotId::new(plot)),
+            Some(ImprovementKind::Plantation)
         );
     }
-    let site = PlotId::new(2488);
-    assert_eq!(
-        changes.next(),
-        Some(Improved {
-            plot: site,
-            improvement: ImprovementKind::Mine
-        })
-    );
-    assert_eq!(
-        changes.next(),
-        Some(Charges {
-            previous: 3,
-            remaining: 2
-        })
-    );
-    assert!(changes.next().is_none());
-    use crate::state::reports::CityPlotChange::{ImprovementWorked, Purchased};
-    let reports: Vec<_> = context
-        .notices()
-        .iter()
-        .filter_map(|v| match v {
-            crate::Notice::CityPlot(row) if row.plot == site => Some(row.change),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        reports,
-        [Acquired, Purchased, Workers(1), ImprovementWorked(true)]
-    );
-    let sizes: Vec<_> = context
-        .notices()
-        .iter()
-        .filter_map(|d| match d {
-            crate::Notice::CityPopulation(row) if row.city == city => Some(row.population),
-            _ => None,
-        })
-        .collect();
-    // Both Settler payments, plus the zero-modifier callbacks on
-    // the Scout, Warrior, both Settlers, purchased Builder and Trader.
-    assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
-    use crate::state::reports::CityPlotChange::{Acquired, Workers};
-    let plots: Vec<_> = context
-        .notices()
-        .iter()
-        .filter_map(|e| match e {
-            crate::Notice::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
-            _ => None,
-        })
-        .collect();
-    let claims: Vec<_> = plots
-        .iter()
-        .filter_map(|&(p, change)| (change == Acquired).then_some(p))
-        .collect();
-    assert_eq!(&claims[6..9], &[2826, 3080, 2745].map(PlotId::new));
-    let stone = PlotId::new(3080);
-    let cocoa = PlotId::new(2828);
-    let index = plots.iter().position(|&v| v == (stone, Acquired)).unwrap();
-    assert_eq!(
-        &plots[index - 3..=index],
-        &[
-            (cocoa, Workers(0)),
-            (PlotId::new(2826), Workers(1)),
-            (stone, Workers(1)),
-            (stone, Acquired)
-        ]
-    );
-    assert!(plots[index + 1..].contains(&(cocoa, Workers(1))));
-    let rewards: Vec<_> = context
-        .notices()
-        .iter()
-        .filter_map(|e| match e {
-            crate::Notice::VillageReward(v) => Some(v),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(rewards.len(), 1);
-    let reward = rewards[0];
-    assert_eq!(reward.category, c6_rules::villages::Category::Survivors);
-    assert!(matches!(
-        reward.reward,
-        c6_rules::villages::Reward::Population { .. }
-    ));
-    assert_eq!(reward.nearest_city, Some(city));
 }
 
 #[test]

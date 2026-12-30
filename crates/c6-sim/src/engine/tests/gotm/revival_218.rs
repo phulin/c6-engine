@@ -111,17 +111,12 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     assert!(sim.state().players().get(b).unwrap().alive);
     assert_eq!(sim.state().revived_this_turn(b), !alive);
     let favor = sim.state().players().get(a).unwrap().diplomatic_favor;
-    sim.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
-    let mut events = Vec::new();
     for (turn, _seat) in (actor + 1..5)
         .filter(|&p| alive || p != recipient)
         .map(|p| (135, p))
         .chain((0..5).map(|p| (136, p)))
     {
-        events.clear();
         sim.advance_roster(sim.state().active_player());
-        events.extend(sim.runtime_mut().take_notices());
 
         assert_eq!(sim.state().revived_this_turn(b), !alive && turn == 135);
     }

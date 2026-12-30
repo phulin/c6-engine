@@ -4,7 +4,7 @@ use crate::progression;
 use crate::state::{
     GovernmentReview,
     income::{CENT, TICK},
-    intelligence::{Gossip, Occurrence},
+    intelligence::Gossip,
 };
 
 #[test]
@@ -126,22 +126,6 @@ fn gotm_227_cross_tree_research_before_the_launches() {
                 .diplomatic_victory_points
         );
     }
-    let actual = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|entry| match entry {
-            Occurrence::Incident(item)
-                if item.subject == A
-                    && matches!(item.kind, Gossip::Technology(_) | Gossip::Civic(_)) =>
-            {
-                Some((item.turn, item.kind))
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(actual, expected);
 
     // Three untouched boosts at ahead-of-world prices reproduce the
     // residual balances. This does not date their sources.

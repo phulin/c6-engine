@@ -28,8 +28,6 @@ fn gotm_218_opening_person_actions() {
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let p = PlotId::new;
     w.set_active_player(a);
@@ -89,35 +87,9 @@ fn gotm_218_opening_person_actions() {
         )
         .unwrap();
         let before = w.state().players().get(a).unwrap().gold_precise();
-        let mut events = Vec::new();
-        events.extend(w.runtime_mut().take_notices());
-        events.clear();
         plan.apply(&mut w, a);
-        events.extend(w.runtime_mut().take_notices());
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
-            let mut reports = events.iter().filter(|e| {
-                matches!(
-                    e,
-                    Notice::ResearchBoosted { .. } | Notice::ResourceDiscovered { .. }
-                )
-            });
-            for _ in 0..2 {
-                assert!(matches!(
-                    reports.next(),
-                    Some(Notice::ResearchBoosted {
-                        reward: c6_rules::boosts::Reward::Eureka(_),
-                        ..
-                    })
-                ));
-            }
-            assert_eq!(
-                reports.next(),
-                Some(&Notice::ResourceDiscovered {
-                    plot: p(2877),
-                    resource: ResourceKind::Oil
-                })
-            );
             assert!(player.sees_resource(r.resource(ResourceKind::Oil)));
             assert!(!player.has_tech(r.resource(ResourceKind::Oil).reveal_tech.unwrap()));
         } else {

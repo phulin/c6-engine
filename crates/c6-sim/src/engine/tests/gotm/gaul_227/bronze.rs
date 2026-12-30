@@ -87,8 +87,6 @@ fn gotm_227_radio_at_the_second_center() {
     let mut state = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let site = PlotId::new(3338);
     for snapshot in ["start", "end"] {
         assert_eq!(pair[snapshot]["plots"][3338]["r"], "RESOURCE_ALUMINUM");
@@ -140,28 +138,6 @@ fn gotm_227_radio_at_the_second_center() {
             .strategic_amount(ResourceKind::Aluminum),
         3
     );
-    let mut events = vec![];
-    events.extend(w.runtime_mut().take_notices());
-    let media = r
-        .civics
-        .iter()
-        .find(|d| d.key == "mass_media")
-        .unwrap()
-        .kind;
-    assert!(
-        events.windows(2).any(|e| e
-            == [
-                crate::Notice::ResourceDiscovered {
-                    plot: site,
-                    resource: ResourceKind::Aluminum
-                },
-                crate::Notice::ResearchBoosted {
-                    reward: c6_rules::boosts::Reward::Inspiration(media),
-                    progress_before: 0
-                },
-            ]),
-        "{events:?}"
-    );
 }
 
 #[test]
@@ -176,7 +152,6 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             r.wonders.len(),
         );
         let mut context = crate::SimRuntime::setup();
-        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -234,26 +209,6 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         );
         assert!(p.has_tech(TechKind::BronzeWorking));
         assert_eq!(p.has_tech(TechKind::IronWorking), explored);
-        let sequence: Vec<_> = context
-            .notices()
-            .iter()
-            .filter_map(|d| match d {
-                crate::Notice::ResourceDiscovered { plot, .. } => Some(*plot),
-                crate::Notice::ResearchBoosted {
-                    reward: c6_rules::boosts::Reward::Eureka(k),
-                    ..
-                } if *k == TechKind::IronWorking => Some(PlotId::NONE),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            sequence,
-            if explored {
-                vec![bare, PlotId::NONE, mine]
-            } else {
-                vec![bare]
-            }
-        );
     }
 }
 

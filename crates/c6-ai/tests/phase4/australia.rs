@@ -102,30 +102,14 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
             }
             (home, foreign, spawn(w, A, UnitKind::Builder, 4))
         });
-        let report = sim
-            .execute_with_notices(
-                A,
-                Command::Unit(UnitOrder::ImproveTile {
-                    builder,
-                    improvement,
-                }),
-            )
-            .unwrap();
-        let mut captured = 0;
-        for event in report {
-            if let Notice::CityPlot(row) = event {
-                assert_eq!(row.city, home);
-                if row.plot == plot(5)
-                    && row.change == c6_sim::state::reports::CityPlotChange::Acquired
-                {
-                    captured += 1;
-                }
-            }
-        }
-        assert_eq!(
-            captured,
-            usize::from(improvement == ImprovementKind::Pasture)
-        );
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::ImproveTile {
+                builder,
+                improvement,
+            }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state().board().city_owner(plot(5)),
             Some(if improvement == ImprovementKind::Pasture {

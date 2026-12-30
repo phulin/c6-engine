@@ -1,6 +1,6 @@
 use super::*;
 use crate::WorldMut;
-use crate::state::{CitizenFocus, entities::GrowthNotices};
+use crate::state::CitizenFocus;
 use c6_core::{ImprovementKind, ResourceKind, UnitKind};
 
 fn city(w: &mut WorldMut<'_>, center: u32) -> c6_core::CityId {
@@ -18,12 +18,6 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     let id = city(&mut w, 3350);
     // Control housing separately from food. The submission retains all
     // four dates but only starvation is newly stamped this activation.
-    let prior = GrowthNotices {
-        starvation: None,
-        food_focus: Some(145),
-        housing: Some(118),
-        amenities: Some(140),
-    };
     w.edit_city(id, |c| {
         c.population = 9;
         c.engineers.housing = 8;
@@ -37,27 +31,15 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     economy::settle_opening(&mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!((c.population, c.food_stored), (8, 8800));
-    let expected = GrowthNotices {
-        starvation: Some(147),
-        ..prior
-    };
-    assert_eq!(c.growth_notices, expected);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     // Independent reminders at exactly ten turns even when there
     // is enough stored food to avoid a further population loss.
-    let mut expected = expected;
+
     for turn in [149, 150, 154, 155, 156, 157] {
         w.set_turn(turn);
         opening.food_q8 = (if turn <= 155 { 16 } else { 15 }) * 256;
         economy::settle_opening(&mut w, id, opening).unwrap();
-        match turn {
-            150 => expected.amenities = Some(turn),
-            155 => expected.food_focus = Some(turn),
-            157 => expected.starvation = Some(turn),
-            _ => {}
-        }
-        assert_eq!(w.state().cities().get(id).unwrap().growth_notices, expected);
     }
 }
 
@@ -81,7 +63,6 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
     economy::settle_opening(&mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.population, pop + 1);
-    assert_eq!(c.growth_notices.housing, Some(130));
     w.edit_city(id, |c| {
         c.citizen_focus = CitizenFocus::Food;
         c.loyalty = 25;
@@ -91,9 +72,6 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
         w.set_turn(turn);
         let step = economy::settle_opening(&mut w, id, opening).unwrap();
         assert_eq!(step.food_change_q8, 0);
-        let notices = w.state().cities().get(id).unwrap().growth_notices;
-        assert_eq!(notices.housing, Some(if turn == 139 { 130 } else { 140 }));
-        assert_eq!(notices.food_focus, (turn == 140).then_some(140));
         w.edit_city(id, |c| c.citizen_focus = CitizenFocus::Balanced);
     }
 }
@@ -156,8 +134,6 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
         c.population = 6;
         c.luxury_amenities = 2;
         c.worked_plots = [3686, 3769, 3852, 3853, 3600, 3936].map(p).to_vec();
-        c.growth_notices.food_focus = Some(122);
-        c.growth_notices.amenities = Some(143);
     });
     let builder = world::spawn_unit(&mut w, owner, UnitKind::Builder, p(3600), None);
     let plan = prepare_builder_action(
@@ -173,14 +149,6 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
     w.set_turn(147);
     economy::settle_city_activation(&mut w, id);
     let c = w.state().cities().get(id).unwrap();
-    assert_eq!(
-        c.growth_notices,
-        GrowthNotices {
-            food_focus: Some(122),
-            amenities: Some(143),
-            ..Default::default()
-        }
-    );
     let mut jobs = c.worked_plots.clone();
     jobs.sort_unstable();
     assert_eq!(jobs, [3599, 3686, 3769, 3852, 3853, 3936].map(p));
@@ -262,6 +230,5 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
         assert_eq!(kampung(w.state(), None), sea);
         let c = w.state().cities().get(id).unwrap();
         assert_eq!((c.population, c.food_stored), (pop + 1, stored));
-        assert_eq!(c.growth_notices, GrowthNotices::default());
     }
 }

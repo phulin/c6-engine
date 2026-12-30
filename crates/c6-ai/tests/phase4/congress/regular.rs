@@ -463,7 +463,7 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (sim, _) = advance(sim.snapshot(), 8);
+    let sim = advance(sim.snapshot(), 8);
     let mission = Mission::SabotageProduction;
     let banned = enact(&sim, &[(Operation(mission), false)]);
     assert!(banned.validate(A, &operate(mission)).is_err());
@@ -478,15 +478,19 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
         *state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .gameplay_rng() = roll_seed(135..160);
-        let (_, events) = advance(state, completion(&s));
-        assert!(
-            events.iter().any(|e| match e {
-                Notice::SpyMissionResolved { outcome, .. } => *outcome == expected,
-                Notice::SpyEscapeRequired { success: true, .. } =>
-                    expected == Outcome::SuccessMustEscape,
-                _ => false,
-            }),
-            "{events:?}"
+        let resolved = advance(state, completion(&s));
+        assert_eq!(
+            resolved
+                .state()
+                .players()
+                .get(A)
+                .unwrap()
+                .espionage
+                .missions()
+                .last()
+                .unwrap()
+                .initial,
+            expected
         );
     }
 }

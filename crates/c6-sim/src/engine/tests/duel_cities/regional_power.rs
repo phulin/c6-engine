@@ -131,8 +131,8 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     assert_eq!(live.state(), resumed.state());
     resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
+        let mut events = Vec::new();
         sim.runtime_mut().trace = Some(vec![]);
-        let mut events = vec![];
         for _ in 0..sim.state().players().slot_count() {
             if sim.state().active_player() == ROME {
                 break;
@@ -157,14 +157,12 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
 }
 
 #[test]
-fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() {
+fn fully_powered_project_covers_partial_dispatch_shortfall() {
     let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut().collect_notices_for(CHINA);
     district(&mut w, home, DistrictKind::IndustrialZone);
     district(&mut w, home, DistrictKind::Campus);
     for k in [
@@ -179,8 +177,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         .iter()
         .find(|p| p.activity.as_ref().is_some_and(|a| a.fully_powered))
         .unwrap();
-    let mut notices = vec![];
-    for turn in [9, 10, 11, 19, 20, 21, 30, 31] {
+    for turn in [19, 20, 21] {
         w.set_turn(turn);
         if turn == 20 {
             w.edit_city(home, |c| {
@@ -196,41 +193,9 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         }
         w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
         power::dispatch(&mut w, CHINA, None);
-        notices.extend(
-            w.runtime_mut()
-                .take_notices()
-                .into_iter()
-                .filter(|e| matches!(e, crate::Notice::CityUnpowered { .. }))
-                .map(|e| (turn, e)),
-        );
+        let load = crate::engine::tests::load(r, w.state(), home);
+        assert_eq!(load.missing == 0, turn == 20);
     }
-    let warning = Notice::CityUnpowered {
-        city: home,
-        required: 5,
-        supplied: 4,
-    };
-    assert_eq!(
-        notices,
-        [
-            (10, warning.clone()),
-            (21, warning.clone()),
-            (31, warning.clone())
-        ]
-    );
-    w.set_turn(41);
-    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
-    assert_eq!(w.state().cities().get(home).unwrap().last_power_notice, 31);
-    let mut sim =
-        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap());
-    sim.runtime_mut().collect_notices_for(CHINA);
-    let mut events = vec![];
-    sim.finish_activation(ROME);
-    events.extend(sim.runtime_mut().take_notices());
-    assert!(events.contains(&warning));
-    assert_eq!(
-        sim.state().cities().get(home).unwrap().last_power_notice,
-        41
-    );
 }
 
 #[test]

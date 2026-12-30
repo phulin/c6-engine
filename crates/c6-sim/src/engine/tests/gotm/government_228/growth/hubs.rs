@@ -4,8 +4,8 @@ use super::*;
 use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, TechKind, UnitKind};
 #[path = "reservations.rs"]
 mod reservations;
-use crate::state::reports::BuilderChange;
-use crate::{BuilderAction, Command, Notice, UnitOrder};
+
+use crate::{BuilderAction, Command, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
 
 fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
@@ -95,31 +95,11 @@ fn marsh(d: &Value, w: &mut WorldMut<'_>, second: CityId) -> GameState {
         economy::actions::prepare_builder_action(r, w.state(), actor, builder, action).unwrap();
     assert_eq!((plan.city, plan.yields.food), (second, 4100));
     let mut sim = crate::Simulator::from_snapshot(w.state().clone());
-    let events = sim
-        .execute_with_notices(
-            actor,
-            Command::Unit(UnitOrder::BuilderAction { builder, action }),
-        )
-        .unwrap();
-    let operation = events
-        .iter()
-        .position(|e| {
-            matches!(e, Notice::Builder(row)
-            if row.unit == builder && row.change == BuilderChange::RemoveFeature { plot })
-        })
-        .unwrap();
-    let growth = events
-        .iter()
-        .position(|e| {
-            matches!(e, Notice::CityPopulation(row)
-            if row.city == second && row.population == 4)
-        })
-        .unwrap();
-    let spent = events.iter().position(|e| {
-        matches!(e, Notice::Builder(row)
-            if row.unit == builder && row.change == BuilderChange::Charges { previous: 3, remaining: 2 })
-    }).unwrap();
-    assert!(operation < growth && growth < spent);
+    sim.execute(
+        actor,
+        Command::Unit(UnitOrder::BuilderAction { builder, action }),
+    )
+    .unwrap();
     let after = sim.state().cities().get(second).unwrap();
     assert_eq!((after.population, after.food_stored), (4, 1800));
     assert!(jobs.iter().all(|p| after.worked_plots.contains(p)));

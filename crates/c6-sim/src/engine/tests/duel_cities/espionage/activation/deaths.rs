@@ -159,7 +159,7 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
         MilitaryFormation::Corps
     );
     assert_eq!(allocations(sim.state(), ROME, 1), [vacancies[0] + 1]);
-    let (next, _) = activate(sim.snapshot(), ROME);
+    let next = activate(sim.snapshot(), ROME);
     assert_eq!(allocations(next.state(), ROME, 3), vacancies);
 }
 
@@ -203,9 +203,9 @@ fn lethal_melee_and_capture_remove_both_occupants_before_the_losers_activation()
         .find(|&id| s.captured_from(id) == Some(CHINA))
         .unwrap();
     assert_eq!(slot(s, ROME, Unit(captive)), expected[0]);
-    let (sim, _) = activate(sim.snapshot(), CHINA);
+    let sim = activate(sim.snapshot(), CHINA);
     assert_eq!(allocations(sim.state(), CHINA, 1), [lost[0] + 1]);
-    let (sim, _) = activate(sim.snapshot(), ROME);
+    let sim = activate(sim.snapshot(), ROME);
     assert_eq!(allocations(sim.state(), CHINA, 2), lost);
 }
 
@@ -222,7 +222,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
     let city = capital(w.state(), CHINA);
     w.edit_city(city, |c| c.hp = 110);
     w.player_mut(CHINA).unwrap().policy_unlocked_this_turn = true;
-    let (sim, _) = activate(s, CHINA);
+    let sim = activate(s, CHINA);
     assert_eq!(sim.state().units().get(victim).unwrap().hp, 50);
     assert_eq!(sim.state().cities().get(city).unwrap().hp, 110);
     assert!(
@@ -232,7 +232,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
             .unwrap()
             .policy_unlocked_this_turn
     );
-    let (sim, _) = activate(sim.snapshot(), ROME);
+    let sim = activate(sim.snapshot(), ROME);
     assert!(sim.state().units().get(victim).is_none());
     assert_eq!(sim.state().cities().get(city).unwrap().hp, 130);
     assert!(
@@ -243,7 +243,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
             .policy_unlocked_this_turn
     );
     assert_ne!(allocations(sim.state(), CHINA, 1), [lost]);
-    let (sim, _) = activate(sim.snapshot(), ROME);
+    let sim = activate(sim.snapshot(), ROME);
     assert_eq!(allocations(sim.state(), CHINA, 1), [lost]);
 }
 
@@ -256,14 +256,14 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     let _first = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[0], None);
     let second = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[1], None);
     w.player_mut(CHINA).unwrap().set_gold(-5000);
-    let (sim, _events) = activate(s, CHINA);
+    let sim = activate(s, CHINA);
 
     assert!(sim.state().units().get(second).is_some());
     let mut state = loaded(sim.state()).snapshot();
     let mut w = state.world_mut(&mut context);
     economy::treasury::settle(&mut w, CHINA, -3000, 0);
     assert!(w.state().units().get(second).is_some());
-    let (sim, _) = activate(state, ROME);
+    let sim = activate(state, ROME);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     economy::treasury::settle(&mut w, CHINA, -3000, 0);
@@ -293,7 +293,7 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
             .player_mut(CHINA)
             .unwrap()
             .set_gold(-5000);
-        let (sim, _events) = activate(s, CHINA);
+        let sim = activate(s, CHINA);
 
         let p = sim.state().players().get(CHINA).unwrap();
         assert_eq!(p.espionage.spies[0].is_some(), travel);
@@ -311,12 +311,12 @@ fn agent_exposure_uses_the_post_and_releases_the_slot_only_after_the_following_s
     let lost = slot(w.state(), CHINA, Spy(0));
     w.set_fallout(site, 3);
     w.player_mut(CHINA).unwrap().set_gold(100_000);
-    let (first, _) = activate(state, ROME);
+    let first = activate(state, ROME);
     assert_eq!(agent(first.state(), CHINA, 0).damage, 50);
-    let (second, _) = activate(first.snapshot(), ROME);
+    let second = activate(first.snapshot(), ROME);
     assert!(second.state().players().get(CHINA).unwrap().espionage.spies[0].is_none());
     assert_ne!(allocations(second.state(), CHINA, 1), [lost]);
-    let (third, _) = activate(second.snapshot(), ROME);
+    let third = activate(second.snapshot(), ROME);
     assert_eq!(allocations(third.state(), CHINA, 1), [lost]);
 }
 
@@ -330,9 +330,9 @@ fn home_agent_recovers_after_decay_and_travel_drops_wounds() {
     let site = center(w.state(), ROME);
     w.set_fallout(site, 1);
     w.player_mut(ROME).unwrap().set_gold(100_000);
-    let (first, _) = activate(state, ROME);
+    let first = activate(state, ROME);
     assert_eq!(agent(first.state(), ROME, 0).damage, 50);
-    let (mut second, _) = activate(first.snapshot(), ROME);
+    let mut second = activate(first.snapshot(), ROME);
     assert_eq!(agent(second.state(), ROME, 0).damage, 30);
     issue(&mut second, dispatch(0, city));
     let traveling = agent(second.state(), ROME, 0);

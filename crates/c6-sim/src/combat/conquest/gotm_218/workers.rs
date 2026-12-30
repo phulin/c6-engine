@@ -161,8 +161,6 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         c.food_stored = 800;
         c.previous_production = Some(crate::state::PreviousProduction::Unit(UnitKind::Warrior));
         // Prior owner cooldowns are controls. Neither should survive capture.
-        c.growth_notices.starvation = Some(146);
-        c.growth_notices.housing = Some(146);
         c.locked_plots.push(p(plot + 1));
     });
     if sea {
@@ -296,10 +294,6 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         assert_eq!(c.previous_production, None);
     }
     assert_eq!(c.population, 2);
-    assert_eq!(c.growth_notices.starvation, (!sea).then_some(147));
-    assert_eq!(c.growth_notices.food_focus, None);
-    assert_eq!(c.growth_notices.amenities, None);
-    assert_eq!(c.growth_notices.housing, None);
     // The two cities share a founder and the same capped grievance loss.
     // At 2880 the new population no longer starves, so no extra -4.
     let pressure = crate::diplomacy::loyalty::identity_pressure_q8(r, w.state(), c);

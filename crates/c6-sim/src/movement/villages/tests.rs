@@ -1,7 +1,7 @@
 use super::*;
 use crate::state::Board;
 use crate::{CombatOrder, MovementOrder};
-use crate::{Command, Notice, Simulator, world::spawn_unit};
+use crate::{Command, Simulator, world::spawn_unit};
 use c6_core::{CivicKind, ResourceKind, TechKind};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
@@ -185,27 +185,12 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     rng.below(3600);
     rng.below(55);
     let mut sim = Simulator::from_snapshot(s);
-    let report = sim
-        .execute_with_notices(
-            ACTOR,
-            Command::Movement(MovementOrder::MoveUnit { unit: id, to: HUT }),
-        )
-        .unwrap();
+    sim.execute(
+        ACTOR,
+        Command::Movement(MovementOrder::MoveUnit { unit: id, to: HUT }),
+    )
+    .unwrap();
 
-    let reward = crate::state::reports::VillageReward {
-        plot: HUT,
-        trigger: crate::state::reports::VillageTrigger::Unit(id),
-        category: Category::Gold,
-        reward: Reward::Gold(40),
-        nearest_city: None,
-    };
-    assert_eq!(
-        report
-            .iter()
-            .filter(|e| **e == Notice::VillageReward(reward))
-            .count(),
-        1
-    );
     let after = sim.state();
     assert!(!after.board().has_village(HUT));
     assert_eq!(after.rng().gameplay, rng);
@@ -244,10 +229,8 @@ fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
 
 #[test]
 fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
-    let r = stock_rules();
     let (mut original, id) = setup(UnitKind::Warrior, &[61, 107]);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = original.world_mut(&mut context);
     w.move_unit(id, HUT);
     w.edit_unit(id, |u| u.hp = 75);
@@ -299,12 +282,6 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             rng.below(5600);
             rng.below(100);
             assert!(enter(&mut w, HUT, id));
-            assert!(context.notices().iter().any(|entry| matches!(entry,
-                crate::Notice::VillageReward(v)
-                if v.category == Category::TRIBAL[group]
-                    && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
-                    && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
-            )));
             assert!(!s.board().has_village(HUT));
             let p = s.players().get(ACTOR).unwrap();
             assert_eq!(p.village_history.count(Category::TRIBAL[group]), 1);
@@ -530,7 +507,6 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
     {
         let mut s = original.clone();
         let mut context = crate::SimRuntime::setup();
-        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = s.world_mut(&mut context);
         w.player_mut(ACTOR)
             .unwrap()
@@ -552,10 +528,6 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
-        assert!(context.notices().iter().any(|e| matches!(e,
-            crate::Notice::VillageReward(v) if v.category == category
-            && v.trigger == crate::state::reports::VillageTrigger::City(p.capital)
-        )));
         assert_eq!(after.strategic_stock, p.strategic_stock);
         assert_eq!(
             after.envoys_available,
@@ -660,7 +632,6 @@ fn village_checks_promotion_immediately_for_human_recon() {
     w.edit_unit(id, |u| u.xp = 14);
     w.move_unit(id, HUT);
     assert!(enter(&mut w, HUT, id));
-    assert!(w.state().promotion_notice(ACTOR).eq([id]));
 }
 
 #[test]

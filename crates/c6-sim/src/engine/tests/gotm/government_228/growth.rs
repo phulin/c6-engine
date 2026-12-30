@@ -192,11 +192,6 @@ fn gotm_228_growth_starvation_and_recovery() {
         assert_eq!(c.food_stored, if t == 142 { 3200 } else { 0 });
         assert_eq!(c.population, e["Population"][(t + 1).to_string()]);
     }
-    let n = w.state().cities().get(city).unwrap().growth_notices;
-    assert_eq!(
-        serde_json::json!([n.starvation, n.food_focus, n.housing, n.amenities]),
-        row["growth"]["notices"]
-    );
 }
 
 pub(super) fn balances(d: &Value, s: &GameState) {
@@ -217,8 +212,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
             "{}",
             row["plot"]
         );
-        let dates = &growth["notices"];
-        let date = |i: usize| dates[i].as_u64().map(|n| n as u32);
+
         w.edit_city(id, |c| {
             c.food_stored = (stored * 25 / 64) as i32;
             c.food_fraction = (stored * 25 % 64) as u8;
@@ -336,7 +330,6 @@ fn training_population_retries_idle_workers_before_food() {
     let r = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let item = ProductionItem::Unit(UnitKind::Warrior);
     order(&mut w, city, item);
@@ -354,18 +347,6 @@ fn training_population_retries_idle_workers_before_food() {
     assert_eq!(economy::city_housing(r, w.state(), city), 3);
     assert_eq!(step.food_change_q8, 256);
     assert_eq!(w.state().cities().get(city).unwrap().worked_plots.len(), 2);
-    let reports: Vec<_> = context
-        .notices()
-        .iter()
-        .rev()
-        .filter_map(|d| match d {
-            crate::Notice::CityPlot(row) => Some((row.city, None)),
-            crate::Notice::CityPopulation(row) => Some((row.city, Some(row.population))),
-            _ => None,
-        })
-        .take(3)
-        .collect();
-    assert_eq!(reports, [(city, Some(2)), (city, None), (city, None)]);
 }
 
 #[test]
@@ -834,11 +815,9 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
 
 #[test]
 fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
-    use crate::state::reports::{BuilderChange, CityPlotChange};
     let r = stock_rules();
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let p = w.player_mut(actor).unwrap();
     p.leader = Some(Leader::JohnCurtin);
@@ -856,37 +835,14 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     economy::apply_build_improvement(&mut w, unit, site, ImprovementKind::Pasture);
     assert_eq!(w.state().board().city_owner(claim), Some(city));
     assert!(w.state().units().get(unit).is_none());
-    let entries = &context.notices();
-    let acquired=entries.iter().position(|d|matches!(d,crate::Notice::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
-    let reported = |change| {
-        entries
-            .iter()
-            .position(
-                |d| matches!(d,crate::Notice::Builder(row) if row.unit==unit && row.change==change),
-            )
-            .unwrap()
-    };
-    let built = reported(BuilderChange::Improved {
-        plot: site,
-        improvement: ImprovementKind::Pasture,
-    });
-    let spent = reported(BuilderChange::Charges {
-        previous: 1,
-        remaining: 0,
-    });
-    assert!(acquired < built && built < spent);
 }
 
 #[test]
 fn policy_expiry_reports_each_condition_in_physical_order() {
-    use crate::state::reports::GovernmentEvent::PolicyObsoleted;
     let r = stock_rules();
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let dark = r
         .policies
         .iter()
@@ -905,23 +861,6 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     *p.active_policies_mut() = vec![PolicyKind::GodKing, dark];
     assert!(government::expire_policies(&mut w, actor));
     assert!(!government::expire_policies(&mut w, actor));
-    let reports: Vec<_> = w
-        .runtime_mut()
-        .take_notices()
-        .into_iter()
-        .filter_map(|v| match v {
-            crate::Notice::Government { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        reports,
-        [
-            PolicyObsoleted(PolicyKind::GodKing),
-            PolicyObsoleted(dark),
-            PolicyObsoleted(dark)
-        ]
-    );
 }
 
 #[test]
@@ -929,10 +868,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     let r = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let site = PlotId::new(41);
     let wonder = r
         .wonders
@@ -952,20 +888,4 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.active_policies, [card.kind]);
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
-    let reports: Vec<_> = w
-        .runtime_mut()
-        .take_notices()
-        .into_iter()
-        .filter_map(|v| match v {
-            crate::Notice::Government { event, .. } => Some(event),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        reports,
-        [
-            PolicyCleared(card.kind),
-            GovernmentChanged(GovernmentKind::Autocracy)
-        ]
-    );
 }

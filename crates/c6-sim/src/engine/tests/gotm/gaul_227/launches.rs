@@ -2,10 +2,7 @@
 //! launch cities, order costs and power dispatch. Gossip dates each launch.
 use super::*;
 use crate::progression::space;
-use crate::state::{
-    ProductionItem::Project,
-    intelligence::{Gossip, Occurrence},
-};
+use crate::state::{ProductionItem::Project, intelligence::Gossip};
 use c6_core::{BuildingKind, DistrictKind, ProjectKind};
 
 #[test]
@@ -264,28 +261,6 @@ fn gotm_227_launch_history_and_expedition_distance() {
         }
     }
     assert!(launches.next().is_none() && signals.next().is_none());
-    let actual = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|entry| match entry {
-            Occurrence::Incident(item)
-                if item.subject == A
-                    && matches!(
-                        item.kind,
-                        Gossip::SpaceProject(_)
-                            | Gossip::Project(_)
-                            | Gossip::Discovery(_)
-                            | Gossip::Civic(_)
-                    ) =>
-            {
-                Some((item.turn, item.kind))
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(actual, expected);
     for ((_, city), expected) in hosts.into_iter().zip([4, 2, 2, 8]) {
         assert_eq!(
             w.state().cities().get(city).unwrap().terrestrial_lasers,

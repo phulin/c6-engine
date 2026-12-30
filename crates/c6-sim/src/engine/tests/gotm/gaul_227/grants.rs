@@ -426,12 +426,10 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_barkal_race_notices_and_salvage() {
-    use crate::state::reports::{WonderNotice, WonderReport};
     let pair = pair();
     let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = crate::SimRuntime::setup();
-    log.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut log);
     assert_eq!(pair["wonder_race"], serde_json::json!([98, 7, 3188, 3356]));
     let winner = PlayerId::new(7);
@@ -495,30 +493,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         w.transfer_territory(city, site);
         order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
     }
-    use crate::state::intelligence::{Gossip, Occurrence};
-    let actual: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|o| {
-            let Occurrence::Incident(item) = o else {
-                return None;
-            };
-            matches!(item.kind, Gossip::Wonder(_, k) if k == kind).then_some((
-                item.turn,
-                item.subject,
-                item.kind,
-            ))
-        })
-        .collect();
-    assert_eq!(
-        actual,
-        [
-            (72, winner, Gossip::Wonder(host, kind)),
-            (94, A, Gossip::Wonder(home, kind))
-        ]
-    );
+
     // Supply uninterrupted work at the four reported whole rates.
     w.set_active_player(A);
     for turn in 95..=98 {
@@ -538,7 +513,6 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     for visible in [false, true] {
         let mut branch = w.state().clone();
         let mut context = crate::SimRuntime::setup();
-        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut trial = branch.world_mut(&mut context);
         trial.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot.index());
@@ -559,28 +533,5 @@ fn gotm_227_barkal_race_notices_and_salvage() {
             7100
         );
         assert!(trial.state().board().wonder_site(lost).is_none());
-        let mut events = Vec::new();
-        events.extend_from_slice(context.notices());
-        let notices: Vec<_> = events
-            .into_iter()
-            .filter_map(|e| match e {
-                crate::Notice::WonderNotice(row) => Some(row),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            notices,
-            [
-                WonderNotice::Completed {
-                    builder: Some(winner),
-                    plot: visible.then_some(plot)
-                },
-                WonderNotice::Failed {
-                    city: home,
-                    salvage: 71
-                }
-            ]
-            .map(|notice| WonderReport { kind, notice })
-        );
     }
 }

@@ -326,12 +326,7 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
         0
     );
     let mut sim = Simulator::from_snapshot(s);
-    let events = sim.execute_with_notices(ROME, Command::EndTurn).unwrap();
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, crate::Notice::ResourceDiscovered { .. }))
-    );
+    sim.execute(ROME, Command::EndTurn).unwrap();
     let p = sim.state().players().get(QIN).unwrap();
     // The completed center contributes one discovery copy before collection.
     let rate = r.resource(ResourceKind::Iron).extraction;

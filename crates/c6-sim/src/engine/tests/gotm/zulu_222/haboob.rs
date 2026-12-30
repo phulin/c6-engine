@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    Notice,
-    disasters::{resume_with_wind, start_weather_at, wind_options},
-};
+use crate::disasters::{resume_with_wind, start_weather_at, wind_options};
 use c6_core::BuildingKind;
 
 fn read(key: &str) -> Value {
@@ -35,14 +32,10 @@ fn gotm_222_haboob_notices() {
     .into_iter()
     .enumerate()
     {
-        let mut events = vec![];
-        w.runtime_mut()
-            .collect_notices_for(PlayerId::new([3, 2, 0][j]));
         w.set_turn(130 + j as u32);
         let center = PlotId::new(num(&dust["centers"][j]));
         if j == 0 {
             start_weather_at(&mut w, c6_rules::weather::STORMS[3], center);
-            events.extend(w.runtime_mut().take_notices());
         } else {
             // Supply a legal route consistent with the saved first-hit order.
             // The save does not carry individual wind draws.
@@ -61,26 +54,26 @@ fn gotm_222_haboob_notices() {
                         .0,
                 )
             });
-            events.extend(w.runtime_mut().take_notices());
             assert!(path.next().is_none());
         }
         let history = w.state().climate().disasters.history[0];
         assert_eq!(history.current, center);
         assert!(history.direction.is_some());
-        let notices: Vec<_> = events
-            .iter()
-            .filter_map(|e| match e {
-                Notice::WeatherNotice { history: 0, event } => Some(*event),
-                _ => None,
-            })
-            .collect();
         let mut today = history;
         today.fertility_added -= fertility;
         fertility = history.fertility_added;
         if j == 2 {
             today.direction = None;
         }
-        assert_eq!(notices, [today]);
+        assert!(
+            w.state()
+                .intelligence()
+                .knowledge(PlayerId::new([3, 2, 0][j]))
+                .unwrap()
+                .disasters
+                .iter()
+                .any(|fact| fact.event == today)
+        );
     }
     let storm = &w.state().climate().disasters.storms[0];
     assert!(!storm.active);

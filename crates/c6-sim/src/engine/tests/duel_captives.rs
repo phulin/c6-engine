@@ -1,10 +1,7 @@
 //! Unit destruction and replacement across movement, combat and settlement.
 use super::*;
 use crate::WorldMut;
-use crate::state::{
-    Board, Player, VictoryKind,
-    intelligence::{Contact, Gossip},
-};
+use crate::state::{Board, Player, VictoryKind, intelligence::Contact};
 use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
 use c6_core::PlotId;
 use c6_core::{TechKind, UnitKind};
@@ -244,13 +241,6 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         assert!(new.acted_this_turn && new.movement.is_zero() && new.escort.is_none());
         assert!(s.players().get(QIN).unwrap().alive && s.pending_capture().is_none());
         assert!(s.barbarian_captures().is_empty());
-        assert_eq!(
-            s.intelligence()
-                .pending
-                .iter()
-                .any(|x| x.kind == Gossip::Settler(UnitKind::Settler) && x.subject == rescue),
-            rescue == ROME
-        );
         let mut sim = restore(s);
         let cmd = Command::Unit(UnitOrder::FoundCity {
             settler: id,

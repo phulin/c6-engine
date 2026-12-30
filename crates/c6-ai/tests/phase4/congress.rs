@@ -169,8 +169,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
     }
 }
 
-pub(super) fn finish(sim: &mut Simulator) -> Vec<Notice> {
-    let mut events = vec![];
+pub(super) fn finish(sim: &mut Simulator) {
     while !sim.state().congress().agenda.is_empty() {
         let actor = sim.state().active_player();
         let view = PlayerView::from_simulator(sim, actor).unwrap();
@@ -179,21 +178,18 @@ pub(super) fn finish(sim: &mut Simulator) -> Vec<Notice> {
         };
         let target = view.congress_targets(issue)[0];
         assert!(sim.validate(actor, &Command::EndTurn).is_err());
-        events.extend(
-            sim.execute_with_notices(
-                actor,
-                Command::Vote(Vote {
-                    choice: Resolution {
-                        target,
-                        support: true,
-                    },
-                    votes: 1,
-                }),
-            )
-            .unwrap(),
-        );
+        sim.execute(
+            actor,
+            Command::Vote(Vote {
+                choice: Resolution {
+                    target,
+                    support: true,
+                },
+                votes: 1,
+            }),
+        )
+        .unwrap();
     }
-    events
 }
 #[path = "congress/regular.rs"]
 mod regular;

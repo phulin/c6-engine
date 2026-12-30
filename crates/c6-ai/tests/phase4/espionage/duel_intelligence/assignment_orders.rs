@@ -234,7 +234,7 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(108..135);
-    let (sim, _) = advance(state, 16);
+    let sim = advance(state, 16);
     let mut state = sim.snapshot();
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -263,7 +263,7 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
     run(&mut sim, A, escape);
     check(&sim, A, escape, false);
     check(&sim, A, promote, false);
-    let (mut sim, _) = advance(sim.snapshot(), 20);
+    let mut sim = advance(sim.snapshot(), 20);
     run(&mut sim, A, promote);
     check(
         &sim,

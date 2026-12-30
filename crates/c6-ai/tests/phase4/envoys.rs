@@ -283,7 +283,7 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (mut sim, _) = advance(sim.snapshot(), 8);
+    let mut sim = advance(sim.snapshot(), 8);
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let quarter = r
@@ -309,12 +309,17 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
         w.add_city_building(city, building("chancery"));
         w.edit_spies(A, |agents| agents[0].as_mut().unwrap().rank = rank);
         *w.gameplay_rng() = roll_seed(range);
-        let (result, events) = advance(s, 16);
-        let outcome = match events[0] {
-            Notice::SpyMissionResolved { outcome, .. } => outcome,
-            Notice::SpyEscapeRequired { success: true, .. } => Outcome::SuccessMustEscape,
-            _ => panic!("{events:?}"),
-        };
+        let result = advance(s, 16);
+        let outcome = result
+            .state()
+            .players()
+            .get(A)
+            .unwrap()
+            .espionage
+            .missions()
+            .last()
+            .unwrap()
+            .initial;
         (
             outcome,
             result.state().players().get(B).unwrap().science_overflow,

@@ -3,7 +3,7 @@ use crate::state::{
     climate::{Deforestation, MapSize},
     disasters::Occurrence,
 };
-use crate::{Notice, climate, disasters};
+use crate::{climate, disasters};
 use c6_core::{GovernmentKind, ImprovementKind};
 use c6_core::{StockRng, Yields};
 use c6_rules::disasters::{EVENTS, Severity, Source};
@@ -40,8 +40,6 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     climate::warming(&mut w);
     let initial = w.state().climate().initial_removable.unwrap();
     let tail = &d["climate_tail"];
@@ -122,10 +120,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     w.resume_xp2_climate();
     // Sample without changing the restored activity or adding another event.
     *w.gameplay_rng() = StockRng::from_seed(33);
-    let mut events = vec![];
     climate::advance(&mut w);
-    events.extend(w.runtime_mut().take_notices());
-    assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.deforestation, Some(Deforestation::Extreme));
     assert_eq!(c.deforestation_points, tail[2]);
@@ -180,8 +175,6 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let cone = PlotId::new(3168);
     let site = d["hazard_sites"]
         .as_array()
@@ -245,18 +238,9 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
             .into_iter()
             .find(|v| v.source == e.source && v.severity == e.severity)
             .unwrap();
-        let mut events = vec![];
         *w.gameplay_rng() = StockRng::from_seed(seed);
         assert_eq!(disasters::resolve_at(&mut w, event, index), e);
-        events.extend(w.runtime_mut().take_notices());
         if e.turn >= 186 {
-            assert_eq!(
-                events,
-                [Notice::EruptionNotice {
-                    anchor: cone,
-                    event: e
-                }]
-            );
             assert_eq!(crate::current_affected_cities(w.state()), [city]);
             let saved = d["cities"]
                 .as_array()
@@ -303,8 +287,6 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let [a, b, dead, minor] = [
         PlayerKind::Major,
         PlayerKind::Major,
@@ -353,12 +335,14 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
     for (turn, active) in [(3, true), (4, false)] {
         w.set_turn(turn);
         *w.gameplay_rng() = StockRng::from_seed(0);
-        let mut events = vec![];
         disasters::advance(&mut w, true);
-        events.extend(w.runtime_mut().take_notices());
-        assert_eq!(
-            events,
-            [Notice::VolcanoActivityNotice { plot: cone, active }]
+        assert!(
+            w.state()
+                .intelligence()
+                .knowledge(a)
+                .unwrap()
+                .volcanic_activity
+                .contains(&(cone, active))
         );
     }
     let row = EVENTS
@@ -366,26 +350,25 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         .find(|e| e.source == Source::Eyjafjallajokull)
         .unwrap();
     for (turn, recipient, anchor) in [(5, b, right), (6, a, left)] {
-        w.runtime_mut().collect_notices_for(recipient);
         w.set_turn(turn);
         if turn == 6 {
             see(&mut w, a, left);
         }
-        let mut events = vec![];
         let event = disasters::resolve_at(&mut w, row, 1);
-        events.extend(w.runtime_mut().take_notices());
         assert_eq!(event.plot, left);
         let summary = Occurrence {
             plot: anchor,
             current: anchor,
             ..event
         };
-        assert_eq!(
-            events,
-            [Notice::EruptionNotice {
-                anchor,
-                event: summary
-            }]
+        assert!(
+            w.state()
+                .intelligence()
+                .knowledge(recipient)
+                .unwrap()
+                .disasters
+                .iter()
+                .any(|fact| fact.observed == turn && fact.event == summary)
         );
     }
     let [first, second] = [(a, 44), (b, 53)].map(|(pid, q)| {

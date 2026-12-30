@@ -24,14 +24,9 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let initial = *w.gameplay_rng();
-    let mut events = Vec::new();
     start(&mut w, Source::ForestFire);
-    events.extend(w.runtime_mut().take_notices());
     assert_eq!(*w.gameplay_rng(), initial);
-    assert!(events.is_empty());
     let d = &w.state().climate().disasters;
     assert!(d.active_fires.is_empty());
     assert_eq!(d.history[0].plot, PlotId::NONE);

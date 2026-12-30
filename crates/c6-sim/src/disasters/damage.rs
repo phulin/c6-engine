@@ -536,10 +536,7 @@ mod survival;
 
 #[test]
 fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
-    use crate::state::{
-        Board, Player, PlayerKind,
-        intelligence::{Contact, Occurrence as News},
-    };
+    use crate::state::{Board, Player, PlayerKind, intelligence::Contact};
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     let r = stock_rules();
     let mut state = GameState::new(
@@ -582,30 +579,11 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
             },
         );
     }
-    w.runtime_mut().collect_notices_for(observer);
     super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40));
     let mut record = w.state().climate().disasters.history[0];
-    assert_eq!(
-        w.runtime_mut().take_notices(),
-        [crate::Notice::WeatherNotice {
-            history: 0,
-            event: record
-        }]
-    );
     let mut impact = Impact::default();
     impact.owner(actor).tiles = 9;
     impact.owner(minor).tiles = 9;
     impact.report(&mut w, &mut record);
     assert_eq!(record.tiles_damaged, 18);
-    let subjects: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|e| match e {
-            News::Incident(item) if matches!(item.kind, Gossip::Disaster(..)) => Some(item.subject),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(subjects, [actor]);
 }

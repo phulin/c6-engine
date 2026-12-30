@@ -68,13 +68,13 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     assert!(sim.validate(ROME, &train(home)).is_err());
     sim.execute(ROME, dispatch(0, target)).unwrap();
     assert!(sim.validate(ROME, &train(home)).is_err());
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::FomentUnrest))
         .unwrap();
     assert!(sim.validate(ROME, &train(home)).is_err());
     // 13 less one from the Agency. A five captures, a three kills.
     let turn = end(sim.state(), 0);
-    let (caught, _) = resolve(sim.state(), turn, 4);
+    let caught = resolve(sim.state(), turn, 4);
     assert_eq!(agent(caught.state(), ROME, 0).captured_by, Some(CHINA));
     assert!(caught.validate(ROME, &train(home)).is_err());
     let mut state = caught.snapshot();
@@ -90,14 +90,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     assert_eq!(slots(jailer.state(), ROME), (1, 1));
     assert!(economy::can_produce(r, jailer.state(), home, Unit(UnitKind::Spy)).is_err());
 
-    let (mut lost, events) = resolve(sim.state(), turn, 0);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Notice::SpyMissionResolved {
-            outcome: Outcome::Killed,
-            ..
-        }
-    )));
+    let mut lost = resolve(sim.state(), turn, 0);
     assert_eq!(slots(lost.state(), ROME), (0, 1));
     assert!(lost.validate(ROME, &dispatch(0, target)).is_err());
     assert_eq!(

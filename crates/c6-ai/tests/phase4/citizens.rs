@@ -348,28 +348,10 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     });
     sim.execute(A, manage(a, p)).unwrap();
     let gold = sim.state().players().get(A).unwrap().gold;
-    use c6_sim::state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
-    let changes = |events: Vec<Notice>| {
-        events
-            .into_iter()
-            .filter_map(|event| match event {
-                Notice::CityPlot(report) if report.plot == p => Some((report.city, report.change)),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    let events = sim.execute_with_notices(A, swap(b, p)).unwrap();
+
+    sim.execute(A, swap(b, p)).unwrap();
     // The old city's only worker here was locked. Its ordinary worker
     // snapshot was zero, so no separate stop signal follows the swap.
-    assert_eq!(
-        changes(events),
-        [
-            (b, Workers(1)),
-            (b, ImprovementWorked(true)),
-            (b, Acquired),
-            (a, Released),
-        ]
-    );
     let s = sim.state();
     assert_eq!(s.players().get(A).unwrap().gold, gold);
     assert_eq!(s.board().owner(p), Some(A));
@@ -382,19 +364,8 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let new = s.cities().get(b).unwrap();
     assert!(new.territory.contains(&p));
     assert_eq!(new.worked_plots, [p]);
-    let events = sim.execute_with_notices(A, swap(a, p)).unwrap();
+    sim.execute(A, swap(a, p)).unwrap();
     // The returning tile now has an ordinary worker in the former city.
-    assert_eq!(
-        changes(events),
-        [
-            (a, Workers(1)),
-            (a, ImprovementWorked(true)),
-            (a, Acquired),
-            (b, Workers(0)),
-            (b, ImprovementWorked(false)),
-            (b, Released),
-        ]
-    );
     assert_eq!(sim.state().board().city_owner(p), Some(a));
 }
 

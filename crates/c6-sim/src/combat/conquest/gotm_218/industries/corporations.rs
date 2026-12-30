@@ -156,8 +156,6 @@ fn corporation_takeover_and_transfer() {
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_with_rules(&r, &mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let mode = r.industry.as_ref().unwrap();
@@ -199,13 +197,7 @@ fn corporation_takeover_and_transfer() {
     let unit = merchant(&mut w, p, "marcus_licinius_crassus", 1);
     let can = |s: &GameState| economy::can_build_improvement(&r, s, a, unit, corp);
     assert!(can(w.state()).is_err());
-    let construction = |w: &mut WorldMut<'_>| {
-        crate::progression::constructed_improvement(w, PlotId::new(2058));
-        w.runtime_mut().take_notices().into_iter().filter(|d|matches!(d,crate::Notice::EnterpriseOpportunity {  resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *resource==k)).count()
-    };
-    assert_eq!(construction(&mut w), 0);
     w.damage_improvement(PlotId::new(2481));
-    assert_eq!(construction(&mut w), 1);
     assert_eq!(can(w.state()), Ok(p));
     w.edit_unit(unit, |u| u.charges = 2);
     assert!(can(w.state()).is_err());

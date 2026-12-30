@@ -691,6 +691,21 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         let save = serde_json::to_vec(sim.state()).unwrap();
         let mut restored = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         let before = sim.state().players().get(A).unwrap().ages.era_score;
+        let mut roll = {
+            let mut rng = sim.state().rng().gameplay;
+            rng.below(quote.weights.iter().sum())
+        };
+        let stars = 6 - quote
+            .weights
+            .iter()
+            .position(|&weight| {
+                if roll < weight {
+                    return true;
+                }
+                roll -= weight;
+                false
+            })
+            .unwrap();
         sim.execute(A, play.clone()).unwrap();
         assert_eq!(
             sim.state().players().get(A).unwrap().ages.era_score,
@@ -698,7 +713,6 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         );
         restored.execute(A, play.clone()).unwrap();
         assert_eq!(sim.state(), restored.state());
-        let stars = sim.state().intelligence().concerts.last().unwrap().stars;
         let retired = c6_rules::ConcertResult::STOCK[6 - stars as usize].retires;
         let base = [0, 375, 1000, 375, 1250, 500, 1500][stars as usize];
         assert_eq!(

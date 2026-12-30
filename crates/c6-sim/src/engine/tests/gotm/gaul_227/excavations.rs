@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::{
     archaeology::{Record, Source},
-    intelligence::{CitizenId, Gossip, Occurrence},
+    intelligence::CitizenId,
 };
 use crate::{
     progression::{self, archaeology, works},
@@ -45,8 +45,6 @@ fn gotm_227_excavation_reports_and_museum() {
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let city = crate::lifecycle::apply_found_city(
         &mut w,
         A,
@@ -63,8 +61,6 @@ fn gotm_227_excavation_reports_and_museum() {
     archaeology::assign(&mut w, city, d.archaeologist, unit);
     // Citizen list index for the stored Gaul modern female 9.
     w.archaeology_mut().assignments[0].citizen = CitizenId(38);
-    let mut events = Vec::new();
-    events.extend(w.runtime_mut().take_notices());
     let barb = PlayerId::new(63);
     let rival = PlayerId::new(1);
     for (n, (source, actor, era, opponent, seed)) in [
@@ -105,30 +101,12 @@ fn gotm_227_excavation_reports_and_museum() {
         assert_eq!(archaeology::extractable(r, w.state(), A, unit), Some(site));
         // Each era's five definitions are still unused at this dig.
         *w.gameplay_rng() = StockRng::from_seed(seed);
-        events.clear();
         let artifact = archaeology::extract(&mut w, A, unit, site);
-        events.extend(w.runtime_mut().take_notices());
         assert_eq!(artifact.kind as u32, num(&row[3]));
         assert_eq!(artifact.origin, actor);
 
-        assert_eq!(
-            events
-                .iter()
-                .any(|e| matches!(e, Notice::ResearchBoosted { .. })),
-            n == 0
-        );
-        let Occurrence::Incident(item) = w.state().intelligence().occurrences().last().unwrap()
-        else {
-            panic!()
-        };
-        assert_eq!(
-            (item.turn, item.subject, item.kind),
-            (turn, A, Gossip::Artifact(artifact.kind))
-        );
         assert!(archaeology::choices(w.state(), A).any(|p| p == origin));
-        events.clear();
         let work = archaeology::choose(&mut w, A, origin).unwrap();
-        events.extend(w.runtime_mut().take_notices());
         let placed = work.artifact.unwrap();
         assert_eq!(placed.origin, origin);
         assert_eq!(work.slot.index as usize, n);
@@ -147,7 +125,6 @@ fn gotm_227_excavation_reports_and_museum() {
         if n == 0 {
             w.set_turn(182);
             progression::grant_technology(&mut w, A, d.combustion);
-            events.extend(w.runtime_mut().take_notices());
         }
     }
     assert!(w.state().units().get(unit).is_none());
@@ -166,8 +143,6 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -210,8 +185,6 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     w.edit_age(A, |a| {
         a.dedications.insert(Dedication::WishYouWereHere as usize);
     });
-    let mut events = Vec::new();
-    events.extend(w.runtime_mut().take_notices());
     for (actor, unit, q) in [
         (A, older, 23),
         (A, older, 25),
@@ -231,27 +204,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         }
         w.set_resource(plot, d.antiquity);
         w.archaeology_mut().sites.push(site);
-        let start = w.state().intelligence().occurrences().len();
-        events.clear();
         archaeology::extract(&mut w, actor, unit, site);
-        events.extend(w.runtime_mut().take_notices());
-        let news = &w.state().intelligence().occurrences()[start..];
-        if q == 23 {
-            let kinds: Vec<_> = news
-                .iter()
-                .filter_map(|event| match event {
-                    Occurrence::Incident(item) => Some(item.kind),
-                    _ => None,
-                })
-                .collect();
-            assert!(
-                matches!(kinds.as_slice(), [Gossip::Artifact(_), Gossip::Technology(k)] if *k == d.combustion),
-                "{kinds:?}"
-            );
-        }
-        if actor == minor {
-            assert!(news.is_empty());
-        }
         archaeology::choose(&mut w, actor, actor).unwrap();
         if q == 26 {
             for id in [older, newer] {

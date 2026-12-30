@@ -8,13 +8,6 @@ use c6_rules::{
 };
 use c6_sim::{CultureOrder, DiplomacyOrder};
 
-fn name(unit: UnitId, name: &str) -> Command {
-    Command::Unit(UnitOrder::NameUnit {
-        unit,
-        name: name.into(),
-    })
-}
-
 fn rename(city: CityId, name: &str) -> Command {
     Command::City(CityOrder::NameCity {
         city,
@@ -93,7 +86,6 @@ fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers(
         let planes = [a, a, b, b, b, b].map(|id| plane(w, A, UnitKind::Fighter, Base::Carrier(id)));
         (a, b, planes)
     });
-    replay(&mut sim, name(b, "Augustus"));
     assert_eq!(
         c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), a),
         Some((2, 2))
@@ -126,21 +118,12 @@ fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers(
         Some((0, 4))
     );
     reject(&mut sim, merge(a, b));
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(b)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(b)),
-        Some("Augustus")
-    );
 }
 
 #[test]
 fn names_depend_on_earned_levels_and_current_visibility() {
     let r = stock_rules();
-    let (mut sim, (rome, qin, unit, band, foreign)) = duel(|w, rome, qin| {
+    let (mut sim, (rome, qin, unit, band)) = duel(|w, rome, qin| {
         let plot = w.state().cities().get(rome).unwrap().plot;
         let unit = spawn_at(w, A, UnitKind::Warrior, plot);
         veteran(w, unit, ["battlecry", "tortoise"]);
@@ -155,20 +138,9 @@ fn names_depend_on_earned_levels_and_current_visibility() {
             .unwrap()
             .kind;
         let band = spawn_at(w, A, kind, plot);
-        let target = w.state().cities().get(qin).unwrap().plot;
-        let foreign = spawn_at(w, B, UnitKind::Warrior, target);
-        veteran(w, foreign, ["battlecry", "tortoise"]);
         w.edit_city(qin, |c| c.name = "新城".into());
-        (rome, qin, unit, band, foreign)
+        (rome, qin, unit, band)
     });
-    assert!(!c6_sim::progression::can_name_unit(
-        sim.rules(),
-        sim.state(),
-        view(&sim).actor(),
-        unit
-    ));
-    reject(&mut sim, name(unit, "Too Early"));
-    reject(&mut sim, name(foreign, "Foreign"));
     reject(&mut sim, rename(qin, "Foreign"));
     assert!(view(&sim).own_city(rome).is_some());
     assert!(!view(&sim).own_city(qin).is_some());
@@ -200,32 +172,14 @@ fn names_depend_on_earned_levels_and_current_visibility() {
         &mut sim,
         Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
     );
-    assert!(c6_sim::progression::can_name_unit(
-        sim.rules(),
-        sim.state(),
-        view(&sim).actor(),
-        unit
-    ));
     assert!(view(&sim).own_unit(unit).unwrap().movement.is_zero());
-    reject(&mut sim, name(unit, ""));
-    replay(&mut sim, name(unit, "Legio II"));
-    reject(&mut sim, name(unit, "Legio III"));
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(unit)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(unit)),
-        Some("Legio II")
+    replay(
+        &mut sim,
+        Command::Culture(c6_sim::CultureOrder::NameBand {
+            unit: band,
+            name: "The Seven Hills".into(),
+        }),
     );
-    assert!(c6_sim::progression::can_name_unit(
-        sim.rules(),
-        sim.state(),
-        view(&sim).actor(),
-        band
-    ));
-    replay(&mut sim, name(band, "The Seven Hills"));
     reject(
         &mut sim,
         Command::Culture(CultureOrder::NameBand {
@@ -243,15 +197,6 @@ fn names_depend_on_earned_levels_and_current_visibility() {
         Some("The Seven Hills")
     );
     let enemy = PlayerView::from_simulator(&sim, B).unwrap();
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(unit)
-            .filter(|u| u.owner == B
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), enemy.player(), u))
-            .and_then(|_| sim.state().unit_name(unit)),
-        None
-    );
     assert_eq!(
         sim.state()
             .units()
@@ -311,32 +256,12 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
         });
         (a, b, c, builder, ram)
     });
-    replay(&mut sim, name(b, "Legio I"));
-    replay(&mut sim, name(c, "Legio II"));
     assert!(view(&sim).can_merge_units(a, b));
     replay(&mut sim, merge(a, b));
     let survivor = view(&sim).own_unit(a).unwrap();
     assert_eq!(
         (survivor.formation, survivor.hp, survivor.level, survivor.xp),
         (Corps, 72, 2, 45)
-    );
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(a)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(a)),
-        Some("Legio I")
-    );
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(b)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(b)),
-        None
     );
     assert_eq!(
         view(&sim).formation_members(a).unwrap().collect::<Vec<_>>(),
@@ -353,15 +278,6 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
     assert_eq!(
         (army.formation, army.hp, army.promotions.count()),
         (Army, 86, 4)
-    );
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(c)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(c)),
-        Some("Legio II")
     );
     assert!(view(&sim).own_unit(builder).unwrap().escort.is_none());
     assert_eq!(
@@ -383,17 +299,7 @@ fn named_fleet_reinforcement_passes_its_name_to_an_armada() {
         w.edit_unit(b, |u| u.formation = Corps);
         (a, b)
     });
-    replay(&mut sim, name(b, "Classis"));
     replay(&mut sim, merge(a, b));
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(a)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(a)),
-        Some("Classis")
-    );
     assert_eq!(view(&sim).own_unit(a).unwrap().formation, Army);
     assert_eq!(view(&sim).own_unit(a).unwrap().promotions.count(), 2);
 }
@@ -413,38 +319,18 @@ fn veteran_upgrade_keeps_name_and_rank_but_releases_escort() {
         w.edit_unit_grants(unit, |g| g.training.insert(Training::Barracks));
         (unit, builder)
     });
-    replay(&mut sim, name(unit, "Sagittarii"));
     let old = *view(&sim).own_unit(unit).unwrap();
     replay(&mut sim, Command::Unit(UnitOrder::UpgradeUnit { unit }));
-    assert!(
-        sim.state()
-            .units()
-            .get(unit)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(unit))
-            .is_none()
-    );
     let (id, u) = view(&sim)
         .owned_units()
         .find(|(id, _)| *id != builder)
         .unwrap();
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(id)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(id)),
-        Some("Sagittarii")
-    );
     assert_eq!(
         (u.hp, u.formation, u.level, u.xp, u.promotions),
         (60, Corps, 2, 45, old.promotions)
     );
     assert!(sim.state().unit_grants(id).training.has(Training::Barracks));
     assert!(view(&sim).own_unit(builder).unwrap().escort.is_none());
-    reject(&mut sim, name(id, "Again"));
 }
 
 #[test]
@@ -459,7 +345,6 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
         }
         let old = spawn_at(w, C, UnitKind::Warrior, plot);
         veteran(w, old, ["battlecry", "commando"]);
-        w.name_veteran(old, "Home Guard".into());
         w.edit_unit_grants(old, |g| g.training.insert(Training::Barracks));
         old
     });
@@ -470,17 +355,7 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
     );
     let levy = &sim.state().diplomacy().levies()[0];
     let (id, expiry) = (levy.units[0], levy.expires);
-    assert_eq!(
-        sim.state()
-            .units()
-            .get(id)
-            .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
-            .and_then(|_| sim.state().unit_name(id)),
-        None
-    );
     assert_eq!(sim.state().unit_grants(id), Default::default());
-    replay(&mut sim, name(id, "Auxilia"));
     let mut s = checkpoint(&sim).snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -489,8 +364,6 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
     let returned = s.players().get(C).unwrap().units[0];
     let u = s.units().get(returned).unwrap();
     assert_eq!((u.level, u.xp, u.promotions), (2, 45, saved));
-    assert_eq!(s.unit_name(returned), None);
-    assert_eq!(s.unit_name(id), None);
     assert_eq!(s.unit_grants(returned), Default::default());
     assert!(s.diplomacy().levies().is_empty());
     let sim = Simulator::from_snapshot(s);

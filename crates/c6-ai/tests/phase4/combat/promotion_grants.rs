@@ -252,7 +252,7 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
     let promotion = *offered.iter().find(|&&p| p != promo).unwrap();
     sim.execute(A, Command::Espionage(Order::Promote { spy: 0, promotion }))
         .unwrap();
-    let (sim, _) = super::super::espionage::advance(sim.snapshot(), 5);
+    let sim = super::super::espionage::advance(sim.snapshot(), 5);
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.espionage.spies[0].unwrap().rank, 4);
     assert!(p.promotion_history.contains(&(promo, 1)));

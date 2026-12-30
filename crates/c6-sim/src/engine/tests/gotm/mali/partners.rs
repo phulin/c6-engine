@@ -7,7 +7,7 @@ use crate::diplomacy::{
 };
 use crate::state::{
     diplomacy::Terms,
-    intelligence::{Contact, Gossip, Occurrence, Source},
+    intelligence::{Contact, Gossip, Source},
 };
 use c6_core::UnitKind;
 
@@ -140,7 +140,12 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 (turn, Gossip::Alliance, egypt, mali),
                 (turn, Gossip::Deal, mali, egypt),
             ]);
-            let news = w.state().intelligence().reports(observer).last().unwrap();
+            let news = w
+                .state()
+                .intelligence()
+                .known_gossip(observer)
+                .last()
+                .unwrap();
             assert_eq!(
                 (news.kind, news.subject, news.contact.source),
                 (Gossip::Alliance, Some(egypt), Some(Source::Trader))
@@ -174,20 +179,6 @@ fn gotm_226_egypt_declarations_and_route_115() {
             economy::trade::settle_routes(&mut w, mali);
         }
     }
-    let actual: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|event| {
-            let Occurrence::Incident(x) = event else {
-                return None;
-            };
-            matches!(x.kind, Gossip::Friendship | Gossip::Alliance | Gossip::Deal)
-                .then_some((x.turn, x.kind, x.subject, x.other?))
-        })
-        .collect();
-    assert_eq!(actual, expected);
     assert!(!w.state().diplomacy().get(mali, egypt).alliance);
     let (_, route) = w.state().trade_routes().iter().next().unwrap();
     let trader = route.trader_unit;

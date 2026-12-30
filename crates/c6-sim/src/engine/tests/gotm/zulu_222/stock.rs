@@ -16,7 +16,6 @@ fn gotm_222_strategic_balances() {
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     w.set_turn(211);
     let mut cities = Vec::new();
@@ -153,10 +152,6 @@ fn gotm_222_strategic_balances() {
     power::military_upkeep(&mut w, a);
     crate::economy::power::refresh_demand(&mut w, a);
     let deliveries = power::dispatch(&mut w, a, Some(extracted));
-    w.runtime_mut().collect_notices_for(a);
-    stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().notices();
-    assert!(events.is_empty());
     let mut prior = w.state().climate().account(a).unwrap().clone();
     assert_eq!(prior.fuels.len(), 2);
     for fuel in &mut prior.fuels {
@@ -233,9 +228,6 @@ fn gotm_222_strategic_balances() {
         assert_eq!(panel.temporary, temp);
         assert_eq!(oracle["received"], serde_json::json!(received), "{plot}");
         assert_eq!(oracle["generated"], serde_json::json!(generated), "{plot}");
-        if oracle["last"] == 211 {
-            assert_eq!(panel.last_power_notice, 211);
-        }
     }
     // Closing stocks are supplied independently. There is no opening
     // inventory or transaction log for this activation.
@@ -266,53 +258,4 @@ fn gotm_222_strategic_balances() {
         stockpile::accumulation(r, &saved, player)[ResourceKind::Iron.index()],
         18
     );
-}
-
-#[test]
-fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
-    let r = stock_rules();
-    let mut s = GameState::new(
-        1,
-        1,
-        500,
-        Board::new(74, 46, true, Terrain::Grassland),
-        r.wonders.len(),
-    );
-    let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
-    let mut w = s.world_mut(&mut context);
-    let a = w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::Major,
-        74 * 46,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        c6_core::GovernmentKind::Chiefdom,
-    ));
-    let p = w.player_mut(a).unwrap();
-    p.leader = Some(Leader::Shaka);
-    p.strategic_stock[ResourceKind::Oil.index()] = 102;
-    p.strategic_stock[ResourceKind::Coal.index()] = 146;
-    p.unit_demand.push((ResourceKind::Oil, 12));
-    p.power_fuel.push((ResourceKind::Coal, 4));
-    p.extracted_resources
-        .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
-    w.runtime_mut().collect_notices_for(a);
-    stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().notices();
-    assert_eq!(
-        events,
-        [ResourceKind::Coal, ResourceKind::Oil]
-            .map(|resource| { crate::Notice::NegativeResourceRate { resource } })
-    );
-    let p = w.player_mut(a).unwrap();
-    p.extracted_resources[0].1 = 12;
-    p.extracted_resources[1].1 = 4;
-    w.runtime_mut().collect_notices_for(a);
-    stockpile::check_notifications(&mut w, a);
-    let events = w.runtime().notices();
-    assert!(events.is_empty());
 }

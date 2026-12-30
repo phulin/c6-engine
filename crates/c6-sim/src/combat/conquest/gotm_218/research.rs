@@ -73,7 +73,7 @@ fn gotm_218_research_in_personal_era_order() {
         w.player_mut(subject).unwrap().era = personal;
         gossip::research(&mut w, subject, era, kind);
         count += 1;
-        let pending = &w.state().intelligence().pending;
+        let pending = &w.state().intelligence().candidates;
         assert_eq!(pending.len(), count, "T{turn} seat {seat} {name}");
         assert_eq!(pending.last().unwrap().kind, kind);
         earlier[index] += usize::from(era < personal);
@@ -111,10 +111,15 @@ fn gotm_218_vietnam_research_during_secret_access() {
         progression::grant_technology(&mut w, host, tech);
         if turn == 119 {
             progression::grant_civic(&mut w, host, humanism);
-            assert_eq!(w.state().intelligence().pending.len(), 2);
+            assert_eq!(w.state().intelligence().candidates.len(), 2);
         }
         gossip::select(&mut w);
-        let report = w.state().intelligence().reports(observer).last().unwrap();
+        let report = w
+            .state()
+            .intelligence()
+            .known_gossip(observer)
+            .last()
+            .unwrap();
         assert_eq!(
             (report.turn, report.kind, report.contact),
             (turn, Gossip::Technology(tech), contact)
@@ -129,5 +134,5 @@ fn gotm_218_vietnam_research_during_secret_access() {
         None
     ));
     progression::grant_technology(&mut w, host, TechKind::Mathematics);
-    assert!(w.state().intelligence().pending.is_empty());
+    assert!(w.state().intelligence().candidates.is_empty());
 }

@@ -264,10 +264,10 @@ fn spies_scale_travel_and_establishment_separately_from_missions_and_sources() {
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
         assert_eq!(completion(&sim), arrival);
-        let (mut sim, _) = advance(sim.snapshot(), arrival);
+        let mut sim = advance(sim.snapshot(), arrival);
         sim.execute(A, operate(Mission::GainSources)).unwrap();
         assert_eq!(completion(&sim), arrival + mission);
-        let (sim, _) = advance(sim.snapshot(), arrival + mission);
+        let sim = advance(sim.snapshot(), arrival + mission);
         assert_eq!(
             view(&sim, A).player().espionage.sources_until(B, city),
             arrival + mission + sources
@@ -276,7 +276,7 @@ fn spies_scale_travel_and_establishment_separately_from_missions_and_sources() {
         let city = view(&home, A).player().capital;
         home.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
-        let (mut home, _) = advance(home.snapshot(), completion(&home));
+        let mut home = advance(home.snapshot(), completion(&home));
         home.execute(A, operate(Mission::Counterspy)).unwrap();
         assert_eq!(
             completion(&home),

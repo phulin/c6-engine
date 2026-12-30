@@ -5,7 +5,7 @@ use super::{
 };
 use crate::state::{
     espionage::{Assignment, Loot, Mission, Outcome, Spy, SpyFact, Station},
-    intelligence::{CitizenId, Contact, Gossip, Occurrence},
+    intelligence::{CitizenId, Contact, Gossip},
 };
 use c6_core::DistrictKind;
 
@@ -19,7 +19,6 @@ fn gotm_222_undetected_operations() {
     let observer = PlayerId::new(1);
     let mut state = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = state.world_mut(&mut context);
     let capital = found(&mut w, 0, 1578);
     let second = found(&mut w, 0, 1510);
@@ -97,7 +96,6 @@ fn gotm_222_undetected_operations() {
         };
         let siphon = if let Some(Loot::Gold(n)) = loot { n } else { 0 };
         let before = w.state().players().get(actor).unwrap().gold;
-        let records = w.state().intelligence().occurrences().len();
         // Each case supplies the pending operation, retained payout and a success
         // draw. The recorded level includes an earned promotion below the cap.
         w.edit_spies(actor, |spies| {
@@ -144,28 +142,14 @@ fn gotm_222_undetected_operations() {
             assert_eq!(target.governor_at(city), None);
             assert_eq!(target.governors.neutralized[Pingala as usize], 7);
         }
-        let items = &s.intelligence().occurrences()[records..];
-        let private: Vec<_> = items
-            .iter()
-            .filter_map(|e| match e {
-                Occurrence::Incident(event) if event.spy.is_some() => Some(event),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(private.len(), usize::from(kind.is_some()));
         if let Some(kind) = kind {
-            let event = private[0];
-            assert_eq!(
-                (event.kind, event.subject, event.other),
-                (kind, host, Some(actor))
-            );
-            let site = event.spy.unwrap();
-            assert_eq!(
-                (site.city, site.ownership_generation, site.detected),
-                (city, history.ownership_generation, false)
-            );
             crate::diplomacy::intelligence::gossip::select(&mut w);
-            let report = w.state().intelligence().reports(observer).last().unwrap();
+            let report = w
+                .state()
+                .intelligence()
+                .known_gossip(observer)
+                .last()
+                .unwrap();
             assert_eq!(
                 (report.kind, report.subject, report.other),
                 (kind, Some(host), None)
@@ -207,7 +191,6 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert_eq!(losses, ["1346"]);
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     // Supply foreign pressure independently of the saved rate. Continuing
     // a loss after reload must not issue a fresh onset warning.
     let mut w = s.world_mut(&mut context);
@@ -226,12 +209,6 @@ fn gotm_222_loyalty_and_theft_balances() {
     context.changes = Default::default();
     assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
-    assert!(
-        !context
-            .intel()
-            .iter()
-            .any(|d| matches!(d, crate::Notice::CityLosingLoyalty { .. }))
-    );
 
     let treasury = &ratings["treasury"];
     assert_eq!(
@@ -312,6 +289,4 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     }
     let mut w = sim.world_mut();
     assert!(!loyalty::settle_city_loyalty(&mut w, city));
-    let c = w.state().cities().get(city).unwrap();
-    assert!(c.identity.last_change_q8 < 0 && !c.identity.loyalty_warning);
 }

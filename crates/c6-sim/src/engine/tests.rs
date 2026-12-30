@@ -1,6 +1,6 @@
 //! End-to-end simulator tests.
 
-use super::{Command, CommandError, Notice, Simulator};
+use super::{Command, CommandError, Simulator};
 use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use crate::world::{MapProfile, MatchConfig};
 use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};

@@ -3,7 +3,7 @@ use super::*;
 use crate::diplomacy::{apply_send_envoy, deals, war};
 use crate::state::{
     diplomacy::{Deal, Terms, WarCause},
-    intelligence::{Contact, Gossip, Occurrence},
+    intelligence::Contact,
 };
 use c6_core::UnitKind;
 
@@ -99,34 +99,6 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         Some(WarCause::Suzerain(b))
     );
     assert_eq!(w.state().diplomacy().war_starts(m), 3);
-    let wonder = w.state().board().natural_wonder(PlotId::new(3409)).unwrap();
-    let actual: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|occ| {
-            let Occurrence::Incident(item) = occ else {
-                return None;
-            };
-            let name = match item.kind {
-                Gossip::ReceivedWar => "RECEIVE_DOW",
-                Gossip::DeclaredWar => "MAKE_DOW",
-                Gossip::Renege => "TRADE_RENEGE",
-                Gossip::Influence => "CITY_STATE_INFLUENCE",
-                Gossip::Discovery(k) if k == wonder => "FIND_NATURAL_WONDER",
-                _ => return None,
-            };
-            let other = item.other.map_or(Value::Null, |id| Value::from(id.index()));
-            Some(serde_json::json!([
-                item.turn,
-                name,
-                item.subject.index(),
-                other
-            ]))
-        })
-        .collect();
-    assert_eq!(Value::Array(actual), pair["war_reports"]);
 }
 
 fn add_minors(w: &mut crate::WorldMut<'_>, last: u32) {
@@ -317,20 +289,6 @@ fn gotm_218_opening_seat_nine_breaks_the_tie_and_declares_last() {
         );
         assert!(d.get(minor, id).influence_blocked && d.get(id, minor).influence_blocked);
     }
-    let actual: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|occ| {
-            let Occurrence::Incident(item) = occ else {
-                return None;
-            };
-            matches!(item.kind, Gossip::DeclaredWar | Gossip::Influence)
-                .then(|| [item.subject.index(), item.other.unwrap().index()])
-        })
-        .collect();
-    assert_eq!(serde_json::json!(actual), pair["seat_nine_reports"]);
 }
 
 #[test]

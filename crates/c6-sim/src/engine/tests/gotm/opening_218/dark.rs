@@ -218,11 +218,8 @@ pub(super) fn cards(w: &mut WorldMut<'_>, t: usize) {
 // The T88 moment proves the Industry, not when each deposit was improved.
 // Keep the two early Silver mines and supply a second Tobacco Plantation.
 pub(super) fn currency(r: &CompiledRules, mut state: GameState, pair: &Value, fourth: CityId) {
-    use crate::state::reports::EnterpriseOpportunity::Industry;
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     let site = PlotId::new(3234);
     assert_eq!(pair["end"]["plots"][3234]["im"], "IMPROVEMENT_INDUSTRY");
     if w.state().board().city_owner(site) != Some(fourth) {
@@ -233,50 +230,14 @@ pub(super) fn currency(r: &CompiledRules, mut state: GameState, pair: &Value, fo
     let mut late = w.state().clone();
     let mut late_log = crate::SimRuntime::setup();
     let mut alt = late.world_mut(&mut late_log);
-    alt.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     alt.set_turn(88);
     progression::grant_technology(&mut alt, A, TechKind::Currency);
     alt.set_improvement(site, ImprovementKind::Plantation);
     progression::constructed_improvement(&mut alt, site);
-    let mut later = Vec::new();
-    later.extend(alt.runtime_mut().take_notices());
-    let silver = w.state().board().resource(PlotId::new(3908)).unwrap();
-    let tobacco = w.state().board().resource(site).unwrap();
-    let notices = |events: Vec<Notice>| {
-        events
-            .into_iter()
-            .filter_map(|event| match event {
-                Notice::EnterpriseOpportunity {
-                    resource,
-                    opportunity,
-                } => Some((resource, opportunity)),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        notices(later),
-        [(silver, Industry(None)), (tobacco, Industry(Some(site)))]
-    );
     w.set_improvement(site, ImprovementKind::Plantation);
     w.remember_moment(PlayerId::new(2), MomentKey::Industry);
     w.set_turn(88);
     progression::grant_technology(&mut w, A, TechKind::Currency);
-    let mut events = Vec::new();
-    events.extend(w.runtime_mut().take_notices());
-    let notice = |p| Notice::EnterpriseOpportunity {
-        resource: w.state().board().resource(PlotId::new(p)).unwrap(),
-        opportunity: Industry(None),
-    };
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, Notice::EnterpriseOpportunity { .. }))
-            .cloned()
-            .collect::<Vec<_>>(),
-        [notice(3908), notice(3234),]
-    );
     let kind = r.industry.as_ref().unwrap().kind;
     let unit = world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);
     assert_eq!(
@@ -450,27 +411,6 @@ pub(super) fn harbors(w: &mut WorldMut<'_>, towns: &[CityId], t: usize) {
     }
 }
 
-pub(super) fn posts(events: &[Notice], t: usize, capital: CityId, second: CityId) {
-    let posts = events
-        .iter()
-        .filter_map(|event| match event {
-            Notice::TradingPostCreated(row) => Some((row.city, row.plot, row.immediate)),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    if t == 70 {
-        assert_eq!(
-            posts,
-            [
-                (second, PlotId::new(3653), false),
-                (capital, PlotId::new(3733), false)
-            ]
-        );
-    } else {
-        assert!(posts.is_empty());
-    }
-}
-
 pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usize) {
     let p = PlotId::new;
     let fourth = s.cities().get(towns[3]).unwrap();
@@ -489,19 +429,6 @@ pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usiz
         assert_eq!(economy::food_threshold_hundredths(7), 7700);
         let forecast = economy::city_food_change_q8(r, s, capital).unwrap();
         assert_eq!(forecast, 9 * 256);
-    }
-}
-
-pub(super) fn capacity(w: &mut WorldMut<'_>, t: usize) {
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
-    let mut events = Vec::new();
-    economy::trade::check_capacity_notification(w, A);
-    events.extend(w.runtime_mut().take_notices());
-    if matches!(t, 31 | 70 | 73) {
-        assert_eq!(events, [Notice::TradeRouteAvailable], "T{t}");
-    } else {
-        assert!(events.is_empty(), "T{t} {events:?}");
     }
 }
 

@@ -59,12 +59,11 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
     (s, city, ring)
 }
 
-fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) -> Vec<Notice> {
+fn replay(sim: &mut Simulator, actor: PlayerId, cmd: Command) {
     let mut other = restore(sim.state());
-    let events = sim.execute_with_notices(actor, cmd.clone()).unwrap();
-    assert_eq!(events, other.execute_with_notices(actor, cmd).unwrap());
+    let events = sim.execute(actor, cmd.clone()).unwrap();
+    assert_eq!(events, other.execute(actor, cmd).unwrap());
     assert_eq!(sim.state(), other.state());
-    events
 }
 
 #[test]
@@ -114,7 +113,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let reward = view.builder_action_yields(builder, RemoveFeature).unwrap();
         assert_eq!((reward.production, reward.food), (credit, credit));
-        let events = replay(
+        replay(
             &mut sim,
             A,
             Command::Unit(UnitOrder::BuilderAction {
@@ -122,14 +121,6 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
                 action: RemoveFeature,
             }),
         );
-        let sizes: Vec<_> = events
-            .iter()
-            .filter_map(|event| match event {
-                Notice::CityPopulation(row) if row.city == city => Some(row.population),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(sizes, if paid { vec![1, 2] } else { vec![2] });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = v.own_city(city).unwrap();
         assert_eq!(
@@ -178,15 +169,7 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
             let price = v
                 .purchase_cost(city, item, c6_sim::economy::Currency::Gold)
                 .unwrap();
-            let events = replay(&mut sim, A, cmd);
-            let sizes: Vec<_> = events
-                .iter()
-                .filter_map(|event| match event {
-                    Notice::CityPopulation(row) if row.city == city => Some(row.population),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(sizes, if turns == 5 { vec![2] } else { vec![2, 1] });
+            replay(&mut sim, A, cmd);
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let c = v.own_city(city).unwrap();
             assert_eq!(c.population, if turns == 5 { 2 } else { 1 });
@@ -290,14 +273,9 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         let mut test = restore(&s);
         let f = c6_sim::economy::city_food_change_q8(test.rules(), test.state(), city).unwrap();
         assert_eq!(f, -loss);
-        let events = replay(&mut test, A, Command::EndTurn);
-        assert!(!events.iter().any(|e| matches!(e, Notice::CityGrowth(_))));
+        replay(&mut test, A, Command::EndTurn);
         let c = test.state().cities().get(city).unwrap();
-        let owner = PlayerView::from_simulator(&test, B).unwrap();
-        assert_eq!(
-            owner.own_city(city).unwrap().growth_notices.starvation,
-            Some(test.state().turn())
-        );
+
         assert!(
             PlayerView::from_simulator(&test, A)
                 .unwrap()
@@ -595,12 +573,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
         )),
         Some(1)
     );
-    let events = replay(&mut sim, A, Command::EndTurn);
-    assert!(
-        !events
-            .iter()
-            .any(|event| matches!(event, Notice::CityPopulation(_)))
-    );
+    replay(&mut sim, A, Command::EndTurn);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     let c = v.own_city(city).unwrap();
     // Losing the first lock leaves three surplus food at size one.

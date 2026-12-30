@@ -128,32 +128,9 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
     assert_eq!((u.level, u.xp), (2, 0));
     let earned = promotion("gdr_bonus_movement");
     assert!(u.has_promotion(earned));
-    assert_eq!(
-        sim.state()
-            .intelligence()
-            .pending
-            .iter()
-            .filter(|i| i.kind == Gossip::LandPromotion(u.kind, earned))
-            .count(),
-        1
-    );
     let v = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(c6_sim::progression::can_name_unit(
-        sim.rules(),
-        sim.state(),
-        A,
-        unit
-    ));
     assert!(v.iter_legal_promotions(unit).next().is_none());
-    replay(
-        &mut sim,
-        Command::Unit(UnitOrder::NameUnit {
-            unit,
-            name: "Vesta".into(),
-        }),
-    );
     replay(&mut sim, fire(unit, target));
-    assert_eq!(sim.state().unit_name(unit), Some("Vesta"));
     assert_eq!(sim.state().units().get(unit).unwrap().xp, 0);
 }
 
@@ -196,5 +173,4 @@ fn auto_veterancy_sets_level_once_without_a_promotion() {
         (robot.level, robot.xp, robot.promotions.iter_ones().count()),
         (2, 0, 0)
     );
-    assert_eq!(s.intelligence().pending, sim.state().intelligence().pending);
 }

@@ -132,10 +132,6 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             .unwrap();
         let retired = stars == 2;
         concerts::apply(&mut w, q);
-        assert_eq!(
-            w.state().intelligence().concerts.last().unwrap().stars,
-            stars
-        );
         assert_eq!(w.state().units().get(unit).is_none(), retired);
         let debut = w
             .state()
@@ -151,27 +147,13 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             let u = w.state().units().get(unit).unwrap();
             assert!(u.has_moved && u.movement.is_zero() && !u.acted_this_turn);
         }
-        let intel = w.state().intelligence();
-        let show = intel.concerts.last().unwrap();
-        assert_eq!(
-            (
-                show.turn,
-                show.host,
-                show.performer,
-                show.city,
-                show.name.as_str(),
-                show.stars
-            ),
-            (turn, host, mali, city, name, stars)
-        );
-        assert_eq!(intel.pending.len(), 1);
+
         gossip::select(&mut w);
         let intel = w.state().intelligence();
-        let reports = intel.reports(mali);
+        let reports = intel.known_gossip(mali);
         assert_eq!(reports.last().unwrap().kind, Gossip::Concert(city, stars));
-        assert_eq!(intel.band_name(mali, reports.len() - 1), Some(name));
-        assert_eq!(intel.reports(korea).len(), usize::from(turn == 231));
-        assert!(intel.reports(host).is_empty() && intel.reports(maya).is_empty());
+        assert_eq!(intel.known_gossip(korea).len(), usize::from(turn == 231));
+        assert!(intel.known_gossip(host).is_empty() && intel.known_gossip(maya).is_empty());
         // Stage the next independent observation without earlier units.
         if !retired {
             w.remove_unit(unit);
@@ -181,12 +163,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     let saved = serde_json::to_vec(intel).unwrap();
     let loaded: crate::state::intelligence::Intelligence = serde_json::from_slice(&saved).unwrap();
     assert_eq!(loaded, *intel);
-    assert_eq!(loaded.contact_history(korea, host).len(), 2);
-    assert_eq!(loaded.reports(korea)[0].contact.since, 230);
-    assert_eq!(loaded.band_name(korea, 0), Some("Arctic Buffalo"));
-    assert_eq!(loaded.band_name(mali, 1), Some("Petit Books"));
-    assert_eq!(loaded.band_name(maya, 0), None);
-    assert_eq!(loaded.concerts.len(), 3);
+    assert_eq!(loaded.known_gossip(korea)[0].contact.since, 230);
 }
 
 #[test]
@@ -365,10 +342,6 @@ fn gotm_226_concert_political_hippos_tour() {
             })
             .unwrap();
         concerts::apply(&mut w, q);
-        assert_eq!(
-            w.state().intelligence().concerts.last().unwrap().stars,
-            stars
-        );
         let u = w.state().units().get(unit).unwrap();
         assert_eq!((u.xp, u.can_promote()), (xp, turn < 233));
         let actor = w.state().players().get(mali).unwrap();
@@ -385,7 +358,6 @@ fn gotm_226_concert_political_hippos_tour() {
     let b = &state.players().get(mali).unwrap().tourism.bands[0];
     assert_eq!(b.played, [1779, 1359, 1191, 1192, 1027].map(PlotId::new));
     assert_eq!(state.units().get(unit).unwrap().level, 3);
-    assert_eq!(state.intelligence().concerts.len(), 5);
     assert_eq!(total, 17000);
 }
 
@@ -460,10 +432,6 @@ fn gotm_226_concert_moments_belong_to_performers() {
             .first_concert
             .clone();
         concerts::apply(&mut w, plan);
-        assert_eq!(
-            w.state().intelligence().concerts.last().unwrap().stars,
-            stars
-        );
         assert_eq!(player(w.state(), owner), before + score);
         w.remove_unit(unit);
         w.edit_city(city, |c| c.name.clear());

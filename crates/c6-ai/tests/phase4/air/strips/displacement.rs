@@ -285,33 +285,13 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             w.link_escort(guard, partner);
             guard
         });
-        let report = sim
-            .execute_with_notices(
-                A,
-                Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
-            )
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+        )
+        .unwrap();
         let s = sim.state();
         assert_eq!(s.units().get(guard).unwrap().plot, plot(13));
         assert!(!s.board().has_camp(plot(13)) && !s.board().has_goody(plot(13)));
-        let rewards: Vec<_> = report
-            .iter()
-            .filter_map(|event| match event {
-                Notice::VillageReward(v) => Some(v),
-                _ => None,
-            })
-            .collect();
-        if village && owner == A {
-            assert_eq!(rewards.len(), 1);
-
-            assert_eq!(
-                rewards[0].trigger,
-                c6_sim::state::reports::VillageTrigger::Unit(guard)
-            );
-        } else {
-            // A declaration can expel the other player's escort. Their
-            // selected reward and activating component are private.
-            assert!(rewards.is_empty());
-        }
     }
 }

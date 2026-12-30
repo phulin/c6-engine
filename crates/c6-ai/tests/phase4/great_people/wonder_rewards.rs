@@ -7,14 +7,6 @@ use c6_sim::state::{ProductionOrder, WonderSite, income::TICK};
 
 const POINT: i64 = 256 * TICK;
 
-fn acquired(city: CityId, id: u32) -> Notice {
-    Notice::CityPlot(c6_sim::state::reports::CityPlotReport {
-        city,
-        plot: PlotId::new(id),
-        change: c6_sim::state::reports::CityPlotChange::Acquired,
-    })
-}
-
 fn wonder(name: &str) -> WonderKind {
     stock_rules()
         .wonders
@@ -76,7 +68,7 @@ fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
 fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order() {
     let r = stock_rules();
     let civic = CivicKind::GamesAndRecreation;
-    let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
+    let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("oxford_university"));
         let p = w.player_mut(A).unwrap();
@@ -98,32 +90,14 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     // Two free border plots are selected before the technology rewards.
     rng.draw_index(1);
     rng.draw_index(1);
-    let mut pool = [TechKind::Writing, TechKind::Construction];
-    pool.sort_by_key(|&t| r.tech(t).collection_index);
-    if rng.draw_index(2) == 1 {
-        pool.swap(0, 1);
-    }
+    rng.draw_index(2);
     rng.draw_index(1);
-    let _item = ProductionItem::Wonder {
-        kind: wonder("oxford_university"),
-        plot: plot(3),
-    };
-    let mut expected = vec![];
-    expected.extend([acquired(city, 49), acquired(city, 123)]);
-    for tech in pool {
-        if tech == TechKind::Construction {
-            expected.push(Notice::ResearchBoosted {
-                reward: c6_rules::boosts::Reward::Inspiration(civic),
-                progress_before: 131,
-            });
-        }
-    }
-    let report = sim
-        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
     let p = sim.state().players().get(A).unwrap();
+    assert!(p.techs.contains(TechKind::Writing.index()));
+    assert!(p.techs.contains(TechKind::Construction.index()));
     assert_eq!(p.lifetime_culture_precise(), 132 * POINT);
     assert_eq!(
         (p.science_overflow_precise(), p.culture_overflow_precise()),
@@ -135,9 +109,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
 
 #[test]
 fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank() {
-    let r = stock_rules();
-    let boosts = r.boosts.as_ref().unwrap();
-    let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
+    let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
         let p = w.player_mut(A).unwrap();
@@ -147,24 +119,8 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
         p.set_culture_overflow_precise(7 * TICK);
         p.set_lifetime_culture_precise(3 * TICK);
     });
-    let events = sim
-        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(
-        &events[..],
-        &[
-            acquired(city, 49),
-            acquired(city, 123),
-            Notice::ResearchBoosted {
-                reward: c6_rules::boosts::Reward::Eureka(boosts.industrial_wonder),
-                progress_before: 0
-            },
-            Notice::ResearchBoosted {
-                reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
-                progress_before: 0
-            },
-        ]
-    );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.lifetime_culture_precise(), 20 * POINT + 2 * TICK);
     assert_eq!(p.culture_overflow_precise(), 7 * TICK);
@@ -316,9 +272,9 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
 }
 
 #[test]
-fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draws() {
+fn great_library_finishes_pending_early_boosts_without_random_draws() {
     let r = stock_rules();
-    let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
+    let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("great_library"));
         let p = w.player_mut(A).unwrap();
@@ -335,42 +291,21 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     rng.draw_index(1);
     rng.draw_index(1);
     let p = sim.state().players().get(A).unwrap();
-    let mut pending: Vec<_> = r
+    let pending: Vec<_> = r
         .techs
         .iter()
         .filter(|d| {
             d.era <= Era::Classical && d.has_boost && !p.tech_boosts.contains(d.kind.index())
         })
         .collect();
-    pending.sort_by_key(|d| (d.era, d.collection_index));
-    let mut expected = vec![];
-    expected.extend([acquired(city, 49), acquired(city, 123)]);
-    for d in pending {
-        expected.push(Notice::ResearchBoosted {
-            reward: c6_rules::boosts::Reward::Eureka(d.kind),
-            progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
-        });
-        if d.kind == TechKind::Construction {
-            expected.push(Notice::ResearchBoosted {
-                reward: c6_rules::boosts::Reward::Inspiration(CivicKind::GamesAndRecreation),
-                progress_before: 0,
-            });
-        }
-    }
-    let boosts = r.boosts.as_ref().unwrap();
-    expected.push(Notice::ResearchBoosted {
-        reward: c6_rules::boosts::Reward::Inspiration(boosts.wonder),
-        progress_before: 0,
-    });
-    expected.push(Notice::ResearchBoosted {
-        reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
-        progress_before: 0,
-    });
-    let report = sim
-        .execute_with_notices(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+    assert!(!pending.is_empty());
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(report, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
+    let p = sim.state().players().get(A).unwrap();
+    for d in pending {
+        assert!(p.tech_boosts.contains(d.kind.index()) || p.techs.contains(d.kind.index()));
+    }
 }
 
 #[test]

@@ -8,18 +8,6 @@ use c6_sim::state::{
     intelligence::{Contact, Gossip, Source},
 };
 
-use c6_sim::state::reports::GovernmentEvent::{self, *};
-
-fn government_events(events: &[c6_sim::Notice]) -> Vec<GovernmentEvent> {
-    events
-        .iter()
-        .filter_map(|e| match e {
-            c6_sim::Notice::Government { event } => Some(*event),
-            _ => None,
-        })
-        .collect()
-}
-
 fn govern(government: GovernmentKind) -> Command {
     Command::Progression(ProgressionOrder::SetGovernment { government })
 }
@@ -103,17 +91,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         sim.validate(A, &Command::Progression(ProgressionOrder::UnlockPolicies))
             .is_err()
     );
-    let report = sim
-        .execute_with_notices(A, govern(GovernmentKind::Autocracy))
-        .unwrap();
-    assert_eq!(
-        government_events(&report),
-        [
-            PolicyCleared(PolicyKind::Discipline),
-            PolicyCleared(PolicyKind::GodKing),
-            GovernmentChanged(GovernmentKind::Autocracy)
-        ]
-    );
+    sim.execute(A, govern(GovernmentKind::Autocracy)).unwrap();
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gold, 100000 - price);
     assert_eq!(
@@ -169,13 +147,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             ),
             3
         );
-        let report = sim
-            .execute_with_notices(A, govern(GovernmentKind::Chiefdom))
-            .unwrap();
-        assert!(
-            government_events(&report)
-                .ends_with(&[AnarchyStarted, GovernmentChanged(GovernmentKind::NONE)])
-        );
+        sim.execute(A, govern(GovernmentKind::Chiefdom)).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.anarchy.as_ref().unwrap().ends, start + 3);
         assert_eq!(p.government, GovernmentKind::NONE);
@@ -189,7 +161,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         assert!(
             sim.state()
                 .intelligence()
-                .reports(B)
+                .known_gossip(B)
                 .iter()
                 .any(|r| r.kind == Gossip::Anarchy(GovernmentKind::Chiefdom))
         );
@@ -197,9 +169,8 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
         let mut loaded = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
         for turn in 1..=3 {
             for id in [A, B] {
-                let report = sim.execute_with_notices(id, Command::EndTurn).unwrap();
+                sim.execute(id, Command::EndTurn).unwrap();
                 // Restoration during A's activation is private to A.
-                assert!(government_events(&report).is_empty());
                 loaded.execute(id, Command::EndTurn).unwrap();
                 assert_eq!(sim.state(), loaded.state());
             }
@@ -547,15 +518,7 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
         (vec![PolicyKind::Discipline, card.kind], -1),
         (vec![PolicyKind::Discipline, PolicyKind::GodKing], -2),
     ] {
-        let report = sim.execute_with_notices(A, policies(&cards)).unwrap();
-        let events = government_events(&report);
-        assert_eq!(events.last(), Some(&PoliciesChanged));
-        if cards == [card.kind] {
-            assert_eq!(
-                events,
-                [PolicyCleared(PolicyKind::Discipline), PoliciesChanged]
-            );
-        }
+        sim.execute(A, policies(&cards)).unwrap();
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), ticks);
         assert_eq!(p.unit_production_rounding_q8(UnitKind::Settler), 0);
@@ -641,18 +604,16 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
             .unwrap()
             .has_policy_effects(ilkum.kind)
     );
-    let result = sim
-        .execute_with_notices(
-            A,
-            arrange(vec![
-                placed(Economic, 0, PolicyKind::UrbanPlanning),
-                placed(Wildcard, 0, ilkum.kind),
-            ]),
-        )
-        .unwrap();
+    sim.execute(
+        A,
+        arrange(vec![
+            placed(Economic, 0, PolicyKind::UrbanPlanning),
+            placed(Wildcard, 0, ilkum.kind),
+        ]),
+    )
+    .unwrap();
     let p = sim.state().players().get(A).unwrap();
     assert!(p.has_policy_effects(ilkum.kind));
-    assert!(government_events(&result).contains(&PolicyEnacted(ilkum.kind)));
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     assert_eq!(
         economy::city_yields(r, sim.state(), city).production,

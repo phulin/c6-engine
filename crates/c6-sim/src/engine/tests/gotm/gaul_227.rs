@@ -195,7 +195,6 @@ fn gotm_227_opening() {
     let r = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
-    context.collect_notices_for(c6_core::PlayerId::new(0));
     let mut w = s.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
     crate::traits::initialize(&mut w, A, leader);
@@ -242,7 +241,6 @@ fn gotm_227_opening() {
     for supply_jade in [false, true] {
         let mut replay = founded.clone();
         let mut context = crate::SimRuntime::setup();
-        context.collect_notices_for(c6_core::PlayerId::new(0));
         let mut w = replay.world_mut(&mut context);
         let mut others = vec![];
         let last = if supply_jade { 46 } else { 28 };
@@ -361,14 +359,6 @@ fn gotm_227_opening() {
             }
             economy::allocate_luxuries(&mut w, A);
             let item = economy::settle_city_activation(&mut w, id);
-            if turn == 19 {
-                let notices = w.state().cities().get(id).unwrap().growth_notices;
-                assert_eq!(
-                    notices.amenities,
-                    Some(num(&pair["growth"]["3427"]["notices"][3]))
-                );
-                assert_eq!(notices.amenities, Some(turn));
-            }
             let finished = match turn {
                 13 | 35 | 39 => Some(unit(UnitKind::Builder)),
                 32 => Some(gaesatae),
@@ -471,15 +461,6 @@ fn gotm_227_opening() {
                 _ => {}
             }
         }
-        let warnings = context
-            .notices()
-            .iter()
-            .filter(|e| {
-                matches!(e, crate::Notice::CityGrowth(row)
-                if row.city == id && row.warning == crate::state::reports::GrowthWarning::Amenities)
-            })
-            .count();
-        assert_eq!(warnings, 1);
         let w = replay.world_mut(&mut context);
         let current = w.state().cities().get(id).unwrap();
         assert_eq!(current.population, 5);

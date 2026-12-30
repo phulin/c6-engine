@@ -8,7 +8,7 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (sim, _) = advance(sim.snapshot(), 8);
+    let sim = advance(sim.snapshot(), 8);
     let home = sim.state().players().get(A).unwrap().capital;
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -51,7 +51,7 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
         });
     }
     *w.gameplay_rng() = roll_seed(196..216);
-    let (mut sim, _) = advance(state, 8);
+    let mut sim = advance(state, 8);
     sim.execute(A, operate(Mission::BreachDam)).unwrap();
     (sim, city)
 }
@@ -61,14 +61,7 @@ fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() 
     for established in [false, true] {
         let (sim, city) = dam_mission(established);
         assert_eq!(completion(&sim), 16);
-        let (sim, events) = advance(sim.snapshot(), 16);
-        assert!(matches!(
-            events.as_slice(),
-            [Notice::SpyMissionResolved {
-                outcome: Outcome::Success,
-                ..
-            }]
-        ));
+        let sim = advance(sim.snapshot(), 16);
         let state = sim.state();
         let board = state.board();
         let damaged = |x| {
@@ -109,14 +102,7 @@ fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
         } else {
             w.edit_district(id, |d| d.pillaged = true);
         }
-        let (mut after, events) = advance(state, 9);
-        assert!(matches!(
-            events.as_slice(),
-            [Notice::SpyMissionResolved {
-                outcome: Outcome::Aborted,
-                ..
-            }]
-        ));
+        let mut after = advance(state, 9);
         assert_eq!(after.state().rng(), sim.state().rng());
         assert!(after.execute(A, operate(Mission::BreachDam)).is_err());
     }
@@ -143,14 +129,17 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
         },
     );
     w.set_fallout(plot(18), 5);
-    let (_, events) = advance(state, 9);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyMissionResolved {
-            outcome: Outcome::Aborted,
-            ..
-        }]
-    ));
+    let sim = advance(state, 9);
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .espionage
+            .intel()
+            .iter()
+            .any(|i| matches!(i.kind, c6_sim::state::espionage::SpyFact::Aborted { .. }))
+    );
 }
 
 #[test]
@@ -159,7 +148,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (sim, _) = advance(sim.snapshot(), 8);
+    let sim = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -209,16 +198,9 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
                 .techs
                 .insert(t.index());
         }
-        let (after, events) = advance(lost, 9);
-        assert!(matches!(
-            events.as_slice(),
-            [Notice::SpyMissionResolved {
-                outcome: Outcome::Aborted,
-                ..
-            }]
-        ));
+        let after = advance(lost, 9);
         assert_eq!(after.state().rng(), sim.state().rng());
-        let (after, _) = advance(sim.snapshot(), 16);
+        let after = advance(sim.snapshot(), 16);
         let boosts = &after.state().players().get(A).unwrap().tech_boosts;
         for t in available {
             assert_eq!(boosts.contains(t.index()), t == expected);
@@ -230,7 +212,7 @@ fn siphon_mission() -> (Simulator, CityId) {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (sim, _) = advance(sim.snapshot(), 8);
+    let sim = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -244,7 +226,7 @@ fn siphon_mission() -> (Simulator, CityId) {
     );
     w.player_mut(B).unwrap().set_gold(0);
     *w.gameplay_rng() = roll_seed(196..216);
-    let (mut sim, _) = advance(state, 8);
+    let mut sim = advance(state, 8);
     sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
     (sim, city)
 }
@@ -254,29 +236,22 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let rules = stock_rules();
     let (sim, city) = siphon_mission();
     let start = sim.state().players().get(A).unwrap().gold;
-    let (sim, _) = advance(sim.snapshot(), 9);
+    let sim = advance(sim.snapshot(), 9);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     state
         .world_mut(&mut context)
         .add_city_building(city, BuildingKind::Market);
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
-    let (sim, _) = advance(state, 10);
+    let sim = advance(state, 10);
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     state
         .world_mut(&mut context)
         .pillage_building(city, BuildingKind::Market);
     assert!((economy::city_yields(rules, &state, city).gold / 100 + 1) * 8 < payout);
-    let (sim, _) = advance(state, 15);
-    let (sim, events) = advance(sim.snapshot(), 16);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyMissionResolved {
-            outcome: Outcome::Success,
-            ..
-        }]
-    ));
+    let sim = advance(state, 15);
+    let sim = advance(sim.snapshot(), 16);
     assert_eq!(
         sim.state().players().get(A).unwrap().gold,
         start + i64::from(payout) * 100
@@ -327,14 +302,14 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
 #[test]
 fn siphon_does_not_sample_the_completion_turn() {
     let (sim, city) = siphon_mission();
-    let (sim, _) = advance(sim.snapshot(), 15);
+    let sim = advance(sim.snapshot(), 15);
     let mut state = sim.snapshot();
     let rules = stock_rules();
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .add_city_building(city, BuildingKind::Market);
-    let (sim, _) = advance(state, 16);
+    let sim = advance(state, 16);
     assert_eq!(
         sim.state().cities().get(city).unwrap().siphoned_gold,
         payout
@@ -361,7 +336,7 @@ fn escape(route: c6_core::DistrictKind) -> Command {
 #[test]
 fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let (sim, city) = siphon_mission();
-    let (sim, _) = advance(sim.snapshot(), 15);
+    let sim = advance(sim.snapshot(), 15);
     let mut s = sim.snapshot();
     // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
     *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() = (0..10000)
@@ -373,11 +348,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
                 && (135..160).contains(&r.below(216))
         })
         .unwrap();
-    let (mut sim, events) = advance(s, 16);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyEscapeRequired { success: true, .. }]
-    ));
+    let mut sim = advance(s, 16);
     let before = sim.snapshot();
     let gold = before.players().get(A).unwrap().gold;
     assert_eq!(before.cities().get(city).unwrap().siphoned_gold, 0);
@@ -403,8 +374,8 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let mut caught = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
     );
-    let report = caught
-        .execute_with_notices(A, escape(DistrictKind::CommercialHub))
+    caught
+        .execute(A, escape(DistrictKind::CommercialHub))
         .unwrap();
     assert_eq!(
         caught
@@ -414,13 +385,6 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
             .incursion,
         Some(16)
     );
-    assert!(report.iter().any(|e| matches!(
-        e,
-        Notice::SpyMissionResolved {
-            outcome: Outcome::SuccessCaptured,
-            ..
-        }
-    )));
     assert_eq!(caught.state().players().get(A).unwrap().gold, gold);
     assert_eq!(caught.state().cities().get(city).unwrap().siphoned_gold, 0);
     assert_eq!(
@@ -430,16 +394,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         Some(B)
     );
 
-    let report = sim
-        .execute_with_notices(A, escape(DistrictKind::CityCenter))
-        .unwrap();
-    assert!(report.iter().any(|e| matches!(
-        e,
-        Notice::SpyMissionResolved {
-            outcome: Outcome::SuccessEscaped,
-            ..
-        }
-    )));
+    sim.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     let debt = sim.state().cities().get(city).unwrap().siphoned_gold;
     assert!(
         sim.state()
@@ -459,7 +414,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         sim.execute(A, Command::Espionage(Order::Recall { spy: 0 }))
             .is_err()
     );
-    let (mut returned, _) = advance(sim.snapshot(), 20);
+    let mut returned = advance(sim.snapshot(), 20);
     returned.execute(A, operate(Mission::Counterspy)).unwrap();
 }
 
@@ -471,11 +426,7 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(160..181);
-    let (sim, events) = advance(state, 16);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyEscapeRequired { success: true, .. }]
-    ));
+    let sim = advance(state, 16);
     assert_eq!(sim.state().cities().get(city).unwrap().works.len(), 3);
     assert!(sim.state().cities().get(home).unwrap().works.is_empty());
     for (range, escaped) in [(181..196, true), (108..135, false)] {
@@ -508,26 +459,13 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(81..108);
-    let (sim, events) = advance(state, 16);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyEscapeRequired { success: false, .. }]
-    ));
+    let sim = advance(state, 16);
     let mut state = sim.snapshot();
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
-    let report = after
-        .execute_with_notices(A, escape(DistrictKind::CityCenter))
-        .unwrap();
-    assert!(report.iter().any(|e| matches!(
-        e,
-        Notice::SpyMissionResolved {
-            outcome: Outcome::Escaped,
-            ..
-        }
-    )));
+    after.execute(A, escape(DistrictKind::CityCenter)).unwrap();
     assert_eq!(
         after.state().players().get(A).unwrap().espionage.spies[0]
             .unwrap()
@@ -543,18 +481,14 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (mut sim, _) = advance(sim.snapshot(), 8);
+    let mut sim = advance(sim.snapshot(), 8);
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let mut state = sim.snapshot();
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(135..160);
-    let (sim, events) = advance(state, 16);
-    assert!(matches!(
-        events.as_slice(),
-        [Notice::SpyEscapeRequired { success: true, .. }]
-    ));
+    let sim = advance(state, 16);
     assert!(
         !sim.state()
             .cities()
@@ -589,7 +523,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (mut sim, _) = advance(sim.snapshot(), 8);
+    let mut sim = advance(sim.snapshot(), 8);
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let mut state = sim.snapshot();
@@ -617,7 +551,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
         let mut w = state.world_mut(&mut context);
         w.set_active_player(A);
         *w.gameplay_rng() = roll_seed(range);
-        let (after, _) = advance(state, 16);
+        let after = advance(state, 16);
         let after = if direct {
             after
         } else {
@@ -642,7 +576,7 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(160..181);
-    let (sim, _) = advance(state, 16);
+    let sim = advance(state, 16);
     for reason in 0..3 {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
@@ -714,10 +648,10 @@ fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_contin
             .city,
         city
     );
-    let (sim, _) = advance(state, 2);
+    let sim = advance(state, 2);
     let spy = |s: &GameState| s.players().get(A).unwrap().espionage.spies[0].unwrap();
     assert!(!spy(sim.state()).on_map());
-    let (sim, _) = advance(sim.snapshot(), 8);
+    let sim = advance(sim.snapshot(), 8);
     assert!(spy(sim.state()).on_map());
     assert_eq!(spy(sim.state()).station.unwrap().city, city);
     assert!(sim.validate(A, &operate(Mission::ListeningPost)).is_err());
@@ -726,7 +660,7 @@ fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_contin
     let mut w = state.world_mut(&mut context);
     w.set_turn(31);
     w.remove_deal(0);
-    let (mut sim, _) = advance(state, 31);
+    let mut sim = advance(state, 31);
     sim.execute(A, operate(Mission::Counterspy)).unwrap();
 }
 
@@ -737,7 +671,7 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     *s.world_mut(&mut context).gameplay_rng() = roll_seed(160..181);
-    let (sim, _) = advance(s, 16);
+    let sim = advance(s, 16);
     for storage in [false, true] {
         let mut s: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();

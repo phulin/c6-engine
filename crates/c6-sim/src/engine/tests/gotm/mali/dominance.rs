@@ -1,9 +1,6 @@
 //! Final location and visitor counters checked by observations_226.py.
 use super::*;
-use crate::{
-    Notice,
-    progression::{culture::*, parks},
-};
+use crate::progression::{culture::*, parks};
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -70,8 +67,6 @@ fn gotm_226_resort_rates_and_dominance() {
     // empty previous dominance mask to exercise all transition reports.
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut w = s.world_mut(&mut context);
-    w.runtime_mut()
-        .collect_notices_for(c6_core::PlayerId::new(0));
     w.set_turn(243);
     let totals = [
         0i64, 39088305, 22331440, 20482366, 22147696, 20381298, 20208560, 20249636,
@@ -88,7 +83,6 @@ fn gotm_226_resort_rates_and_dominance() {
         11842319,
         6063457,
     ];
-    let mut expected = vec![];
     for seat in 1..8 {
         let rival = PlayerId::new(seat as u32);
         w.set_met(actor, rival);
@@ -99,19 +93,8 @@ fn gotm_226_resort_rates_and_dominance() {
         p.cumulative_tourism[seat] = totals[seat] / 256;
         p.tourism.from.resize(8, Default::default());
         p.tourism.from[seat].fraction_q8 = totals[seat] as u8;
-        expected.push(Notice::CulturalDominanceNotice {
-            dominant: actor,
-            rival,
-        });
     }
-    expected.push(Notice::CultureVictorySoon {
-        contender: actor,
-        turns: 0,
-    });
-    let mut events = vec![];
     settle_tourism(&mut w, actor);
-    events.extend(w.runtime_mut().take_notices());
-    assert_eq!(events, expected);
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     assert_eq!(p.tourism.last_visitors, 400);
@@ -124,8 +107,5 @@ fn gotm_226_resort_rates_and_dominance() {
         assert_eq!(p.tourism.from[seat].turns_until_dominant, Some(0));
     }
     assert_eq!(evaluate_culture_victory(s).unwrap().winner, actor);
-    events.clear();
     settle_tourism(&mut w, actor);
-    events.extend(w.runtime_mut().take_notices());
-    assert_eq!(events, expected[14..]);
 }

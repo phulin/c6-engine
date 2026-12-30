@@ -13,7 +13,7 @@ fn resolve(sim: &Simulator, roll: u32) -> Simulator {
     *state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .gameplay_rng() = roll_seed(roll..roll + 1);
-    let (next, _) = advance(state, completion(sim));
+    let next = advance(state, completion(sim));
     restore(next.state())
 }
 
@@ -194,7 +194,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let due = completion(&sim);
-    let (mut sim, _) = advance(sim.snapshot(), due);
+    let mut sim = advance(sim.snapshot(), due);
     let mission = Mission::StealTechBoost;
     assert_eq!(
         detail(&sim, mission),
@@ -223,7 +223,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
         .unwrap()
         .techs
         .insert(TechKind::Writing.index());
-    let (after, _) = advance(state, due + 1);
+    let after = advance(state, due + 1);
     let after = restore(after.state());
     assert_eq!(
         view(&after, A).player().espionage.intel()[0].kind,
@@ -291,7 +291,7 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
         .add_envoys(B, ZANZIBAR, 1);
     let mut sim = restore(&state);
     dispatch(&mut sim, A, ZANZIBAR);
-    let (mut sim, _) = advance(sim.snapshot(), completion(&sim));
+    let mut sim = advance(sim.snapshot(), completion(&sim));
     let mission = Mission::FabricateScandal;
     assert_eq!(detail(&sim, mission), Some(MissionDetail::Envoys(3)));
     sim.execute(A, operate(mission)).unwrap();
@@ -332,7 +332,7 @@ fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
     economy::complete_item(&mut w, home, ProductionItem::Unit(c6_core::UnitKind::Spy));
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
-    let (mut sim, _) = advance(sim.snapshot(), completion(&sim));
+    let mut sim = advance(sim.snapshot(), completion(&sim));
     sim.execute(A, operate(Mission::ListeningPost)).unwrap();
     sim.execute(
         A,
@@ -346,7 +346,7 @@ fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
         w.state().players().get(A).unwrap().espionage.intel().len(),
         1
     );
-    let (sim, _) = advance(state, sim.state().turn() + 1);
+    let sim = advance(state, sim.state().turn() + 1);
     let sim = restore(sim.state());
     let notices = view(&sim, A).player().espionage.intel();
     assert_eq!(notices.len(), 2);

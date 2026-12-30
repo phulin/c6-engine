@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::intelligence::{Contact, Gossip, Occurrence};
+use crate::state::intelligence::{Contact, Gossip};
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 use c6_rules::Era;
 
@@ -35,13 +35,13 @@ fn gotm_222_capital_construction_news() {
         PlotId::new(1578),
         String::new(),
     );
-    // Start the private archive. No observer needs access to these events.
+    // Observe construction on this seat at Secret access.
     w.intelligence_mut().record(
         PlayerId::new(1),
         actor,
         Contact {
             since: 1,
-            level: 0,
+            level: 3,
             source: None,
             citizen: None,
         },
@@ -122,10 +122,7 @@ fn gotm_222_capital_construction_news() {
     }
     let mut settlers = Vec::new();
     let mut structures = Vec::new();
-    for event in w.state().intelligence().occurrences() {
-        let Occurrence::Incident(item) = event else {
-            continue;
-        };
+    for item in &w.state().intelligence().candidates {
         if item.subject != actor {
             continue;
         }

@@ -454,7 +454,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
 
 #[test]
 fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment() {
-    use crate::state::intelligence::{Contact, Gossip};
+    use crate::state::intelligence::Contact;
     let r = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(3);
@@ -494,13 +494,6 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
         },
     );
     ownership::transfer(&mut w, city, ROME, 50);
-    assert!(
-        w.state()
-            .intelligence()
-            .pending
-            .iter()
-            .any(|g| g.subject == ROME && g.kind == Gossip::Resort && g.plot == Some(resort))
-    );
     assert!(
         !w.state()
             .history()

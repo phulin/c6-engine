@@ -286,6 +286,10 @@ impl Intelligence {
         self.observers.get(id.index())
     }
 
+    pub fn known_gossip(&self, id: PlayerId) -> &[KnownGossip] {
+        self.knowledge(id).map_or(&[], |k| &k.gossip)
+    }
+
     pub(crate) fn observer_mut(&mut self, id: PlayerId) -> &mut Knowledge {
         if id.index() >= self.observers.len() {
             self.observers

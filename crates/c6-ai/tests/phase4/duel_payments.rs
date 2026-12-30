@@ -144,12 +144,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
         (budget.income, budget.maintenance, budget.tradable()),
         (0, 200, 0)
     );
-    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
-    assert!(
-        !report
-            .iter()
-            .any(|ev| matches!(ev, Notice::Bankruptcy { .. }))
-    );
+    sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     assert_eq!(view(&sim, A).player().gold, 0);
     let tax = view(&sim, A).player().treasury_income;
@@ -175,12 +170,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     });
     let due = -c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
     assert!(due > 0);
-    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
-    assert!(
-        !report
-            .iter()
-            .any(|ev| matches!(ev, Notice::Bankruptcy { .. }))
-    );
+    sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
     let mut war = switch(&sim, A);
     war.execute(
@@ -212,11 +202,8 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     let expected = view(&sim, B).player().gold
         + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), B).net();
     let mut restored = edit(&war, |_| {});
-    let report = war.execute_with_notices(A, Command::EndTurn).unwrap();
-    assert_eq!(
-        report,
-        restored.execute_with_notices(A, Command::EndTurn).unwrap()
-    );
+    let report = war.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(report, restored.execute(A, Command::EndTurn).unwrap());
     assert_eq!(war.state(), restored.state());
     assert_eq!(view(&war, B).player().gold, expected);
     assert_eq!(
@@ -326,12 +313,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!(before.net_military_supply(ResourceKind::Oil), Some(-1));
     assert_eq!(before.player().strategic_amount(ResourceKind::Oil), 3);
     let rate = c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A).science;
-    let report = sim.execute_with_notices(B, Command::EndTurn).unwrap();
-    assert!(
-        !report
-            .iter()
-            .any(|e| matches!(e, Notice::NegativeResourceRate { .. }))
-    );
+    sim.execute(B, Command::EndTurn).unwrap();
     let after = view(&sim, A);
     assert_eq!(
         after.player().tech_progress[TechKind::Rocketry.index()],

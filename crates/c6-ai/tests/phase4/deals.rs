@@ -207,29 +207,14 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
         sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
         sim = switch(&sim, A);
     }
-    let queued: Vec<_> = sim
-        .state()
-        .intelligence()
-        .pending
-        .iter()
-        .map(|item| (item.kind, item.subject, item.other))
-        .collect();
-    assert_eq!(
-        queued,
-        [
-            (Gossip::Friendship, A, Some(B)),
-            (Gossip::Friendship, B, Some(A)),
-            (Gossip::Deal, A, Some(B))
-        ]
-    );
-    let reports = sim.state().intelligence().reports(C);
+    let reports = sim.state().intelligence().known_gossip(C);
     assert_eq!(reports.len(), 1);
-    let news = reports[0];
+    let news = &reports[0];
     assert_eq!(
         (news.kind, news.subject, news.other, news.contact.source),
         (Gossip::Alliance, Some(B), Some(A), Some(Source::Mission))
     );
     for id in [A, B] {
-        assert!(sim.state().intelligence().reports(id).is_empty());
+        assert!(sim.state().intelligence().known_gossip(id).is_empty());
     }
 }

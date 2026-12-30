@@ -87,14 +87,20 @@ fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
         sim.execute(A, operate(RecruitPartisans)).unwrap();
         let end = completion(&sim);
         assert_eq!(end, sim.state().turn() + 8);
-        let (after, events) = advance(sim.snapshot(), end);
-        assert!(matches!(
-            &events[..],
-            [Notice::SpyMissionResolved {
-                outcome: Outcome::Success,
-                ..
-            }]
-        ));
+        let after = advance(sim.snapshot(), end);
+        assert_eq!(
+            after
+                .state()
+                .players()
+                .get(A)
+                .unwrap()
+                .espionage
+                .missions()
+                .last()
+                .unwrap()
+                .initial,
+            Outcome::Success
+        );
         let s = after.state();
         let units: Vec<_> = s
             .units()
@@ -151,7 +157,7 @@ fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_esca
     sim.execute(A, operate(RecruitPartisans)).unwrap();
     let end = completion(&sim);
     assert_eq!(end, sim.state().turn() + 6);
-    let (after, _) = advance(sim.snapshot(), end);
+    let after = advance(sim.snapshot(), end);
     let s = after.state();
     assert_eq!(
         s.players().get(A).unwrap().espionage.spies[0]
@@ -201,15 +207,21 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         }
         // The base TurnStartCheck aborts but falls through to the XP1
         // resolver. The early roll uses the center, even for pillage.
-        let (after, events) = advance(snapshot, sim.state().turn() + 1);
+        let after = advance(snapshot, sim.state().turn() + 1);
         assert_ne!(after.state().rng(), sim.state().rng());
-        assert!(matches!(
-            &events[..],
-            [Notice::SpyMissionResolved {
-                outcome: Outcome::Success,
-                ..
-            }]
-        ));
+        assert_eq!(
+            after
+                .state()
+                .players()
+                .get(A)
+                .unwrap()
+                .espionage
+                .missions()
+                .last()
+                .unwrap()
+                .initial,
+            Outcome::Success
+        );
         let s = after.state();
         let intel = &s.players().get(A).unwrap().espionage;
         assert!(matches!(
@@ -242,7 +254,7 @@ fn escape_after_interrupted_recruitment_has_no_active_operation_to_update() {
     let mut w = state.world_mut(&mut context);
     w.set_fallout(plot(15), 20);
     *w.gameplay_rng() = roll_seed(181..196);
-    let (mut after, _) = advance(state, sim.state().turn() + 1);
+    let mut after = advance(state, sim.state().turn() + 1);
     let a = after.state().players().get(A).unwrap().espionage.spies[0].unwrap();
     assert_eq!(
         a.escape,

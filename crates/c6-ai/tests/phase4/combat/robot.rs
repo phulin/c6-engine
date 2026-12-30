@@ -68,28 +68,10 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
         (old, train(w, city, kind()), other)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    for p in r.techs.iter().filter_map(|t| t.grants_promotion) {
-        let signal = c6_sim::state::intelligence::Gossip::LandPromotion(kind(), p);
-        assert_eq!(
-            sim.state()
-                .intelligence()
-                .pending
-                .iter()
-                .filter(|item| item.kind == signal)
-                .count(),
-            2
-        );
-    }
     for id in [old, new] {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(u.promotions.iter_ones().count(), 4);
         assert_eq!((u.level, u.xp), (2, 0));
-        assert!(c6_sim::progression::can_name_unit(
-            sim.rules(),
-            sim.state(),
-            A,
-            id
-        ));
         assert_eq!(
             u.movement,
             MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))

@@ -136,7 +136,7 @@ fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     lifecycle::ownership::remove(&mut w, city);
-    let (diverted, _) = resolve(w.state(), due - 1, 0);
+    let diverted = resolve(w.state(), due - 1, 0);
     assert_eq!(
         agent(diverted.state(), ROME, 0).station.unwrap().city,
         capital(w.state(), ROME)
@@ -148,7 +148,7 @@ fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
         let unit = spawn_unit(&mut w, owner, UnitKind::Settler, plot, None);
         let new = lifecycle::apply_found_city(&mut w, owner, unit, plot, String::new());
         assert_ne!(new, city);
-        let (sim, _) = resolve(w.state(), due, 0);
+        let sim = resolve(w.state(), due, 0);
         let post = agent(sim.state(), ROME, 0).station.unwrap();
         assert_eq!(
             post.city,
@@ -176,10 +176,10 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
     recruit(&mut w, CHINA);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::ListeningPost))
         .unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::ListeningPost))
         .unwrap();
     let mut state = sim.snapshot();
@@ -210,9 +210,8 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
     for owner in [ROME, CHINA] {
         lifecycle::ownership::transfer(&mut w, city, owner, 100);
     }
-    let (after, events) = resolve(w.state(), end(sim.state(), 0), 0);
+    let after = resolve(w.state(), end(sim.state(), 0), 0);
     let s = after.state();
-    assert!(events.is_empty());
     for owner in [ROME, CHINA] {
         let post = agent(s, owner, 0).station.unwrap();
         assert_eq!(post.city, capital(s, owner));
@@ -254,7 +253,7 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
     recruit(&mut w, ROME);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::FomentUnrest))
         .unwrap();
     let due = end(sim.state(), 0);
@@ -283,7 +282,7 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
         w.set_promise(CHINA, ROME, kind, status);
         for escape in [false, true] {
             // Unmodified Foment Unrest needs 13. Six captures, eight forces escape.
-            let (mut branch, _) = resolve(&state, due, if escape { 35 } else { 10 });
+            let mut branch = resolve(&state, due, if escape { 35 } else { 10 });
             if escape {
                 let mut pending = branch.snapshot();
                 *pending.world_mut(&mut context).gameplay_rng() = seed(135, 1);
@@ -350,9 +349,9 @@ fn lost_mission_district_clears_pending_loot_and_escape_order() {
     let district = w.state().board().district(plot).unwrap();
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::SiphonFunds)).unwrap();
-    let (sim, _) = resolve(sim.state(), end(sim.state(), 0), 135);
+    let sim = resolve(sim.state(), end(sim.state(), 0), 135);
     assert!(agent(sim.state(), ROME, 0).escape.is_some());
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
@@ -396,12 +395,12 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
     w.edit_district(campus, |d| d.completed = false);
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
-    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut sim = resolve(sim.state(), end(sim.state(), 0), 0);
     let command = operate(0, Mission::StealTechBoost);
     sim.execute(ROME, command.clone()).unwrap();
     let due = end(sim.state(), 0);
     // At fourteen a twelve is an exposed success.
-    let (pending, _) = resolve(sim.state(), due, 135);
+    let pending = resolve(sim.state(), due, 135);
     assert!(agent(pending.state(), ROME, 0).escape.is_some());
     for branch in [sim, pending] {
         let mut state = loaded(branch.state()).snapshot();
@@ -424,8 +423,7 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
             .is_err()
         );
         economy::complete_item(&mut w, city, item);
-        let (sim, events) = resolve(w.state(), due + 1, 215);
-        assert!(events.is_empty());
+        let sim = resolve(w.state(), due + 1, 215);
         assert!(sim.validate(ROME, &command).is_ok());
     }
 }

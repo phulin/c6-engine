@@ -302,8 +302,6 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
     let switch = |mut state: GameState, reverse: bool| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.runtime_mut()
-            .collect_notices_for(c6_core::PlayerId::new(0));
         let mut changes = seats;
         if reverse {
             changes.reverse();
@@ -313,7 +311,6 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             w.unassign_governor(patron, capital(&w, minor));
         }
         war::align_minors(&mut w);
-        let events = w.runtime_mut().take_notices();
         for (former, minor, current) in seats {
             assert_eq!(w.state().suzerain(minor), Some(current));
             assert_eq!(
@@ -326,9 +323,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         }
         assert!(w.state().is_at_war(MOHENJO, BOLOGNA));
         war::align_minors(&mut w);
-        let repeat = w.runtime_mut().take_notices();
-        assert!(repeat.is_empty());
-        (state, events)
+        state
     };
     assert_eq!(
         switch(w.state().clone(), false),

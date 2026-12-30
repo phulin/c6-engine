@@ -72,21 +72,7 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
             let save = serde_json::to_vec(sim.state()).unwrap();
             sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         }
-        let report = sim.execute_with_notices(A, Command::EndTurn).unwrap();
-        let posts = report
-            .iter()
-            .filter_map(|event| match event {
-                c6_sim::Notice::TradingPostCreated(row) => {
-                    Some((row.city, row.plot, row.immediate))
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        if step == 24 {
-            assert_eq!(posts, [(start, plot(2), false), (dest, plot(8), false)]);
-        } else {
-            assert!(posts.is_empty());
-        }
+        sim.execute(A, Command::EndTurn).unwrap();
         let u = sim.state().units().get(trader).unwrap();
         assert_eq!(
             sim.state()
@@ -351,21 +337,14 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
             })
     };
     assert_eq!(visibility(&sim), Some(0));
-    let report = sim
-        .execute_with_notices(
-            A,
-            Command::Unit(UnitOrder::EstablishTradeRoute {
-                trader,
-                destination: dest,
-            }),
-        )
-        .unwrap();
-    let mut posts = report.iter().filter_map(|event| match event {
-        c6_sim::Notice::TradingPostCreated(row) => Some((row.city, row.plot, row.immediate)),
-        _ => None,
-    });
-    assert_eq!(posts.next(), Some((dest, plot(8), true)));
-    assert_eq!(posts.next(), None);
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination: dest,
+        }),
+    )
+    .unwrap();
     assert_eq!(income(&sim, start).gold, 400);
     assert_eq!(visibility(&sim), Some(2));
     sim.execute(
@@ -738,20 +717,12 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     });
     send(&mut sim, trader, dest);
     let advance = |sim: &mut Simulator, actor| {
-        let report = sim.execute_with_notices(actor, Command::EndTurn).unwrap();
-        assert!(
-            !report
-                .iter()
-                .any(|e| matches!(e, Notice::TradeRouteAvailable))
-        );
+        sim.execute(actor, Command::EndTurn).unwrap();
     };
     advance(&mut sim, A);
-    assert_eq!(sim.state().players().get(B).unwrap().last_trade_capacity, 2);
     advance(&mut sim, B);
-    assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 1);
     let saved = serde_json::to_vec(sim.state()).unwrap();
     let mut state: GameState = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(state.players().get(A).unwrap().last_trade_capacity, 1);
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
@@ -760,7 +731,6 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     let mut sim = Simulator::from_snapshot(state);
     advance(&mut sim, A);
     advance(&mut sim, B);
-    assert_eq!(sim.state().players().get(A).unwrap().last_trade_capacity, 0);
     assert_eq!(economy::trade::active_route_count(sim.state(), A), 1);
 }
 

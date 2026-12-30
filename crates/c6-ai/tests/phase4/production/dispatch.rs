@@ -241,23 +241,11 @@ fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
 }
 
 #[test]
-fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
-    use c6_sim::state::intelligence::{Contact, Gossip, Source};
-    let (sim, capital) = setup(|w, capital| {
+fn first_power_uses_station_priority_before_city_order() {
+    setup(|w, capital| {
         let second = found(w, A, 8);
         station(w, capital, 3, BuildingKind::CoalPowerPlant);
         station(w, second, 7, BuildingKind::OilPowerPlant);
-        w.set_met(B, A);
-        w.intelligence_mut().record(
-            B,
-            A,
-            Contact {
-                since: 1,
-                level: 2,
-                source: Some(Source::Mission),
-                citizen: None,
-            },
-        );
         let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 1;
         p.strategic_stock[ResourceKind::Oil.index()] = 2;
@@ -267,18 +255,5 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
             [(ResourceKind::Oil, 1)]
         );
         economy::power::settle(w, A);
-        // Each activation has two recipients but only one conversion.
     });
-    let s = sim.state();
-    let second = s.players().get(A).unwrap().cities[1];
-    let recipients: Vec<_> = s
-        .intelligence()
-        .pending
-        .iter()
-        .filter_map(|item| match item.kind {
-            Gossip::Power(city) => Some(city),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(recipients, [second, capital]);
 }

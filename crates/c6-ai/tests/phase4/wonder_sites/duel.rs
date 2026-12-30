@@ -136,13 +136,12 @@ fn cancel(sim: &mut Simulator, city: CityId) {
     .unwrap();
 }
 
-fn replay(sim: &mut Simulator, cmd: Command) -> Vec<Notice> {
+fn replay(sim: &mut Simulator, cmd: Command) {
     let actor = sim.state().active_player();
     let mut restored = checkpoint(sim.state());
-    let events = sim.execute_with_notices(actor, cmd.clone()).unwrap();
-    assert_eq!(restored.execute_with_notices(actor, cmd).unwrap(), events);
+    let events = sim.execute(actor, cmd.clone()).unwrap();
+    assert_eq!(restored.execute(actor, cmd).unwrap(), events);
     assert_eq!(restored.state(), sim.state());
-    events
 }
 
 #[test]
@@ -211,12 +210,11 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
             .is_some()
         );
         assert_eq!(view.production_turns(china, item), Some(1));
-        let events = replay(
+        replay(
             &mut sim,
             Command::Unit(UnitOrder::WonderProduction { unit: builder }),
         );
         let s = sim.state();
-        assert!(!events.iter().any(|e| matches!(e, Notice::WonderNotice(_))));
         assert_eq!(s.wonder_city(k), Some(china));
         assert_eq!(s.cities().get(china).unwrap().territory.len(), old + 2);
         assert_eq!(s.cities().get(china).unwrap().production_overflow, 0);
@@ -710,33 +708,31 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
     assert_eq!(view.production_turns(china, item), Some(1));
-    let events = replay(&mut sim, Command::EndTurn);
-    let s = sim.state();
-    use c6_sim::state::reports::{WonderNotice, WonderReport};
-    let notices: Vec<_> = events
+    let mut met = checkpoint(sim.state());
+    stage(&mut met, ROME, |w| w.set_met(ROME, QIN));
+    replay(&mut met, Command::EndTurn);
+    let fact = PlayerView::from_simulator(&met, ROME)
+        .unwrap()
+        .knowledge()
+        .unwrap()
+        .wonders
         .iter()
-        .filter_map(|e| match e {
-            Notice::WonderNotice(row) => Some(*row),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        notices,
-        [
-            WonderNotice::Completed {
-                builder: None,
-                plot: None
-            },
-            WonderNotice::Failed {
-                city: rome,
-                salvage: 28
-            }
-        ]
-        .map(|notice| WonderReport {
-            kind: WonderKind::Pyramids,
-            notice
-        })
-    );
+        .find(|fact| fact.kind == WonderKind::Pyramids)
+        .unwrap();
+    assert_eq!((fact.builder, fact.plot), (Some(QIN), None));
+    replay(&mut sim, Command::EndTurn);
+    let s = sim.state();
+
+    let knowledge = PlayerView::from_simulator(&sim, ROME)
+        .unwrap()
+        .knowledge()
+        .unwrap();
+    let pyramids = knowledge
+        .wonders
+        .iter()
+        .find(|fact| fact.kind == WonderKind::Pyramids)
+        .unwrap();
+    assert_eq!((pyramids.builder, pyramids.plot), (None, None));
     assert_eq!(s.wonder_city(WonderKind::Pyramids), Some(china));
     assert_eq!(s.cities().get(china).unwrap().queue.len(), 0);
     assert!(
@@ -752,4 +748,14 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     assert_eq!(c.suspended[0].progress, 1300);
     assert_eq!(c.production_salvage, 2850);
     assert_eq!(s.board().wonder_site(home[1]).unwrap().city, rome);
+    stage(&mut sim, ROME, |w| w.set_met(ROME, QIN));
+    let fact = PlayerView::from_simulator(&sim, ROME)
+        .unwrap()
+        .knowledge()
+        .unwrap()
+        .wonders
+        .iter()
+        .find(|fact| fact.kind == WonderKind::Pyramids)
+        .unwrap();
+    assert_eq!((fact.builder, fact.plot), (None, None));
 }

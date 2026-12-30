@@ -85,12 +85,6 @@ fn purchase_dig_resume_choose_and_theme() {
     sim.execute(A, purchase(city)).unwrap();
     let assignment = sim.state().archaeology().assignments[0];
     let unit = assignment.unit;
-    assert!(!c6_sim::progression::can_name_unit(
-        sim.rules(),
-        sim.state(),
-        A,
-        unit
-    ));
     assert!(sim.execute(A, purchase(city)).is_err());
     assert!(
         sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))

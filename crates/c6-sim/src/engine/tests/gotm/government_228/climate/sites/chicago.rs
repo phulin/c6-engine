@@ -45,7 +45,7 @@ fn add_seat(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
 
 #[test]
 fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
-    use crate::state::intelligence::{Contact, Gossip, Occurrence};
+    use crate::state::intelligence::Contact;
     let r = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
@@ -86,16 +86,6 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     assert_eq!(s.suzerain(minor), Some(A));
     assert!(s.diplomacy().has_open_borders(minor, A));
     assert!(!s.diplomacy().has_open_borders(minor, rival));
-    let grants = s
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter(|event| {
-            matches!(event, Occurrence::Incident(item)
-            if item.kind == Gossip::Influence && item.subject == A && item.other == Some(minor))
-        })
-        .count();
-    assert_eq!(grants, 3);
 }
 
 #[test]

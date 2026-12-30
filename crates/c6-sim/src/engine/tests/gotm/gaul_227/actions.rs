@@ -2,7 +2,7 @@
 use super::*;
 use crate::state::{
     PolicyPlacement, PolicyPosition,
-    intelligence::{Contact, Gossip, Occurrence},
+    intelligence::{Contact, Gossip},
 };
 use crate::{Command, ProgressionOrder, Simulator, diplomacy::intelligence, progression};
 use c6_core::{BeliefId, CivicKind, GovernmentKind, TechKind, UnitKind};
@@ -50,37 +50,20 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
         ));
     }
     progression::grant_technology(&mut w, A, TechKind::Mining);
-    assert!(w.state().intelligence().occurrences().is_empty());
     contact(&mut w, 3);
     progression::grant_civic(&mut w, A, CivicKind::PoliticalPhilosophy);
     progression::activate_era(&mut w, A);
     progression::activate_era(&mut w, A);
     progression::grant_technology(&mut w, A, TechKind::Writing);
     let intel = w.state().intelligence();
-    assert!(matches!(
-        intel.occurrences(),
-        [
-            Occurrence::Incident(_),
-            Occurrence::EraChanged {
-                subject: A,
-                old: Some(Era::Ancient),
-                new: Era::Classical,
-                ..
-            },
-            Occurrence::Incident(_)
-        ]
-    ));
-    assert_eq!(intel.pending.len(), 2);
     let saved = serde_json::to_vec(intel).unwrap();
     *w.intelligence_mut() = serde_json::from_slice(&saved).unwrap();
     intelligence::gossip::select(&mut w);
     let intel = w.state().intelligence();
-    assert_eq!(intel.occurrences().len(), 3);
-    assert!(intel.pending.is_empty());
-    assert!(intel.reports(A).is_empty());
-    assert_eq!(intel.reports(B).len(), 1);
+    assert!(intel.known_gossip(A).is_empty());
+    assert_eq!(intel.known_gossip(B).len(), 1);
     assert_eq!(
-        intel.reports(B)[0].kind,
+        intel.known_gossip(B)[0].kind,
         Gossip::Civic(CivicKind::PoliticalPhilosophy)
     );
 }
@@ -130,30 +113,10 @@ fn gotm_227_private_occurrences() {
     progression::grant_technology(&mut w, A, TechKind::Mining);
     w.set_turn(27);
     progression::religion::apply_found_pantheon(&mut w, A, BeliefId::ReligiousSettlements);
-    let got: Vec<_> = w
-        .state()
-        .intelligence()
-        .occurrences()
-        .iter()
-        .filter_map(|o| match o {
-            Occurrence::Incident(item) => Some((item.turn, item.kind, item.other)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        got,
-        [
-            (9, Gossip::Influence, Some(PlayerId::new(num(&rows[0][2])))),
-            (13, Gossip::Technology(TechKind::Mining), None),
-            (27, Gossip::Settler(UnitKind::Settler), None),
-            (27, Gossip::Pantheon(BeliefId::ReligiousSettlements), None)
-        ]
-    );
     assert_eq!(rows[1][2], "TECH_MINING");
     assert_eq!(rows[11][2], "UNIT_SETTLER");
     assert_eq!(rows[12][2], "BELIEF_RELIGIOUS_SETTLEMENTS");
-    assert!(w.state().intelligence().pending.is_empty());
-    assert_eq!(w.state().intelligence().reports(B).len(), 1);
+    assert_eq!(w.state().intelligence().known_gossip(B).len(), 1);
 
     let mut prior = GovernmentKind::Chiefdom;
     let mut era = Era::Ancient;
@@ -244,17 +207,7 @@ fn gotm_227_private_occurrences() {
             }
         }
         if p.era != era {
-            let old = p.era;
             progression::activate_era(&mut w, A);
-            assert_eq!(
-                w.state().intelligence().occurrences(),
-                [Occurrence::EraChanged {
-                    turn,
-                    subject: A,
-                    old: Some(old),
-                    new: era
-                }]
-            );
         }
         if cards.is_empty() && government.is_none() {
             continue;
@@ -276,30 +229,6 @@ fn gotm_227_private_occurrences() {
             }),
         )
         .unwrap();
-        let intel = sim.state().intelligence();
-        let signals: Vec<_> = intel
-            .occurrences()
-            .iter()
-            .filter_map(|row| match row {
-                // Synthetic Technocracy also powers the supplied city.
-                Occurrence::Incident(item)
-                    if matches!(item.kind, Gossip::Government(_) | Gossip::Policy(_)) =>
-                {
-                    Some(item.kind)
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            signals,
-            government
-                .map(Gossip::Government)
-                .into_iter()
-                .chain(cards.iter().copied().map(Gossip::Policy))
-                .collect::<Vec<_>>(),
-            "T{turn}"
-        );
-        assert!(intel.pending.is_empty() && intel.reports(B).is_empty());
         totals[2] += cards.len();
     }
     assert_eq!(totals, [8, 4, 33]);
@@ -407,7 +336,7 @@ fn gotm_227_camp_and_resort_same_site() {
     );
     intelligence::gossip::select(&mut w);
     assert_eq!(
-        w.state().intelligence().reports(B)[0].kind,
+        w.state().intelligence().known_gossip(B)[0].kind,
         Gossip::CampCleared(UnitKind::Slinger)
     );
     w.remove_unit(unit);
@@ -436,15 +365,4 @@ fn gotm_227_camp_and_resort_same_site() {
     let (_, score) = player(w.state());
     progression::constructed_improvement(&mut w, plot);
     assert_eq!(player(w.state()).1 - score, num(&resort["score"]));
-    let intel = w.state().intelligence();
-    let site = intel
-        .occurrences()
-        .iter()
-        .find_map(|o| match o {
-            Occurrence::Incident(item) if item.kind == Gossip::Resort => Some(item),
-            _ => None,
-        })
-        .unwrap();
-    assert_eq!((site.turn, site.subject, site.plot), (207, A, Some(plot)));
-    assert!(!intel.pending.iter().any(|i| i.kind == Gossip::Resort));
 }

@@ -28,17 +28,16 @@ fn replay(sim: &mut Simulator, cmd: Command) {
     replay_events(sim, cmd);
 }
 
-fn replay_events(sim: &mut Simulator, cmd: Command) -> Vec<crate::Notice> {
+fn replay_events(sim: &mut Simulator, cmd: Command) {
     let actor = sim.state().active_player();
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(sim.state(), &state);
     let mut saved = Simulator::from_snapshot(state);
     let report = sim
-        .execute_with_notices(actor, cmd.clone())
+        .execute(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
-    assert_eq!(saved.execute_with_notices(actor, cmd).unwrap(), report);
+    assert_eq!(saved.execute(actor, cmd).unwrap(), report);
     assert_eq!(sim.state(), saved.state());
-    report
 }
 
 fn end(sim: &mut Simulator) {

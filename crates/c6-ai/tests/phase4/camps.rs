@@ -208,7 +208,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
     );
     let before = sim.state().players().get(A).unwrap();
     assert_eq!((before.gold, before.faith), (0, 0));
-    let report = sim.execute_with_notices(A, cmd).unwrap();
+    sim.execute(A, cmd).unwrap();
 
     let p = sim.state().players().get(A).unwrap();
     assert_eq!((p.gold, p.faith), (0, 5000));
@@ -221,17 +221,6 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
             && p.tech_boosts.contains(TechKind::BronzeWorking.index())
     );
     assert!(!p.tech_boosts.contains(TechKind::Sailing.index()));
-    let eurekas: Vec<_> = report
-        .iter()
-        .filter_map(|e| match *e {
-            Notice::ResearchBoosted {
-                reward: c6_rules::boosts::Reward::Eureka(tech),
-                progress_before: 0,
-            } => Some(tech),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(eurekas, [TechKind::Archery, TechKind::BronzeWorking]);
     assert_eq!(p.tech_progress_precise(TechKind::Shipbuilding.index()), 0);
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.xp, u.hp), (10, 100));
@@ -364,10 +353,6 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
         );
         sim.execute_decision(A, decision).unwrap();
         assert!(sim.state().intelligence().has_contacts());
-        use c6_sim::state::intelligence::{Gossip, Occurrence};
-        assert!(!sim.state().intelligence().occurrences().iter().any(|o| {
-            matches!(o, Occurrence::Incident(i) if matches!(i.kind, Gossip::CampCleared(_)))
-        }));
     }
 }
 
@@ -425,10 +410,8 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
         w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
         unit
     });
-    let report = sim
-        .execute_with_notices(A, Command::Combat(CombatOrder::DisperseClan { unit }))
+    sim.execute(A, Command::Combat(CombatOrder::DisperseClan { unit }))
         .unwrap();
-    assert!(!report.iter().any(|e|matches!(e,Notice::ResearchBoosted {reward:c6_rules::boosts::Reward::Eureka(tech),..} if *tech==TechKind::Mining)));
     let p = sim.state().players().get(A).unwrap();
     assert!(p.tech_boosts.contains(TechKind::Mining.index()));
     assert_eq!(p.tech_progress_precise(TechKind::Mining.index()), 0);
