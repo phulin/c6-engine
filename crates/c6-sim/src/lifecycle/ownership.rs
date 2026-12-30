@@ -221,7 +221,9 @@ fn transfer_with_identity(
     movement::placement::lost_trade_center(world, old, center);
     // Placement annexes the ring before it validates the center. Outer
     // purchases and old districts are still absent during both checks.
-    world.rebuild_territory(city, |w| {
+    let sites = world.detach_inherited_plots(city);
+    {
+        let w = &mut *world;
         // Placement assigns the starting citizens with just the center,
         // before SetPurchasedPlots restores the old borders and structures.
         let district = w.state().board().district(center);
@@ -251,7 +253,8 @@ fn transfer_with_identity(
             c.buildings = buildings;
         });
         movement::borders::center(w, center);
-    });
+    }
+    world.restore_inherited_plots(city, sites);
     let acquired_slots = layouts.map(|[lost, gained]| {
         lost.rebuild(world);
         gained

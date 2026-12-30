@@ -149,9 +149,7 @@ impl Influence {
         // token recursively, before the first grant returns.
         let patron = s.suzerain(minor);
         if patron != previous {
-            w.with_patron_transition(minor, previous, |w| {
-                super::war::align_patronage(w, Some((minor, previous)));
-            });
+            w.align_patronage(minor, previous);
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);
                 crate::visibility::grant_map(w, minor, patron);

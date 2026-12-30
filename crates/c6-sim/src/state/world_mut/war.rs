@@ -12,14 +12,9 @@ impl WorldMut<'_> {
     /// Envoy counts change before UpdateSuzerain resolves inherited wars.
     /// Keep the old grant through peace, then no grant during declarations.
     /// War listeners can trigger another city's transition in this scope.
-    pub fn with_patron_transition(
-        &mut self,
-        minor: PlayerId,
-        previous: Option<PlayerId>,
-        align: impl FnOnce(&mut Self),
-    ) {
+    pub(crate) fn align_patronage(&mut self, minor: PlayerId, previous: Option<PlayerId>) {
         self.patron_transitions.push((minor, previous));
-        align(self);
+        crate::diplomacy::war::align_patronage(self, Some((minor, previous)));
         self.patron_transitions.pop();
     }
 
@@ -296,8 +291,8 @@ impl WorldMut<'_> {
             self.runtime
                 .changes
                 .diplomacy_changed(&mut self.state.derived, other, defeated);
-            self.state.refresh_bonuses();
         }
+        self.state.refresh_bonuses();
     }
 
     // SetAtWar suspends the recipient's outgoing sight twice and the

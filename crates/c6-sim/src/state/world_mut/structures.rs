@@ -6,6 +6,15 @@ use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
 
+pub(crate) struct InheritedPlot {
+    plot: PlotId,
+    district: DistrictId,
+    wonder: WonderKind,
+    improvement: ImprovementKind,
+    builder: PlayerId,
+    pillaged: bool,
+}
+
 fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
     city.pillaged_buildings.remove(kind.index());
     city.repair_plots.retain(|&(k, _)| k != kind);
@@ -541,11 +550,8 @@ impl WorldMut<'_> {
     /// Re-run placement before restoring the old city's purchased plots.
     /// The influence contest must see vacant land without the old districts
     /// or improvements. Restoration itself never earns an annexation.
-    pub fn rebuild_territory(&mut self, id: CityId, place: impl FnOnce(&mut Self)) {
-        let Some(city) = self.state.cities.get_mut(id) else {
-            return;
-        };
-        let owner = city.owner;
+    pub(crate) fn detach_inherited_plots(&mut self, id: CityId) -> Vec<InheritedPlot> {
+        let city = self.state.cities.get_mut(id).expect("transferred city");
         let center = city.plot;
         let old = std::mem::replace(&mut city.territory, vec![center]);
         city.plots_acquired = 0;
@@ -556,14 +562,14 @@ impl WorldMut<'_> {
                 continue;
             }
             let i = p.index();
-            sites.push((
-                p,
-                b.district[i],
-                b.wonder[i],
-                b.improvement[i],
-                b.improvement_owner[i],
-                b.is_improvement_pillaged(p),
-            ));
+            sites.push(InheritedPlot {
+                plot: p,
+                district: b.district[i],
+                wonder: b.wonder[i],
+                improvement: b.improvement[i],
+                builder: b.improvement_owner[i],
+                pillaged: b.is_improvement_pillaged(p),
+            });
             b.owner[i] = PlayerId::NONE;
             b.city_owner[i] = CityId::NONE;
             b.district[i] = DistrictId::NONE;
@@ -578,8 +584,24 @@ impl WorldMut<'_> {
             b.improvement_owner[i] = PlayerId::NONE;
             b.improvement_pillaged.remove(i);
         }
-        place(self);
-        for (p, district, wonder, improvement, builder, pillaged) in sites {
+        for site in &sites {
+            self.plot_changed(site.plot, true);
+        }
+        self.state.refresh_city(id);
+        sites
+    }
+
+    pub(crate) fn restore_inherited_plots(&mut self, id: CityId, sites: Vec<InheritedPlot>) {
+        let owner = self.state.cities.get(id).unwrap().owner;
+        for InheritedPlot {
+            plot: p,
+            district,
+            wonder,
+            improvement,
+            builder,
+            pillaged,
+        } in sites
+        {
             let city = self.state.cities.get_mut(id).unwrap();
             let b = &mut self.state.board;
             let i = p.index();

@@ -520,7 +520,7 @@ pub(crate) fn align_minors(w: &mut WorldMut<'_>) {
     align_patronage(w, None);
 }
 
-pub(super) fn align_patronage(w: &mut WorldMut<'_>, changed: Option<(PlayerId, Option<PlayerId>)>) {
+pub(crate) fn align_patronage(w: &mut WorldMut<'_>, changed: Option<(PlayerId, Option<PlayerId>)>) {
     if let Some((minor, Some(old))) = changed {
         // UpdateSuzerain visits the departing city's wars in player order.
         // Only a major that started the war retains a direct claim. A

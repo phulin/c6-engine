@@ -620,7 +620,7 @@ impl<'a> WorldMut<'a> {
         self.assign_territory(city_id, new_owner, false);
     }
 
-    /// The recipient's outer plots enter sight only as rebuild_territory
+    /// The recipient's outer plots enter sight only as restore_inherited_plots
     /// annexes the first ring and then restores earlier purchases.
     pub fn begin_city_replacement(&mut self, city_id: CityId, new_owner: PlayerId) {
         self.assign_territory(city_id, new_owner, true);
