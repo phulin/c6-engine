@@ -7,6 +7,10 @@ use crate::state::{
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::GameSpeed;
 impl WorldMut<'_> {
+    pub fn set_disaster_intensity(&mut self, intensity: c6_rules::disasters::Intensity) {
+        self.state.climate.disasters.intensity = intensity;
+    }
+
     pub fn set_climate_map_size(&mut self, size: Option<MapSize>) {
         self.state.climate.map_size = size;
         self.state.refresh_climate();

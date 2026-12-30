@@ -33,7 +33,7 @@ fn faith(w: &mut WorldMut<'_>, founder: PlayerId) -> ReligionId {
 
 fn visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId) {
     w.set_met(host, source);
-    w.set_tourism_visitors(host, source, 2);
+    w.set_tourism_flow_visitors(host, source, 2);
 }
 
 #[test]

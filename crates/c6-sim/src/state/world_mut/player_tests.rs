@@ -2,28 +2,12 @@ use super::WorldMut;
 use c6_core::PlayerId;
 
 impl WorldMut<'_> {
-    pub fn set_city_state(&mut self, player: PlayerId, state: Option<c6_rules::CityState>) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.city_state = state;
-            self.refresh_player_effects(player);
-        }
-    }
-
-    pub fn set_tourism_visitors(&mut self, player: PlayerId, source: PlayerId, visitors: i32) {
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.tourism
-                .from
-                .resize(source.index() + 1, Default::default());
-            p.tourism.from[source.index()].visitors = visitors;
-            self.state.touch_player(player);
-        }
-    }
-
     pub fn set_tourism_fraction_q8(&mut self, player: PlayerId, source: PlayerId, fraction: u8) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.tourism
-                .from
-                .resize(source.index() + 1, Default::default());
+            p.tourism.from.resize(
+                p.tourism.from.len().max(source.index() + 1),
+                Default::default(),
+            );
             p.tourism.from[source.index()].fraction_q8 = fraction;
             self.state.touch_player(player);
         }

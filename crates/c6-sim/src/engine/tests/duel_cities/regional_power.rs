@@ -231,7 +231,7 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     let minor = PlayerId::new(2);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.set_city_state(minor, Some(CityState::Cardiff));
+    w.set_city_state_identity(minor, Some(CityState::Cardiff));
     w.set_met(ROME, minor);
     w.set_met(CHINA, minor);
     w.add_envoys(ROME, minor, 3);
