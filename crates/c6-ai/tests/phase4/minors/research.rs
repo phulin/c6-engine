@@ -55,9 +55,9 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
     sim.execute_decision(C, decision).unwrap();
     let mut cold = restore(&driver);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let decision = driver.decide_from_view(&view);
+    let decision = driver.decide_from_view(&view, None);
     let second = decision.command().clone();
-    assert_eq!(decision, cold.decide_from_view(&view));
+    assert_eq!(decision, cold.decide_from_view(&view, None));
     assert_eq!(
         second,
         Command::Progression(ProgressionOrder::ChooseCivic {

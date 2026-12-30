@@ -193,8 +193,8 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
 
 fn npc_order(sim: &Simulator, ai: &mut c6_ai::NpcDriver) -> Command {
     let view = PlayerView::from_simulator(sim, C).unwrap();
-    let decision = ai.decide_from_view(&view);
-    assert!(decision.draws().is_empty(), "{decision:?}");
+    let decision = ai.decide_from_view(&view, None);
+    assert!(!decision.has_draws(), "{decision:?}");
     decision.command().clone()
 }
 

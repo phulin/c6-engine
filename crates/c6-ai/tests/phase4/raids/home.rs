@@ -376,7 +376,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
 
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(view.is_visible(plot(site_x)), site_x == 12);
-        let decision = driver.decide_from_view(&view);
+        let decision = driver.decide_from_view(&view, None);
         let cmd = decision.command().clone();
         assert_eq!(
             cmd,
@@ -391,7 +391,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
 
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(view.is_visible(plot(site_x)));
-        let decision = driver.decide_from_view(&view);
+        let decision = driver.decide_from_view(&view, None);
         assert_eq!(decision, cold.decide(&copy));
         let reaction = decision.command().clone();
         assert_eq!(driver.state(), cold.state());

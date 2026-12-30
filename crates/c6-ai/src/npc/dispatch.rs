@@ -84,11 +84,11 @@ impl NpcDriver {
     /// Inspect the order only. Use decide_from_view and execute_decision
     /// when applying it, so gameplay draws are committed with the order.
     pub fn choose_command(&mut self, v: &PlayerView<'_>, _policy: &mut Rng) -> Command {
-        self.decide_from_view(v).command().clone()
+        self.decide_from_view(v, None).command().clone()
     }
 
-    pub fn decide_from_view(&mut self, v: &PlayerView<'_>) -> c6_sim::Decision {
-        v.preview_decision(|rng| self.dispatch_command(v, rng))
+    pub fn decide_from_view(&mut self, v: &PlayerView<'_>, log: Option<&mut Vec<(u16,u16)>>) -> c6_sim::Decision {
+        v.preview_decision(log, |rng| self.dispatch_command(v, rng))
             .unwrap_or_else(|| {
                 self.finish_major(v);
                 Command::EndTurn.into()

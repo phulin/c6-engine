@@ -50,7 +50,7 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
         w.set_active_player(C);
     });
     let mut ai = NpcDriver::new();
-    let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());
+    let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap(), None);
     sim.execute_decision(C, decision).unwrap();
     let mut expected = checkpoint(&ai);
     let first = &expected.state().seats[C.index()];

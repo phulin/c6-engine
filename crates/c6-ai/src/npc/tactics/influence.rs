@@ -315,7 +315,7 @@ mod tests {
             };
             a.review = Review::Field;
             a.queue(step);
-            let decision = driver.decide_from_view(&v);
+            let decision = driver.decide_from_view(&v, None);
             let cmd = decision.command().clone();
             assert_eq!(cmd, Command::Movement(expected));
             let a = &driver.state().seats[BARB.index()].activation;
@@ -328,7 +328,7 @@ mod tests {
             branch.execute_decision(BARB, decision).unwrap();
             let after = PlayerView::from_simulator(&branch, BARB).unwrap();
             assert!(matches!(
-                restored.decide_from_view(&after).command(),
+                restored.decide_from_view(&after, None).command(),
                 Command::Raid(RaidOrder::DeliverScoutReport { .. })
             ));
             assert!(matches!(

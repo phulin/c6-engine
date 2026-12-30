@@ -432,9 +432,9 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let legal = view.available_techs();
     let mut driver = NpcDriver::new();
-    let decision = driver.decide_from_view(&view);
-    assert_eq!(decision.draws().len(), 1);
-    assert_eq!(decision.draws()[0].0 as usize, legal.len());
+    let mut log=vec![];let decision=driver.decide_from_view(&view,Some(&mut log));
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].0 as usize, legal.len());
     sim.validate_decision(C, &decision).unwrap();
     assert_eq!(snapshot, bincode::serialize(sim.state()).unwrap());
     assert!(
@@ -448,8 +448,8 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
             .is_err()
     );
     let replay =
-        NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&restored, C).unwrap());
-    assert_eq!(decision.draws(), replay.draws());
+        NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&restored, C).unwrap(), None);
+    assert_eq!(decision, replay);
     assert_eq!(decision.command(), replay.command());
     let before = sim.state().rng().gameplay.call_count();
     sim.execute_decision(C, decision).unwrap();

@@ -15,7 +15,7 @@ fn bid<K: Copy>(goal: K, value: i32) -> Bid<K> {
 
 fn play(sim: &mut Simulator, me: PlayerId, driver: &mut NpcDriver, expected: ProgressionOrder) {
     let v = PlayerView::from_simulator(sim, me).unwrap();
-    let decision = driver.decide_from_view(&v);
+    let decision = driver.decide_from_view(&v, None);
     assert_eq!(decision.command(), &Command::Progression(expected));
     sim.execute_decision(me, decision).unwrap();
 }

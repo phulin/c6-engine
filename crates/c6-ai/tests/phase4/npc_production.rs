@@ -27,8 +27,8 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
 }
 
 fn next(sim: &Simulator, driver: &mut NpcDriver) -> Command {
-    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
-    assert!(decision.draws().is_empty(), "{decision:?}");
+    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap(), None);
+    assert!(!decision.has_draws(), "{decision:?}");
     decision.command().clone()
 }
 // Let CityBuild submit the development trees. At the next activation
@@ -37,7 +37,7 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
     let mut prior = Simulator::from_snapshot(sim.snapshot());
     let mut ai = NpcDriver::new();
     for _ in 0..16 {
-        let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap());
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap(), None);
         match decision.command() {
             Command::City(
                 CityOrder::Produce { append: false, .. } | CityOrder::SetCitizenFocus { .. },
@@ -427,9 +427,9 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
         let mut cloned = driver.clone();
         let bytes = bincode::serialize(driver.state()).unwrap();
         let mut restored = NpcDriver::from_state(bincode::deserialize(&bytes).unwrap());
-        let decision = driver.decide_from_view(&v);
-        assert_eq!(decision, cloned.decide_from_view(&v));
-        assert_eq!(decision, restored.decide_from_view(&v));
+        let decision = driver.decide_from_view(&v, None);
+        assert_eq!(decision, cloned.decide_from_view(&v, None));
+        assert_eq!(decision, restored.decide_from_view(&v, None));
         assert_eq!(driver.state(), cloned.state());
         assert_eq!(driver.state(), restored.state());
         driver = restored;

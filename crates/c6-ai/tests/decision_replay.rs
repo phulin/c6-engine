@@ -75,7 +75,7 @@ fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
     let mut activations = Vec::new();
     for (actor, kind, decision, forced) in records {
         assert!(!forced);
-        if !decision.draws().is_empty() {
+        if decision.has_draws() {
             assert_ne!(kind, PlayerKind::Major);
             let key = (replay.state().turn(), actor);
             if activations.last() != Some(&key) {
@@ -98,7 +98,7 @@ fn rejected(sim: &mut Simulator, actor: PlayerId, decision: Decision) {
 
 fn check_receipt(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
     rejected(sim, PlayerId::new(0), decision.clone());
-    let invalid = Decision::preview(sim.state(), actor, |rng| {
+    let invalid = Decision::preview(sim.state(), actor, None, |rng| {
         for &(bound, _) in decision.draws() {
             rng.below(bound.into());
         }

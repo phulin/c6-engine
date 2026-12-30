@@ -343,7 +343,7 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
     );
     assert!(victory.turn < 500);
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
-    assert!(f.orders.iter().any(|(_, d)| !d.draws().is_empty()));
+    assert!(f.orders.iter().any(|(_, d)| d.has_draws()));
     for (actor, cmd) in f.orders {
         replay.execute_decision(actor, cmd).unwrap();
     }

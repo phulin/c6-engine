@@ -14,7 +14,7 @@ fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
 
 fn replay(sim: &Simulator, driver: &mut NpcDriver) -> Command {
     let decision = replay_decision(sim, driver);
-    assert!(decision.draws().is_empty(), "{decision:?}");
+    assert!(!decision.has_draws(), "{decision:?}");
     decision.command().clone()
 }
 
@@ -22,7 +22,7 @@ fn replay_decision(sim: &Simulator, driver: &mut NpcDriver) -> c6_sim::Decision 
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
     );
-    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
+    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap(), None);
     let cold = resume(sim.snapshot());
     assert_eq!(decision, restored.decide(&cold));
     assert_eq!(driver.state(), restored.state());
@@ -168,7 +168,7 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
             let decision = driver.decide(&sim);
             let cmd = decision.command().clone();
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            assert_eq!(decision, copy.decide_from_view(&v));
+            assert_eq!(decision, copy.decide_from_view(&v, None));
             assert_eq!(driver.state(), copy.state());
             if cmd == Command::EndTurn {
                 break;

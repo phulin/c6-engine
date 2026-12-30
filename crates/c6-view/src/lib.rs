@@ -84,10 +84,11 @@ impl<'a> PlayerView<'a> {
     /// must not be able to inspect future game rolls.
     pub fn preview_decision(
         &self,
+        log: Option<&mut Vec<(u16,u16)>>,
         choose: impl FnOnce(&mut c6_sim::DecisionDraws) -> c6_sim::Command,
     ) -> Option<c6_sim::Decision> {
         (self.player.kind != PlayerKind::Major)
-            .then(|| c6_sim::Decision::preview(self.world.state(), self.actor, choose))
+            .then(|| c6_sim::Decision::preview(self.world.state(), self.actor, log, choose))
     }
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
         let mut view = Self::new(sim.world(), actor)?;

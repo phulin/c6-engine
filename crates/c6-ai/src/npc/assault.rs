@@ -92,10 +92,14 @@ impl NpcDriver {
     /// Drive the active NPC, including its private off-turn observations.
     /// Pass the result to Simulator::execute_decision.
     pub fn decide(&mut self, sim: &Simulator) -> c6_sim::Decision {
+        self.decide_with_log(sim, None)
+    }
+
+    pub fn decide_with_log(&mut self, sim: &Simulator, log:Option<&mut Vec<(u16,u16)>>) -> c6_sim::Decision {
         let v =
             PlayerView::from_simulator(sim, sim.state().active_player()).expect("active player");
         self.observe_city_targets(sim, &v);
-        self.decide_from_view(&v)
+        self.decide_from_view(&v, log)
     }
 
     /// Targets::UpdateKnowledgeBase refreshes even fogged districts on

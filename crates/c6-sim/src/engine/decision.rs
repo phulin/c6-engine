@@ -1,43 +1,39 @@
-//! Replayable controller decisions. A preview changes neither the stream nor the game.
+//! A local choice advances a private copy of the gameplay RNG until its order commits.
 use super::{Command, CommandError, Simulator};
 use crate::state::{GameState, PlayerKind};
 use c6_core::{PlayerId, StockRng};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decision {
     command: Command,
-    receipt: Option<Box<Receipt>>,
+    advance: Option<Advance>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Receipt {
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Advance {
     actor: PlayerId,
     turn: u32,
-    position: u32,
-    draws: Vec<(u16, u16)>,
+    start: StockRng,
+    end: StockRng,
 }
 
 impl From<Command> for Decision {
     fn from(command: Command) -> Self {
-        Self {
-            command,
-            receipt: None,
-        }
+        Self {command, advance: None}
     }
 }
 
-/// Only a scoped decision can record a draw. There is no state setter,
-/// skip operation, or independently executable random action.
-pub struct DecisionDraws {
+pub struct DecisionDraws<'a> {
     cursor: StockRng,
-    draws: Vec<(u16, u16)>,
+    log: Option<&'a mut Vec<(u16,u16)>>,
 }
 
-impl DecisionDraws {
+impl DecisionDraws<'_> {
     pub fn below(&mut self, bound: u32) -> u32 {
         let result = self.cursor.below(bound);
-        self.draws.push((bound as u16, result as u16));
+        if let Some(log) = &mut self.log {
+            log.push((bound as u16, result as u16));
+        }
         result
     }
 
@@ -52,53 +48,27 @@ impl Decision {
         &self.command
     }
 
-    /// Synchronized (range, result) pairs, in issue order.
-    pub fn draws(&self) -> &[(u16, u16)] {
-        self.receipt.as_ref().map_or(&[], |r| &r.draws)
-    }
+
+    pub fn has_draws(&self) -> bool {self.advance.is_some()}
 
     pub fn preview(
-        state: &GameState,
-        actor: PlayerId,
+        state: &GameState, actor: PlayerId, log: Option<&mut Vec<(u16,u16)>>,
         choose: impl FnOnce(&mut DecisionDraws) -> Command,
     ) -> Self {
-        let mut draws = DecisionDraws {
-            cursor: state.rng().gameplay,
-            draws: Vec::new(),
-        };
-        let command = choose(&mut draws);
-        let receipt = (!draws.draws.is_empty()).then(|| {
-            Box::new(Receipt {
-                actor,
-                turn: state.turn(),
-                position: state.rng().gameplay.call_count(),
-                draws: draws.draws,
-            })
-        });
-        Self { command, receipt }
+        let start = state.rng().gameplay;
+        let mut rng = DecisionDraws {cursor: start,log};
+        let command = choose(&mut rng);
+        let advance = (rng.cursor != start).then_some(Advance {actor,turn:state.turn(),start,end:rng.cursor});
+        Self {command,advance}
     }
 
-    fn replay(&self, state: &GameState, actor: PlayerId) -> Result<Option<StockRng>, CommandError> {
-        let Some(r) = &self.receipt else {
-            return Ok(None);
-        };
-        let mut rng = state.rng().gameplay;
-        if r.actor != actor
-            || state.active_player() != actor
-            || r.turn != state.turn()
-            || r.position != rng.call_count()
-            || r.draws.is_empty()
-            || state
-                .players()
-                .get(actor)
-                .is_none_or(|p| p.kind == PlayerKind::Major)
-            || r.draws
-                .iter()
-                .any(|&(bound, result)| rng.below(bound.into()) != u32::from(result))
-        {
+    fn cursor(&self, state:&GameState, actor:PlayerId) -> Result<Option<StockRng>,CommandError> {
+        let Some(a) = &self.advance else { return Ok(None) };
+        if a.actor != actor || state.active_player()!=actor || a.turn != state.turn()
+            || a.start != state.rng().gameplay || state.players().get(actor).is_none_or(|p|p.kind==PlayerKind::Major) {
             return Err(CommandError::Rule("invalid or stale decision draws".into()));
         }
-        Ok(Some(rng))
+        Ok(Some(a.end))
     }
 }
 
@@ -108,17 +78,17 @@ impl Simulator {
         actor: PlayerId,
         decision: &Decision,
     ) -> Result<(), CommandError> {
-        decision.replay(&self.state, actor)?;
+        decision.cursor(&self.state, actor)?;
         self.validate(actor, decision.command())
     }
 
-    /// Validate the receipt and the ordinary command before committing either.
+    /// Install the computed cursor only once command validation succeeds.
     pub fn execute_decision(
         &mut self,
         actor: PlayerId,
         decision: Decision,
     ) -> Result<(), CommandError> {
-        let cursor = decision.replay(&self.state, actor)?;
+        let cursor = decision.cursor(&self.state, actor)?;
         self.execute_with_draws(actor, decision.command, cursor)
     }
 
