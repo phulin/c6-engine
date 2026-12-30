@@ -682,6 +682,7 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
     }
 
     pub(crate) fn revoke_deal_open_borders(&mut self, index: usize, payer: PlayerId) {
@@ -697,6 +698,7 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
     }
 
     pub(crate) fn append_deal_item(
@@ -727,6 +729,7 @@ impl WorldMut<'_> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
+        self.state.refresh_bonuses();
     }
 
     pub(crate) fn resume_trade_route(&mut self, id: TradeRouteId, path: Vec<PlotId>, turn: u32) {

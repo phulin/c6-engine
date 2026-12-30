@@ -127,7 +127,7 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
         e.stage == Stage::Active && e.key.kind == Kind::CityState && e.objective == Some(plot)
     };
     if w.state().congress().emergencies.iter().any(matches) {
-        { w.mark_liberation_emergency_success(plot) }
+        w.mark_liberation_emergency_success(plot)
     }
 }
 
@@ -160,7 +160,7 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     });
     let Some(new) = c.majority_religion() else {
         if let Some(religion) = before {
-            { w.record_congress_holy_majority(plot, religion) }
+            w.record_congress_holy_majority(plot, religion)
         }
         return;
     };
@@ -295,7 +295,7 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     {
         return;
     }
-    { w.score_armed_emergency(actor, target) }
+    w.score_armed_emergency(actor, target)
 }
 
 pub(super) fn reward(

@@ -2,7 +2,7 @@ use super::*;
 use c6_core::MovementPoints;
 use c6_core::UnitKind;
 use c6_rules::GameSpeed;
-use c6_sim::state::{Expedition, ExpeditionProgress};
+use c6_sim::state::ExpeditionProgress;
 
 #[test]
 fn recruitment_deadline_scales_and_still_permits_a_final_success() {

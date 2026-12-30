@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::UnitKind;
 use c6_sim::combat::strikes::Site as StrikeSite;
-use c6_sim::state::{Expedition, ExpeditionProgress};
+use c6_sim::state::ExpeditionProgress;
 
 fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
     ScoutReport {

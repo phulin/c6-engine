@@ -109,7 +109,6 @@ struct Load {
     project: bool,
 }
 
-
 /// Green energy tourism counts all free power, including surplus from
 /// cities without consumers. Regional fuel and project power are temporary.
 pub fn free_power(
@@ -502,7 +501,6 @@ fn evaluate(
         before_conversion,
     }
 }
-
 
 pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = world.rules();

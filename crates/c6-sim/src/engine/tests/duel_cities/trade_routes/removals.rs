@@ -2,7 +2,7 @@
 //! the routes it recalls from the fresh orders it prohibits.
 use super::*;
 use crate::combat::occupation::Action as Occupation;
-use crate::state::congress::{Issue, Target, Resolution, Vote};
+use crate::state::congress::{Issue, Resolution, Target, Vote};
 use c6_core::{BuildingKind, UnitKind};
 
 fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
@@ -50,7 +50,18 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     {
         {
             w.set_congress_agenda(vec![Issue::TradeTreaty]);
-            for actor in [ROME,CHINA] {w.set_congress_ballot(actor,Vote{choice:Resolution{target:Target::Trade(ROME),support:false},votes:1});}
+            for actor in [ROME, CHINA] {
+                w.set_congress_ballot(
+                    actor,
+                    Vote {
+                        choice: Resolution {
+                            target: Target::Trade(ROME),
+                            support: false,
+                        },
+                        votes: 1,
+                    },
+                );
+            }
         }
     };
     let mut s = checkpoint(w.state()).snapshot();

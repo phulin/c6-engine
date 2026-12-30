@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::UnitKind;
-use c6_sim::state::{Expedition, ExpeditionProgress};
+use c6_sim::state::ExpeditionProgress;
 
 fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
     w.set_active_player(C);

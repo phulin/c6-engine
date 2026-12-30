@@ -139,7 +139,7 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
     }
     let first = pending(&s);
     let mut s = change(&s, B, |w| {
-        { w.change_reserved_resource(A, ResourceKind::Iron, 5) }
+        w.change_reserved_resource(A, ResourceKind::Iron, 5)
     });
     let counter = |n| Counter {
         proposal: first.clone(),

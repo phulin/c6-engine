@@ -106,6 +106,7 @@ pub(super) fn result(
             at.assignment = None;
         }
         offer_promotion(world, s.owner, &mut guard);
+        world.set_spy_assignment(s.owner, index, None);
         world.set_spy_choices(s.owner, index, guard.choices);
     }
     outcome

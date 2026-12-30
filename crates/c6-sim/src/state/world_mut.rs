@@ -606,6 +606,8 @@ impl<'a> WorldMut<'a> {
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;
+        // Recalling traders during detachment can already query loyalty.
+        self.state.unlink_city(city_id);
         self.state
             .diplomacy
             .city_reports

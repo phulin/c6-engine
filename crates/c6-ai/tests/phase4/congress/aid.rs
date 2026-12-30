@@ -474,7 +474,13 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
                 sim.state().players().get(key.target).unwrap().gold + 20000
             );
         }
-        {};
+        w.add_emergency_entrant_at(
+            0,
+            c6_sim::state::congress::Entrant {
+                player: A,
+                score: 200,
+            },
+        );
     });
     let sim = step(&sim, 62);
     let p = |id| sim.state().players().get(id).unwrap();

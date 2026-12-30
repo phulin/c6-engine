@@ -597,8 +597,7 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
         .to_vec();
     for id in away {
         let index = usize::from(id);
-        let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
-        else {
+        let Some(spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
             continue;
         };
         if spy.escape.is_some() {
@@ -661,7 +660,7 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Player::Processor::DoAutomation. Cancelling before then leaves it available.
 pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: u16) {
     let index = usize::from(index);
-    let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
+    let Some(spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
         return;
     };
     if !spy.moves_spent
@@ -803,6 +802,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         world.record_spy_mission(actor, record);
     }
     if escaping {
+        world.set_spy_station(actor, index, spy.station);
         world.set_spy_escape(actor, index, spy.escape);
         world.set_spy_moves_spent(actor, index, spy.moves_spent);
         world.set_spy_choices(actor, index, spy.choices);

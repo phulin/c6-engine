@@ -1,7 +1,7 @@
 use super::*;
 use c6_ai::npc::TacticalOrder;
 use c6_core::UnitKind;
-use c6_sim::state::{Expedition, ExpeditionProgress};
+use c6_sim::state::ExpeditionProgress;
 
 fn target(city: CityId) -> ScoutReport {
     ScoutReport {

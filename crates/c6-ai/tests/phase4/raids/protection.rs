@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::{DistrictKind, ImprovementKind, UnitKind};
-use c6_sim::state::{District, Expedition, ExpeditionProgress};
+use c6_sim::state::{District, ExpeditionProgress};
 
 fn operation(w: &mut WorldMut<'_>, unit: UnitId, city: CityId, assault: bool) -> TribeId {
     let (id, _) = camp(w, 14, 15);

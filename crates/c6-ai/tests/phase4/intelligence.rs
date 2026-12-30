@@ -262,7 +262,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         );
         w.add_city_building(city, BuildingKind::Workshop);
         w.add_city_building_plot(city, BuildingKind::Workshop, plot(13));
-        let mut spy = Spy::default();
+        let spy = Spy::default();
         w.recruit_spy(C, spy);
         w.add_spy_choice(C, 0, wrong);
         w.add_spy_choice(C, 0, demolition);

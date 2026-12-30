@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
-use c6_rules::{Grant, RewardYield, UnitTrigger, Unlock};
+use c6_rules::{Grant, RewardYield, UnitTrigger};
 use c6_rules::{ModifierHook, ModifierOp};
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {

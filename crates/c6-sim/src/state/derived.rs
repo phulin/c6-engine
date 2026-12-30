@@ -198,6 +198,18 @@ impl GameState {
         }
         self.refresh_tiles(&plots);
     }
+    pub(super) fn unlink_city(&mut self, id: CityId) {
+        if self.derived.warm() {
+            let d = self.derived_mut();
+            d.parts[id.index()] = None;
+            d.sites[id.index()] = None;
+            d.neighbors[id.index()].clear();
+            for nearby in &mut d.neighbors {
+                nearby.retain(|&(other, _)| other != id);
+            }
+        }
+    }
+
     pub(super) fn refresh_cities(&mut self) {
         if !self.derived.warm() {
             return;
@@ -302,7 +314,23 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        self.chart_plot(p);
+        self.update_map_tile(p);
+        self.refresh_nearby_yields(p);
+        for i in 0..self.cities().slot_count() {
+            let id = CityId::from_index(i);
+            let Some(c) = self.cities().get(id) else {
+                continue;
+            };
+            if self.board().geometry().distance(c.plot, p) <= 5
+                || self.board().city_owner(p) == Some(id)
+            {
+                self.refresh_sites(id, Some(p));
+            }
+        }
+        self.refresh_supplies();
+    }
+
+    fn refresh_nearby_yields(&mut self, p: PlotId) {
         let mut plots = BitSet::new(self.board().plot_count());
         for n in self
             .board()
@@ -323,18 +351,6 @@ impl GameState {
                 self.refresh_parts(id);
             }
         }
-        for i in 0..self.cities().slot_count() {
-            let id = CityId::from_index(i);
-            let Some(c) = self.cities().get(id) else {
-                continue;
-            };
-            if self.board().geometry().distance(c.plot, p) <= 5
-                || self.board().city_owner(p) == Some(id)
-            {
-                self.refresh_sites(id, Some(p));
-            }
-        }
-        self.refresh_supplies();
     }
 
     pub(super) fn refresh_climate(&mut self) {
@@ -378,11 +394,18 @@ impl GameState {
         self.derived_mut().floods = Default::default();
     }
 
+    fn update_map_tile(&mut self, p: PlotId) {
+        let d = Arc::make_mut(self.derived.values.get_mut().unwrap());
+        d.touch_plot(p);
+        d.floods.tile(self.board.geometry(), p);
+    }
     pub(super) fn chart_plot(&mut self, p: PlotId) {
-        if let Some(d) = self.derived.values.get_mut() {
-            let d = Arc::make_mut(d);
-            d.touch_plot(p);
-            d.floods.tile(self.board.geometry(), p);
+        if self.derived.warm() {
+            self.update_map_tile(p);
+            // Resource visibility also affects adjacent improvement yields.
+            if self.board.resource(p).is_some() {
+                self.refresh_nearby_yields(p);
+            }
         }
     }
     pub(super) fn touch_plot(&mut self, p: PlotId) {

@@ -101,13 +101,13 @@ impl Player {
     }
 }
 
-impl WorldMut<'_>{
-    pub fn set_tech_boosts(&mut self, id:c6_core::PlayerId, boosts:c6_core::BitMask128){
-        self.state.players.get_mut(id).unwrap().tech_boosts=boosts;
+impl WorldMut<'_> {
+    pub fn set_tech_boosts(&mut self, id: c6_core::PlayerId, boosts: c6_core::BitMask128) {
+        self.state.players.get_mut(id).unwrap().tech_boosts = boosts;
         self.state.touch_player(id);
     }
-    pub fn set_civic_boosts(&mut self, id:c6_core::PlayerId, boosts:c6_core::BitMask128){
-        self.state.players.get_mut(id).unwrap().civic_boosts=boosts;
+    pub fn set_civic_boosts(&mut self, id: c6_core::PlayerId, boosts: c6_core::BitMask128) {
+        self.state.players.get_mut(id).unwrap().civic_boosts = boosts;
         self.state.touch_player(id);
     }
 }

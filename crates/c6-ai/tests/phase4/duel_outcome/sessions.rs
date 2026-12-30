@@ -343,7 +343,17 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         w.set_congress_next_session(151);
     };
     {
-        w.set_river_named(10000, true);
+        let rivers = w
+            .state()
+            .climate()
+            .disasters
+            .rivers
+            .iter()
+            .map(|r| r.id)
+            .collect::<Vec<_>>();
+        for id in rivers {
+            w.set_river_named(id, id == 10000);
+        }
         w.set_all_volcanoes_named(false);
     };
     w.set_gameplay_rng(StockRng::from_seed(0));

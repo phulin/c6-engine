@@ -534,8 +534,9 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
                 enhancer: None,
             });
             w.set_city_population(home, 3);
-            w.set_city_population(foreign, 6);
+            // Conversion precedes the pressure applied for the new citizens.
             w.add_city_religion_pressure(foreign, rel, 200);
+            w.set_city_population(foreign, 6);
             w.complete_wonder(WonderKind::Pyramids, home, plot(2));
             w.complete_wonder(WonderKind::Stonehenge, home, plot(4));
             let mut add = |city, kind, x, completed, pillaged| {

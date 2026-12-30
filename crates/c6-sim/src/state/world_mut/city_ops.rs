@@ -680,7 +680,7 @@ impl WorldMut<'_> {
 
     pub fn set_district_completed(&mut self, id: DistrictId, value: bool) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let city = district.city;
+            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.completed = value;
             self.district_activity(before);
@@ -705,7 +705,7 @@ impl WorldMut<'_> {
 
     pub fn set_district_kind(&mut self, id: DistrictId, value: DistrictKind) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let city = district.city;
+            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.kind = value;
             self.district_activity(before);
@@ -714,7 +714,7 @@ impl WorldMut<'_> {
 
     pub fn set_district_max_hp(&mut self, id: DistrictId, value: i16) {
         if let Some(district) = self.state.districts.get_mut(id) {
-            let city = district.city;
+            let _city = district.city;
             let before = crate::state::reports::SightDistrict::from(&*district);
             district.max_hp = value;
             self.district_activity(before);
@@ -1227,7 +1227,7 @@ impl WorldMut<'_> {
             c.wonder_amenities = 0;
             c.engineers = Default::default();
             c.first_city_at_founding = first;
-            let previous = c.population;
+            let _previous = c.population;
             c.population = population;
             c.citizen_focus = crate::state::entities::CitizenFocus::Balanced;
             c.locked_plots.clear();
@@ -1921,6 +1921,7 @@ impl WorldMut<'_> {
             self.pillage_incident(plot);
         }
         preserve(self, Previous::District(plot, Some(previous)));
+        self.state.refresh_bonuses();
         self.state.refresh_city(city);
         self.plot_changed(plot, true);
     }

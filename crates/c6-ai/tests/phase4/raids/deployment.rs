@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::{DistrictKind, TechKind, UnitKind};
-use c6_sim::state::{District, Expedition, ExpeditionProgress};
+use c6_sim::state::{District, ExpeditionProgress};
 
 fn report(city: CityId) -> ScoutReport {
     ScoutReport {

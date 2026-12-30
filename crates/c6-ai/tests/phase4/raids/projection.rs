@@ -162,7 +162,7 @@ fn hidden_units_do_not_change_projection() {
 
 #[test]
 fn expedition_issues_only_the_live_prefix_of_a_projected_route() {
-    use c6_sim::state::{Expedition, ExpeditionProgress};
+    use c6_sim::state::ExpeditionProgress;
     let (mut sim, u) = scenario(PLAYERS, |w| {
         corridor(w);
         let target = found(w, A, 3);

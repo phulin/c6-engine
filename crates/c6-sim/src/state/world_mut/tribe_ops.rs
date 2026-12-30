@@ -196,7 +196,8 @@ impl WorldMut<'_> {
             }
         }
     }
-    #[cfg(test)] pub(crate) fn reset_tribe_queue_check(&mut self, id: TribeId) {
+    #[cfg(test)]
+    pub(crate) fn reset_tribe_queue_check(&mut self, id: TribeId) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.queue_checked = None;
         }

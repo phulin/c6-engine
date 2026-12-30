@@ -254,7 +254,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
         w.add_tribe_delivered_report(id, target);
         w.add_tribe_delivered_report(id, other);
         w.add_tribe_delivered_report(id, target);
-        {};
+        w.begin_tribe_muster(id, target, 1, false);
         (first, second)
     });
     let mut s = sim.snapshot();

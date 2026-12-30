@@ -1,7 +1,7 @@
 //! Named player-state writes used by simulation code and scenario setup.
 use super::WorldMut;
-use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
-use c6_rules::{CityState, Difficulty};
+use c6_core::{CivicKind, PlayerId, PolicyKind, ResourceKind, TechKind};
+use c6_rules::CityState;
 impl WorldMut<'_> {
     pub fn complete_tech(&mut self, id: PlayerId, value: TechKind) {
         self.state

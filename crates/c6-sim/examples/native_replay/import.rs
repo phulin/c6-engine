@@ -144,43 +144,42 @@ impl Template {
                 ($a:expr,$catalog:ident,$known:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
                     let a = &$a;
                     let actor = seat(raw);
-                        let mut owned = c6_core::BitMask128::EMPTY;
-                        let mut boosts=c6_core::BitMask128::EMPTY;
-                        let resolve = |name: &str| {
-                            r.$catalog
-                                .iter()
-                                .find(|d| d.key.eq_ignore_ascii_case(key(name)))
-                                .map(|d| d.kind)
+                    let mut owned = c6_core::BitMask128::EMPTY;
+                    let mut boosts = c6_core::BitMask128::EMPTY;
+                    let resolve = |name: &str| {
+                        r.$catalog
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                            .map(|d| d.kind)
+                    };
+                    for (name, known, boost, q8) in &a.values {
+                        let Some(k) = resolve(name) else {
+                            unknown.insert(name.clone());
+                            continue;
                         };
-                        for (name, known, boost, q8) in &a.values {
-                            let Some(k) = resolve(name) else {
-                                unknown.insert(name.clone());
-                                continue;
-                            };
-                            if *known {
-                                owned.insert(k.index());
-                            }
-                            if *boost {
-                                boosts.insert(k.index());
-                            }
-                            w.$progress(actor,k.index(), q8 * TICK);
+                        if *known {
+                            owned.insert(k.index());
                         }
-                        if let Some(items) = a
-                            .queue
-                            .as_ref()
-                            .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
-                        {
-                            w.$queue(actor,&items);
-                        } else {
-                            unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));
+                        if *boost {
+                            boosts.insert(k.index());
                         }
-                        if let Some(value) = a.overflow {
-                            w.$overflow(actor,value * TICK);
-                        } else {
-                            unknown
-                                .insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
-                        }
-                    w.$boosts(actor,boosts);
+                        w.$progress(actor, k.index(), q8 * TICK);
+                    }
+                    if let Some(items) = a
+                        .queue
+                        .as_ref()
+                        .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
+                    {
+                        w.$queue(actor, &items);
+                    } else {
+                        unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));
+                    }
+                    if let Some(value) = a.overflow {
+                        w.$overflow(actor, value * TICK);
+                    } else {
+                        unknown.insert(format!("player/{raw}/{}/overflow", stringify!($catalog)));
+                    }
+                    w.$boosts(actor, boosts);
                     w.$known(seat(raw), owned);
                 };
             }

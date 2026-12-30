@@ -37,7 +37,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         assert_eq!(titles(w), prior + 1);
         assert!(!eligible(w, "gov_wide"));
         let tier = |w: &mut WorldMut<'_>, n| {
-            { w.set_government(A, r.governments.iter().find(|g| g.tier == n).unwrap().kind) }
+            w.set_government(A, r.governments.iter().find(|g| g.tier == n).unwrap().kind)
         };
         tier(w, 1);
         assert!(eligible(w, "gov_tall") && eligible(w, "gov_wide"));

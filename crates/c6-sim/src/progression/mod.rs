@@ -693,11 +693,7 @@ fn catch_up(
 /// SetTech and SetCivic refresh district prices and resolve team boosts
 /// before the global research signal. Nested completions therefore count
 /// for both players when the outer historic moment checks world priority.
-fn teammate_boosts(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    reward:c6_rules::boosts::Reward,
-) {
+fn teammate_boosts(w: &mut WorldMut<'_>, actor: PlayerId, reward: c6_rules::boosts::Reward) {
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::new(i as u32);
         if id != actor
@@ -707,7 +703,7 @@ fn teammate_boosts(
                 .get(id)
                 .is_some_and(|p| p.alive && p.kind == crate::state::PlayerKind::Major)
         {
-            boosts::fire(w, id,reward)
+            boosts::fire(w, id, reward)
         }
     }
 }

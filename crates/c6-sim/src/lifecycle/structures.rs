@@ -81,7 +81,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
 // later. Only already attached player effects see that construction.
 fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
     let rules = w.rules();
-    use c6_rules::{ModifierSource, Predicate};
+
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     if c.wonder_districts
