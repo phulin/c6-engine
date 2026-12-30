@@ -255,7 +255,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
 
     /// The entries worth evaluating, in catalog order.
     #[inline]
-    pub(super) fn entries(
+    pub(crate) fn entries(
         self,
         target: TargetKind,
         channel: Channel,

@@ -14,8 +14,8 @@ use c6_rules::{
 pub(crate) use plots::PlotSources;
 mod evaluation;
 pub use evaluation::Evaluation;
-use resources::LocalResources;
-pub(crate) use resources::{TradeDestination, improved_types};
+
+pub(crate) use resources::{LocalResources, improved_types, specialties};
 
 #[derive(Clone, Copy, Debug)]
 pub struct CombatEvalFacts<'r> {
@@ -277,12 +277,12 @@ impl<'a> YieldBatch<'a> {
         eval: Evaluation<'_, '_>,
         entries: impl Iterator<Item = &'r CompiledModifier>,
         channel: Channel,
-        observed: Option<TradeDestination>,
+        observed: Option<(LocalResources, u8)>,
     ) -> Yields {
         let rules = self.rules;
         let state = self.state;
         let mut total = Yields::ZERO;
-        let mut deposits = observed.map(|d| d.resources);
+        let mut deposits = observed.map(|d| d.0);
         for m in entries {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
@@ -323,7 +323,7 @@ impl<'a> YieldBatch<'a> {
                     let trade = channel == Channel::TradeSent;
                     let count = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_))
                     {
-                        observed.map(|d| d.specialties).or_else(|| {
+                        observed.map(|d| d.1).or_else(|| {
                             let (_, city) = state.city_at_plot(eval.plot?)?;
                             Some(resources::specialties(rules, state, city, true))
                         })

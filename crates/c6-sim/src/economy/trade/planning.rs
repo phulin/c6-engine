@@ -21,9 +21,12 @@ pub struct ForeignMarket {
     origin: CityId,
     destination: CityId,
     plot: PlotId,
-    survey: crate::modifiers::TradeDestination,
-    terms: income::Potential,
-    owner: PlayerId,
+    pub(super) resources: crate::modifiers::LocalResources,
+    pub(super) specialties: u8,
+    pub(super) fixed: c6_core::Yields,
+    pub(super) district_gold: i32,
+    pub(super) minor_offer: Option<(c6_rules::CityStateCategory, c6_core::Yields)>,
+    pub(super) owner: PlayerId,
     received: c6_core::Yields,
     rates: income::Rates,
 }
@@ -46,14 +49,21 @@ impl ForeignMarket {
         {
             return None;
         }
+        let (base, district_gold, minor_offer) =
+            income::destination_terms(rules, state, orig, dest);
+        let mut eval = crate::modifiers::Evaluation::for_city(rules, state, orig.owner, orig.id);
+        eval.plot = Some(dest.plot);
         Some(Self {
             actor: orig.owner,
             origin,
             destination,
             owner: dest.owner,
             plot: dest.plot,
-            survey: crate::modifiers::TradeDestination::observe(rules, state, dest),
-            terms: income::potential(rules, state, orig, dest, true),
+            resources: crate::modifiers::LocalResources::surveyed(rules, state, dest),
+            specialties: crate::modifiers::specialties(rules, state, dest, true),
+            fixed: base + income::sent(eval, None, |private| private),
+            district_gold,
+            minor_offer,
             received: income::route_modifiers(
                 rules,
                 state,
@@ -87,20 +97,14 @@ impl Search<'_> {
         {
             return None;
         }
-        let (owner, plot, terms, received, rates) = if let Some(m) = market
+        let (owner, plot, destination_data) = if let Some(m) = market
             && !player.visible.contains(m.plot.index())
         {
             let memory = player.remembered.get(m.plot.index())?;
             if memory.district_city != Some(destination) || memory.owner() != Some(m.owner) {
                 return None;
             }
-            (
-                m.owner,
-                m.plot,
-                m.terms.reprice(rules, state, orig, m.owner, m.survey),
-                m.received,
-                m.rates,
-            )
+            (m.owner, m.plot, income::Destination::Remembered(m))
         } else {
             let dest = state.cities().get(destination)?;
             if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot)
@@ -108,13 +112,7 @@ impl Search<'_> {
             {
                 return None;
             }
-            (
-                dest.owner,
-                dest.plot,
-                income::potential(rules, state, orig, dest, false),
-                income::route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived),
-                income::Rates::new(rules, state, dest, orig.owner != dest.owner),
-            )
+            (dest.owner, dest.plot, income::Destination::Live(dest))
         };
         if !player.discovered.contains(orig.plot.index())
             || !player.discovered.contains(plot.index())
@@ -124,7 +122,15 @@ impl Search<'_> {
         let route = self.route(origin, destination, plot).ok()?;
         let established = matches!(route, path::Itinerary::Forward(_));
         let path = route.plots();
-        let (forecast_q8, dispatched_q8, bonus) = terms.origin(rules, state, orig, owner, &path);
+        let (forecast_q8, dispatched_q8, bonus) =
+            income::price(rules, state, orig, destination_data, &path);
+        let (received, rates) = match destination_data {
+            income::Destination::Remembered(m) => (m.received, m.rates),
+            income::Destination::Live(dest) => (
+                income::route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived),
+                income::Rates::new(rules, state, dest, orig.owner != dest.owner),
+            ),
+        };
         let received_q8 = rates.apply(
             received + income::sent_to_partner(rules, state, orig, owner) + bonus,
             0,

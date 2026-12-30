@@ -103,27 +103,16 @@ pub(super) fn industry(
         })
 }
 
-/// Inputs for repricing the sender's own trade modifiers after a survey.
-/// Never look up the destination's current districts or deposits in fog.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct TradeDestination {
-    pub(super) resources: LocalResources,
-    pub(super) specialties: u8,
-}
-
-impl TradeDestination {
-    pub(crate) fn observe(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
-        let mut resources = LocalResources::count(rules, state, city);
-        resources.0[ResourceClass::Artifact as usize] = 0;
-        resources.0[ResourceClass::Bonus as usize] = 0;
-        Self {
-            resources,
-            specialties: specialties(rules, state, city, true),
-        }
+impl LocalResources {
+    pub(crate) fn surveyed(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
+        let mut counts = Self::count(rules, state, city);
+        counts.0[ResourceClass::Artifact as usize] = 0;
+        counts.0[ResourceClass::Bonus as usize] = 0;
+        counts
     }
 }
 
-pub(super) fn specialties(
+pub(crate) fn specialties(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,

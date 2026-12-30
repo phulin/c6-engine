@@ -1,7 +1,7 @@
 //! Origin and destination yields share the same route and modifier inputs
 //! across previews, settlement and plunder.
 use super::{active_post, path::Search};
-use crate::modifiers::{Evaluation, TradeDestination, YieldBatch};
+use crate::modifiers::{Evaluation, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
 use crate::state::{City, GameState};
 use c6_core::Q8;
@@ -71,65 +71,92 @@ pub(super) fn origin_yields(
     dest: &City,
     path: &[PlotId],
 ) -> RouteYieldsQ8 {
-    let terms = potential(rules, state, orig, dest, false);
-    terms.origin(rules, state, orig, dest.owner, path).1
+    price(rules, state, orig, Destination::Live(dest), path).1
 }
 
-/// Non-path parts of the public potential-route quote. Destination
-/// districts' gold alone is multiplied by the transport percentage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct Potential {
-    fixed: Yields,
-    district_gold: i32,
-    minor_offer: Option<(c6_rules::CityStateCategory, Yields)>,
+#[derive(Clone, Copy)]
+pub(super) enum Destination<'a> {
+    Live(&'a City),
+    Remembered(&'a super::ForeignMarket),
 }
 
-impl Potential {
-    // Sovereignty belongs to the sending major. Reapply its public term
-    // to the last surveyed city bonus even when the partner is out of sight.
-    fn base(self, state: &GameState) -> Yields {
-        if let Some((category, offer)) = self.minor_offer
-            && state
-                .congress()
-                .outcome(crate::state::congress::Target::CityStates(category))
-                == Some(true)
-        {
-            self.fixed + offer + offer
-        } else {
-            self.fixed
+// Evaluate only the rows that belong to this pass. In particular, do not
+// test a hidden city's predicates when its contribution is already frozen.
+pub(super) fn sent(
+    eval: Evaluation,
+    market: Option<&super::ForeignMarket>,
+    include: impl Fn(bool) -> bool,
+) -> Yields {
+    use c6_rules::ModifierOp::*;
+    let rows = eval
+        .entries(c6_rules::TargetKind::City, Channel::TradeSent)
+        .filter(|m| {
+            let private = matches!(
+                m.def.op,
+                TradeProgressDifference(_) | PerDestinationImprovement(..)
+            );
+            include(private) && eval.active(m)
+        });
+    YieldBatch::new(eval.rules, eval.state).sum_entries(
+        eval,
+        rows,
+        Channel::TradeSent,
+        market.map(|m| (m.resources, m.specialties)),
+    )
+}
+
+pub(super) fn price(
+    rules: &CompiledRules,
+    state: &GameState,
+    orig: &City,
+    dest: Destination,
+    path: &[PlotId],
+) -> (RouteYieldsQ8, RouteYieldsQ8, Yields) {
+    let (mut base, district_gold, minor_offer, partner) = match dest {
+        Destination::Live(city) => {
+            let (base, gold, minor) = destination_terms(rules, state, orig, city);
+            let mut eval = Evaluation::for_city(rules, state, orig.owner, orig.id);
+            eval.plot = Some(city.plot);
+            (base + sent(eval, None, |_| true), gold, minor, city.owner)
         }
-    }
-
-    pub(super) fn origin(
-        self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        partner: PlayerId,
-        path: &[PlotId],
-    ) -> (RouteYieldsQ8, RouteYieldsQ8, Yields) {
-        let (bonus, q8) = transport(rules, state, orig, path, self.district_gold);
-        let rates = Rates::new(rules, state, orig, orig.owner != partner);
-        let route = route_bonus(rules, state, orig, partner);
-        let mut base = self.base(state);
-        if orig.owner != partner {
-            base += international_origin(rules, state, orig);
+        Destination::Remembered(m) => {
+            let eval = Evaluation::for_trade(rules, state, orig, m.owner);
+            (
+                m.fixed + sent(eval, Some(m), |private| !private),
+                m.district_gold,
+                m.minor_offer,
+                m.owner,
+            )
         }
-        (
-            rates.apply(base, 0),
-            rates.apply(base + route + bonus, q8),
-            route,
-        )
+    };
+    if let Some((category, offer)) = minor_offer
+        && state
+            .congress()
+            .outcome(crate::state::congress::Target::CityStates(category))
+            == Some(true)
+    {
+        base += offer + offer;
     }
+    let (bonus, q8) = transport(rules, state, orig, path, district_gold);
+    let rates = Rates::new(rules, state, orig, orig.owner != partner);
+    let route = route_bonus(rules, state, orig, partner);
+    if orig.owner != partner {
+        base += international_origin(rules, state, orig);
+    }
+    (
+        rates.apply(base, 0),
+        rates.apply(base + route + bonus, q8),
+        route,
+    )
 }
 
-pub(super) fn potential(
+// Only the districts' gold receives the transport multiplier.
+pub(super) fn destination_terms(
     rules: &CompiledRules,
     state: &GameState,
     orig: &City,
     dest: &City,
-    survey: bool,
-) -> Potential {
+) -> (Yields, i32, Option<(c6_rules::CityStateCategory, Yields)>) {
     // GetNumDistrictsOfType requires completion, independent of pillage state.
     let domestic = orig.owner == dest.owner;
     let mut total = Yields::ZERO;
@@ -169,30 +196,7 @@ pub(super) fn potential(
     } else {
         total += offer;
     }
-    // Partner progress and improvements require live data. Freeze just
-    // these contributions in fog. Resources and districts are in the survey.
-    let mut ctx = Evaluation::for_city(rules, state, orig.owner, orig.id);
-    ctx.plot = Some(dest.plot);
-    let eval = ctx;
-    let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
-    total += YieldBatch::new(rules, state).sum_entries(
-        eval,
-        sent.filter(|m| {
-            !survey
-                || matches!(
-                    m.def.op,
-                    c6_rules::ModifierOp::TradeProgressDifference(_)
-                        | c6_rules::ModifierOp::PerDestinationImprovement(..)
-                )
-        }),
-        Channel::TradeSent,
-        None,
-    );
-    Potential {
-        fixed: total,
-        minor_offer,
-        district_gold,
-    }
+    (total, district_gold, minor_offer)
 }
 
 // Manager::CalculateDestinationYieldsFromModifiers reads the origin
@@ -268,24 +272,6 @@ fn international_origin(rules: &CompiledRules, state: &GameState, orig: &City) -
     total
 }
 
-impl Potential {
-    pub(super) fn reprice(
-        mut self,
-        rules: &CompiledRules,
-        state: &GameState,
-        orig: &City,
-        partner: PlayerId,
-        survey: TradeDestination,
-    ) -> Self {
-        let ctx = Evaluation::for_trade(rules, state, orig, partner);
-        let eval = ctx;
-        let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
-        self.fixed +=
-            YieldBatch::new(rules, state).sum_entries(eval, sent, Channel::TradeSent, Some(survey));
-        self
-    }
-}
-
 pub(super) fn destination_yields(
     rules: &CompiledRules,
     state: &GameState,
@@ -312,10 +298,10 @@ impl Rates {
         city: &City,
         international: bool,
     ) -> Self {
-        let pct = crate::modifiers::Evaluation::for_player(rules, state, city.owner)
-            .sum_i32(c6_rules::TargetKind::Player, Channel::TradeYieldPercent);
+        let eval = Evaluation::for_player(rules, state, city.owner);
+        let pct = eval.sum_i32(c6_rules::TargetKind::Player, Channel::TradeYieldPercent);
         let foreign_pct = if international {
-            crate::modifiers::Evaluation::for_player(rules, state, city.owner).sum_i32(
+            eval.sum_i32(
                 c6_rules::TargetKind::Player,
                 Channel::InternationalTradeYieldPercent,
             )
