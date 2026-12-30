@@ -19,9 +19,9 @@ Compare commands/s as well as turns/s. Changes to map generation, AI or the rule
 
 ## Start a match
 
-Run the [complete duel](crates/c6-ai/examples/duel.rs) with `cargo run -p c6-ai --example duel`. Trajan and Qin Shi Huang play on Duel Pangaea with gameplay and map seeds set to 1. The default draw gives Ayutthaya and Zanzibar in seat order. The [native XP2 opening checks](scripts/native/README.md) cover setup through the first 919 synchronized draws. The native replay uses external controllers for both majors, so later orders can differ from this example. The example prints both identities, the winning leader, victory type, turn and command count. It stops on any rejected order or forced end of turn. If no one wins during the 500 playable turns, the game awards score victory at the next activation.
+Run the [complete duel](crates/c6-ai/examples/duel.rs) with `cargo run -p c6-ai --example duel`. Trajan and Qin Shi Huang play on Duel Pangaea with gameplay and map seeds set to 1. The default draw gives Ayutthaya and Zanzibar in seat order. The [native XP2 opening checks](scripts/native/README.md) cover setup through the first 919 synchronized draws. The native replay uses external controllers for both majors, so later orders can differ from this example. The example prints both identities, the winning leader, victory type, turn and command count. It stops on any rejected order. If no one wins during the 500 playable turns, the game awards score victory at the next activation.
 
-To pause after turn 60 and take a checkpoint, use the same setup with runtime verification enabled.
+To pause after turn 60, take a checkpoint when `run_until` returns.
 
 ```rust
 use c6_ai::stock_heuristic_runner;
@@ -34,26 +34,26 @@ let sim = Simulator::new_stock_with_setup(
         leaders: &[Leader::Trajan, Leader::QinShiHuang],
         ..Default::default()
     },
-).unwrap().with_runtime_verification(true);
+).unwrap();
 let mut runner = stock_heuristic_runner(sim);
 let stats = runner.run_until(60).unwrap();
 let checkpoint = runner.snapshot();
 ```
 
-Leader assignments follow major-player order. Unspecified slots and `Simulator::new_stock` use neutral rules. Runtime verification compares derived indexes with a rebuild and checks visibility against full recomputation. Enable it for debugging and regression tests.
+Leader assignments follow major-player order. Unspecified slots and `Simulator::new_stock` use neutral rules.
 
 - Use `MatchConfig::stock(MapSize::Standard, MapScript::Continents)` for the stock 8 major civilizations and 12 city-states. All six sizes support Pangaea, Continents, Fractal, Splintered Fractal, Small Continents and Island Plates. Override seat counts directly or call `profile.with_dimensions(width, height, wrap_x)` to retain the stock rules on a different grid. `MatchConfig::default()` keeps the existing 2-major, 2-city-state Duel preset.
 - Set `StockSetup.speed` to any of the five stock `GameSpeed` values. The default is Standard. Speed preserves the configured turn limit. Pass `cfg.with_stock_turn_limit(speed)` to use the stock calendar duration. [Speed checks](crates/c6-ai/tests/phase4/game_speed.rs) cover scaled costs, growth, research, Great People and the expedition target. Quick requires 34 whole light-years because the victory threshold is 33.5.
 - Use `Simulator::new_stock_with_setup(cfg, StockSetup { difficulty, seats, ..Default::default() })` to configure stock starting handicaps. Supply `SeatDifficulty` entries in player order, majors followed by city-states. Missing seats are computer-controlled. Missing difficulty values inherit the game difficulty, which defaults to Prince. The setup also accepts speed, leaders, city-state selection, map options and optional team assignments. A standalone `Player::new` starts without handicap effects. Use `Player::set_human_difficulty` or `set_computer_difficulty` to assign one and clear the other.
 - Set `StockSetup.start_era` to any era from Ancient through Information. Later starts grant earlier research, era-specific boosts, units, buildings and city bonuses. The start era determines which wonders are obsolete throughout the match. Snapshots preserve this era, the opening turn, the turn-limit mode, founding grants and each city’s founding-time housing and amenity bonuses. Snapshot version 94 also preserves the next border plot and cumulative annexations.
 - Ancient starts include speed-adjusted gold and Code of Laws in progress. Computer players can receive extra Warriors and grants on founding their first cities. Snapshots preserve each handicap and the remaining founding grants.
-- Use `StockSetup.minors` to fix minor seats or exclude random candidates. `MatchConfig.content` determines which city-states are available. The default match includes 48 identities. Selecting `Content::default()` leaves 30. Disabling just Vikings leaves 42. Setup shuffles the remaining pool on the gameplay stream even when all seats are fixed. With a positive count and no configured slots, the count resolver shuffles a fresh copy and selects from this second shuffle. `PlayerView::city_state` reveals each identity after contact.
-- Set `StockSetup.teams` to `Some(&teams)` to assign one `c6_core::TeamId` per major in seat order. Equal IDs establish permanent friendship, open borders and shared sight. Teammates exert no loyalty pressure on each other. War and peace between majors cover every living member of both teams. A friendship or alliance across those teams blocks normal declarations. City-states follow their own suzerain. Omitting teams gives each major its own team. `GameState::winning_team()` and `PlayerView::winning_team()` identify the winning team. `Victory.winner` names its first surviving member in seat order.
+- Use `StockSetup.minors` to fix minor seats or exclude random candidates. `MatchConfig.content` determines which city-states are available. The default match includes 48 identities. Selecting `Content::default()` leaves 30. Disabling just Vikings leaves 42. Setup shuffles the remaining pool on the gameplay stream even when all seats are fixed. With a positive count and no configured slots, the count resolver shuffles a fresh copy and selects from this second shuffle.
+- Set `StockSetup.teams` to `Some(&teams)` to assign one `c6_core::TeamId` per major in seat order. Equal IDs establish permanent friendship, open borders and shared sight. Teammates exert no loyalty pressure on each other. War and peace between majors cover every living member of both teams. A friendship or alliance across those teams blocks normal declarations. City-states follow their own suzerain. Omitting teams gives each major its own team. `GameState::winning_team()` identifies the winning team. `Victory.winner` names its first surviving member in seat order.
 - Set `StockSetup.victories.domination` to `false` to enable the last-team-standing rule in place of conquest. The six victory options and extended play default to enabled. A turn limit of zero is unlimited. A positive limit sets the final playable turn. Set `StockSetup.custom_turn_limit` to count complete rounds from the opening instead. The next activation awards score victory or, with scoring disabled, ends the match in global defeat.
 - The first qualifying event decides the winner. Ties on one event follow team registration order and then victory definition order. Saves preserve the claim during a pending capture decision and the new registration order when a defeated team returns. Snapshot version 104 preserves signed diplomatic victory points. A Congress penalty can leave a deficit. The threshold of 20 points is checked when the team begins its turn.
-- After a victory, a surviving major can use `Command::OneMoreTurn` if `PlayerView::can_extend_game()` allows it. The original result stays available throughout extended play. [Victory scenarios](crates/c6-ai/tests/phase4/teams/victory.rs) cover activation timing, team conditions, elimination and restored games.
-- `GameState` and `PlayerView` expose `calendar_month()` and `calendar_year()` for the standard calendar at the saved speed. `c6_rules::Calendar` also supports other calendars and date-to-turn lookup. For standalone calculations, pass `GameSpeed` after the rules to `Climate::total_co2`, `temperature_change`, `level`, `CarbonAccount::co2` and `Fuel::co2`. The reactor helper `accident_weight` takes speed after age. `PlayerView` applies the saved speed automatically.
-- Use `PlayerView::from_simulator` to read the acting player's information. The `iter_*` methods stream obligations, available research, known players, visible foreign units and cities, production options, steps, attacks and strikes. Collecting wrappers remain available.
+- After a victory, a surviving major can use `Command::OneMoreTurn` if `GameState::can_extend_game(actor)` allows it. The original result stays available throughout extended play. [Victory scenarios](crates/c6-ai/tests/phase4/teams/victory.rs) cover activation timing, team conditions, elimination and restored games.
+- `GameState` exposes `calendar_month()` and `calendar_year()` for the standard calendar at the saved speed. `c6_rules::Calendar` also supports other calendars and date-to-turn lookup. For standalone calculations, pass `GameSpeed` after the rules to `Climate::total_co2`, `temperature_change`, `level`, `CarbonAccount::co2` and `Fuel::co2`. The reactor helper `accident_weight` takes speed after age.
+- Use `PlayerView::from_simulator` to read the acting player’s information. Stream available actions through the view’s iterators.
 - Use `Simulator::validate` to check an order and `Simulator::execute` to apply it. Resolve pending captures before issuing another order. Check obligations before ending an activation.
 - Branch with `Simulator::snapshot` and `Simulator::from_snapshot` for stock rules. `MatchRunner::snapshot` also includes per-seat tactical plans, army sightings through age 21 in observer activations (two for tactical decisions), multi-turn route hints and the policy RNG. Scout reports and raid assignments come directly from the live tribes in the game snapshot. JSON and binary match snapshots require the same NPC planner layout. Resume with `MatchRunner::from_snapshot` and supply major policies. Save any additional private policy state separately.
 - [NPC state](crates/c6-ai/src/npc.rs) keeps one seat per player. Development contracts, savings and sightings persist across turns. Homeland operations are assigned once per activation. Each seat’s [activation](crates/c6-ai/src/npc/dispatch.rs) records the current phase and unfinished orders. Capture decisions take priority. Movement can trigger fresh combat without rerunning production or research. The driver rebuilds its target and pathfinding caches after restore.
@@ -62,7 +62,7 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 
 ## Record and replay decisions
 
-Use `run_until_observed` for diagnostics that only need commands. To reproduce gameplay draws, save the starting state and each actor with the full `Decision`. Both callbacks run **before** execution and mark forced end turns. If a run returns an error, its last callback describes a rejected attempt. This [Duel replay](crates/c6-ai/tests/decision_replay.rs) starts a fresh match and checks the resulting game state.
+Use `MatchRunner::run_until` for ordinary matches. To record an [offline replay](crates/c6-ai/tests/decision_replay.rs), save the initial game state, step with `next_decision` and execute each decision. Passing `Some(&mut draws)` records the synchronized controller draws. The simulator generates its own draws during execution.
 
 ```rust
 use c6_ai::stock_heuristic_runner;
@@ -78,13 +78,21 @@ let mut runner = stock_heuristic_runner(Simulator::new_stock_with_setup(
 ).unwrap());
 let initial = runner.sim.snapshot();
 let mut log = Vec::new();
-runner.run_until_decisions(12, |actor, _, decision, forced| {
-    assert!(!forced);
-    log.push((actor, decision.clone()));
-}).unwrap();
+let mut draws = Vec::new();
+while let Some((actor, _, decision, _)) = runner.next_decision(12, Some(&mut draws)).unwrap() {
+    let command = decision.command().clone();
+    runner.sim.execute_decision(actor, decision).unwrap();
+    log.push((actor, command, std::mem::take(&mut draws)));
+}
 
 let mut replay = Simulator::from_snapshot(initial);
-for (actor, decision) in log {
+for (actor, command, draws) in log {
+    let decision = c6_sim::Decision::preview(replay.state(), actor, None, |rng| {
+        for (bound, result) in draws {
+            assert_eq!(rng.below(bound.into()), u32::from(result));
+        }
+        command
+    });
     replay.execute_decision(actor, decision).unwrap();
 }
 assert!(replay.state() == runner.sim.state());
@@ -97,37 +105,36 @@ For a manual loop, keep one `NpcDriver` across activations. Before each major co
 ```rust
 let actor = sim.state().active_player();
 let decision = npc.decide(&sim);
-sim.validate_decision(actor, &decision).unwrap();
 sim.execute_decision(actor, decision).unwrap();
 ```
 
-`decide` includes off-turn observations and advances the driver's plans. Take a checkpoint before choosing or after executing. The legacy `choose_command` and `choose_from_simulator` helpers advance the driver and discard the draw receipt. Executing just the returned command can change later rolls.
+`decide` advances the driver’s plans and previews synchronized choices on a copy of the gameplay RNG. Use `npc.decide_with_log(&sim, Some(&mut draws))` to record those choices for offline checks.
 
-`Decision::draws()` lists synchronized bounds and results in order. For nonempty receipts the simulator checks the active NPC, turn, gameplay draw count and every result. Two branches can accept the same receipt when those checks and command validation agree. Rejection leaves the game and its random streams unchanged. Controller choices can already have changed plans or consumed policy randomness, so restore the controller checkpoint before retrying.
+The simulator checks that the decision’s starting RNG state is current and commits the new state with the accepted order. Rejection leaves the game and its random streams unchanged. Restore the controller checkpoint before retrying because the controller may already have changed its plans or consumed policy randomness.
 
 ## Command API
 
-The command API and standalone JSON and bincode formats have changed. Wrap each former struct variant in its domain order. For example, a caller that used `Command::MoveUnit { unit, to }` now writes
+Use `Command::City(CityOrder::Purchase { city, item, currency })` to buy production items and `PlayerView::purchase_cost` to query the price. Plot purchases use `PurchasePlot`. For `CityOrder::Produce { city, item, append }`, set `append` to queue the item or clear it to replace production.
 
 ```rust
 use c6_sim::{Command, MovementOrder};
 
 let command = Command::Movement(MovementOrder::MoveUnit { unit, to });
 sim.validate(actor, &command)?;
-let report = sim.execute(actor, command)?;
+sim.execute(actor, command)?;
 ```
 
-The [order modules](crates/c6-sim/src/engine/domains) pair each domain’s variants with validation and execution. Existing tuple variants and `Command::EndTurn` retain their Rust constructors. Regenerate old command logs before replay, including binary logs that use enum indices. Use matching builds for game and match snapshots. The [snapshot schema](crates/c6-sim/src/state/game.rs) includes the diplomacy first impressions rolled during player initialization. Match checkpoints also depend on the serialized NPC planner layout.
+The [order modules](crates/c6-sim/src/engine/domains) pair each domain’s variants with validation and execution. Regenerate old command logs before replay, including binary logs that use enum indices. Use matching builds for game and match snapshots. The [snapshot schema](crates/c6-sim/src/state/game.rs) includes the diplomacy first impressions rolled during player initialization. Match checkpoints also depend on the serialized NPC planner layout.
 
-Use the saved game speed for `Relation::alliance_level(speed)`, `DiplomaticMission::cost(speed)` and `Vote::cost(speed)`. Query `GameState::ally_at_level` for the active partner. [Diplomatic timing tests](crates/c6-ai/tests/phase4/diplomatic_speed.rs) cover treaty duration, missions, Congress and espionage. `PlayerView::opinion_of_me(other)` lists nonzero [standard opinion modifiers](crates/c6-view/tests/opinions.rs) for a known major. Limited diplomatic access reveals their reasons. Routes and grievances update on the other player’s activation. The list excludes agendas and AI deal valuations. A computer leader can issue a [border warning](crates/c6-sim/src/engine/tests/duel_cities/pledges.rs) based on recently observed troops. Use `PlayerView::border_warning_choices(requester)` to pledge, declare surprise war when legal, or ignore the warning. Troop pledges cost no favor.
+Use the saved game speed for `Relation::alliance_level(speed)`, `DiplomaticMission::cost(speed)` and `Vote::cost(speed)`. Query `GameState::ally_at_level` for the active partner. [Diplomatic timing tests](crates/c6-ai/tests/phase4/diplomatic_speed.rs) cover treaty duration, missions, Congress and espionage.
 
-Deal callers now pass a single `Payment::resources` list of `(ResourceKind, u16)` pairs in place of `strategic` and `luxuries`. Use one entry per resource per side. `PlayerView::deal_assets(from, to)?.resources` lists direct shipment limits for the two participants. The same preview gives each side’s gold, recurring gold, favor and border availability. [Payment limits](crates/c6-ai/tests/phase4/duel_consideration.rs) apply to both sides at proposal, counter and acceptance. Use `demand_assets(target)` for tribute, which permits recurring gold but excludes lump sums, favor and agreements. Friendship declarations and alliance renewals are standalone proposals. Use `can_order_deal` to check a bundle or response. [Strategic shipments](crates/c6-ai/tests/phase4/duel_shipments.rs) require the full available stock and receiving room at proposal. Acceptance requires some receiving room and delivers the agreed amount even if stocks or room have since fallen. Luxury exports still require enough domestic copies at acceptance. Luxury copies and recurring gold expire after the first tax collection on the end date, 30 turns after acceptance at every speed. Each treasury independently credits incoming gold and charges outgoing maintenance at activation. Use `PlayerView::gold_budget()` for current rates in hundredths of gold and `tradable_gold_per_turn()` for the whole-gold offer limit before siphon losses. [Activation tests](crates/c6-ai/tests/phase4/duel_payments.rs) cover insolvency, war and expiry across saves. Use `Command::Deal(Order::Demand { to, request })` for tribute. An ordinary one-sided offer carries no demand penalty. [Trade regressions](crates/c6-ai/tests/phase4/demands.rs) cover revalidation, income and the recipient’s opinion.
+Use one `Payment::resources` entry per resource per side. [Payment limits](crates/c6-ai/tests/phase4/duel_consideration.rs) apply at proposal, counter and acceptance. Check a bundle or response with `Simulator::validate`. [Strategic shipments](crates/c6-ai/tests/phase4/duel_shipments.rs) require the full available stock and receiving room at proposal. Acceptance requires some receiving room and delivers the agreed amount even if stocks or room have since fallen. Luxury exports still require enough domestic copies at acceptance. Luxury copies and recurring gold expire after the first tax collection on the end date, 30 turns after acceptance at every speed. Each treasury independently credits incoming gold and charges outgoing maintenance at activation. [Activation tests](crates/c6-ai/tests/phase4/duel_payments.rs) cover insolvency, war and expiry across saves. Use `Command::Deal(Order::Demand { to, request })` for tribute. An ordinary one-sided offer carries no demand penalty. [Trade regressions](crates/c6-ai/tests/phase4/demands.rs) cover revalidation, income and the recipient’s opinion.
 
 ## Navigation
 
 The `navigation` example times single-threaded queries after warming the runtime on a fixed 84×54 board. It reports nanoseconds per query and sums the sizes of the returned paths or reachable sets. It includes the cost of collecting the compatibility APIs into vectors. First-query preparation and map construction are outside the measurements.
 
-Use `PlayerView::spatial_queries()` to batch queries on a read-only observation. The batch borrows the snapshot and owns its scratch buffers. Reuse it across units and targets.
+Use `view.spatial_queries(Default::default())` to batch queries on a read-only observation. The batch borrows the snapshot and owns its scratch buffers. Reuse it across units and targets.
 
 | Query | Result |
 | --- | --- |
@@ -167,7 +174,7 @@ Use `sim.world()` for a read-only view of state, rules and indexes from the same
 
 Each simulator owns its `SimRuntime`, including occupancy and sight indexes, navigation caches and reusable search buffers. Simulators borrow the immutable rules compiled once per content selection. Forks also share the terrain cache until a terrain edit. The saved `GameState` includes the content selection and the current turn phase. Restoring a snapshot rebuilds indexes without repeating initialization or arrivals.
 
-Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Read the resulting state directly. The returned `Vec<Notice>` contains only the issuer’s notices. Replay tools can use `sim.trace_decision(actor, decision)` to execute a command and inspect unfiltered outcomes. Keep that diagnostic output private.
+Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Read the resulting state directly. Normal execution skips notices. Use `sim.execute_with_notices(actor, command)` to collect the issuer’s notices. Replay tools can use `sim.trace_decision(actor, decision)` to execute a command and inspect unfiltered outcomes. Keep that diagnostic output private.
 
 `WorldMut::player_mut` returns `Option<&mut Player>`. Put local changes on `Player` and use `WorldMut` when an edit also changes another store, invalidates derived data or generates a notice.
 
@@ -222,12 +229,12 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Production | Build queue progress by type, Q8 multipliers, overflow and current unit prices | [Switches, repeat orders, bonus production and fractional progress](crates/c6-ai/tests/phase4/production.rs) |
 | Corps, armies, fleets and armadas | Production, purchases, strategic reservations, Academy, Seaport and Ikanda discounts, formation unlocks and military deployment | [Formation orders](crates/c6-ai/tests/phase4/buildings/formations.rs) |
 | Strategic resources | Build queue reservations, unit and project start costs, extraction, stockpile limits and [Black Marketeer, Raven King and healing access](crates/c6-ai/tests/phase4/production/strategic.rs) | [Purchases, upgrades, competing orders, fuel and storage](crates/c6-ai/tests/phase4/production/stockpile.rs) |
-| Regional power | XP2 fuel priority, reservations, regional dispatch and Industrialist. PlayerView.power_forecast separates opening income, each city's production and post-dispatch yields for regional buildings, repairs, Industrial Zone Logistics and plant projects. | [Regional effects and activation order](crates/c6-sim/src/engine/tests/duel_cities/regional_power.rs), [Dispatch](crates/c6-ai/tests/phase4/production/dispatch.rs) and [Duel operation and replay](crates/c6-ai/tests/phase4/production/dispatch/operations.rs) |
+| Regional power | XP2 fuel priority, reservations, regional dispatch and Industrialist during live settlement | [Regional power](crates/c6-sim/src/engine/tests/duel_cities/regional_power.rs) and [dispatch](crates/c6-ai/tests/phase4/production/dispatch.rs) |
 | Building effects | River access, operating prerequisites, replacement exclusions, local and regional yields, training, amenities and tourism | [Construction, repair and local bonuses](crates/c6-ai/tests/phase4/buildings.rs) |
 | Tourism | Work and park ownership, signed Appeal, improvement yields, technology and civic bonuses, and destination-era multipliers | [City and destination calculations, Ski Resort construction](crates/c6-ai/tests/phase4/culture/venues.rs) |
 | Game speed and religion | Pantheon cost in whole Faith, local pressure in Q8, separate trade pressure, and route duration by era | [Pressure and founding](crates/c6-ai/tests/phase4/faith/spread.rs), [route duration](crates/c6-ai/tests/phase4/trade.rs), [tourist thresholds](crates/c6-ai/tests/phase4/dominance.rs) |
 | Unit ownership | XP2 conversion, levy eligibility, provider turns and retained experience | [Temporary control, carrier cargo and replacement IDs](crates/c6-ai/tests/phase4/minors/levies.rs) |
-| World wonder construction | Clockwise legal plots via `PlayerView::iter_wonder_plots`, district condition and occupation, site clearing, water crossings and production salvage | [Reservation, rival construction and Panama connections](crates/c6-ai/tests/phase4/wonder_sites.rs) |
+| World wonder construction | Clockwise legal plots, district condition and occupation, site clearing, water crossings and production salvage | [Reservation, rival construction and Panama connections](crates/c6-ai/tests/phase4/wonder_sites.rs) |
 | Preserve | Culture bombs on vacant land, appeal-based housing, and Grove and Sanctuary yields for unimproved neighboring plots | [Placement, worker assignment, Forestry Management and park tourism](crates/c6-ai/tests/phase4/preserve.rs) |
 | District placement | City build queue, terrain and improvement builders, canal connections and river floodplains | [Clearing, water access, dams and repairs](crates/c6-ai/tests/phase4/placement.rs) |
 | District costs | Player district pricing, specialty counts, cost escalation and build queue repair progress | [Discount refresh, cost locks and repair rounding](crates/c6-ai/tests/phase4/district_cost.rs) |
@@ -239,13 +246,13 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Government Plaza | Permanent title grants, tier exclusions, empire bonuses and Royal Society project contributions | [Placement, combat, production and activation checks](crates/c6-ai/tests/phase4/buildings/plaza.rs) |
 | Government changes | Returning to a previous government causes three turns of anarchy. Compatible cards return to their former slot classes during culture settlement. | [Unlock costs, required cards, restored yields and saved decisions](crates/c6-ai/tests/phase4/policies/government.rs) |
 | Policy effects | XP2 policy and building effects, plot pricing, combat rewards and grievance decay | [Purchase, Great Person, combat and upgrade scenarios](crates/c6-ai/tests/phase4/policies.rs) |
-| Policy placement | `SetPolicies` assigns cards automatically. `SetPolicySlots` takes a complete loadout with zero-based positions within each slot class. `PlayerView::policy_placements` exposes occupied positions. | [Atomic swaps, locks and government review](crates/c6-ai/tests/phase4/policies/government.rs) |
+| Policy placement | `SetPolicies` assigns cards automatically. `SetPolicySlots` takes a complete loadout with zero-based positions within each slot class. | [Atomic swaps, locks and government review](crates/c6-ai/tests/phase4/policies/government.rs) |
 | Policy availability | `Player::Culture` and the expansion policy and removal tables. Deleting a type also deletes the corresponding policy. | [Card removals, obsolescence and slots](crates/c6-ai/tests/phase4/policies.rs) |
 | Concealed units | `Unit::Sight::Manager`, player visibility and the `CLASS_REVEAL_STEALTH` tags | [Observer domain and adjacency](crates/c6-ai/tests/phase4/sight.rs) |
 | Pillaging | Unit pillage operations, combat and economic rules, and the district building selection routine | [Movement, target priority and reward rounding](crates/c6-ai/tests/phase4/pillage.rs) |
 | Coastal raids | XP2 naval movement costs, civilian captures, pillage rewards and plot activation | [Raids, annexation and camp dispersal](crates/c6-ai/tests/phase4/coastal_raids.rs) |
 | Camp dispersal | `UnitActivateImprovement`, `BARBARIAN_CAMP_GOLD_SCALING` and `LinearScaleFromDefaultHandicap` | [Unit entry, annexation and difficulty](crates/c6-ai/tests/phase4/camps.rs) |
-| Climate | XP2 climate and Congress rules, resource consumption, Advanced Power Cells and Carbon Recapture. `PlayerView::climate_forecast` reports sea-level timing, ice loss and the last draw’s hazard chances. | [Fuel use, mitigation and rail emissions](crates/c6-ai/tests/phase4/production/climate.rs), [deforestation and phase progression](crates/c6-sim/src/climate/tests.rs) and [public climate statistics](crates/c6-view/tests/climate.rs) |
+| Climate | XP2 climate and Congress rules, resource consumption, Advanced Power Cells and Carbon Recapture | [Fuel use](crates/c6-ai/tests/phase4/production/climate.rs) and [deforestation and phase progression](crates/c6-sim/src/climate/tests.rs) |
 | River floods and eruptions | XP2 event frequencies, first-occurrence and warming adjustments, volcano activation, Kilimanjaro, Vesuvius and the sea-level override | [Selection, damage, mitigation, fertility and save recovery](crates/c6-ai/tests/phase4/production/disasters.rs) |
 | Storms and droughts | XP2 weather frequencies, origin selection, latitude winds, movement, damage, drought protection and fertility loss | [Weather effects, expiration and save recovery](crates/c6-ai/tests/phase4/production/weather.rs) |
 | Fires and meteor showers | The Maya and Gran Colombia pack adds these events in ordinary games. Fire can spread to matching woods or rainforest. Burnt plots gain Food and regrow with extra Production six turns after ignition. Claiming a meteor site grants heavy cavalry without strategic resource upkeep. | [Event and sight tests](crates/c6-ai/tests/phase4/production/disasters.rs) and [fire progression](crates/c6-sim/src/disasters/one_off/tests.rs) |
