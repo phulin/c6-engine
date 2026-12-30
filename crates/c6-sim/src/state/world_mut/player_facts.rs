@@ -199,6 +199,19 @@ impl WorldMut<'_> {
     pub fn set_era(&mut self, player: PlayerId, era: Era) {
         if let Some(p) = self.state.players.get_mut(player) {
             let previous = std::mem::replace(&mut p.facts.era, era);
+            // Nihang rank eligibility follows the owner's era instead of the unit definition.
+            if previous != era && self.state.derived.warm() {
+                for id in p.units.clone() {
+                    let u = self.unit(id);
+                    if self.rules.unit(u.kind).promotion_class == c6_rules::UnitClass::Nihang {
+                        let group =
+                            crate::progression::great_people::military::CommandGroup::for_unit(
+                                self.rules, self.state, u,
+                            );
+                        self.state.unit_effects_mut(id).unwrap().command = group;
+                    }
+                }
+            }
             self.state.touch_player(player);
             if (previous >= Era::Industrial) != (era >= Era::Industrial)
                 && self

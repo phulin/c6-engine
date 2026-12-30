@@ -37,9 +37,14 @@ impl GameState {
     }
 }
 impl WorldMut<'_> {
-    pub(super) fn clear_unit_grants(&mut self, id: UnitId) {
+    pub(super) fn clear_unit_grants(&mut self, id: UnitId, owner: c6_core::PlayerId) {
         if let Some(grants) = self.state.unit_grants.get_mut(id.index()) {
-            *grants = UnitGrants::default();
+            if std::mem::take(grants)
+                .training
+                .has(c6_rules::training::Training::GuruGuidance)
+            {
+                self.state.guidance_changed(owner, false);
+            }
         }
     }
 }

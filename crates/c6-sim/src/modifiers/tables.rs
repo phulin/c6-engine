@@ -1,6 +1,7 @@
 //! A table belongs to a player, city or individual unit. It never captures a
 //! particular fight, work, production order or trade partner.
 use super::*;
+use crate::progression::great_people::military::CommandGroup;
 use c6_core::UnitId;
 use c6_rules::{
     RuleFlag,
@@ -66,6 +67,7 @@ impl Effects {
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit, r),
                 combat: Table::build(ctx, TargetKind::Combat, r),
+                command: CommandGroup::for_unit(r, s, u),
                 hill_strength: 0,
                 passage: false,
                 grants: Vec::new(),
@@ -98,6 +100,7 @@ impl Effects {
 
 #[derive(Clone)]
 pub(crate) struct UnitEffects {
+    pub(crate) command: Option<CommandGroup>,
     pub(crate) hill_strength: i32,
     pub(crate) passage: bool,
     unit: Table,

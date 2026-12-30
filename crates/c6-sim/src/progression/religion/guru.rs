@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, training::Training};
+use c6_rules::CompiledRules;
 
 pub(crate) fn targets(
     world: crate::World<'_>,
@@ -64,11 +64,10 @@ pub(crate) fn sources<'a>(
     let enabled = r.unit(u.kind).religious_strength > 0;
     let healer = move |unit: &Unit| r.unit(unit.kind).religious_heal > 0;
     let active = enabled
-        && s.players().get(owner).is_some_and(|p| {
-            p.units
-                .iter()
-                .any(|&i| s.unit_grants(i).training.has(Training::GuruGuidance))
-        });
+        && s.derived()
+            .guidance
+            .get(owner.index())
+            .is_some_and(|&count| count > 0);
     active
         .then_some(s)
         .into_iter()

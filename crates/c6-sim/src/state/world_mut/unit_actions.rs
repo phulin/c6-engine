@@ -419,6 +419,11 @@ impl WorldMut<'_> {
         if old == value {
             return;
         }
+        let guidance = c6_rules::training::Training::GuruGuidance;
+        if old.has(guidance) != value.has(guidance) {
+            self.state
+                .guidance_changed(self.unit(id).owner, value.has(guidance));
+        }
         if let Some(effects) = self.state.unit_effects_mut(id) {
             effects.training_changed(old, value);
         }

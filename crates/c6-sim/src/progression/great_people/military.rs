@@ -2,11 +2,77 @@
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use crate::{economy, modifiers, world};
-use c6_core::{PlayerId, PlotId};
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{
     AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
     great_people::actions::Reinforcement,
 };
+
+// A General or Admiral commands its own era and the next one. Recipients
+// of the same domain and era share the list, including newly created units.
+#[derive(Clone, Copy)]
+pub(crate) struct CommandGroup(usize);
+
+impl CommandGroup {
+    fn new(owner: PlayerId, naval: bool, era: usize) -> Option<Self> {
+        const ERAS: usize = Era::Future as usize;
+        if era == Era::Ancient as usize || era >= ERAS {
+            return None;
+        }
+        Some(Self((owner.index() * 2 + usize::from(naval)) * ERAS + era))
+    }
+
+    pub(crate) fn for_unit(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+        let def = r.unit(u.kind);
+        let tags = def.flags.ability_tags;
+        let naval = if tags.matches(AbilityTags::GENERAL) {
+            false
+        } else if tags.matches(AbilityTags::ADMIRAL) {
+            true
+        } else {
+            return None;
+        };
+        Self::new(
+            u.owner,
+            naval,
+            crate::combat::unit_era(s, u.owner, def) as usize,
+        )
+    }
+}
+
+#[derive(Default, Clone)]
+pub(crate) struct Commanders(Vec<Vec<UnitId>>);
+
+impl Commanders {
+    pub(crate) fn add(&mut self, past: crate::state::great_people::Past) {
+        let Some((owner, id)) = past.recipient else {
+            return;
+        };
+        let Some(person) = past.person.definition() else {
+            return;
+        };
+        let naval = match person.class {
+            Class::General => false,
+            Class::Admiral => true,
+            _ => return,
+        };
+        for era in [person.era as usize, person.era as usize + 1] {
+            if let Some(CommandGroup(key)) = CommandGroup::new(owner, naval, era) {
+                if self.0.len() <= key {
+                    self.0.resize_with(key + 1, Vec::new);
+                }
+                self.0[key].push(id);
+            }
+        }
+    }
+
+    pub(crate) fn remove(&mut self, owner: PlayerId, id: UnitId) {
+        let stride = 2 * Era::Future as usize;
+        for group in self.0.iter_mut().skip(owner.index() * stride).take(stride) {
+            group.retain(|&source| source != id);
+        }
+    }
+}
 
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.
@@ -16,38 +82,21 @@ pub(crate) fn commanders<'a>(
     u: &Unit,
     observer: Option<PlayerId>,
 ) -> impl Iterator<Item = (PlotId, bool)> + 'a {
-    let def = r.unit(u.kind);
-    let tags = def.flags.ability_tags;
-    let class = if tags.matches(AbilityTags::GENERAL) {
-        Some(Class::General)
-    } else if tags.matches(AbilityTags::ADMIRAL) {
-        Some(Class::Admiral)
-    } else {
-        None
+    let d = s.derived();
+    let group = match d.effects.unit(u.id) {
+        Some(effects) => effects.command,
+        None => CommandGroup::for_unit(r, s, u),
     };
-    let era = crate::combat::unit_era(s, u.owner, def);
-    let (owner, escort) = (u.owner, u.escort);
-    let sources = if class.is_none() || matches!(era, Era::Ancient | Era::Future) {
-        &[][..]
-    } else {
-        &s.great_people().past[..]
-    };
-    sources.iter().filter_map(move |record| {
-        let (recipient, id) = record.recipient?;
-        if recipient != owner {
-            return None;
-        }
+    let sources = group.and_then(|group| d.commanders.0.get(group.0));
+    let viewer = observer
+        .filter(|&id| id != u.owner)
+        .and_then(|id| s.players().get(id));
+    let escort = u.escort;
+    sources.into_iter().flatten().filter_map(move |&id| {
         let source = s.units().get(id)?;
-        let person = record.person.definition()?;
-        (source.owner == owner
-            && Some(person.class) == class
-            && (era as u8).wrapping_sub(person.era as u8) <= 1)
+        viewer
+            .is_none_or(|p| crate::visibility::sees_unit(r, s, p, source))
             .then_some((source.plot, escort.is_some() && escort == source.escort))
-            .filter(|_| {
-                observer
-                    .and_then(|id| s.players().get(id))
-                    .is_none_or(|p| p.id == owner || crate::visibility::sees_unit(r, s, p, source))
-            })
     })
 }
 

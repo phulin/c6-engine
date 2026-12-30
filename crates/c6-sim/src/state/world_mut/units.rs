@@ -140,7 +140,20 @@ impl WorldMut<'_> {
             self.discard_teleports(id);
             self.detach_levy(id);
             self.forget_capture(id);
-            self.clear_unit_grants(id);
+            self.clear_unit_grants(id, old_owner);
+            let returning = self
+                .state
+                .great_people
+                .past
+                .iter()
+                .find(|p| p.recipient == Some((new_owner, id)))
+                .copied();
+            if let Some(active) = self.state.active_commanders() {
+                active.remove(old_owner, id);
+                if let Some(past) = returning {
+                    active.add(past);
+                }
+            }
             self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
@@ -199,7 +212,10 @@ impl WorldMut<'_> {
                 self.state.unit_grants(id).ignore_resource_maintenance,
             )
         });
-        self.clear_unit_grants(id);
+        self.clear_unit_grants(id, unit.owner);
+        if let Some(active) = self.state.active_commanders() {
+            active.remove(unit.owner, id);
+        }
         self.release_archaeologist(id);
         self.forget_capture(id);
         self.state

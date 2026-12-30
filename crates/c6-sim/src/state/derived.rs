@@ -63,6 +63,8 @@ pub(crate) struct Derived {
     recipients: Vec<Vec<CityId>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) effects: crate::modifiers::Effects,
+    pub(crate) commanders: crate::progression::great_people::military::Commanders,
+    pub(crate) guidance: Vec<usize>,
 }
 impl Derived {
     pub(crate) fn branch(&self) -> u64 {
@@ -106,6 +108,8 @@ impl GameState {
                 parts: Vec::new(),
                 tiles: Arc::new(tiles),
                 effects: Default::default(),
+                commanders: Default::default(),
+                guidance: vec![0; self.players().slot_count()],
                 tile_tick: vec![0; self.board().plot_count()],
                 player_tick: vec![0; self.players().slot_count()],
                 city_tick: vec![0; self.cities().slot_count()],
@@ -116,6 +120,22 @@ impl GameState {
                 supply: Default::default(),
                 deposits: Default::default(),
             }));
+            for &record in &self.great_people().past {
+                if let Some((owner, id)) = record.recipient
+                    && self.units().get(id).is_some_and(|u| u.owner == owner)
+                {
+                    work.derived_mut().commanders.add(record);
+                }
+            }
+            for (id, u) in self.units().iter() {
+                if self
+                    .unit_grants(id)
+                    .training
+                    .has(c6_rules::training::Training::GuruGuidance)
+                {
+                    work.derived_mut().guidance[u.owner.index()] += 1;
+                }
+            }
             for (id, route) in self.trade_routes().iter() {
                 work.derived_mut().trade.register(id, route);
             }
@@ -130,6 +150,27 @@ impl GameState {
             work.derived.values.take().unwrap()
         })
     }
+    pub(super) fn active_commanders(
+        &mut self,
+    ) -> Option<&mut crate::progression::great_people::military::Commanders> {
+        Some(&mut Arc::make_mut(self.derived.values.get_mut()?).commanders)
+    }
+
+    pub(super) fn guidance_changed(&mut self, owner: PlayerId, granted: bool) {
+        let Some(d) = self.derived.values.get_mut() else {
+            return;
+        };
+        let guidance = &mut Arc::make_mut(d).guidance;
+        if guidance.len() <= owner.index() {
+            guidance.resize(owner.index() + 1, 0);
+        }
+        if granted {
+            guidance[owner.index()] += 1;
+        } else {
+            guidance[owner.index()] -= 1;
+        }
+    }
+
     fn derived_mut(&mut self) -> &mut Derived {
         Arc::make_mut(self.derived.values.get_mut().unwrap())
     }
