@@ -5,8 +5,6 @@ use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 mod positions;
-#[cfg(feature = "native-replay")]
-pub(crate) use positions::PolicyChange;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
 
@@ -150,24 +148,6 @@ pub fn policy_positions(
 ) -> Vec<crate::state::PolicyPosition> {
     let plan = SlotPlan::new(r, s, p);
     plan.positions(&plan.grants(p.additional_policy_slots()))
-}
-
-/// Resolve XP2 indices against the current government, reporting the first invalid slot.
-#[cfg(feature = "native-replay")]
-pub fn policy_placements(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    slots: &[(usize, PolicyKind)],
-) -> Result<Vec<PolicyPlacement>, usize> {
-    let positions = policy_positions(r, s, p);
-    slots
-        .iter()
-        .map(|&(slot, policy)| {
-            let position = *positions.get(slot).ok_or(slot)?;
-            Ok(PolicyPlacement { position, policy })
-        })
-        .collect()
 }
 
 mod slots;

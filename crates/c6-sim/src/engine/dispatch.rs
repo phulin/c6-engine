@@ -117,8 +117,10 @@ impl<'a> Dispatch<'a> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
         };
-        sim.runtime.changes = Default::default();
-        sim.world_mut().close_choices();
+        if !matches!(sim.state.phase(), crate::state::Phase::PolicyReview { .. }) {
+            sim.runtime.changes = Default::default();
+            sim.world_mut().close_choices();
+        }
         #[cfg(feature = "native-replay")]
         sim.runtime.scratch.spawn_draws.clear();
         if let Some(cursor) = cursor {
@@ -139,7 +141,9 @@ impl<'a> Dispatch<'a> {
         let command = self.command;
         if let Some(sim) = self.commit() {
             f(sim);
-            sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
+            if !matches!(sim.state.phase(), crate::state::Phase::PolicyReview { .. }) {
+                sim.settle_order(matches!(command,Command::Movement(m) if m.is_unit_order()));
+            }
         }
         Ok(())
     }

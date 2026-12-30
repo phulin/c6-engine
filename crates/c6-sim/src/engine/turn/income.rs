@@ -1,6 +1,6 @@
 //! XP2 samples each empire yield at its own step of activation.
 use super::{diplomacy, economy, progression};
-use crate::state::{GameState, GovernmentReview};
+use crate::state::{GameState, GovernmentReview, Phase, PlayerKind};
 use c6_core::{CityId, PlayerId};
 
 /// Sample each rate exactly when its component runs. A single pre-research
@@ -57,23 +57,79 @@ pub(crate) fn opening_income(
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
     }
-    // Replay AI can take a free policy change at the civic unlock, before faith.
-    #[cfg(feature = "native-replay")]
-    if super::apply_opening_policies(world, actor) {
-        opening.total.faith = economy::treasury::budget(rules, world.state(), actor, |_, _| {})
-            .total
-            .faith;
+    if can_review(world.state(), actor) {
+        world.set_phase(Phase::PolicyReview { city: None });
+        return;
     }
+    settle_faith(world, actor, opening.total.faith);
+}
+
+fn can_review(s: &GameState, actor: PlayerId) -> bool {
+    s.external_controller(actor)
+        && s.phase() != Phase::Finished
+        && s.players()
+            .get(actor)
+            .is_some_and(|p| p.kind == PlayerKind::Major && p.policy_unlocked_this_turn)
+}
+
+fn settle_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, faith: i64) {
     let p = world.player_mut(actor).unwrap();
     p.set_faith_precise(crate::state::income::balance_after(
         p.faith_precise(),
-        opening.total.faith * crate::state::income::TICK,
+        faith * crate::state::income::TICK,
     ));
 }
 
 pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     let mut roster = std::mem::take(&mut w.runtime_mut().scratch.opening);
     opening_income(w, actor, &mut roster);
+    if !matches!(w.state().phase(), Phase::PolicyReview { .. }) {
+        let extracted = components(w, actor);
+        cities(w, actor, roster.drain(..).map(|(id, _)| id), extracted);
+    }
+    roster.clear();
+    w.runtime_mut().scratch.opening = roster;
+}
+
+/// A snapshot may interrupt the turn at either free policy window.
+/// The player owns the extraction rates and the city slot order.
+pub(in crate::engine) fn resume(
+    w: &mut crate::WorldMut<'_>,
+    actor: PlayerId,
+    city: Option<CityId>,
+) {
+    w.set_phase(Phase::Decisions);
+    let extracted = if let Some(id) = city {
+        let output = economy::opening_yields(
+            &mut crate::modifiers::YieldBatch::new(w.rules(), w.state()),
+            id,
+        );
+        finish(w, id, output);
+        let mut rates = [0; 64];
+        for &(res, n) in &w.state().players().get(actor).unwrap().extracted_resources {
+            rates[res.index()] = n;
+        }
+        rates
+    } else {
+        let faith = economy::treasury::budget(w.rules(), w.state(), actor, |_, _| {})
+            .total
+            .faith;
+        settle_faith(w, actor, faith);
+        components(w, actor)
+    };
+    let mut roster = w
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .cities_in_slot_order();
+    if let Some(id) = city {
+        roster.find(|&c| c == id);
+    }
+    cities(w, actor, roster.collect::<Vec<_>>().into_iter(), extracted);
+}
+
+fn components(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     progression::religion::settle_pressure(w, actor);
     progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
@@ -106,9 +162,24 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     progression::activate_era(w, actor);
     crate::combat::air::opening(w, actor);
 
-    // All cities calculate loyalty before any change of ownership.
-    let mut rebellions = Vec::new();
-    for (city, _) in roster.drain(..) {
+    extracted
+}
+
+fn finish(w: &mut crate::WorldMut<'_>, city: CityId, output: economy::OpeningYields) {
+    if let Some(target) = economy::finish_city(w, city, output) {
+        w.rebellions().push((city, target));
+    }
+}
+
+fn cities(
+    w: &mut crate::WorldMut<'_>,
+    actor: PlayerId,
+    roster: impl Iterator<Item = CityId>,
+    extracted: [i32; 64],
+) {
+    for city in roster {
+        let p = w.state().players().get(actor).unwrap();
+        let before = (p.civics, p.policy_unlocked_this_turn);
         let opening = economy::opening_yields(
             &mut crate::modifiers::YieldBatch::new(w.rules(), w.state()),
             city,
@@ -117,22 +188,23 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
             continue;
         };
         // Production and growth can unlock policies before loyalty.
-        #[cfg(feature = "native-replay")]
-        let changed = super::apply_opening_policies(w, actor);
-        #[cfg(not(feature = "native-replay"))]
-        let changed = false;
-        if changed || step.completed.is_some() {
+        let p = w.state().players().get(actor).unwrap();
+        if (before != (p.civics, p.policy_unlocked_this_turn) || step.completed.is_some())
+            && can_review(w.state(), actor)
+        {
+            w.set_phase(Phase::PolicyReview { city: Some(city) });
+            return;
+        }
+        if step.completed.is_some() {
             step.output = economy::opening_yields(
                 &mut crate::modifiers::YieldBatch::new(w.rules(), w.state()),
                 city,
             );
         }
-        if let Some(target) = economy::finish_city(w, city, step.output) {
-            rebellions.push((city, target));
-        }
+        finish(w, city, step.output);
     }
-    w.runtime_mut().scratch.opening = roster;
-    for (city, target) in rebellions {
+    // All cities calculate loyalty before any change of ownership.
+    for (city, target) in std::mem::take(w.rebellions()) {
         if let Some(new_owner) = crate::lifecycle::ownership::rebel(w, city, target) {
             w.observe(crate::Observation::CityRebelled {
                 city,

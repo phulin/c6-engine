@@ -78,6 +78,24 @@ impl Dispatch<'_> {
             return Err(CommandError::PlayerEliminated);
         }
 
+        if matches!(sim.state.phase(), Phase::PolicyReview { .. })
+            && actor == sim.state.active_player()
+        {
+            use super::ProgressionOrder::*;
+            if !matches!(
+                command,
+                Command::FinishPolicyReview
+                    | Command::Progression(
+                        SetGovernment { .. }
+                            | SetPolicies { .. }
+                            | EditPolicySlots { .. }
+                            | SetPolicySlots { .. }
+                            | ConsiderGovernment
+                    )
+            ) {
+                return Err("finish policy review before giving orders".into());
+            }
+        }
         // Activation grants precede unit refresh and camp recruitment. Until
         // research is resolved there is no valid board for unit orders.
         if sim.state.phase() == Phase::BarbarianResearch
@@ -203,6 +221,18 @@ impl Dispatch<'_> {
                         player.envoys_considered = true;
                     }
                 })
+            }
+            Command::FinishPolicyReview => {
+                let Phase::PolicyReview { city } = s.phase() else {
+                    return Err("no policy review".into());
+                };
+                if let Some(sim) = self.commit() {
+                    super::turn::income::resume(&mut sim.world_mut(), actor, city);
+                    if sim.state.phase() == Phase::Decisions {
+                        sim.continue_activation(actor);
+                    }
+                }
+                Ok(())
             }
             Command::EndTurn | Command::ForceEndTurn => {
                 if matches!(command, Command::EndTurn)

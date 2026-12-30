@@ -13,9 +13,6 @@ use std::sync::{Arc, OnceLock};
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
-    #[cfg(feature = "native-replay")]
-    pub(crate) opening_policies:
-        std::collections::VecDeque<(PlayerId, crate::engine::OpeningPolicy)>,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
     /// Gameplay draws after each ordered spawn's sight and first contacts.

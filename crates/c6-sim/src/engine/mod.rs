@@ -31,45 +31,6 @@ pub enum TeamMatchError {
     Teams(crate::state::TeamSetupError),
 }
 
-#[cfg(feature = "native-replay")]
-#[derive(Clone, Debug)]
-pub(crate) enum OpeningPolicy {
-    Government(c6_core::GovernmentKind),
-    Placements(Vec<crate::state::PolicyPlacement>),
-    // A new government changes the interpretation of physical slot indices.
-    Slots(Vec<(usize, c6_core::PolicyKind)>),
-}
-
-#[cfg(feature = "native-replay")]
-impl OpeningPolicy {
-    fn prepare(
-        &self,
-        world: crate::World<'_>,
-        actor: PlayerId,
-    ) -> Result<Option<progression::government::PolicyChange>, CommandError> {
-        use progression::government::{self, Loadout};
-        let (r, s) = (world.rules, world.state);
-        let player = s
-            .players()
-            .get(actor)
-            .ok_or(CommandError::PlayerEliminated)?;
-        let resolved;
-        let loadout = match self {
-            Self::Government(gov) => {
-                progression::can_adopt_government(r, s, actor, *gov)?;
-                return Ok(None);
-            }
-            Self::Placements(add) => Loadout::Edit(&[], add),
-            Self::Slots(slots) => {
-                resolved = government::policy_placements(r, s, player, slots)
-                    .map_err(|_| CommandError::Rule("invalid policy slot".into()))?;
-                Loadout::Edit(&[], &resolved)
-            }
-        };
-        Ok(government::prepare(r, s, player, loadout)?)
-    }
-}
-
 /// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
 /// `GameState`, and non-serializable derived `SimRuntime`.
 pub struct Simulator {
@@ -126,53 +87,6 @@ impl Simulator {
         Ok(sim)
     }
 
-    #[cfg(feature = "native-replay")]
-    pub fn request_opening_policy_slots(
-        &mut self,
-        actor: PlayerId,
-        add: Vec<crate::state::PolicyPlacement>,
-    ) {
-        assert!(self.runtime.scratch.opening_policies.is_empty());
-        self.runtime
-            .scratch
-            .opening_policies
-            .push_back((actor, OpeningPolicy::Placements(add)));
-    }
-
-    /// The AI can change government and then fill the newly available slots
-    /// within the same civic unlock, before the first city settles.
-    #[cfg(feature = "native-replay")]
-    pub fn request_opening_government(
-        &mut self,
-        actor: PlayerId,
-        government: c6_core::GovernmentKind,
-        slots: Vec<(usize, c6_core::PolicyKind)>,
-    ) {
-        assert!(self.runtime.scratch.opening_policies.is_empty());
-        self.runtime
-            .scratch
-            .opening_policies
-            .push_back((actor, OpeningPolicy::Government(government)));
-        if !slots.is_empty() {
-            self.runtime
-                .scratch
-                .opening_policies
-                .push_back((actor, OpeningPolicy::Slots(slots)));
-        }
-    }
-
-    #[cfg(feature = "native-replay")]
-    pub fn check_opening_policies(&self) -> Result<(), CommandError> {
-        if let Some((actor, cmd)) = self.runtime.scratch.opening_policies.front() {
-            cmd.prepare(self.world(), *actor)?;
-            return Err(CommandError::Rule(
-                "policy request did not run during activation".into(),
-            ));
-        }
-        Ok(())
-    }
-
-    /// Initialize a new scenario. Resuming a snapshot must never repeat setup draws.
     pub fn from_scenario(mut state: GameState) -> Self {
         let mut context = SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

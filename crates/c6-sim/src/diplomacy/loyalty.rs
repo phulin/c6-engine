@@ -98,7 +98,7 @@ pub fn city_has_governor(state: &GameState, city_id: CityId) -> bool {
 }
 
 const ONE: i32 = 256;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Rebellion {
     Free,
     Join(PlayerId),

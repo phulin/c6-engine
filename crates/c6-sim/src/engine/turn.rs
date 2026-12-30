@@ -164,12 +164,9 @@ impl Simulator {
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId) {
-        if self.state.phase() != Phase::OrdersComplete {
-            self.finish_unit_orders(actor);
-            if self.state.phase() == Phase::Finished {
-                return;
-            }
-            self.close_orders(actor);
+        self.finish_orders();
+        if self.state.phase() == Phase::Finished {
+            return;
         }
         self.world_mut().set_phase(Phase::Decisions);
         self.finish_accessions(actor);
@@ -422,6 +419,9 @@ impl Simulator {
             diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor);
             income::activate(&mut w, actor);
+            if matches!(w.state().phase(), Phase::PolicyReview { .. }) {
+                return;
+            }
         } else if crate::world::barbarians::activate_research(&mut w, actor)
             && w.state().phase() != Phase::Finished
         {
@@ -535,28 +535,6 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
         23
     );
 }
-// The opening AI edit belongs to a civic unlock. A legal paid edit
-// earlier in the turn would spend gold and change city yields too soon.
-#[cfg(feature = "native-replay")]
-pub(crate) fn apply_opening_policies(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> bool {
-    let mut applied = false;
-    while let Some((seat, policies)) = w.runtime().scratch.opening_policies.front()
-        && *seat == actor
-        && let Some(player) = w.state().players().get(actor)
-        && player.policy_unlocked_this_turn
-        && let Ok(change) = policies.prepare(w.as_world(), actor)
-    {
-        if let super::OpeningPolicy::Government(gov) = *policies {
-            progression::government::adopt(w, actor, gov);
-        } else if let Some(change) = change {
-            change.apply(w, actor);
-        }
-        w.runtime_mut().scratch.opening_policies.pop_front();
-        applied = true;
-    }
-    applied
-}
-
 pub(crate) fn record_stats(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     crate::combat::history::snapshot(w, actor);
     // Trade activation precedes city production and unit operations.

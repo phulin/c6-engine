@@ -593,6 +593,10 @@ impl Game {
             if self.mission_without_order.contains(&unit)
                 || self.sim.state().units().get(unit).is_some_and(|u|
                     matches!(u.standing_order, c6_sim::state::StandingOrder::MoveTo { .. })));
+        let reviewing = matches!(
+            self.sim.state().phase(),
+            c6_sim::state::Phase::PolicyReview { .. }
+        );
         let report = self.sim.trace_decision(actor, cmd.clone()).map_err(|e| {
             format!(
                 "{actor:?} {cmd:?}: {e:?}, obligations {:?}",
@@ -637,9 +641,11 @@ impl Game {
         if std::env::var_os("C6_EVENTS").is_some() {
             println!("{:?}", report);
         }
-        self.orders += 1;
-        self.minor_peace.clear();
-        self.minor_wars.clear();
+        self.orders += usize::from(!matches!(cmd, Command::FinishPolicyReview));
+        if !reviewing {
+            self.minor_peace.clear();
+            self.minor_wars.clear();
+        }
         for event in &report {
             if let c6_sim::Observation::WarDeclared { aggressor, target } = *event
                 && self.sim.state().players().get(aggressor).unwrap().kind
@@ -2155,6 +2161,15 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         if game.terminal {
             return Err("missing victory footer".into());
         }
+        while matches!(
+            game.sim.state().phase(),
+            c6_sim::state::Phase::PolicyReview { .. }
+        ) {
+            game.issue(
+                game.sim.state().active_player(),
+                Command::FinishPolicyReview,
+            )?;
+        }
         if let Some(choices) = row["choices"].as_array() {
             for d in choices {
                 let rng = game.sim.state().rng().gameplay;
@@ -2259,30 +2274,58 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
             let placements = |game: &Game, slots: &[_]| {
                 let state = game.sim.state();
                 let player = state.players().get(actor).unwrap();
-                c6_sim::progression::government::policy_placements(
+                let positions = c6_sim::progression::government::policy_positions(
                     game.sim.rules(),
                     state,
                     player,
-                    slots,
-                )
-                .map_err(|slot| format!("invalid policy slot {slot} at {}", row["event_index"]))
+                );
+                slots
+                    .iter()
+                    .map(|&(slot, policy)| {
+                        let position = *positions.get(slot).ok_or_else(|| {
+                            format!("invalid policy slot {slot} at {}", row["event_index"])
+                        })?;
+                        Ok(c6_sim::state::PolicyPlacement { position, policy })
+                    })
+                    .collect::<Check<Vec<_>>>()
             };
             if opening {
-                let count = usize::from(government.is_some()) + usize::from(!slots.is_empty());
-                if let Some(gov) = government {
-                    game.sim.request_opening_government(actor, gov, slots);
-                } else {
-                    game.sim
-                        .request_opening_policy_slots(actor, placements(&game, &slots)?);
-                }
                 game.step(&row)?;
-                game.sim.check_opening_policies().map_err(|e| {
-                    format!(
-                        "turn {} event {} policies {e:?}",
+                let mut gov = government;
+                let mut pending = !slots.is_empty();
+                while matches!(
+                    game.sim.state().phase(),
+                    c6_sim::state::Phase::PolicyReview { .. }
+                ) {
+                    if let Some(government) = gov {
+                        let cmd =
+                            Command::Progression(ProgressionOrder::SetGovernment { government });
+                        if game.sim.validate(actor, &cmd).is_ok() {
+                            game.issue(actor, cmd)?;
+                            gov = None;
+                        }
+                    }
+                    if gov.is_none()
+                        && pending
+                        && let Ok(add) = placements(&game, &slots)
+                    {
+                        let cmd = Command::Progression(ProgressionOrder::EditPolicySlots {
+                            clear: vec![],
+                            add,
+                        });
+                        if game.sim.validate(actor, &cmd).is_ok() {
+                            game.issue(actor, cmd)?;
+                            pending = false;
+                        }
+                    }
+                    game.issue(actor, Command::FinishPolicyReview)?;
+                }
+                if gov.is_some() || pending {
+                    return Err(format!(
+                        "turn {} event {} no legal policy window",
                         row["turn"], row["event_index"]
-                    )
-                })?;
-                game.orders += count;
+                    ));
+                }
                 continue;
             }
             let add = placements(&game, &slots)?;

@@ -39,6 +39,10 @@ pub enum Phase {
         surveyed: bool,
     },
     OrdersComplete,
+    /// Before faith, or after production and growth but before this city's loyalty.
+    PolicyReview {
+        city: Option<CityId>,
+    },
 }
 
 /// Optional responses to a discovery during another seat's order. The

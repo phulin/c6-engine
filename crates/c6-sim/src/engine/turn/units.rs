@@ -135,6 +135,7 @@ impl Simulator {
         while self.step_orders().is_some() {}
     }
 
+    #[cfg(test)]
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
         while self.advance_order(actor).is_some() {}
     }

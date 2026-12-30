@@ -480,3 +480,21 @@ fn off_turn_government_review_requires_an_immediate_civic_completion() {
         Err(CommandError::NotActivePlayer)
     );
 }
+
+#[test]
+fn policy_review_resumes_from_the_same_income_step_after_reload() {
+    use crate::{Command, state::Phase};
+    let mut live = Simulator::from_snapshot(duel());
+    let mut w = live.world_mut();
+    w.set_external_controller(CHINA, true);
+    w.player_mut(CHINA).unwrap().set_current_civic(None);
+    live.execute(ROME, Command::ForceEndTurn).unwrap();
+    assert_eq!(live.state().phase(), Phase::PolicyReview { city: None });
+    let mut copy = Simulator::from_snapshot(live.snapshot());
+    assert!(copy.execute(CHINA, Command::EndTurn).is_err());
+    for sim in [&mut live, &mut copy] {
+        sim.execute(CHINA, Command::FinishPolicyReview).unwrap();
+    }
+    assert_eq!(copy.state().phase(), Phase::Decisions);
+    assert_eq!(live.state(), copy.state());
+}

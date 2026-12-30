@@ -222,6 +222,12 @@ impl<'a> WorldMut<'a> {
         self.state.pending_choices.clear();
     }
 
+    pub(crate) fn rebellions(
+        &mut self,
+    ) -> &mut Vec<(CityId, crate::diplomacy::loyalty::Rebellion)> {
+        &mut self.state.rebellions
+    }
+
     pub fn set_phase(&mut self, phase: Phase) {
         self.state.phase = phase;
     }
