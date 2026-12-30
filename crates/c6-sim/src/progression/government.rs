@@ -296,7 +296,7 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
     for &(_, card) in &previous {
         clear_card(w, actor, card);
     }
-    let mut player = w.player_mut(actor).unwrap();
+    let player = w.player_mut(actor).unwrap();
     if former.is_some() {
         player.remember_government(r.government(former).tier, former);
     }
@@ -454,7 +454,7 @@ impl Layout {
             }
         }
         {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.set_additional_policy_slots(grants);
             p.restore_policy_slots(&cards);
             p.last_policy_change = None;
@@ -485,18 +485,14 @@ pub(crate) fn city_slots(r: &CompiledRules, s: &GameState, city: c6_core::CityId
 
 /// A Plaza building unlocks the government most recently selected in its
 /// tier. A player who skipped that tier uses the current government.
-pub(crate) fn unlock_legacy(
-    r: &CompiledRules,
-    p: &mut crate::state::world_mut::PlayerEdit<'_>,
-    tier: u8,
-) {
+pub(crate) fn unlock_legacy(r: &CompiledRules, p: &mut crate::state::Player, tier: u8) {
     let last = p.last_governments[usize::from(tier - 1)];
     let gov = if last.is_some() { last } else { p.government };
     if gov.is_some()
         && r.policies
             .iter()
             .any(|d| d.restriction == c6_rules::PolicyRestriction::Legacy(gov))
-        && p.insert_government_legacy(gov)
+        && p.government_legacies.insert(gov.index())
     {
         p.last_policy_change = None;
         p.policy_unlocked_this_turn = true;
@@ -507,10 +503,10 @@ pub(crate) fn unlock_legacy(
 /// active legacy opens its slot without granting a government change.
 pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
     let r = w.rules();
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     let mut changed = false;
     for gov in r.governments.iter().filter(|g| g.tier == tier) {
-        if !p.remove_government_legacy(gov.kind) {
+        if !p.government_legacies.remove(gov.kind.index()) {
             continue;
         }
         if let Some(i) = p

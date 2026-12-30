@@ -61,7 +61,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let required = r.project(kind).prereq_tech.unwrap();
         assert_eq!(r.tech(required).key, tech);
-        w.player_mut(A).unwrap().insert_tech(required);
+        w.player_mut(A).unwrap().techs.insert(required.index());
         economy::can_produce(r, w.state(), city, item).unwrap();
         economy::complete_item(&mut w, city, item);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -93,9 +93,12 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         let city = spaceport(w, A, 3);
         found(w, B, 18);
         w.add_city_building(city, c6_core::BuildingKind::CoalPowerPlant);
-        w.player_mut(A)
-            .unwrap()
-            .insert_tech(r.project(ProjectKind::LagrangeLaser).prereq_tech.unwrap());
+        w.player_mut(A).unwrap().techs.insert(
+            r.project(ProjectKind::LagrangeLaser)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         city
     });
     let mut s = sim.snapshot();
@@ -146,7 +149,7 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
             let port = spaceport(w, B, 10);
             w.edit_city(port, |c| c.orbital_speed = 3);
             found(w, C, 20);
-            let mut p = w.player_mut(B).unwrap();
+            let p = w.player_mut(B).unwrap();
             p.space.space_stage = 4;
             p.space.expedition_distance = 49;
             p.space.lagrange_lasers = 2;
@@ -177,7 +180,7 @@ fn world_first_is_per_mission_and_counts_eliminated_rivals() {
         economy::complete_item(w, b, Project(ProjectKind::EarthSatellite));
         assert_eq!((score(w, A), score(w, B)), (4, 2));
         economy::complete_item(w, b, Project(ProjectKind::MoonLanding));
-        w.player_mut(B).unwrap().set_alive(false);
+        w.set_alive(B, false);
         economy::complete_item(w, a, Project(ProjectKind::MoonLanding));
         assert_eq!((score(w, A), score(w, B)), (6, 6));
     });
@@ -194,13 +197,14 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
             w.player_mut(owner).unwrap().space.space_stage = 3;
             economy::complete_item(w, city, Project(ProjectKind::Exoplanet));
         }
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.space.expedition_distance = 24;
         p.strategic_stock[ResourceKind::Aluminum.index()] = 60;
-        p.insert_tech(
+        p.techs.insert(
             r.project(ProjectKind::TerrestrialLaser)
                 .prereq_tech
-                .unwrap(),
+                .unwrap()
+                .index(),
         );
         for city in [target, other] {
             economy::complete_item(w, city, Project(ProjectKind::LagrangeLaser));
@@ -297,7 +301,8 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
         assert!(economy::can_produce(r, w.state(), city, item(4)).is_err());
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Rocketry);
+            .techs
+            .insert(c6_core::TechKind::Rocketry.index());
         w.set_terrain(plot(2), Terrain::Grassland, true);
         assert!(economy::can_produce(r, w.state(), city, item(2)).is_err());
         city

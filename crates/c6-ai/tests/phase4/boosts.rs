@@ -51,7 +51,7 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.tech_progress[robotics.index()] =
             progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1;
         p.set_current_tech(Some(robotics));
@@ -91,8 +91,8 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_civic(gov.prereq_civic.unwrap());
+            let p = w.player_mut(A).unwrap();
+            p.civics.insert(gov.prereq_civic.unwrap().index());
             p.policy_unlocked_this_turn = true;
         });
         sim.execute(
@@ -141,9 +141,14 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
                 plot: plot(10),
             },
         );
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(500000);
-        p.insert_tech(r.building(BuildingKind::Market).prereq_tech.unwrap());
+        p.techs.insert(
+            r.building(BuildingKind::Market)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         city
     });
     assert!(!inspiration(sim.state(), "guilds"));
@@ -249,7 +254,10 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
             w.set_resource(plot(4), ResourceKind::Iron);
             w.set_resource(plot(5), ResourceKind::Wheat);
             w.set_terrain(plot(4), Terrain::Grassland, true);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Mining.index());
             (
                 spawn(w, A, UnitKind::Builder, 2),
                 spawn(w, A, UnitKind::Builder, 4),
@@ -341,7 +349,10 @@ fn upgrade_counts_existing_and_replacement_units_once() {
                 spawn(w, A, UnitKind::Archer, 5 + x);
             }
             w.player_mut(A).unwrap().set_gold(100000);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Archery.index());
             spawn(w, A, UnitKind::Slinger, 4)
         });
         sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
@@ -388,11 +399,14 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
             let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
                 found(w, A, 2);
                 found(w, B, 18);
-                w.player_mut(A).unwrap().insert_civic(if army {
-                    CivicKind::Mobilization
-                } else {
-                    CivicKind::Nationalism
-                });
+                w.player_mut(A).unwrap().civics.insert(
+                    (if army {
+                        CivicKind::Mobilization
+                    } else {
+                        CivicKind::Nationalism
+                    })
+                    .index(),
+                );
                 let kind = if sea {
                     UnitKind::Galley
                 } else {
@@ -507,7 +521,10 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
     let (mut sim, (city, builders)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_mut(A).unwrap().insert_tech(t("satellites"));
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(t("satellites").index());
         w.add_city_building(city, BuildingKind::ResearchLab);
         (
             city,
@@ -586,7 +603,10 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             found(w, B, 15);
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Mining.index());
             w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 100;
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));

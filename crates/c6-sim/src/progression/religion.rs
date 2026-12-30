@@ -138,7 +138,7 @@ pub(crate) fn found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: 
     check_pantheon_notification(world, actor);
     grant_pantheon_unit(world, actor);
     let cost = pantheon_cost(world.state());
-    if let Some(mut p) = world.player_mut(actor) {
+    if let Some(p) = world.player_mut(actor) {
         p.faith = p.faith.saturating_sub(cost);
     }
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
@@ -788,7 +788,7 @@ pub fn apply_spread(
     }
     if initiated_now
         && gold > 0
-        && let Some(mut player) = world.player_mut(owner)
+        && let Some(player) = world.player_mut(owner)
     {
         player.gold += i64::from(gold) * 100;
     }

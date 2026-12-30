@@ -127,7 +127,7 @@ fn gotm_226_congress_reports_from_observed_balances() {
     // changes to particular turns within an activation or to specific deals.
     for sample in pair["turns"].as_array().unwrap() {
         let stats = &sample["stats"];
-        let mut p = w.player_mut(player).unwrap();
+        let p = w.player_mut(player).unwrap();
         p.diplomatic_victory_points = num(&stats["DiploVP"]) as i32;
         p.diplomatic_favor = num(&stats["Favor"]) as i32;
         p.record_favor_at_activation();
@@ -156,7 +156,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         let mut state = crate::engine::tests::duel_cities::duel();
         let cost = crate::progression::civic_cost(&state, civic);
         let mut w = state.world_mut(&mut context);
-        let mut p = w.player_mut(player).unwrap();
+        let p = w.player_mut(player).unwrap();
         p.set_current_civic(Some(civic.kind));
         p.set_culture_overflow(cost);
         p.change_diplomatic_favor(11);
@@ -169,16 +169,6 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         let mut events = vec![];
         sim.finish_activation(PlayerId::new(0));
         events.extend(sim.runtime_mut().take_events());
-        let completion = events
-            .iter()
-            .position(|e| {
-                *e == GameEvent::CivicCompleted {
-                    player,
-                    civic: civic.kind,
-                }
-            })
-            .unwrap();
-        let change = i32::from(civic.victory_points) - 2;
 
         let p = sim.state().players().get(player).unwrap();
         assert_eq!(p.new_favor, civic.favor - 7);

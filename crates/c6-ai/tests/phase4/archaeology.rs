@@ -40,7 +40,7 @@ fn setup() -> (Simulator, CityId) {
         found(w, C, 20);
         w.add_city_building(city, d.museum);
         w.player_mut(A).unwrap().set_gold(1_000_000);
-        w.player_mut(A).unwrap().insert_civic(d.history);
+        w.player_mut(A).unwrap().civics.insert(d.history.index());
         w.edit_age(A, |a| {
             a.dedications.insert(Dedication::WishYouWereHere as usize);
         });
@@ -170,12 +170,11 @@ fn purchase_dig_resume_choose_and_theme() {
             )
             .is_err()
         );
-        let report = sim
-            .execute(
-                A,
-                Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
-            )
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
+        )
+        .unwrap();
         if i == 2 {}
         let city = sim.state().cities().get(city).unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -282,7 +281,7 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let mut state = sim.state().clone();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().insert_civic(d.heritage);
+    w.player_mut(A).unwrap().civics.insert(d.heritage.index());
     w.set_war(A, B, true);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -600,7 +599,8 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     });
     w.player_mut(B)
         .unwrap()
-        .insert_civic(r.border_civic.unwrap());
+        .civics
+        .insert(r.border_civic.unwrap().index());
     spawn(&mut w, C, UnitKind::Warrior, 10);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3)]);
@@ -609,7 +609,8 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     w.set_war(A, B, true);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
     let mut state = sim.snapshot();
@@ -617,7 +618,8 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
         .world_mut(&mut log)
         .player_mut(A)
         .unwrap()
-        .insert_civic(d.heritage);
+        .civics
+        .insert(d.heritage.index());
     let sim = Simulator::from_snapshot(state);
     assert_eq!(targets(&sim, A), [plot(3), plot(11), plot(13)]);
 }

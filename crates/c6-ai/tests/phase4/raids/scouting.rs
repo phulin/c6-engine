@@ -343,7 +343,8 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
         w.set_active_player(C);
         w.player_mut(C)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Sailing);
+            .techs
+            .insert(c6_core::TechKind::Sailing.index());
         for (x, y) in [
             (12, 3),
             (12, 4),

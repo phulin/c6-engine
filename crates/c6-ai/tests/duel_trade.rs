@@ -85,6 +85,7 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
     let mut npc = NpcDriver::new();
     let mut start = None;
 
+    let mut outbound = None;
     let mut market = None;
     for _ in 0..5000 {
         let actor = sim.state().active_player();
@@ -152,6 +153,17 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
         // A plundered convoy must earn its post from scratch. Only the
         // matching trader's destruction permits a replacement dispatch.
 
+        if outbound.is_some_and(|id| sim.state().units().get(id).is_none()) {
+            assert!(
+                !sim.state()
+                    .trade_routes()
+                    .iter()
+                    .any(|(_, r)| r.owner == QIN)
+            );
+            start = None;
+            market = None;
+            outbound = None;
+        }
         if dispatch {
             let s = sim.state();
             let route = s

@@ -21,7 +21,7 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
     w.set_met(A, B);
     w.set_turn(11);
     for (a, b) in [(A, B), (B, A)] {
-        let mut p = w.player_mut(a).unwrap();
+        let p = w.player_mut(a).unwrap();
         p.set_human_difficulty(humans.contains(&a).then_some(Difficulty::Prince));
         p.set_gold(10000);
         p.diplomatic_favor = 60;

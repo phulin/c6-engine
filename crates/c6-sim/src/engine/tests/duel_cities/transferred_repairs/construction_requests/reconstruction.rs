@@ -95,7 +95,8 @@ fn secondary_internal_district_extracts_iron_but_does_not_duplicate_the_building
     let mut w = sim.world_mut();
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(c6_core::TechKind::BronzeWorking);
+        .techs
+        .insert(c6_core::TechKind::BronzeWorking.index());
     let iron = |s: &GameState| {
         economy::stockpile::accumulation(r, s, s.players().get(ROME).unwrap())
             [ResourceKind::Iron.index()]
@@ -130,7 +131,8 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     let mut w = sim.world_mut();
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(k.prereq_tech.unwrap());
+        .techs
+        .insert(k.prereq_tech.unwrap().index());
     for plot in [a, b, c] {
         economy::complete_item(
             &mut w,

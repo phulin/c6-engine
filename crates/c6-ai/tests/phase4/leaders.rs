@@ -134,8 +134,8 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(TechKind::IronWorking);
+    let p = w.player_mut(A).unwrap();
+    p.techs.insert(TechKind::IronWorking.index());
     p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
     p.set_gold(100000);
     let warrior = p.units[0];
@@ -288,8 +288,8 @@ fn scoped_player_edits_serialize_nested_subsystems() {
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = state.world_mut(&mut context);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::new(72));
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::new(72).index());
         p.active_policies_mut()
             .push(c6_core::PolicyKind::Discipline);
         p.ages.era_score = 25;

@@ -21,7 +21,8 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
         assert!(economy::can_build_improvement(r, w.state(), A, builder, plant.kind).is_err());
         w.player_mut(A)
             .unwrap()
-            .insert_tech(plant.prereq_tech.unwrap());
+            .techs
+            .insert(plant.prereq_tech.unwrap().index());
         assert!(
             economy::can_build_improvement(
                 r,

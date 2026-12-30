@@ -507,10 +507,10 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
         let home = v.own_city(v.player().capital).unwrap();
         let mut slingers = Vec::new();
         let mut sim = edit(&war, |w| {
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(c6_core::TechKind::Archery);
+            let p = w.player_mut(actor).unwrap();
+            p.techs.insert(c6_core::TechKind::Archery.index());
             p.set_gold(0);
-            drop(p);
+
             // The Move Unit node checks reach before deletion executes.
             // Start the free recruit at its goal to finish the tree now.
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home.plot) {

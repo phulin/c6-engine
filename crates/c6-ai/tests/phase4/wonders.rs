@@ -85,7 +85,7 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_science_overflow(200);
         p.set_culture_overflow(300);
         p.set_lifetime_culture(123);
@@ -127,7 +127,8 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::IronWorking);
+            .techs
+            .insert(c6_core::TechKind::IronWorking.index());
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
             (Terrain::Desert, false, false),
@@ -194,7 +195,8 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         w.claim_plot_for_city(foreign, plot(5));
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.wonder(kind).prereq_tech.unwrap());
+            .techs
+            .insert(r.wonder(kind).prereq_tech.unwrap().index());
         let valid = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
         assert!(!valid(w));
         w.set_terrain(plot(4), Terrain::Coast, false);
@@ -594,7 +596,8 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
             for p in [A, B] {
                 w.player_mut(p)
                     .unwrap()
-                    .insert_civic(CivicKind::EarlyEmpire);
+                    .civics
+                    .insert(CivicKind::EarlyEmpire.index());
             }
             w.edit_city(city, |c| c.hp = 1);
             (

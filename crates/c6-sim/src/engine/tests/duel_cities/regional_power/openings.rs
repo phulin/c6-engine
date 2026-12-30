@@ -98,10 +98,10 @@ fn wonder(w: &mut WorldMut<'_>, home: CityId, name: &str) -> ProductionItem {
     w.set_resource(site, ResourceKind::NONE);
     w.set_feature(site, c6_rules::Feature::None);
     if let Some(k) = def.prereq_civic {
-        w.player_mut(CHINA).unwrap().insert_civic(k);
+        w.player_mut(CHINA).unwrap().civics.insert(k.index());
     }
     if let Some(k) = def.prereq_tech {
-        w.player_mut(CHINA).unwrap().insert_tech(k);
+        w.player_mut(CHINA).unwrap().techs.insert(k.index());
     }
     Wonder {
         kind: def.kind,
@@ -170,10 +170,20 @@ fn regional_repair_can_finish_a_later_campus_that_would_have_missed_its_last_cre
     w.add_city_building(home, building("workshop"));
     w.add_city_building(home, BuildingKind::Factory);
     w.pillage_building(home, BuildingKind::Factory);
-    let mut player = w.player_mut(CHINA).unwrap();
-    player.insert_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap());
-    player.insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
-    drop(player);
+    let player = w.player_mut(CHINA).unwrap();
+    player.techs.insert(
+        r.building(BuildingKind::Factory)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
+    player.techs.insert(
+        r.district(DistrictKind::Campus)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
+
     let city = w.state().cities().get(other).unwrap();
     let campus =
         economy::district_sites(r, w.state(), city, w.state().players().get(CHINA).unwrap())
@@ -207,10 +217,16 @@ fn repaired_district_and_new_granary_use_this_turns_food_and_housing() {
     let other = found(&mut w, site, 5);
     let campus = district(&mut w, home, DistrictKind::Campus);
     w.edit_district(campus, |d| d.pillaged = true);
+    w.player_mut(CHINA).unwrap().techs.insert(
+        r.district(DistrictKind::Campus)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
-    w.player_mut(CHINA).unwrap().insert_tech(TechKind::Pottery);
+        .techs
+        .insert(TechKind::Pottery.index());
     w.edit_city(other, |c| c.food_stored = 1499);
     let repair = RepairDistrict(campus);
     let granary = Building(BuildingKind::Granary);
@@ -260,10 +276,10 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
     let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_tech(TechKind::IronWorking);
+    let p = w.player_mut(CHINA).unwrap();
+    p.techs.insert(TechKind::IronWorking.index());
     p.strategic_stock[ResourceKind::Iron.index()] = 40;
-    drop(p);
+
     promote(&mut w, home, Promotion::BlackMarketeer);
     let item = Unit(UnitKind::Swordsman);
     let mut s = orders(s, &[(home, item), (other, item)]);
@@ -292,9 +308,12 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     w.add_city_building(other, building("workshop"));
     w.add_city_building(other, BuildingKind::Factory);
     w.pillage_building(other, BuildingKind::Factory);
-    w.player_mut(CHINA)
-        .unwrap()
-        .insert_tech(r.building(BuildingKind::Factory).prereq_tech.unwrap());
+    w.player_mut(CHINA).unwrap().techs.insert(
+        r.building(BuildingKind::Factory)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     let mut s = orders(s, &[(home, wat)]);
     let repair = RepairBuilding(BuildingKind::Factory);
     let forecast = predict(&s, Some((other, repair)));

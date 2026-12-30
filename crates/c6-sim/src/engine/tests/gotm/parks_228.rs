@@ -29,7 +29,8 @@ fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
     w.set_turn(203);
     w.player_mut(actor)
         .unwrap()
-        .insert_civic(r.forest_planting.unwrap());
+        .civics
+        .insert(r.forest_planting.unwrap().index());
     let mut cities = vec![];
     for c in d["cities"].as_array().unwrap() {
         let city = crate::lifecycle::apply_found_city(
@@ -254,9 +255,9 @@ fn tourism_controls(d: &Value, mut state: GameState) {
     let mut w = state.world_mut(&mut context);
     // Supply Flight, one global +25% bonus and Information-era Potala
     // tourism. These controls don't establish the exact research path.
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(TechKind::Flight);
-    p.insert_tech(TechKind::Computers);
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(TechKind::Flight.index());
+    p.techs.insert(TechKind::Computers.index());
     p.era = c6_rules::Era::Information;
     let check = |s: &GameState, center, first, last, expected| {
         let (id, _) = s.city_at_plot(PlotId::new(center)).unwrap();
@@ -323,7 +324,10 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
             .locations
             .is_empty()
     );
-    w.player_mut(actor).unwrap().insert_tech(TechKind::Flight);
+    w.player_mut(actor)
+        .unwrap()
+        .techs
+        .insert(TechKind::Flight.index());
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
     culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;

@@ -74,14 +74,14 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         sim.execute(actor, assign(Pingala, city)).unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         assert!(!p.is_established(Pingala));
         assert_eq!(p.governor_titles, 0);
         p.set_current_tech(None);
         p.set_science_overflow_precise(0);
         p.set_current_civic(None);
         p.set_culture_overflow_precise(0);
-        drop(p);
+
         let income = |s: &GameState| economy::treasury::budget(r, s, actor, |_, _| {}).total;
         let before = income(&state);
         let mut established = state.clone();
@@ -319,7 +319,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         },
     );
     let tech = TechKind::Mining;
-    w.player_mut(CHINA).unwrap().insert_tech(tech);
+    w.player_mut(CHINA).unwrap().techs.insert(tech.index());
     let mut sim = loaded(w.state());
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -604,7 +604,10 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     coast::claim(&mut w, city, plot);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     economy::complete_item(
         &mut w,
         city,
@@ -701,7 +704,8 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_revealed_resource(ResourceKind::Iron);
+        .revealed_resources
+        .insert(ResourceKind::Iron.index());
     w.player_mut(CHINA).unwrap().set_governor_titles(3);
     w.assign_governor(CHINA, Victor, city);
     w.promote_governor(CHINA, DefenseLogistics);

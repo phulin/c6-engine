@@ -46,7 +46,7 @@ pub(crate) fn snapshot(w: &mut WorldMut<'_>, actor: PlayerId) {
         || p.air_military_strength != air
         || p.naval_military_strength != sea
     {
-        let mut player = w.player_mut(actor).unwrap();
+        let player = w.player_mut(actor).unwrap();
         player.military_strength = total;
         player.air_military_strength = air;
         player.naval_military_strength = sea;
@@ -67,7 +67,7 @@ pub(crate) fn trained(w: &mut WorldMut<'_>, id: UnitId) {
     let melee = weapon_strength(r, s, u, AttackMode::Melee) as i16;
     let ranged = weapon_strength(r, s, u, AttackMode::Ranged) as i16;
     let bombard = weapon_strength(r, s, u, AttackMode::Bombard) as i16;
-    let mut p = w.player_mut(u.owner).unwrap();
+    let p = w.player_mut(u.owner).unwrap();
     if bombard > p.highest_bombard_strength {
         p.highest_bombard_strength = bombard;
     }

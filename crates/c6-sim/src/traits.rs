@@ -7,7 +7,7 @@ use c6_rules::{Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.leader = Some(def.leader);
     for &u in &def.unlocks {
         match u {
@@ -62,7 +62,7 @@ pub(crate) fn first_district(
         return;
     }
     if !def.specialty || def.role == DistrictRole::Government {
-        if let Some(mut p) = w.player_mut(owner) {
+        if let Some(p) = w.player_mut(owner) {
             p.set_envoys_available(p.envoys_available.saturating_add(1));
         }
         return;
@@ -276,7 +276,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
         match (event, grant) {
             (Event::GoldenAge, Grant::GoldenAgeTradeCapacity(n))
             | (Event::NewContinent(..), Grant::ForeignContinentTradeCapacity(n)) => {
-                let mut p = w.player_mut(owner).unwrap();
+                let p = w.player_mut(owner).unwrap();
                 p.trade_capacity = p.trade_capacity.saturating_add(n);
             }
             (Event::NewContinent(city, plot), Grant::ForeignContinentUnit(class)) => {
@@ -305,8 +305,8 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                 }
             }
             (Event::Start, Grant::StartTech(k)) => {
-                let mut p = w.player_mut(owner).unwrap();
-                p.insert_tech(k);
+                let p = w.player_mut(owner).unwrap();
+                p.techs.insert(k.index());
                 p.district_discounts = None;
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
@@ -411,7 +411,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                 let amount = w.state().game_speed().adjust(strength * percent / 100) * 100;
                 match yield_kind {
                     RewardYield::Gold => {
-                        if let Some(mut p) = w.player_mut(owner) {
+                        if let Some(p) = w.player_mut(owner) {
                             p.gold += i64::from(amount);
                         }
                     }
@@ -422,7 +422,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                         crate::progression::instant_science(w, owner, amount);
                     }
                     RewardYield::Faith => {
-                        if let Some(mut p) = w.player_mut(owner) {
+                        if let Some(p) = w.player_mut(owner) {
                             p.faith += i64::from(amount);
                         }
                     }

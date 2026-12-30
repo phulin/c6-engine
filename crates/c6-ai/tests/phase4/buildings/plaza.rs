@@ -430,7 +430,8 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Writing);
+            .techs
+            .insert(c6_core::TechKind::Writing.index());
         let c = s.cities().get(city).unwrap();
         let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);

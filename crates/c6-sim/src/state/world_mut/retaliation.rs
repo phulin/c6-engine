@@ -20,7 +20,7 @@ impl WorldMut<'_> {
             crate::state::PlayerKind::FreeCities
         );
         let progress = self.edit_free_city_research(std::mem::take);
-        let mut p = self.player_mut(owner).unwrap();
+        let p = self.player_mut(owner).unwrap();
         for (tech, amount) in progress.technologies {
             p.set_tech_progress_precise(tech.index(), amount);
         }

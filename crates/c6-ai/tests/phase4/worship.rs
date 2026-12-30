@@ -320,7 +320,10 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Writing.index());
             w.player_mut(A).unwrap().set_gold(200000);
             w.player_mut(A).unwrap().set_faith(200000);
             set_gov(w, gov);
@@ -343,7 +346,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let original = w.state().districts().get(did).unwrap().construction_cost;
         w.edit_governors(A, |g, _| g.sites[0].2 = 5);
         for t in &r.techs[..16] {
-            w.player_mut(A).unwrap().insert_tech(t.kind);
+            w.player_mut(A).unwrap().techs.insert(t.kind.index());
         }
         // BuildQueue uses the city's first Campus even on an alternate
         // owned plot. Gold and Faith use the current player cost instead.
@@ -468,8 +471,8 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
             let city = found(w, A, 3);
             found(w, B, 18);
             title(w, city, Title::CitadelOfGod, 5);
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(TechKind::Pottery);
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(TechKind::Pottery.index());
             p.set_gold(20_000);
             p.set_faith(0);
             city
@@ -493,9 +496,14 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
         title(w, city, Title::Contractor, 5);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Writing);
-        p.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Writing.index());
+        p.techs.insert(
+            r.district(DistrictKind::HolySite)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         p.set_gold(200000);
         city
     });

@@ -41,7 +41,10 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         }
         let harbor = w.state().board().district(plot(11)).unwrap();
         w.edit_district(harbor, |d| d.completed = false);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
         (city, dark)
     });
@@ -204,7 +207,10 @@ fn foreign_banner_uses_single_price_for_corps_meter_and_excludes_overflow() {
     let center = w.state().cities().get(city).unwrap().plot;
     let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, center);
     w.remember_plot(A, center, memory);
-    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
     post(&mut w, A, city);
     let item = ProductionItem::Formation {

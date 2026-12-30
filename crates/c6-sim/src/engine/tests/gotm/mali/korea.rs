@@ -12,7 +12,7 @@ fn korea(w: &mut WorldMut<'_>, actor: PlayerId, leader: Leader) -> (DistrictKind
     let district = l.district(DistrictKind::Campus);
     let cannon = r.unit(UnitKind::Crossbowman).upgrade_to.unwrap();
     let unit = l.unit(cannon);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.leader = Some(leader);
     p.unique_units.insert(unit.index());
     p.unique_districts.insert(district.index());
@@ -58,8 +58,14 @@ fn gotm_226_sejong_seowon_and_hwacha() {
         assert_eq!(pair["end"]["plots"][site]["saved_owner"], 5);
         w.claim_plot_for_city(city, PlotId::new(site as u32));
     }
-    w.player_mut(owner).unwrap().insert_tech(TechKind::Mining);
-    w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(owner)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
+    w.player_mut(owner)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     // Hold one amenity constant. A pillage is a possible explanation for
     // the fall on T38. The summary records neither its cause nor the attacker.
@@ -126,7 +132,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             // Supply the prerequisite and a spawn location independently.
             w.player_mut(owner)
                 .unwrap()
-                .insert_tech(TechKind::Gunpowder);
+                .techs
+                .insert(TechKind::Gunpowder.index());
             let before = score(w.state());
             let id = spawn_unit(&mut w, owner, unit, PlotId::new(2154), None);
             progression::unit_created(&mut w, id);
@@ -170,7 +177,7 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
         } else {
             0
         };
-        let mut p = w.player_mut(owner).unwrap();
+        let p = w.player_mut(owner).unwrap();
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         p.set_current_tech(Some(TechKind::Machinery));
         progression::grant_technology(&mut w, owner, TechKind::Mining);
@@ -221,7 +228,8 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     w.player_mut(owner)
         .unwrap()
-        .insert_tech(TechKind::Gunpowder);
+        .techs
+        .insert(TechKind::Gunpowder.index());
     economy::can_produce(r, w.state(), city, item).unwrap();
     let p = w.state().players().get(owner).unwrap();
     assert_eq!(
@@ -248,7 +256,8 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
     assert!(combat::check_attack_readiness(r, w.state(), unit, AttackMode::Ranged).is_err());
     w.player_mut(owner)
         .unwrap()
-        .insert_tech(d.obsolete_tech.unwrap());
+        .techs
+        .insert(d.obsolete_tech.unwrap().index());
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     assert_eq!(
         economy::available_upgrade(r, w.state().players().get(owner).unwrap(), kind),

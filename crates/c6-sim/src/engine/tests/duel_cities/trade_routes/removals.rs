@@ -28,7 +28,8 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
         w.player_mut(actor).unwrap().trade_capacity = 4;
         w.player_mut(actor)
             .unwrap()
-            .insert_tech(r.trader_embark_tech.unwrap());
+            .techs
+            .insert(r.trader_embark_tech.unwrap().index());
         visibility::survey_world(&mut w, actor);
     }
     let incoming = dispatch(&mut w, port, home);

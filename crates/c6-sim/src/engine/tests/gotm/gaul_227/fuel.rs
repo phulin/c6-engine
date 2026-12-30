@@ -54,8 +54,9 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     // Supply the opening inventories implied by the closing stock assuming
     // no other transactions. This does not date the Wells or the purchases.
     for (kind, opening) in fuels.into_iter().zip([50, 41, 50]) {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.resource(kind).reveal_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs
+            .insert(r.resource(kind).reveal_tech.unwrap().index());
         p.strategic_stock[kind.index()] = opening;
         let row = &records[&r.resource(kind).key];
         // Remove this activation's counters from the imported running totals.
@@ -74,7 +75,7 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
         .iter()
         .find(|t| t.key == "advanced_power_cells")
         .unwrap();
-    w.player_mut(A).unwrap().insert_tech(tech.kind);
+    w.player_mut(A).unwrap().techs.insert(tech.kind.index());
     for row in pair["fuel_units"].as_array().unwrap() {
         let kind = r.units.iter().find(|d| row[0] == d.key).unwrap().kind;
         let id = crate::world::spawn_unit(&mut w, A, kind, PlotId::new(num(&row[1])), None);

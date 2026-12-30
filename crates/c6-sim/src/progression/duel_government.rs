@@ -47,9 +47,9 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
         w.set_improvement(plot, wall);
     }
     w.edit_city(city, |c| c.worked_plots = vec![ring[0]]);
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_tech(TechKind::Masonry);
-    p.insert_tech(TechKind::Construction);
+    let p = w.player_mut(QIN).unwrap();
+    p.techs.insert(TechKind::Masonry.index());
+    p.techs.insert(TechKind::Construction.index());
     p.set_current_tech(Some(TechKind::Castles));
     p.set_science_overflow(100_000);
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
@@ -61,7 +61,8 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
         .world_mut(&mut crate::SimRuntime::setup())
         .player_mut(QIN)
         .unwrap()
-        .insert_tech(TechKind::Castles);
+        .techs
+        .insert(TechKind::Castles.index());
     let after = rate(&expected);
     assert!(after > before);
     let (sim, _) = activate_qin(s);
@@ -84,7 +85,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
         a.dedications.insert(dedication as usize);
     });
     let before = w.state().players().get(QIN).unwrap().ages.era_score;
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_current_tech(Some(TechKind::Construction));
     p.set_science_overflow(100_000);
     p.set_current_civic(Some(civic));
@@ -131,8 +132,8 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     let theology = r.policy(PolicyKind::GodKing).obsolete_civic.unwrap();
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(QIN).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_civic(Some(theology));
     p.set_culture_overflow(100_000);
     p.last_policy_change = Some(1);
@@ -190,8 +191,8 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(30);
-    let mut p = w.player_mut(ROME).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(ROME).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.policy_unlocked_this_turn = false;
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
     p.last_policy_change = Some(28);
@@ -235,7 +236,7 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
-    p.insert_civic(CivicKind::PoliticalPhilosophy);
+    p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     p.set_government(GovernmentKind::Oligarchy);
     government::unlock_legacy(r, &mut p, 1);
     for turn in [20, 30] {
@@ -248,7 +249,7 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
             assert!(government::restore(&mut w, ROME));
         }
         w.set_turn(turn + 4);
-        let mut p = w.player_mut(ROME).unwrap();
+        let p = w.player_mut(ROME).unwrap();
         assert!(policy_available(
             &p,
             Era::Ancient,
@@ -283,9 +284,9 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     let site = w.state().cities().get(city).unwrap().territory[1];
     let wonder = r.wonders.iter().find(|d| d.key == "big_ben").unwrap().kind;
     w.complete_wonder(wonder, city, site);
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
-    p.insert_civic(CivicKind::PoliticalPhilosophy);
+    let p = w.player_mut(QIN).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
+    p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     p.policy_unlocked_this_turn = false;
     p.last_policy_change = Some(44);
     *p.active_policies_mut() = vec![
@@ -318,7 +319,7 @@ fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
         .find(|p| p.key == "monasticism")
         .unwrap()
         .kind;
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_government(GovernmentKind::Autocracy);
     p.set_current_civic(Some(CivicKind::ForeignTrade));
     p.policy_unlocked_this_turn = false;
@@ -343,7 +344,7 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
     let city = settle_qin(&mut w);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_resource(center, ResourceKind::Iron);
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_current_tech(r.resource(ResourceKind::Iron).reveal_tech);
     p.set_science_overflow(100_000);
     let p = w.state().players().get(QIN).unwrap();
@@ -405,7 +406,10 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
     let unit = crate::world::spawn_unit(&mut w, QIN, UnitKind::Builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 1);
     w.set_active_player(QIN);
-    w.player_mut(QIN).unwrap().insert_tech(TechKind::Masonry);
+    w.player_mut(QIN)
+        .unwrap()
+        .techs
+        .insert(TechKind::Masonry.index());
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let report = sim
         .execute(
@@ -565,8 +569,8 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         .iter()
         .find(|d| d.key == "integrated_space_cell")
         .unwrap();
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_tech(TechKind::Rocketry);
+    let p = w.player_mut(QIN).unwrap();
+    p.techs.insert(TechKind::Rocketry.index());
     p.set_government(
         r.governments
             .iter()
@@ -627,10 +631,10 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
-    p.insert_civic(CivicKind::EarlyEmpire);
-    p.insert_civic(CivicKind::PoliticalPhilosophy);
+    let p = w.player_mut(ROME).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
+    p.civics.insert(CivicKind::EarlyEmpire.index());
+    p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     p.set_government(GovernmentKind::Autocracy);
     *p.active_policies_mut() = vec![
         PolicyKind::Discipline,

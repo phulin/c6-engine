@@ -73,9 +73,9 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
 #[test]
 fn festival_scales_price_and_three_point_awards_independently() {
     let (mut sim, city, k) = project("theater_square_festival", |w, _| {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         for i in 0..31 {
-            p.insert_civic(c6_core::CivicKind::new(i as u16));
+            p.civics.insert(c6_core::CivicKind::new(i as u16).index());
         }
     });
     let progress = 3100 / sim.rules().civics.len() as i32;

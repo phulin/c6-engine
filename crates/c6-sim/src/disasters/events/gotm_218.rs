@@ -99,7 +99,8 @@ fn gotm_218_crabs_lost_under_fog() {
     w.player_mut(actor).unwrap().leader = Some(Leader::Gitarja);
     w.player_mut(actor)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
     let shore = PlotId::new(3196);
     let site = PlotId::new(3197);
     let vent = PlotId::new(3198);

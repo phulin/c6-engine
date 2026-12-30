@@ -69,7 +69,10 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
         w.set_resource(plot(4), ResourceKind::Horses);
         assert_eq!(science(w, home), 0);
         for k in [ResourceKind::Iron, ResourceKind::Horses] {
-            w.player_mut(A).unwrap().insert_revealed_resource(k);
+            w.player_mut(A)
+                .unwrap()
+                .revealed_resources
+                .insert(k.index());
         }
         assert_eq!(science(w, home), 5);
         assert_eq!(science(w, other), 0);
@@ -193,7 +196,8 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             w.set_terrain(plot(3), Terrain::Grassland, true);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(r.wonder(WonderKind::Oracle).prereq_civic.unwrap());
+                .civics
+                .insert(r.wonder(WonderKind::Oracle).prereq_civic.unwrap().index());
             economy::complete_item(
                 w,
                 city,
@@ -267,9 +271,13 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         assert_eq!(production(w, city) - before, 100);
         w.player_mut(A)
             .unwrap()
-            .insert_revealed_resource(ResourceKind::Iron);
+            .revealed_resources
+            .insert(ResourceKind::Iron.index());
         assert_eq!(production(w, city) - before, 200);
-        w.player_mut(A).unwrap().insert_tech(industrialization);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(industrialization.index());
         assert_eq!(production(w, city) - before, 400);
         assert_eq!(production(w, other), outside);
         w.set_improvement_pillaged(iron, true);

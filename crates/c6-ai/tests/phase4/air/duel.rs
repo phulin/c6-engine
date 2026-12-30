@@ -28,9 +28,9 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
                     w.remove_unit(id);
                 }
             }
-            let mut player = w.player_mut(actor).unwrap();
+            let player = w.player_mut(actor).unwrap();
             for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
-                player.insert_tech(t.kind);
+                player.techs.insert(t.kind.index());
             }
             player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
             player.set_gold(200_000);

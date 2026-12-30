@@ -107,9 +107,12 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     assert_eq!(guarded, pressure + 11 * 256);
     w.edit_district(fort, |d| d.pillaged = true);
     assert_eq!((net(w.state()), rate(w.state())), (base, pressure));
-    w.player_mut(CHINA)
-        .unwrap()
-        .insert_tech(r.district(DistrictKind::Encampment).prereq_tech.unwrap());
+    w.player_mut(CHINA).unwrap().techs.insert(
+        r.district(DistrictKind::Encampment)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     let s = orders(s, &[(town, RepairDistrict(fort))]);
     let (sim, _) = activate(&s);
     let mut s = sim.snapshot();
@@ -192,10 +195,12 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
     }
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.building(market).prereq_tech.unwrap());
+        .techs
+        .insert(r.building(market).prereq_tech.unwrap().index());
     w.player_mut(CHINA)
         .unwrap()
-        .insert_civic(r.building(mall).prereq_civic.unwrap());
+        .civics
+        .insert(r.building(mall).prereq_civic.unwrap().index());
     let s = orders(
         s,
         &[(home, RepairBuilding(market)), (away, RepairBuilding(mall))],
@@ -262,7 +267,8 @@ fn civic_cards_stadium_repair_exports_only_regional_entertainment() {
     }
     w.player_mut(CHINA)
         .unwrap()
-        .insert_civic(r.building(stadium).prereq_civic.unwrap());
+        .civics
+        .insert(r.building(stadium).prereq_civic.unwrap().index());
     let totals = |s: &GameState| [home, away].map(|id| economy::city_net_amenities(r, s, id));
     let [local, remote] = totals(w.state());
     policy(&mut w, "sports_media");

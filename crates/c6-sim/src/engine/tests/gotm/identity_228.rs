@@ -115,7 +115,8 @@ fn gotm_228_free_city_identity_ledgers() {
             if row["defenses"] == 400 {
                 w.player_mut(PlayerId::new(seat))
                     .unwrap()
-                    .insert_tech(r.urban_defenses.unwrap().0);
+                    .techs
+                    .insert(r.urban_defenses.unwrap().0.index());
             }
             let free = lifecycle::ownership::rebel(&mut w, id, Rebellion::Free).unwrap();
             assert!(w.state().players().get(free).unwrap().capital.is_none());
@@ -279,7 +280,10 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     site(&mut w, 1, 3522);
     let city = site(&mut w, 1, num(&row["plot"]));
     let steel = r.urban_defenses.unwrap().0;
-    w.player_mut(PlayerId::new(1)).unwrap().insert_tech(steel);
+    w.player_mut(PlayerId::new(1))
+        .unwrap()
+        .techs
+        .insert(steel.index());
     let free = lifecycle::ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     // Restore the prerequisite at the queue check. The original date of
@@ -287,7 +291,8 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     w.add_city_building(city, BuildingKind::AncientWalls);
     w.player_mut(free)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Castles);
+        .techs
+        .insert(c6_core::TechKind::Castles.index());
     let c = w.state().cities().get(city).unwrap();
     assert!(c.identity.independent.as_ref().unwrap().walls.is_empty());
     assert_eq!(i32::from(c.outer_max_hp), num(&row["defenses"]) as i32);

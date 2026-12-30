@@ -53,7 +53,8 @@ fn declare() -> (Simulator, CityId) {
     w.set_world_era(Era::Medieval);
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(CivicKind::DefensiveTactics);
+        .civics
+        .insert(CivicKind::DefensiveTactics.index());
     let city = outpost(&mut w);
     w.edit_city(city, |c| c.population = 6);
     let mut sim = resume(&state, CHINA, 1);
@@ -252,10 +253,10 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_current_tech(None);
     p.set_science_overflow_precise(0);
-    drop(p);
+
     let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     sim = resume(w.state(), ROME, 11);
     diplomacy::weariness::settle(&mut w, CHINA);

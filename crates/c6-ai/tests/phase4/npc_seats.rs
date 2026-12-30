@@ -36,12 +36,12 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
             w.edit_city(city, |c| c.queue.clear());
             spawn(w, actor, UnitKind::Builder, x);
             spawn(w, A, UnitKind::Warrior, x + 1);
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.city_state = c6_rules::CityState::ALL
                 .into_iter()
                 .filter(|s| s.category() == CityStateCategory::Scientific)
                 .nth(usize::from(actor == D));
-            p.insert_tech(TechKind::Pottery);
+            p.techs.insert(TechKind::Pottery.index());
             p.set_current_tech(Some(TechKind::Writing));
             p.tech_progress[TechKind::Writing.index()] = 4900;
             p.set_current_civic(Some(c6_core::CivicKind::ForeignTrade));

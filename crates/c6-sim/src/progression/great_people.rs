@@ -126,7 +126,7 @@ fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Cl
     fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
     let earned = gains.map(|v| v * 25 / 64);
     if p.gp_earned != earned || p.gp_fractions != fractions {
-        let mut p = world.player_mut(actor).unwrap();
+        let p = world.player_mut(actor).unwrap();
         p.gp_earned = earned;
         p.gp_fractions = fractions;
     }
@@ -309,7 +309,7 @@ pub(crate) fn project_points(
     if modifiers::has_flag(rules, w.state(), RuleFlag::DisablePersonPoints, &ctx) {
         return;
     }
-    if let Some(mut p) = w.player_mut(actor) {
+    if let Some(p) = w.player_mut(actor) {
         let amount = &mut p.gp_earned[class as usize];
         *amount = amount.saturating_add(points);
     }
@@ -718,7 +718,7 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, decision: Decision) {
         let class = offer.person.definition().unwrap().class;
         change_precise(w, actor, class, (refund_q8 - i64::from(spent) * 256) * TICK);
         if let Some((currency, payment)) = charge {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             match currency {
                 Currency::Gold => p.change_gold(-payment),
                 Currency::Faith => p.change_faith(-payment),
@@ -890,7 +890,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     );
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
-        let mut p = world.player_mut(actor).unwrap();
+        let p = world.player_mut(actor).unwrap();
         p.change_diplomatic_favor(bonus);
     }
     pool::check_guarantee(world);

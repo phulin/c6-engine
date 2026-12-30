@@ -98,7 +98,8 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     w.player_mut(CHINA).unwrap().set_gold(100000);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Archery);
+        .techs
+        .insert(c6_core::TechKind::Archery.index());
     w.set_improvement(p, ImprovementKind::Fort);
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Slinger, p, None);
     let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, p, None);
@@ -125,11 +126,13 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
     let mut w = s.world_mut(&mut context);
     let mut kind = UnitKind::Warrior;
     {
-        let mut player = w.player_mut(CHINA).unwrap();
+        let player = w.player_mut(CHINA).unwrap();
         player.set_gold(1000000);
         while r.unit(kind).key != "line_infantry" {
             kind = r.unit(kind).upgrade_to.unwrap();
-            player.insert_tech(r.unit(kind).prereq_tech.unwrap());
+            player
+                .techs
+                .insert(r.unit(kind).prereq_tech.unwrap().index());
         }
         player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 40;
     }
@@ -301,7 +304,8 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
     let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_civic(r.border_civic.unwrap());
+        .civics
+        .insert(r.border_civic.unwrap().index());
     let foreign = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
     for foreign_first in [true, false] {

@@ -23,7 +23,8 @@ fn score_after_last_complete_round_and_time_defeat_without_score() {
             ];
             w.player_mut(B)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Archery);
+                .techs
+                .insert(c6_core::TechKind::Archery.index());
             units
         });
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());
@@ -63,7 +64,7 @@ fn disabled_conquest_uses_last_team_but_conquest_tracks_capitals_held_by_minors(
         let b = found(w, B, 14);
         found(w, C, 21);
         w.transfer_city(b, C);
-        w.player_mut(B).unwrap().set_alive(false);
+        w.set_alive(B, false);
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut state = sim.snapshot();
@@ -215,7 +216,7 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
     let mut w = state.world_mut(&mut context);
     w.set_turn(2000);
     w.set_met(A, B);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.space.space_stage = 4;
     p.space.expedition_distance = c6_rules::SpaceProject::DISTANCE;
     p.tourism.from.resize(2, Default::default());
@@ -252,7 +253,7 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         }
         w.player_mut(B).unwrap().set_lifetime_culture(20_000);
         for id in [A, C] {
-            let mut player = w.player_mut(id).unwrap();
+            let player = w.player_mut(id).unwrap();
             player.tourism.from.resize(4, Default::default());
             player.tourism.from[B.index()].visitors = 2;
         }
@@ -280,7 +281,7 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
 fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitors: i32) {
     w.set_met(host, source);
     let n = w.state().players().slot_count();
-    let mut player = w.player_mut(host).unwrap();
+    let player = w.player_mut(host).unwrap();
     player.tourism.from.resize(n, Default::default());
     player.tourism.from[source.index()].visitors = visitors;
 }
@@ -371,7 +372,7 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             let f = faith(w, B, holy);
             w.edit_city(target, |c| c.add_religion_pressure(f, 46));
             w.edit_city(holy, |c| c.orbital_speed = 1);
-            let mut actor = w.player_mut(B).unwrap();
+            let actor = w.player_mut(B).unwrap();
             actor.space.space_stage = 4;
             actor.space.expedition_distance = 49;
         });

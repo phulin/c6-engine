@@ -47,15 +47,15 @@ fn setup() -> (Simulator, CityId, PlotId) {
         w.player_mut(id).unwrap().set_lifetime_culture(3_000_000);
     }
     w.congress_mut().next_session = 370;
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     for t in &r.techs {
         if !t.repeatable {
-            p.insert_tech(t.kind);
+            p.techs.insert(t.kind.index());
         }
     }
     for c in &r.civics {
         if !c.repeatable {
-            p.insert_civic(c.kind);
+            p.civics.insert(c.kind.index());
         }
     }
     p.set_current_civic(None);

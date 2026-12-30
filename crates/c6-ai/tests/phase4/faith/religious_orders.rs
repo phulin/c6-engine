@@ -280,7 +280,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
             .unwrap()
             .kind;
         w.complete_wonder(wonder, city, WEST);
-        let mut player = w.player_mut(A).unwrap();
+        let player = w.player_mut(A).unwrap();
         for p in r
             .promotions
             .iter()
@@ -345,7 +345,10 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
         let (mut sim, a) = position(|w, _, _, ours, theirs| {
             let from = PlotId::new(495);
             if trained {
-                w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(r.embark_tech.unwrap().index());
             }
             if start_at_sea {
                 w.set_terrain(from, Terrain::Coast, false);

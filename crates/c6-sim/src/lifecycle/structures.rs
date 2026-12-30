@@ -146,10 +146,10 @@ fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
             }
         }
     }
-    let mut p = w.player_mut(owner).unwrap();
     for minor in bonuses {
-        p.retain_district_bonus(city, minor);
+        w.retain_district_bonus(owner, city, minor);
     }
+    let p = w.player_mut(owner).unwrap();
     let requires = |m: &c6_rules::ModifierDef| matches!(m.predicate, Predicate::SpecialtyDistricts(n) if n == threshold);
     let government = p.government;
     if government.is_some() && rules.government(government).modifiers.iter().any(requires) {

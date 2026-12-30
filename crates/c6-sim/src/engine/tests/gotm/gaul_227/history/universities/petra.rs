@@ -196,7 +196,10 @@ pub(super) fn continue_history(
                     .find(|d| tech["extra"][1][1] == d.collection_index)
                     .unwrap();
                 assert_eq!(industrial.key, "industrialization");
-                w.player_mut(A).unwrap().insert_tech(industrial.kind);
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(industrial.kind.index());
                 let first = &pair["industry_first"];
                 assert!(num(&first["turn"]) < t);
                 let earlier = r
@@ -207,7 +210,8 @@ pub(super) fn continue_history(
                 assert_eq!(earlier.era, industrial.era);
                 w.player_mut(PlayerId::new(num(&first["seat"])))
                     .unwrap()
-                    .insert_tech(earlier.kind);
+                    .techs
+                    .insert(earlier.kind.index());
                 ages::record(w, A, Moment::Technology(industrial.era));
                 let ship = moment(pair, t, "MOMENT_UNIT_CREATED_FIRST_DOMAIN_SEA");
                 let unit = r

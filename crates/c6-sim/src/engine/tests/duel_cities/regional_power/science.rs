@@ -22,15 +22,15 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
     ] {
         w.add_city_building(home, k);
     }
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_gold(100000);
     p.set_current_tech(Some(c6_core::TechKind::Rocketry));
     p.space.space_stage = 3;
     p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
     for k in [ProjectKind::Exoplanet, ProjectKind::TerrestrialLaser] {
-        p.insert_tech(r.project(k).prereq_tech.unwrap());
+        p.techs.insert(r.project(k).prereq_tech.unwrap().index());
     }
-    drop(p);
+
     visibility::refresh_all(&mut w);
     for (k, fuel, opening, after, demand, missing) in [
         (ProjectKind::Exoplanet, 2, 0, 1, 5, 0),

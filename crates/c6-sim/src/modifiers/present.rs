@@ -132,7 +132,7 @@ mod tests {
                 u.promotions
                     .insert(nth(&all.promotions, step * 2).kind.index());
             });
-            let mut p = w.player_mut(owner).unwrap();
+            let p = w.player_mut(owner).unwrap();
             *p.active_policies_mut() = vec![
                 nth(&all.policies, step).kind,
                 nth(&all.policies, step * 3).kind,

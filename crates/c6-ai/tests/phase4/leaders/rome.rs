@@ -7,7 +7,7 @@ use c6_sim::state::ProductionItem;
 fn setup(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Trajan)).unwrap();
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.leader = Some(Leader::Trajan);
     p.unique_units
         .insert(leader.unit(UnitKind::Swordsman).index());
@@ -202,7 +202,10 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
                 plot: plot(4),
             };
             assert!(economy::can_produce(r, w.state(), city, site(bath)).is_err());
-            w.player_mut(A).unwrap().insert_tech(TechKind::Engineering);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Engineering.index());
             assert!(
                 economy::can_produce(r, w.state(), city, site(DistrictKind::Aqueduct)).is_err()
             );
@@ -250,12 +253,12 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         found(w, A, 2);
         found(w, B, 17);
         let old = spawn(w, A, UnitKind::Warrior, 3);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(26000);
         p.strategic_stock[ResourceKind::Iron.index()] = 10;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::IronWorking);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::IronWorking.index());
         p.strategic_stock[ResourceKind::Iron.index()] = 9;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
         w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 10;
@@ -280,7 +283,8 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(TechKind::Apprenticeship);
+        .techs
+        .insert(TechKind::Apprenticeship.index());
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let fort = r

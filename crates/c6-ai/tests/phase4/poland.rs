@@ -19,7 +19,7 @@ fn kind(key: &str) -> UnitKind {
 fn poland(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let l = r.leader(Some(Leader::Jadwiga)).unwrap();
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.leader = Some(l.leader);
     p.unique_units.insert(l.unit(kind("cuirassier")).index());
     p.unique_buildings
@@ -50,7 +50,8 @@ fn chiefdom_exchanges_one_military_slot_for_a_wildcard() {
             found(w, B, 18);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(c6_core::CivicKind::CodeOfLaws);
+                .civics
+                .insert(c6_core::CivicKind::CodeOfLaws.index());
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![PolicyKind::UrbanPlanning, PolicyKind::GodKing],
@@ -79,7 +80,8 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
         let abroad = found(w, B, 16);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Currency);
+            .techs
+            .insert(c6_core::TechKind::Currency.index());
         complete(
             w,
             home,
@@ -109,7 +111,8 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     assert_eq!(diff(domestic, home), Yields::ZERO);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.building(BuildingKind::Bank).prereq_tech.unwrap());
+        .techs
+        .insert(r.building(BuildingKind::Bank).prereq_tech.unwrap().index());
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -214,7 +217,7 @@ fn engineer_fort_at_siege_tactics_claims_land_converts_and_fortifies_the_stack()
             let loss = found(w, B, 9);
             let faith = found_faith(w, A, home);
             w.claim_plot_for_city(loss, plot(5));
-            w.player_mut(A).unwrap().insert_tech(tech);
+            w.player_mut(A).unwrap().techs.insert(tech.index());
             (
                 home,
                 loss,
@@ -250,9 +253,9 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
         poland(w);
         let city = found(w, A, 3);
         found(w, B, 18);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
-        p.insert_civic(r.unit(k).prereq_civic.unwrap());
+        p.civics.insert(r.unit(k).prereq_civic.unwrap().index());
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 10;
         (city, spawn(w, A, UnitKind::Knight, 3))
     });
@@ -470,9 +473,12 @@ fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged
         poland(w);
         found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A)
-            .unwrap()
-            .insert_tech(r.improvement(ImprovementKind::Fort).prereq_tech.unwrap());
+        w.player_mut(A).unwrap().techs.insert(
+            r.improvement(ImprovementKind::Fort)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         (
             spawn(w, A, UnitKind::MilitaryEngineer, 6),
             spawn(w, A, UnitKind::Warrior, 5),

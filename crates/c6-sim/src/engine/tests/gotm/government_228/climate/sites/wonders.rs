@@ -57,12 +57,13 @@ fn gotm_228_philadelphia_wonders() {
     for q in [2493, 2661, 2577, 2660, 2580] {
         w.transfer_territory(city, PlotId::new(q));
     }
-    let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(TechKind::Irrigation);
-    p.insert_tech(TechKind::BronzeWorking);
-    p.insert_tech(TechKind::Machinery);
-    p.insert_civic(r.building(arena).prereq_civic.unwrap());
-    p.insert_civic(amphitheater.prereq_civic.unwrap());
+    let p = w.player_mut(A).unwrap();
+    p.techs.insert(TechKind::Irrigation.index());
+    p.techs.insert(TechKind::BronzeWorking.index());
+    p.techs.insert(TechKind::Machinery.index());
+    p.civics
+        .insert(r.building(arena).prereq_civic.unwrap().index());
+    p.civics.insert(amphitheater.prereq_civic.unwrap().index());
     p.era = Era::Renaissance;
     w.set_world_era(Era::Medieval);
     let district = |w: &mut WorldMut<'_>, kind, q| {

@@ -124,7 +124,7 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
                 &crate::modifiers::EvalContext::for_player(owner),
             );
             if bonus > 0
-                && let Some(mut p) = w.player_mut(owner)
+                && let Some(p) = w.player_mut(owner)
             {
                 p.trade_capacity = p.trade_capacity.saturating_add(bonus as u8);
             }

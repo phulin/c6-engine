@@ -58,11 +58,11 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     w.place_meteor(site);
     w.set_turn(165);
     let city = crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, center, String::new());
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_gold(500_000);
     for d in &r.civics {
         if d.unlocks_formation.is_some() {
-            p.insert_civic(d.kind);
+            p.civics.insert(d.kind.index());
         }
     }
     let mut knights = [UnitId::NONE; 2];
@@ -76,7 +76,8 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     for key in ["cuirassier", "tank"] {
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.unit(kind(key)).prereq_tech.unwrap());
+            .techs
+            .insert(r.unit(kind(key)).prereq_tech.unwrap().index());
     }
     let trigger = crate::world::spawn_unit(&mut w, A, kind("gaul_gaesatae"), site, None);
     let before = w.state().players().get(A).unwrap().ages.era_score;

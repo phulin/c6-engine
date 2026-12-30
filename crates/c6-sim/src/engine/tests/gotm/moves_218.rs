@@ -27,7 +27,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
         "steam_power",
     ] {
         let tech = r.techs.iter().find(|d| d.key == name).unwrap().kind;
-        w.player_mut(actor).unwrap().insert_tech(tech);
+        w.player_mut(actor).unwrap().techs.insert(tech.index());
     }
     for (owner, at) in [(actor, 3733), (PlayerId::new(1), 2482)] {
         crate::lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, p(at), String::new());

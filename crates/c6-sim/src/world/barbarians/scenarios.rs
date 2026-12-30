@@ -662,7 +662,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     let dead = add(PlayerKind::Major);
     let minor = add(PlayerKind::CityState);
     let free = add(PlayerKind::FreeCities);
-    w.player_mut(dead).unwrap().set_alive(false);
+    w.set_alive(dead, false);
     for id in [major, dead, minor, free, BARB] {
         w.update_player_sight(id, |p, _, _| {
             p.visible.clear();

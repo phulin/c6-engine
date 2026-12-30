@@ -118,7 +118,8 @@ fn gotm_227_launch_history_and_expedition_distance() {
         w.set_turn(first);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.project(kind).prereq_tech.unwrap());
+            .techs
+            .insert(r.project(kind).prereq_tech.unwrap().index());
         order(&mut w, capital, Project(kind));
         // Supply one point at first investment and the remaining cost on
         // completion. The save does not split credits between these dates.
@@ -160,7 +161,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             // Supply one Culture remaining to isolate completion ordering.
             let race = civic("space_race");
             let price = crate::progression::civic_cost(w.state(), r.civic(race));
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_current_civic(Some(race));
             p.set_civic_progress_precise(
                 race.index(),
@@ -216,10 +217,11 @@ fn gotm_227_launch_history_and_expedition_distance() {
         hosts.push((center, id));
     }
     let mut launches = pair["lasers"].as_array().unwrap().iter();
-    w.player_mut(A).unwrap().insert_tech(
+    w.player_mut(A).unwrap().techs.insert(
         r.project(ProjectKind::TerrestrialLaser)
             .prereq_tech
-            .unwrap(),
+            .unwrap()
+            .index(),
     );
     w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 30;
     for turn in 213..=221usize {
@@ -352,7 +354,8 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
             }).unwrap();
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(def.prereq_tech.unwrap());
+                .techs
+                .insert(def.prereq_tech.unwrap().index());
             let item = Project(def.kind);
             economy::can_produce(r, w.state(), id, item).unwrap();
             economy::complete_item(w, id, item);
@@ -471,7 +474,7 @@ fn gotm_227_project_rates_and_fair() {
         }
     }
     w.set_turn(221);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_government(
         r.governments
             .iter()
@@ -480,17 +483,17 @@ fn gotm_227_project_rates_and_fair() {
             .kind,
     );
     let future = r.techs.iter().find(|d| d.repeatable).unwrap().kind;
-    p.insert_tech(future);
+    p.techs.insert(future.index());
     for t in r
         .techs
         .iter()
         .filter(|d| d.kind != future)
         .take(num(&pair["turns"][220]["techs"]) as usize - 1)
     {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
     assert_eq!(pair["future_tech"], serde_json::json!([9778, 9840]));
-    p.repeat_tech();
+    p.repeated_techs += 1;
     governors::restore(&pair, &mut w, &cities);
     // Supply two removals before 3131 has its Seaport. Earlier card
     // changes and site availability are not in the closing registry.

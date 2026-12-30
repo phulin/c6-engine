@@ -55,9 +55,9 @@ fn veteran(w: &mut WorldMut<'_>, unit: UnitId, promotions: [&str; 2]) {
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
-    let mut p = w.player_mut(A).unwrap();
-    p.insert_civic(CivicKind::Nationalism);
-    p.insert_civic(CivicKind::Mobilization);
+    let p = w.player_mut(A).unwrap();
+    p.civics.insert(CivicKind::Nationalism.index());
+    p.civics.insert(CivicKind::Mobilization.index());
 }
 
 fn sea(s: &GameState) -> (PlotId, PlotId) {

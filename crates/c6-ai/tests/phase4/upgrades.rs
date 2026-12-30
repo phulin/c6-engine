@@ -72,9 +72,9 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                         tunnel: false,
                     }],
                 );
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.set_gold(50000);
-                p.insert_tech(TechKind::IronWorking);
+                p.techs.insert(TechKind::IronWorking.index());
                 p.strategic_stock[ResourceKind::Iron.index()] = 20;
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
@@ -129,9 +129,9 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
         // Upgrade tests the deployed plot for friendly territory.
         w.patrol(plane, Some(plot(4)));
         let next = r.unit(UnitKind::Fighter);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(100000);
-        p.insert_tech(next.prereq_tech.unwrap());
+        p.techs.insert(next.prereq_tech.unwrap().index());
         p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
         (home, plane)
     });
@@ -161,9 +161,9 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
         let (mut game, old) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 17);
-            let mut player = w.player_mut(A).unwrap();
+            let player = w.player_mut(A).unwrap();
             player.set_gold(50000);
-            player.insert_tech(TechKind::IronWorking);
+            player.techs.insert(TechKind::IronWorking.index());
             player.strategic_stock[ResourceKind::Iron.index()] = 20;
             let unit = spawn(w, A, UnitKind::Warrior, 3);
             w.edit_unit(unit, |u| {

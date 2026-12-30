@@ -18,7 +18,7 @@ pub(super) fn favor(w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
         c6_rules::Channel::EmergencyFavorPercent,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.change_diplomatic_favor(base * (100 + bonus) / 100);
 }
 
@@ -67,7 +67,7 @@ pub(super) fn grant(w: &mut WorldMut<'_>, event: &Competition) {
             _ => 0,
         };
         favor(w, actor, base);
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         let b = &mut p.competition_rewards;
         match event.kind {
             SpaceStation => {

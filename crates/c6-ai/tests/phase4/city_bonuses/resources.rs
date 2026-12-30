@@ -45,7 +45,10 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
         w.set_resource(plot(10), iron);
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 0);
-        w.player_mut(A).unwrap().insert_revealed_resource(iron);
+        w.player_mut(A)
+            .unwrap()
+            .revealed_resources
+            .insert(iron.index());
         economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), deposit + 2);
         w.set_improvement(plot(10), ImprovementKind::Mine);
@@ -141,7 +144,8 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
             w.set_met(id, C);
             w.player_mut(id)
                 .unwrap()
-                .insert_revealed_resource(ResourceKind::Iron);
+                .revealed_resources
+                .insert(ResourceKind::Iron.index());
         }
         w.add_envoys(B, C, 3);
         w.set_resource(plot(12), ResourceKind::Diamonds);
@@ -203,7 +207,8 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
         }
         w.player_mut(A)
             .unwrap()
-            .insert_revealed_resource(ResourceKind::Iron);
+            .revealed_resources
+            .insert(ResourceKind::Iron.index());
         w.player_mut(C).unwrap().strategic_stock[ResourceKind::Iron.index()] = 7;
         w.set_resource(plot(12), ResourceKind::Iron);
     });
@@ -243,16 +248,14 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
     s.world_mut(&mut context)
         .player_mut(A)
         .unwrap()
-        .insert_revealed_resource(ResourceKind::Iron);
+        .revealed_resources
+        .insert(ResourceKind::Iron.index());
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
         ResourceKind::Iron
     );
     context.clear_reports();
-    s.world_mut(&mut context)
-        .player_mut(A)
-        .unwrap()
-        .set_alive(false);
+    s.world_mut(&mut context).set_alive(A, false);
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
         ResourceKind::NONE
@@ -274,7 +277,8 @@ fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
         w.add_envoys(B, C, 3);
         w.player_mut(B)
             .unwrap()
-            .insert_revealed_resource(ResourceKind::Iron);
+            .revealed_resources
+            .insert(ResourceKind::Iron.index());
         w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =

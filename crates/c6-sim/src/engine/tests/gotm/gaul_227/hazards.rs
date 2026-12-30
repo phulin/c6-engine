@@ -331,7 +331,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         see(&mut w, owner, left);
         see(&mut w, owner, cone);
     }
-    w.player_mut(dead).unwrap().set_alive(false);
+    w.set_alive(dead, false);
     see(&mut w, b, right);
     see(&mut w, a, cone);
     w.set_feature(cone, Feature::Volcano);

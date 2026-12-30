@@ -115,8 +115,8 @@ fn gotm_228_railroad_endpoints() {
         let id = w.state().city_at_plot(at).unwrap().0;
         w.edit_city(id, |c| c.name = name.as_str().unwrap().into());
     }
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(c6_core::TechKind::SteamPower);
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(c6_core::TechKind::SteamPower.index());
     for k in [ResourceKind::Iron, ResourceKind::Coal] {
         p.strategic_stock[k.index()] = 1;
     }

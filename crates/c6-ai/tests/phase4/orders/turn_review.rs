@@ -81,7 +81,7 @@ fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_revi
             found(w, B, 20);
             found(w, C, 9);
             found(w, PlayerId::new(3), 15);
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_governor_titles(1);
             p.set_envoys_available(1);
             p.faith = 2500;

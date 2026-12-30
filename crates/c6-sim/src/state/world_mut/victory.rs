@@ -16,7 +16,7 @@ impl WorldMut<'_> {
         if !self.state.players().get(id).is_some_and(|p| p.alive) {
             return;
         }
-        self.player_mut(id).unwrap().set_alive(false);
+        self.set_alive(id, false);
         if self.runtime.is_live() {
             crate::visibility::refresh_all(self);
         }
@@ -32,7 +32,6 @@ impl WorldMut<'_> {
             self.state.victory_order.sole_survivor = survivor;
         }
         self.runtime.output.eliminated = true;
-
     }
 
     pub fn revive(&mut self, id: PlayerId) {
@@ -43,7 +42,7 @@ impl WorldMut<'_> {
         // Player::Processor::SetPlayerRevived completes this seat's turn.
         self.state.revived_this_turn.insert(id.index());
 
-        self.player_mut(id).unwrap().set_alive(true);
+        self.set_alive(id, true);
         if self.runtime.is_live() {
             crate::visibility::refresh_all(self);
         }

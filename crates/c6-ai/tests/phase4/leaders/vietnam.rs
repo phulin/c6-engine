@@ -10,7 +10,7 @@ use c6_sim::{
 fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let r = stock_rules();
     let leader = Leader::LadyTrieu;
-    let mut p = w.player_mut(seat).unwrap();
+    let p = w.player_mut(seat).unwrap();
     p.leader = Some(leader);
     p.unique_units.insert(
         r.leader(Some(leader))
@@ -80,13 +80,13 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         w.claim_plot_for_city(city, plot);
         w.set_feature(plot, Feature::Woods);
         let def = r.district(kind);
-        let mut p = w.player_mut(C).unwrap();
-        p.insert_tech(TechKind::Mining);
+        let p = w.player_mut(C).unwrap();
+        p.techs.insert(TechKind::Mining.index());
         if let Some(t) = def.prereq_tech {
-            p.insert_tech(t);
+            p.techs.insert(t.index());
         }
         if let Some(c) = def.prereq_civic {
-            p.insert_civic(c);
+            p.civics.insert(c.index());
         }
         let item = District { kind, plot };
         economy::can_produce(r, w.state(), city, item).unwrap();
@@ -219,12 +219,14 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
         assert!(!can(w));
         w.player_mut(A)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::MedievalFaires);
+            .civics
+            .insert(c6_core::CivicKind::MedievalFaires.index());
         assert!(can(w));
         assert_eq!(old(w), before + 1);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(r.forest_planting.unwrap());
+            .civics
+            .insert(r.forest_planting.unwrap().index());
         assert_eq!(old(w), before + 1);
     });
 }
@@ -238,7 +240,8 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         found(w, B, 18);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
         w.set_feature(plot(4), Feature::Woods);
         finish(
             w,
@@ -269,7 +272,10 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         );
         let tourism = |w: &WorldMut<'_>| city_tourism_per_turn(r, w.state(), city).unwrap();
         let before = tourism(w);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Flight.index());
         assert_eq!(tourism(w), before + 2);
         let adjacent = w.state().board().district(plot(4)).unwrap();
         w.edit_district(adjacent, |d| d.pillaged = true);
@@ -348,7 +354,8 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         w.set_war(A, B, true);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(def.prereq_tech.unwrap());
+            .techs
+            .insert(def.prereq_tech.unwrap().index());
         economy::can_produce(r, w.state(), city, ProductionItem::Unit(voi)).unwrap();
         assert!(
             economy::can_produce(

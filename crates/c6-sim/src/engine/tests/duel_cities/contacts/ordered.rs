@@ -394,9 +394,7 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
     // is the only remaining Ancient target, including on the cold path.
     for c in &r.civics {
         if c.era == c6_rules::Era::Ancient && c.has_boost && c.kind != CivicKind::ForeignTrade {
-            w.player_mut(ROME)
-                .unwrap()
-                .trigger_boost(c6_rules::boosts::Reward::Inspiration(c.kind));
+            w.trigger_boost(ROME, c6_rules::boosts::Reward::Inspiration(c.kind));
         }
     }
     assert!(

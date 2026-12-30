@@ -26,11 +26,11 @@ fn building(key: &str) -> c6_core::BuildingKind {
 }
 fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
     let r = stock_rules();
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_government(if legacy { GovernmentKind::Chiefdom } else { g });
     p.active_policies_mut().clear();
     if legacy {
-        p.insert_government_legacy(g);
+        p.government_legacies.insert(g.index());
         let policy = r
             .policies
             .iter()
@@ -80,10 +80,10 @@ fn all_legacy_cards_unlock_only_outside_their_own_government() {
                 continue;
             };
             count += 1;
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             let allowed = |p: &Player| policy_available(p, c6_rules::Era::Atomic, def);
             assert!(!allowed(&p));
-            p.insert_government_legacy(g);
+            p.government_legacies.insert(g.index());
             assert!(allowed(&p));
             p.set_government(g);
             assert!(!allowed(&p));
@@ -320,7 +320,8 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         let id = w.state().board().district(plot(4)).unwrap();
         w.player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::AnimalHusbandry);
+            .techs
+            .insert(TechKind::AnimalHusbandry.index());
         let field = w
             .state()
             .board()
@@ -415,9 +416,9 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 found(w, B, 18);
                 w.set_terrain(plot(3), Terrain::Desert, false);
                 regime(w, g, legacy);
-                let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(TechKind::Masonry);
-                p.insert_tech(TechKind::Writing);
+                let p = w.player_mut(A).unwrap();
+                p.techs.insert(TechKind::Masonry.index());
+                p.techs.insert(TechKind::Writing.index());
                 p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
                 city
             });

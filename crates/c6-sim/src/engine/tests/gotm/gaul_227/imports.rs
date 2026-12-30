@@ -379,7 +379,7 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
     for key in ["TOTALWARSDECLARED", "TOTALWARSAGAINSTPLAYER"] {
         assert!(pair["graphs"][key].as_array().unwrap().is_empty());
     }
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_government(
         r.governments
             .iter()
@@ -746,17 +746,21 @@ fn strategic_accounts(
     for &(k, _) in &kinds {
         w.player_mut(A)
             .unwrap()
-            .insert_tech(r.resource(k).reveal_tech.unwrap());
+            .techs
+            .insert(r.resource(k).reveal_tech.unwrap().index());
     }
     // Seat 15 has no patron. Supply its own Horse reveal.
-    w.player_mut(PlayerId::new(15))
-        .unwrap()
-        .insert_tech(r.resource(ResourceKind::Horses).reveal_tech.unwrap());
+    w.player_mut(PlayerId::new(15)).unwrap().techs.insert(
+        r.resource(ResourceKind::Horses)
+            .reveal_tech
+            .unwrap()
+            .index(),
+    );
     for seat in 8..20 {
         let minor = PlayerId::new(seat);
         let row = &records[seat.to_string()];
         for (k, key) in &kinds {
-            let mut player = w.player_mut(minor).unwrap();
+            let player = w.player_mut(minor).unwrap();
             player.strategic_stock[k.index()] = num(&row[key][0]) as i32;
             player.change_reserved_resource(*k, num(&row[key][2]) as i32);
         }

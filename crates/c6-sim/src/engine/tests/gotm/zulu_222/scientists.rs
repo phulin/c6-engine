@@ -170,8 +170,8 @@ fn gotm_222_building_changes_after_slot_restoration() {
     let card = |key| r.policies.iter().find(|d| d.key == key).unwrap();
     let attach = |w: &mut WorldMut<'_>, key| {
         let d = card(key);
-        let mut p = w.player_mut(a).unwrap();
-        p.insert_civic(d.prereq_civic.unwrap());
+        let p = w.player_mut(a).unwrap();
+        p.civics.insert(d.prereq_civic.unwrap().index());
         p.active_policies_mut().push(d.kind);
         economy::building_policies::attach(w, a, d.kind);
     };

@@ -253,7 +253,6 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
                 assert_eq!(replay.execute(actor, command).unwrap(), report);
                 assert_eq!(sim.state(), replay.state());
                 if sim.state().congress().agenda.is_empty() {
-                    let events = report.events;
                 } else {
                     assert!(sim.state().victory().is_none());
                 }

@@ -266,23 +266,25 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
         a.sea_generated = true;
     };
     for seat in 0..3 {
-        let mut p = w.player_mut(PlayerId::new(seat)).unwrap();
+        let p = w.player_mut(PlayerId::new(seat)).unwrap();
         for n in clans[4].as_array().unwrap() {
-            p.insert_tech(
+            p.techs.insert(
                 r.techs
                     .iter()
                     .find(|t| n == t.collection_index)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
         for n in survey["civics"].as_array().unwrap() {
-            p.insert_civic(
+            p.civics.insert(
                 r.civics
                     .iter()
                     .find(|c| n == c.collection_index)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
     }

@@ -30,7 +30,8 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             found(w, B, 18);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(policy.prereq_civic.unwrap());
+                .civics
+                .insert(policy.prereq_civic.unwrap().index());
             if farm {
                 w.set_improvement(plot(3), c6_core::ImprovementKind::Farm);
                 if damaged {

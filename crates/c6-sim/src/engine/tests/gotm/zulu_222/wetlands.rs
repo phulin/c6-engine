@@ -61,7 +61,7 @@ fn gotm_222_chichen_itza_first_job() {
             );
         }
         if let Some(k) = d.reveal_tech {
-            w.player_mut(a).unwrap().insert_tech(k);
+            w.player_mut(a).unwrap().techs.insert(k.index());
         }
         w.set_resource(PlotId::new(q), d.kind);
     }
@@ -125,8 +125,8 @@ fn gotm_222_marshes_before_potala() {
     // must already be attached when the Campus is copied.
     for key in ["rationalism", "five_year_plan"] {
         let d = r.policies.iter().find(|d| d.key == key).unwrap();
-        let mut p = w.player_mut(a).unwrap();
-        p.insert_civic(d.prereq_civic.unwrap());
+        let p = w.player_mut(a).unwrap();
+        p.civics.insert(d.prereq_civic.unwrap().index());
         p.active_policies_mut().push(d.kind);
         economy::building_policies::attach(&mut w, a, d.kind);
     }
@@ -314,7 +314,8 @@ fn gotm_222_locked_specialists_and_population_threshold() {
     w.set_resource(PlotId::new(1614), ResourceKind::Iron);
     w.player_mut(a)
         .unwrap()
-        .insert_revealed_resource(ResourceKind::Iron);
+        .revealed_resources
+        .insert(ResourceKind::Iron.index());
     let fascism = r
         .governments
         .iter()
@@ -326,8 +327,8 @@ fn gotm_222_locked_specialists_and_population_threshold() {
         .change_government(fascism, 208, None);
     for key in ["five_year_plan", "rationalism", "military_research"] {
         let d = r.policies.iter().find(|d| d.key == key).unwrap();
-        let mut player = w.player_mut(a).unwrap();
-        player.insert_civic(d.prereq_civic.unwrap());
+        let player = w.player_mut(a).unwrap();
+        player.civics.insert(d.prereq_civic.unwrap().index());
         player.active_policies_mut().push(d.kind);
         economy::building_policies::attach(&mut w, a, d.kind);
     }
@@ -439,7 +440,7 @@ pub(super) fn capital_sites(
         {
             w.set_resource(plot, resource.kind);
             if let Some(k) = resource.reveal_tech {
-                w.player_mut(a).unwrap().insert_tech(k);
+                w.player_mut(a).unwrap().techs.insert(k.index());
             }
         }
         if tile["im"] == "IMPROVEMENT_QUARRY" {

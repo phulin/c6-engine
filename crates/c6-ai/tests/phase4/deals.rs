@@ -21,9 +21,9 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            let mut p = w.player_mut(id).unwrap();
-            p.insert_civic(CivicKind::EarlyEmpire);
-            p.insert_civic(CivicKind::CivilService);
+            let p = w.player_mut(id).unwrap();
+            p.civics.insert(CivicKind::EarlyEmpire.index());
+            p.civics.insert(CivicKind::CivilService.index());
         }
         w.player_mut(A).unwrap().set_gold(10000);
         w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 20;

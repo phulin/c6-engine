@@ -37,10 +37,10 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
         crate::lifecycle::apply_found_city(&mut w, minor, UnitId::NONE, center, String::new());
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, 3);
-        let mut player = w.player_mut(actor).unwrap();
+        let player = w.player_mut(actor).unwrap();
         player.set_gold(500000);
         let impi = r.units.iter().find(|u| u.key == "zulu_impi").unwrap();
-        player.insert_tech(impi.prereq_tech.unwrap());
+        player.techs.insert(impi.prereq_tech.unwrap().index());
         let combined = r
             .techs
             .iter()
@@ -285,7 +285,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         u.movement = MovementPoints::from_whole(2);
         u.movement_start = u.movement;
     });
-    let mut player = w.player_mut(actor).unwrap();
+    let player = w.player_mut(actor).unwrap();
     player.era = Era::Atomic;
     let known = saved["techs"][0]["known"].as_array().unwrap();
     for (index, before, points) in [(31, 2, 3), (39, 3, 5), (49, 5, 6)] {
@@ -295,7 +295,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
             .iter()
             .find(|t| u32::from(t.collection_index) == index)
             .unwrap();
-        player.insert_tech(tech.kind);
+        player.techs.insert(tech.kind.index());
         // Controlled grant sequence, independent of the closing snapshot.
         assert!(!c.state().units().get(id).unwrap().has_moved);
         crate::progression::grant_technology(&mut c, actor, tech.kind);
@@ -572,7 +572,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
             .unwrap()
             .1;
         for civic in unlock {
-            w.player_mut(actor).unwrap().insert_civic(civic);
+            w.player_mut(actor).unwrap().civics.insert(civic.index());
         }
         let kind = w.state().units().get(gun).unwrap().kind;
         let primary = crate::world::spawn_unit(&mut w, actor, kind, PlotId::new(2677), None);
@@ -660,8 +660,8 @@ fn gotm_222_cavalry_replacement_movement() {
     let cavalry = r.units.iter().find(|d| slot["kind"] == d.key).unwrap();
     let courser = r.units.iter().find(|d| d.key == "courser").unwrap();
     let old = crate::world::spawn_unit(&mut w, actor, courser.kind, plot, None);
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(cavalry.prereq_tech.unwrap());
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(cavalry.prereq_tech.unwrap().index());
     p.set_gold(100000);
     let order = economy::actions::prepare_upgrade(r, w.state(), actor, old).unwrap();
     let id = economy::actions::apply_upgrade(&mut w, actor, order);

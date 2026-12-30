@@ -10,7 +10,7 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.leader = Some(leader);
         p.set_human_difficulty(Some(Difficulty::Prince));
         p.set_government(GovernmentKind::ClassicalRepublic);
@@ -120,7 +120,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .kind;
             economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_government(GovernmentKind::Chiefdom);
             *p.active_policies_mut() = ["collectivism", "inspiration"]
                 .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)

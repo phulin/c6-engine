@@ -181,10 +181,10 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             GovernmentKind::Chiefdom,
         ));
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
-        if let Some(mut p) = w.player_mut(p0) {
+        if let Some(p) = w.player_mut(p0) {
             p.set_faith(3000);
             p.set_gold(30_000);
-            p.insert_tech(c6_core::TechKind::IronWorking);
+            p.techs.insert(c6_core::TechKind::IronWorking.index());
             p.strategic_stock[ResourceKind::Iron.index()] = 20;
             p.set_governor_titles(1);
         }
@@ -358,7 +358,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             rules.resources.len(),
             GovernmentKind::Chiefdom,
         ));
-        if let Some(mut p) = w.player_mut(p0) {
+        if let Some(p) = w.player_mut(p0) {
             p.trade_capacity = 1;
             p.set_faith(30_000);
         }

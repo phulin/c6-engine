@@ -334,7 +334,8 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     };
     w.player_mut(A)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Rocketry);
+        .techs
+        .insert(c6_core::TechKind::Rocketry.index());
     let gov = r
         .governments
         .iter()

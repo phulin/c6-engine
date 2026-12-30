@@ -47,8 +47,8 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
     assert_eq!(favor(w.state()) - start, 25);
     // The second military card is in a wildcard. Losing a diplomatic
     // slot should not clear the entire wildcard class.
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_civic(c6_core::CivicKind::Craftsmanship);
+    let p = w.player_mut(actor).unwrap();
+    p.civics.insert(c6_core::CivicKind::Craftsmanship.index());
     p.active_policies_mut()
         .extend([PolicyKind::Discipline, PolicyKind::Agoge]);
     let layout = government::Layout::before(r, w.state(), actor);
@@ -78,7 +78,7 @@ fn gotm_228_policy_positions_and_city_culture() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().clear();
     for card in cards {
@@ -391,7 +391,7 @@ fn gotm_228_studio_power_and_festivals() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().clear();
     for card in cards {
@@ -765,7 +765,7 @@ fn disinformation_credits_operating_broadcast_centers_only() {
             .unwrap()
             .kind;
         let b = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.leader = Some(leader);
         p.active_policies_mut().push(policy);
         let favor = |s: &GameState| s.players().get(actor).unwrap().diplomatic_favor;

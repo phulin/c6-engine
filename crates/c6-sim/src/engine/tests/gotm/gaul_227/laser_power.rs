@@ -55,7 +55,7 @@ fn gotm_227_harvest_lasers_and_power() {
         );
     }
     w.set_turn(218);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_government(
         r.governments
             .iter()
@@ -74,13 +74,14 @@ fn gotm_227_harvest_lasers_and_power() {
     p.set_governor_titles(2);
     let techs = num(&pair["turns"][217]["techs"]) as usize;
     assert_eq!(techs, 73);
-    p.insert_tech(
+    p.techs.insert(
         r.project(ProjectKind::TerrestrialLaser)
             .prereq_tech
-            .unwrap(),
+            .unwrap()
+            .index(),
     );
     for t in r.techs.iter().take(techs - 1) {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
     assert_eq!(progress_percent(r, w.state(), A), 94);
     let launches = pair["lasers"]

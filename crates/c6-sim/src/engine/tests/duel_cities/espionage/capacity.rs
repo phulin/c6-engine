@@ -22,8 +22,8 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
     let r = stock_rules();
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let agency = building("gov_spies");
-    let mut p = w.player_mut(ROME).unwrap();
-    p.insert_civic(CivicKind::StateWorkforce);
+    let p = w.player_mut(ROME).unwrap();
+    p.civics.insert(CivicKind::StateWorkforce.index());
     p.set_government(c6_core::GovernmentKind::Monarchy);
     let s = w.state();
     let p = s.players().get(ROME).unwrap();
@@ -127,7 +127,10 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     let home = capital(w.state(), ROME);
     let other = sovereignty::found(&mut w, ROME);
     let agency = agency(&mut w, other);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Computers);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Computers.index());
     assert_eq!(slots(w.state(), ROME), (1, 2));
     let mut sim = loaded(w.state());
     sim.execute(
@@ -199,11 +202,15 @@ fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slo
     for owner in [CHINA, minor] {
         w.player_mut(owner)
             .unwrap()
-            .insert_tech(TechKind::Computers);
+            .techs
+            .insert(TechKind::Computers.index());
         assert_eq!(slots(w.state(), owner), (0, usize::from(owner == CHINA)));
         for key in ["diplomatic_service", "nationalism", "ideology", "cold_war"] {
             let civic = r.civics.iter().find(|c| c.key == key).unwrap();
-            w.player_mut(owner).unwrap().insert_civic(civic.kind);
+            w.player_mut(owner)
+                .unwrap()
+                .civics
+                .insert(civic.kind.index());
         }
     }
     let sim = loaded(w.state());

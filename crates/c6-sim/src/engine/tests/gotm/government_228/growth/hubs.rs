@@ -227,7 +227,10 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         }
         if turn == 50 {
             w.assign_governor(actor, Pingala, capital);
-            w.player_mut(actor).unwrap().insert_tech(TechKind::Wheel);
+            w.player_mut(actor)
+                .unwrap()
+                .techs
+                .insert(TechKind::Wheel.index());
         } else {
             w.advance_governors(actor);
         }
@@ -241,7 +244,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             _ => None,
         } {
             let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
-            w.player_mut(actor).unwrap().insert_tech(tech);
+            w.player_mut(actor).unwrap().techs.insert(tech.index());
         }
         // Supply individual locks only where the automatic jobs diverge.
         if let Some((id, q)) = match turn {
@@ -265,7 +268,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         if turn == 76 {
             economy::citizens::lock(&mut w, third, PlotId::new(2988), 0);
             economy::citizens::lock(&mut w, third, PlotId::new(2737), 1);
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             // T76 enactments. The rest of the loadout remains uncertain.
             p.active_policies_mut()
                 .retain(|&k| r.policy(k).key != "diplomatic_league");
@@ -922,12 +925,13 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     w.set_improvement(plot, ImprovementKind::Plantation);
     w.player_mut(actor)
         .unwrap()
-        .insert_tech(TechKind::Irrigation);
+        .techs
+        .insert(TechKind::Irrigation.index());
     economy::allocate_luxuries(&mut w, actor);
     economy::citizens::lock(&mut w, city, plot, 1);
     w.edit_city(city, |c| c.food_stored = 1350);
     let civic = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_current_civic(Some(civic));
     p.set_culture_overflow(100000);
     assert_eq!(economy::city_housing(r, w.state(), city), 2);

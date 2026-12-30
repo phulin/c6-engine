@@ -33,7 +33,8 @@ fn fixture(owner: PlayerId) -> (Simulator, CityId, [PlotId; 3]) {
     w.set_active_player(owner);
     w.player_mut(owner)
         .unwrap()
-        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
+        .techs
+        .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index());
     for &q in &sites {
         w.set_terrain(q, Terrain::Desert, false);
         w.set_feature(q, Feature::None);
@@ -73,7 +74,8 @@ fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
     w.set_resource(b, ResourceKind::Wheat);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Pottery);
+        .techs
+        .insert(c6_core::TechKind::Pottery.index());
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -210,7 +212,8 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
         let mut w = sim.world_mut();
         w.player_mut(ROME)
             .unwrap()
-            .insert_tech(k.prereq_tech.unwrap());
+            .techs
+            .insert(k.prereq_tech.unwrap().index());
         for plot in [a, b] {
             economy::complete_item(
                 &mut w,
@@ -262,10 +265,10 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let other = r.building(k.excludes[0]);
     let (mut sim, city, [a, b, _]) = fixture(ROME);
     let mut w = sim.world_mut();
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_gold(500000);
-    p.insert_tech(k.prereq_tech.unwrap());
-    p.insert_civic(other.prereq_civic.unwrap());
+    p.techs.insert(k.prereq_tech.unwrap().index());
+    p.civics.insert(other.prereq_civic.unwrap().index());
     for plot in [a, b] {
         economy::complete_item(
             &mut w,
@@ -353,9 +356,12 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
     let r = stock_rules();
     let (mut sim, city, [a, _, _]) = fixture(ROME);
     let mut w = sim.world_mut();
-    w.player_mut(ROME)
-        .unwrap()
-        .insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
+    w.player_mut(ROME).unwrap().techs.insert(
+        r.district(DistrictKind::Campus)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     economy::complete_item(
         &mut w,
         city,
@@ -399,7 +405,8 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     capture(&mut w, city, CHINA);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap());
+        .techs
+        .insert(r.wonder(WonderKind::Pyramids).prereq_tech.unwrap().index());
     assert!(w.state().board().wonder_repair_credit(WonderKind::Pyramids));
     let request = Request::Wonder {
         kind: WonderKind::Pyramids,

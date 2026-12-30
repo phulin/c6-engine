@@ -67,7 +67,7 @@ fn gotm_218_opening_through_foreign_trade() {
     w.set_turn(1);
     w.set_active_player(a);
     w.set_treasury_precise(a, 10 * 6400, 0);
-    let mut player = w.player_mut(a).unwrap();
+    let player = w.player_mut(a).unwrap();
     player.set_human_difficulty(Some(Difficulty::Deity));
     player.set_current_tech(Some(TechKind::Pottery));
     player.set_current_civic(Some(CivicKind::CodeOfLaws));
@@ -140,7 +140,7 @@ fn gotm_218_opening_through_foreign_trade() {
             "T{t}"
         );
         economy::treasury::settle_precise(&mut w, a, b.net_precise(), b.unit_disc);
-        let mut owner = w.player_mut(a).unwrap();
+        let owner = w.player_mut(a).unwrap();
         owner.set_faith_precise(owner.faith_precise() + b.total.faith * 25);
         economy::allocate_luxuries(&mut w, a);
         let completed = economy::settle_city_activation(&mut w, city);
@@ -180,7 +180,8 @@ fn gotm_218_opening_through_foreign_trade() {
             35 => {
                 w.player_mut(PlayerId::new(1))
                     .unwrap()
-                    .insert_tech(TechKind::CelestialNavigation);
+                    .techs
+                    .insert(TechKind::CelestialNavigation.index());
                 progression::grant_technology(&mut w, a, TechKind::Mining);
             }
             38 => {
@@ -592,7 +593,8 @@ fn gotm_218_opening_through_foreign_trade() {
             45 => {
                 w.player_mut(PlayerId::new(1))
                     .unwrap()
-                    .insert_civic(CivicKind::PoliticalPhilosophy);
+                    .civics
+                    .insert(CivicKind::PoliticalPhilosophy.index());
                 w.remember_moment(PlayerId::new(1), crate::state::MomentKey::GovernmentTier(1));
             }
             63 => progression::boosts::met(&mut w, a, PlayerId::new(5)),
@@ -630,7 +632,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 );
                 let cards = [PolicyKind::Colonization, PolicyKind::Discipline];
                 progression::government::validate_policies(r, w.state(), a, &cards).unwrap();
-                let mut actor = w.player_mut(a).unwrap();
+                let actor = w.player_mut(a).unwrap();
                 actor.set_current_civic(Some(CivicKind::Craftsmanship));
                 actor.active_policies_mut().clear();
                 actor.active_policies_mut().extend(cards);

@@ -290,7 +290,8 @@ fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
         for id in [A, B] {
             w.player_mut(id)
                 .unwrap()
-                .insert_civic(r.flanking_civic.unwrap());
+                .civics
+                .insert(r.flanking_civic.unwrap().index());
         }
         assert_eq!(scores(w), [x + 4, y + 4]);
         w.edit_unit(flank, |u| u.embarked = true);
@@ -306,7 +307,10 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             if shore {
                 w.set_terrain(plot(4), Terrain::Coast, false);
                 w.edit_unit(unit, |u| u.embarked = true);
-                w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(r.embark_tech.unwrap().index());
             } else {
                 w.set_river(plot(4), c6_core::Direction::East);
             }

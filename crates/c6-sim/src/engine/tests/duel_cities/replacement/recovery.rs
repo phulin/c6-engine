@@ -80,7 +80,8 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
                 .world_mut(&mut context)
                 .player_mut(CHINA)
                 .unwrap()
-                .insert_tech(r.urban_defenses.unwrap().0);
+                .techs
+                .insert(r.urban_defenses.unwrap().0.index());
         }
         let mut sim = ready(branch);
         let mut terms = conquest::peace_terms(sim.state(), ROME, CHINA).unwrap();

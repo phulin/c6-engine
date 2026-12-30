@@ -94,7 +94,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         }
         for key in row["techs"].as_object().unwrap().keys() {
             if !hold(seat, "techs", key) {
-                w.player_mut(id).unwrap().insert_tech(tech(key));
+                w.player_mut(id).unwrap().techs.insert(tech(key).index());
             }
         }
         for key in row["civics"].as_object().unwrap().keys() {
@@ -105,7 +105,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
             if seat >= 8 && (d.envoy_grant > 0 || d.trade_routes > 0) {
                 progression::grant_civic(&mut w, id, d.kind);
             } else {
-                w.player_mut(id).unwrap().insert_civic(d.kind);
+                w.player_mut(id).unwrap().civics.insert(d.kind.index());
             }
         }
     }
@@ -225,8 +225,8 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     // Isolate the saved queues at zero city income, as between tenures.
     // This is a branch, since the final city is still independent.
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(free).unwrap();
-    p.clear_research_reports();
+    let p = w.player_mut(free).unwrap();
+    p.research_reports.clear();
     p.era = Era::Industrial;
     p.set_current_tech(Some(rigging));
     p.set_civic_queue(&[naval, naval]);
@@ -239,7 +239,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         naval.index(),
         i64::from(num(&row["civic_progress_q8"]["CIVIC_NAVAL_TRADITION"])) * TICK,
     );
-    drop(p);
+
     let previous = PlayerId::new(19);
     w.set_active_player(previous);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);

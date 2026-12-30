@@ -12,9 +12,7 @@ fn trigger(sim: &mut Simulator, id: UnitId) {
 #[test]
 fn zhang_grants_only_the_already_triggered_eurekas() {
     let (mut sim, _, gp) = setup("zhang_heng", Some(DistrictRole::Campus), |w, _| {
-        w.player_mut(A)
-            .unwrap()
-            .trigger_boost(c6_rules::boosts::Reward::Eureka(TechKind::Mathematics));
+        w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(TechKind::Mathematics));
     });
     activate(&mut sim, gp);
     let p = sim.state().players().get(A).unwrap();
@@ -69,8 +67,8 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         .unwrap();
     let (mut sim, city, gp) = setup("shah_jahan", None, |w, _| {
         w.set_river(plot(3), c6_core::Direction::East);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(def.prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(def.prereq_tech.unwrap().index());
         p.set_gold(10150);
     });
     let item = ProductionItem::Wonder {

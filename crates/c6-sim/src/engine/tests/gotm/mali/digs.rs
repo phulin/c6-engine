@@ -32,7 +32,10 @@ fn gotm_226_first_mali_excavations() {
     assert_eq!(row["BuildingsBuiltByType"]["BUILDING_MUSEUM_ARTIFACT"], 1);
     assert_eq!(pair["start"]["plots"][3234]["im"], "IMPROVEMENT_GOODY_HUT");
     w.add_city_building(city, def.museum);
-    w.player_mut(MALI).unwrap().insert_civic(def.history);
+    w.player_mut(MALI)
+        .unwrap()
+        .civics
+        .insert(def.history.index());
     let unit = spawn_unit(&mut w, MALI, def.archaeologist, PlotId::new(3234), None);
     archaeology::assign(&mut w, city, def.archaeologist, unit);
     // Supply independent draws 2/5, 1/4 and 2/3 among least-used works.

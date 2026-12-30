@@ -1,6 +1,6 @@
-use c6_core::{UnitKind};
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
+use c6_core::UnitKind;
 use c6_core::{EntityId, PlayerId, RouteTier};
 
 /// The specialized loop must emit identical parent chains, ties and stopping
@@ -25,7 +25,8 @@ fn solo_and_group_loops_agree_on_every_label() {
         let mut w = state.world_mut(&mut context);
         w.player_mut(actor)
             .unwrap()
-            .insert_tech(r.embark_tech.unwrap());
+            .techs
+            .insert(r.embark_tech.unwrap().index());
         if seed % 3 == 0 {
             for i in 0..w.state().board().plot_count() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
@@ -55,7 +56,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                     hazard_sight: None,
                     avoid_hostile: false,
                     avoid: None,
-                    projection:None,
+                    projection: None,
                     nav,
                     geom,
                     commanders: vec![],

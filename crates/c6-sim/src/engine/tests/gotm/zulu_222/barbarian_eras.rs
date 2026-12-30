@@ -83,11 +83,13 @@ fn gotm_222_barbarian_battle_eras() {
         };
         if let Some(era) = next {
             for seat in 1..=3 {
-                let mut p = w.player_mut(PlayerId::new(seat)).unwrap();
+                let p = w.player_mut(PlayerId::new(seat)).unwrap();
                 if era == Era::Medieval {
-                    p.insert_civic(r.civics.iter().find(|d| d.era == era).unwrap().kind);
+                    p.civics
+                        .insert(r.civics.iter().find(|d| d.era == era).unwrap().kind.index());
                 } else {
-                    p.insert_tech(r.techs.iter().find(|d| d.era == era).unwrap().kind);
+                    p.techs
+                        .insert(r.techs.iter().find(|d| d.era == era).unwrap().kind.index());
                 }
             }
         }
@@ -209,7 +211,7 @@ fn gotm_222_clan_dispersals_after_theft() {
                 ]
             );
             for &k in &order[..3] {
-                w.player_mut(actor).unwrap().insert_tech(k);
+                w.player_mut(actor).unwrap().techs.insert(k.index());
             }
             vec![(None, TechKind::Apprenticeship, 14300)]
         };
@@ -217,9 +219,7 @@ fn gotm_222_clan_dispersals_after_theft() {
             let mut branch = s.clone();
             let mut w = branch.world_mut(&mut context);
             if let Some(k) = prior {
-                w.player_mut(actor)
-                    .unwrap()
-                    .trigger_boost(c6_rules::boosts::Reward::Eureka(k));
+                w.trigger_boost(actor, c6_rules::boosts::Reward::Eureka(k));
             }
             w.edit_age(actor, |a| {
                 a.age = Age::Normal;
@@ -229,8 +229,7 @@ fn gotm_222_clan_dispersals_after_theft() {
             assert!(w.state().board().has_camp(site));
             let before = w.state().players().get(actor).unwrap().ages.era_score;
             let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
-            let report = sim
-                .execute(actor, Command::Combat(CombatOrder::DisperseClan { unit }))
+            sim.execute(actor, Command::Combat(CombatOrder::DisperseClan { unit }))
                 .unwrap();
             let guard = sim.state().units().get(unit).unwrap();
             assert!(guard.has_moved && guard.movement.is_zero() && !guard.acted_this_turn);

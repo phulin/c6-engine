@@ -183,7 +183,10 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
     finish(&mut w, DistrictKind::CommercialHub, PlotId::new(39));
     finish(&mut w, DistrictKind::Government, PlotId::new(31));
     let site = PlotId::new(41);
-    w.player_mut(actor).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(actor)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     prime_math(&mut w, actor);
     order(
         &mut w,
@@ -224,7 +227,7 @@ fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
     let r = stock_rules();
     let t = r.tech(TechKind::Mathematics);
     let cost = crate::progression::scaled_research_cost(t.cost, t.era, w.state().world_era());
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_tech_progress_precise(
         TechKind::Mathematics.index(),
         i64::from(cost) * crate::state::income::CENT - crate::state::income::TICK,
@@ -281,9 +284,9 @@ fn rainforest_prices_food_after_the_campus_completes_mathematics() {
         );
     }
     // Two of 77 technologies give 2% progress. Three give 3%.
-    let mut player = w.player_mut(actor).unwrap();
-    player.insert_tech(TechKind::Writing);
-    player.insert_tech(TechKind::BronzeWorking);
+    let player = w.player_mut(actor).unwrap();
+    player.techs.insert(TechKind::Writing.index());
+    player.techs.insert(TechKind::BronzeWorking.index());
     prime_math(&mut w, actor);
     order(
         &mut w,
@@ -416,7 +419,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         "theology",
     ] {
         let civic = r.civics.iter().find(|c| c.key == key).unwrap().kind;
-        w.player_mut(actor).unwrap().insert_civic(civic);
+        w.player_mut(actor).unwrap().civics.insert(civic.index());
     }
     w.set_turn(83);
     let p = w.state().players().get(actor).unwrap();

@@ -131,7 +131,8 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     for owner in [ROME, QIN] {
         w.player_mut(owner)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::CivilService);
+            .civics
+            .insert(c6_core::CivicKind::CivilService.index());
     }
     w.set_met(ROME, QIN);
     w.set_alliance_points(ROME, QIN, 320);

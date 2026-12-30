@@ -15,10 +15,12 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
             found(w, B, 19);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(CivicKind::Nationalism);
+                .civics
+                .insert(CivicKind::Nationalism.index());
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(CivicKind::Mobilization);
+                .civics
+                .insert(CivicKind::Mobilization.index());
             let primary = spawn(w, A, UnitKind::Scout, 6);
             let reinforcement = spawn(w, A, UnitKind::Scout, 5);
             w.edit_unit(primary, |u| u.formation = rank);
@@ -288,9 +290,10 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
             &["charge", "marauding", "armor_piercing", "breakthrough"],
         );
         w.edit_unit(id, |u| u.formation = MilitaryFormation::Corps);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(200_000);
-        p.insert_tech(r.unit(UnitKind::Knight).prereq_tech.unwrap());
+        p.techs
+            .insert(r.unit(UnitKind::Knight).prereq_tech.unwrap().index());
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 60;
         id
     });

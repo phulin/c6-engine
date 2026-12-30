@@ -104,7 +104,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     // Back out exactly one regular deposit from the saved balance.
     // This controls the prior stock, irrespective of earlier projects.
     w.change_person_points_precise(actor, Prophet, (185_686 - 30 * 256) * 25);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.gp_earned[Prophet as usize] = 4000;
     let mut fractions = p.gp_fractions;
     fractions.earned[Prophet as usize] = 25;
@@ -176,7 +176,7 @@ pub(super) fn pyramids(s: &GameState) {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(147);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.era = Era::Modern;
     p.set_current_tech(Some(c6_core::TechKind::Computers));
     p.set_science_overflow(199200);

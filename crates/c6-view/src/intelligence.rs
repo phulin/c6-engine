@@ -326,7 +326,10 @@ fn opening_agenda_requires_contact_and_open_visibility() {
             .iter()
             .any(|m| m.reason.is_none() && m.value == -6)
     );
-    w.player_mut(a).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(a)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     assert_eq!(observe(w.state(), b), Some(OpeningAgenda::Sympathizer));
     assert!(
         score(w.state())
@@ -363,7 +366,10 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     w.set_met(a, b);
     w.edit_age(a, |p| p.age = c6_rules::Age::Heroic);
     w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
-    w.player_mut(a).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(a)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     let observe = |s: &c6_sim::state::GameState| {
         let sim = Simulator::from_snapshot(s.clone());
         let v = PlayerView::from_simulator(&sim, a).unwrap();

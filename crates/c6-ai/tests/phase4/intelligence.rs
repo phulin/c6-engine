@@ -71,7 +71,8 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(TechKind::Printing);
+        .techs
+        .insert(TechKind::Printing.index());
     let mut sim = Simulator::from_snapshot(s);
     assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(1));
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
@@ -100,10 +101,14 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
 fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload() {
     use c6_sim::diplomacy::deals::Order as Deal;
     let mut sim = setup(|w| {
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         w.player_mut(B)
             .unwrap()
-            .insert_civic(CivicKind::DiplomaticService);
+            .civics
+            .insert(CivicKind::DiplomaticService.index());
         w.set_met(A, C);
         w.set_representation(A, B, Representation::Present(Mission::Delegation));
     });
@@ -160,7 +165,10 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
-    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     w.set_representation(A, B, Representation::Present(Mission::Embassy));
     w.edit_spies(A, |spies| {
         let spy = spies[0].as_mut().unwrap();
@@ -240,7 +248,10 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let mut sim = setup(|w| {
         w.set_met(A, C);
         w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         w.set_representation(A, B, Representation::Present(Mission::Embassy));
         let city = found(w, B, 12);
         economy::complete_item(

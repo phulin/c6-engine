@@ -42,8 +42,13 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
         );
         w.add_city_building(home, BuildingKind::Library);
         w.add_city_building(home, BuildingKind::University);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(
+            r.building(BuildingKind::ResearchLab)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         p.strategic_stock[ResourceKind::Coal.index()] = 1;
         (home, near, foreign)
     });
@@ -111,7 +116,7 @@ fn each_recipient_pays_separately_and_the_military_can_exhaust_the_preferred_fue
         for x in [2, 3, 4, 5] {
             spawn(w, A, UnitKind::Infantry, x);
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 2;
         p.strategic_stock[ResourceKind::Oil.index()] = 3;
         (home, near)
@@ -153,11 +158,12 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
     let service = project(|p| p == PlantProject::Recommission(BuildingKind::NuclearPowerPlant));
     let (mut sim, home) = setup(|w, c| {
         station(w, c, 3, BuildingKind::CoalPowerPlant);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(
             r.building(BuildingKind::NuclearPowerPlant)
                 .prereq_tech
-                .unwrap(),
+                .unwrap()
+                .index(),
         );
         p.strategic_stock[ResourceKind::Uranium.index()] = 1;
     });
@@ -258,20 +264,22 @@ fn rome() -> (GameState, CityId) {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     for k in [
         BuildingKind::CoalPowerPlant,
         BuildingKind::Factory,
         BuildingKind::Workshop,
     ] {
-        p.insert_tech(r.building(k).prereq_tech.unwrap());
+        p.techs.insert(r.building(k).prereq_tech.unwrap().index());
     }
-    p.insert_tech(
+    p.techs.insert(
         r.district(DistrictKind::IndustrialZone)
             .prereq_tech
-            .unwrap(),
+            .unwrap()
+            .index(),
     );
-    p.insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+    p.techs
+        .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
     p.set_gold(500000);
     p.set_current_tech(Some(TechKind::Rocketry));
     p.set_current_civic(Some(r.civics.last().unwrap().kind));
@@ -415,14 +423,20 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
         w.add_city_building(c, BuildingKind::University);
         w.set_resource(plot(2), ResourceKind::Coal);
         w.set_resource(plot(8), ResourceKind::Oil);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.competition_rewards.lab_accumulation = 1;
-        p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
+        p.techs.insert(
+            r.building(BuildingKind::ResearchLab)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         for fuel in [ResourceKind::Coal, ResourceKind::Oil] {
-            p.insert_tech(r.resource(fuel).reveal_tech.unwrap());
+            p.techs
+                .insert(r.resource(fuel).reveal_tech.unwrap().index());
         }
         w.edit_city(c, |c| c.production_overflow = 44000);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let city = p.capital;
@@ -475,8 +489,13 @@ fn logistics_after_conversion_keeps_the_host_powered_and_exports_the_first_fuel(
         found(w, B, 17);
         station(w, home, 3, BuildingKind::CoalPowerPlant);
         w.add_city_building(near, BuildingKind::ResearchLab);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(
+            r.building(BuildingKind::OilPowerPlant)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         p.strategic_stock[ResourceKind::Oil.index()] = 1;
         (home, near)
     });

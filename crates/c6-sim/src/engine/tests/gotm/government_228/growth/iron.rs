@@ -24,7 +24,7 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     }
     for key in ["mining", "bronze_working", "writing", "currency", "archery"] {
         let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
-        w.player_mut(actor).unwrap().insert_tech(tech);
+        w.player_mut(actor).unwrap().techs.insert(tech.index());
     }
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.techs.count(), d["turns"][48]["stats"]["TechsAcquired"]);

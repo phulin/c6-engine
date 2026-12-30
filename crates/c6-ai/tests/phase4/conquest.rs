@@ -333,7 +333,7 @@ fn revival(kind: PlayerKind, era: Era, already: bool) -> (Simulator, CityId) {
         found(w, B, 14);
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.player_mut(C).unwrap().set_alive(false);
+        w.set_alive(C, false);
         if already {
             w.player_mut(A).unwrap().revived_players.insert(C.index());
         }

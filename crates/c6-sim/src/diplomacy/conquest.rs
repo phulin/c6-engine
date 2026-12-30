@@ -1,10 +1,10 @@
 //! City-specific XP2 grievances, measured at disposition and replayed on cession.
 use crate::WorldMut;
+use crate::lifecycle::{self, ownership};
 use crate::state::{
     City, GameState, PlayerKind,
     diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
 };
-use crate::lifecycle::{self, ownership};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::Era;
 
@@ -79,7 +79,7 @@ pub(crate) fn capture(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId, raze
         w.player_mut(city_owner).unwrap().city_captured_turn = Some(turn);
     } else {
         for i in 0..w.state().players().slot_count() {
-            if let Some(mut p) = w.player_mut(PlayerId::from_index(i)) {
+            if let Some(p) = w.player_mut(PlayerId::from_index(i)) {
                 p.city_captured_turn = Some(turn);
             }
         }
@@ -220,7 +220,7 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     w.player_mut(actor).unwrap().city_liberated_turn = Some(turn);
     if foreign {
         let revive = !minor && w.state().players().get(recipient).unwrap().cities.len() == 1;
-        let mut liberator = w.player_mut(actor).unwrap();
+        let liberator = w.player_mut(actor).unwrap();
         liberator.change_diplomatic_favor(100);
         if revive && !liberator.revived_players.contains(recipient.index()) {
             liberator.revived_players.insert(recipient.index());
@@ -323,7 +323,6 @@ pub(super) fn settle(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, items: &[Ci
                 exchange(w, id, term.occupier, former_owner);
             }
         }
-
     }
 }
 

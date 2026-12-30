@@ -6,7 +6,7 @@ use c6_sim::state::{ProductionItem, diplomacy::WarCause};
 use c6_sim::{DiplomacyOrder, movement::max_movement};
 
 fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.leader = Some(Leader::Cyrus);
     p.unique_units.insert(immortal().index());
 }
@@ -145,7 +145,8 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .insert_civic(CivicKind::PoliticalPhilosophy);
+            .civics
+            .insert(CivicKind::PoliticalPhilosophy.index());
     }
     assert_eq!(capacity(&state), capacity(&baseline) + 1);
 }
@@ -183,8 +184,8 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         persia(w, A);
         let home = found(w, A, 2);
         found(w, B, 17);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::IronWorking);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::IronWorking.index());
         p.set_gold(100000);
         p.strategic_stock[ResourceKind::Iron.index()] = 10;
         w.set_war(A, B, true);
@@ -251,7 +252,8 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
         }
         w.player_mut(A)
             .unwrap()
-            .insert_civic(CivicKind::EarlyEmpire);
+            .civics
+            .insert(CivicKind::EarlyEmpire.index());
         w.set_terrain(plot(4), Terrain::Plains, true);
         (spawn(w, A, UnitKind::Builder, 4), holy, adjacent)
     });
@@ -277,11 +279,15 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Flight.index());
     assert_eq!(tourism(w.state()), original + 3);
     w.player_mut(A)
         .unwrap()
-        .insert_civic(CivicKind::DiplomaticService);
+        .civics
+        .insert(CivicKind::DiplomaticService.index());
     assert_eq!(tourism(w.state()), original + 4);
     let id = w.state().board().district(holy).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
@@ -304,7 +310,8 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
         assert!(!legal(w));
         w.player_mut(A)
             .unwrap()
-            .insert_civic(CivicKind::EarlyEmpire);
+            .civics
+            .insert(CivicKind::EarlyEmpire.index());
         assert!(legal(w));
         w.player_mut(A).unwrap().leader = None;
         assert!(!legal(w));

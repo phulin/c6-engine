@@ -31,9 +31,9 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(r.forest_planting.unwrap());
-        p.insert_tech(TechKind::Mining);
+        let p = w.player_mut(A).unwrap();
+        p.civics.insert(r.forest_planting.unwrap().index());
+        p.techs.insert(TechKind::Mining.index());
         spawn(w, A, UnitKind::Builder, 4)
     });
     let tile = plot(4);
@@ -97,7 +97,8 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         assert!(!can(w, builder));
         w.player_mut(A)
             .unwrap()
-            .insert_civic(r.forest_planting.unwrap());
+            .civics
+            .insert(r.forest_planting.unwrap().index());
         let outside = spawn(w, A, UnitKind::Builder, 7);
         let center = spawn(w, A, UnitKind::Builder, 3);
         assert!(!can(w, outside));
@@ -135,7 +136,8 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         assert!(can(w, builder));
         w.player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
         assert!(!can(w, builder));
         w.set_resource(tile, ResourceKind::NONE);
         assert!(can(w, builder));
@@ -148,10 +150,10 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
     let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(r.forest_planting.unwrap());
-        p.insert_tech(TechKind::Mining);
-        p.insert_tech(TechKind::Pottery);
+        let p = w.player_mut(A).unwrap();
+        p.civics.insert(r.forest_planting.unwrap().index());
+        p.techs.insert(TechKind::Mining.index());
+        p.techs.insert(TechKind::Pottery.index());
         let farmer = spawn(w, A, UnitKind::Builder, 5);
         let plots = c6_sim::progression::parks::site(w.state(), PlotId::new(101)).unwrap();
         for p in plots {
@@ -223,9 +225,9 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
                 turn: Consumption::default(),
             });
         };
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Mining);
-        p.insert_tech(TechKind::Pottery);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Mining.index());
+        p.techs.insert(TechKind::Pottery.index());
         let wood = spawn(&mut w, A, UnitKind::Builder, 2);
         let wheat = spawn(&mut w, A, UnitKind::Builder, 4);
         w.set_feature(plot(2), Feature::Woods);

@@ -399,9 +399,9 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
         found(w, B, 21);
         w.set_active_player(C);
         {
-            let mut p = w.player_mut(C).unwrap();
-            p.insert_tech(TechKind::AnimalHusbandry);
-            p.insert_tech(TechKind::Mining);
+            let p = w.player_mut(C).unwrap();
+            p.techs.insert(TechKind::AnimalHusbandry.index());
+            p.techs.insert(TechKind::Mining.index());
             p.set_current_tech(Some(TechKind::Pottery));
         }
         [4, 13].map(|x| {

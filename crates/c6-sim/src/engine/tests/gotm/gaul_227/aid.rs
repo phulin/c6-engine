@@ -56,7 +56,7 @@ fn gotm_227_simultaneous_aid_awards() {
         for _ in 0..num(&accounts[seat]["aid_projects"]) {
             congress::emergency::project(&mut w, id, 200);
         }
-        let mut p = w.player_mut(id).unwrap();
+        let p = w.player_mut(id).unwrap();
         p.diplomatic_favor = num(&accounts[seat]["balances"][216]) as i32;
         p.record_favor_at_activation();
     }
@@ -72,7 +72,7 @@ fn gotm_227_simultaneous_aid_awards() {
     congress::emergency::settle(&mut w);
     for (seat, id, award) in [(6, canada, 400), (7, other, 50)] {
         let balances = &accounts[seat]["balances"];
-        let mut p = w.player_mut(id).unwrap();
+        let p = w.player_mut(id).unwrap();
         assert_eq!(p.lifetime_favor_received, award);
         // Supply the previous interval's other income.
         let income = signed(&balances[216]) - signed(&balances[215]);
@@ -205,7 +205,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
     let resolutions = pair["resolutions"].as_array().unwrap();
     for (j, account) in accounts.iter().enumerate() {
         let id = PlayerId::new(j as u32);
-        let mut p = w.player_mut(id).unwrap();
+        let p = w.player_mut(id).unwrap();
         // Only activation samples are known before the session.
         for turn in 1..=210 {
             p.diplomatic_favor = signed(&account["balances"][turn]);
@@ -248,7 +248,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
         );
     }
     for (j, account) in accounts.iter().enumerate() {
-        let mut p = w.player_mut(PlayerId::new(j as u32)).unwrap();
+        let p = w.player_mut(PlayerId::new(j as u32)).unwrap();
         assert_eq!(
             p.lifetime_favor_received,
             [0, 50, 15, 30, 0, 155, 180, 5][j]

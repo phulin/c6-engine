@@ -24,12 +24,12 @@ fn district(key: &str) -> DistrictKind {
 }
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: WonderKind) {
     let d = stock_rules().wonder(kind);
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
-        p.insert_tech(t);
+        p.techs.insert(t.index());
     }
     if let Some(c) = d.prereq_civic {
-        p.insert_civic(c);
+        p.civics.insert(c.index());
     }
 }
 fn site(kind: WonderKind, x: u32) -> ProductionItem {
@@ -76,10 +76,17 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         w.set_feature(plot(3), Feature::Woods);
         w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w.state(), city, k, 3));
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Mining);
-        p.insert_tech(rules.resource(ResourceKind::Wheat).harvest.unwrap().tech);
-        p.insert_tech(TechKind::Writing);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Mining.index());
+        p.techs.insert(
+            rules
+                .resource(ResourceKind::Wheat)
+                .harvest
+                .unwrap()
+                .tech
+                .index(),
+        );
+        p.techs.insert(TechKind::Writing.index());
         (city, other)
     });
     let item = site(k, 3);
@@ -308,12 +315,13 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_terrain(plot(6), Terrain::Grassland, false);
         w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
-        w.player_mut(A).unwrap().insert_tech(
+        w.player_mut(A).unwrap().techs.insert(
             stock_rules()
                 .resource(ResourceKind::Wheat)
                 .harvest
                 .unwrap()
-                .tech,
+                .tech
+                .index(),
         );
         (home, neighbor, rival)
     });
@@ -466,7 +474,10 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
                 .kind,
         );
         w.set_feature(plot(3), Feature::Woods);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
         assert!(!legal(w.state(), city, k, 3));
         w.player_mut(A).unwrap().religion = Some(ReligionId::new(0));
         assert!(legal(w.state(), city, k, 3));
@@ -728,8 +739,12 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         unlock(w, A, artemis);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
         w.claim_plot_for_city(city, plot(6));
         w.claim_plot_for_city(city, plot(7));
         w.set_improvement(plot(7), ImprovementKind::Camp);

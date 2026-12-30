@@ -117,7 +117,7 @@ fn shared_capital_survey_meets_the_owner_without_stacking_on_existing_tokens() {
             .contains(CAPITAL.index())
     );
     assert!(w.state().quest(A, M).is_some());
-    w.player_mut(B).unwrap().set_alive(false);
+    w.set_alive(B, false);
     progression::boosts::met(&mut w, A, M);
     assert_eq!(w.state().effective_envoys(A, M), 0);
 }
@@ -403,9 +403,7 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
         let mut w = s.world_mut(&mut context);
         for d in &r.techs {
             if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Astrology {
-                w.player_mut(A)
-                    .unwrap()
-                    .trigger_boost(c6_rules::boosts::Reward::Eureka(d.kind));
+                w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(d.kind));
             }
         }
         let origin = PlotId::new(167);

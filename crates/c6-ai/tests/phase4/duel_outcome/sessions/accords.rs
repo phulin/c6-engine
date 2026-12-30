@@ -86,18 +86,24 @@ fn session() -> Simulator {
             // recapture. This infantry also supplies the unit emissions under test.
             spawn_at(&mut w, A, UnitKind::Infantry, plot);
         }
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(1_000_000);
-        p.insert_tech(r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap());
-        p.insert_civic(
+        p.techs.insert(
+            r.building(BuildingKind::OilPowerPlant)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
+        p.civics.insert(
             r.projects
                 .iter()
                 .find(|d| d.recapture.is_some())
                 .unwrap()
                 .prereq_civic
-                .unwrap(),
+                .unwrap()
+                .index(),
         );
         p.strategic_stock[ResourceKind::Coal.index()] = 50;
         p.strategic_stock[ResourceKind::Oil.index()] = 50;
@@ -380,7 +386,8 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
             let builder = spawn(w, A, UnitKind::Builder, 3);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(solar.prereq_tech.unwrap());
+                .techs
+                .insert(solar.prereq_tech.unwrap().index());
             if repair {
                 w.set_improvement(plot(3), solar.kind);
                 w.set_improvement_pillaged(plot(3), true);

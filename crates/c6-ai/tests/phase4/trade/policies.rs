@@ -5,7 +5,7 @@ use c6_sim::state::diplomacy::{Deal, Terms};
 
 fn policies(w: &mut WorldMut<'_>, owner: PlayerId, keys: &[&str]) {
     let rules = stock_rules();
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     for key in keys {
         let kind = rules.policies.iter().find(|c| c.key == *key).unwrap().kind;
         p.active_policies_mut().push(kind);
@@ -108,7 +108,8 @@ fn market_economy_counts_local_resources_visible_to_the_destination() {
             w.set_resource(plot(12), ResourceKind::Silk);
             w.player_mut(if revealed { B } else { A })
                 .unwrap()
-                .insert_tech(c6_core::TechKind::BronzeWorking);
+                .techs
+                .insert(c6_core::TechKind::BronzeWorking.index());
             t
         });
         send(&mut sim, trader, dest);

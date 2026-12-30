@@ -22,9 +22,9 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let home = found(w, A, 3);
             let city = found(w, B, 10);
             w.set_war(A, B, true);
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(c6_core::TechKind::Rocketry);
-            p.insert_tech(unlock.prereq_tech.unwrap());
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(c6_core::TechKind::Rocketry.index());
+            p.techs.insert(unlock.prereq_tech.unwrap().index());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());

@@ -325,16 +325,16 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     }
     let mut agenda = false;
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.era = era;
     for d in &r.techs {
         if d.era < era {
-            p.insert_tech(d.kind);
+            p.techs.insert(d.kind.index());
         }
     }
     for d in &r.civics {
         if d.era < era
-            && p.insert_civic(d.kind)
+            && p.civics.insert(d.kind.index())
             && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
         {
             agenda |= d.grants_random_agenda;

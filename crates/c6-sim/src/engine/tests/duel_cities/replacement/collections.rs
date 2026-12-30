@@ -224,7 +224,8 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     w.edit_works(city, |v| v.reverse());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(c6_core::CivicKind::DiplomaticService);
+        .civics
+        .insert(c6_core::CivicKind::DiplomaticService.index());
     visibility::survey_world(&mut w, ROME);
     economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
     culture::settle_tourism(&mut w, CHINA);

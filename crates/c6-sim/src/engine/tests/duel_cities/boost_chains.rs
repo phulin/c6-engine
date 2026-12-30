@@ -57,7 +57,8 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
         w.set_improvement(plot, ImprovementKind::Mine);
         w.player_mut(owner)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
         assert!(awards(&context, owner).is_empty());
         let mut hidden = s.clone();
         let mut w = s.world_mut(&mut context);
@@ -184,7 +185,7 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
     w.add_city_building(acquired, BuildingKind::WaterMill);
     w.add_city_building(acquired, BuildingKind::AncientWalls);
     w.complete_wonder(wonder.kind, acquired, sites[1]);
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_current_civic(Some(guilds.kind));
     p.set_current_tech(Some(banking));
     p.set_civic_progress_precise(guilds.kind.index(), guild_cost - TICK);
@@ -255,7 +256,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         let cost = price(&s, TechKind::Construction);
         let mut rng = s.rng().gameplay;
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(owner).unwrap();
+        let p = w.player_mut(owner).unwrap();
         for d in &r.techs {
             if d.era == Era::Classical && d.has_boost && d.kind != TechKind::Construction {
                 p.tech_boosts.insert(d.kind.index());
@@ -568,7 +569,7 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for t in r.techs.iter().filter(|t| t.kind != TechKind::Flight) {
-        w.player_mut(ROME).unwrap().insert_tech(t.kind);
+        w.player_mut(ROME).unwrap().techs.insert(t.kind.index());
     }
     crate::economy::complete_item(
         &mut w,

@@ -238,7 +238,7 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             });
             w.edit_district(site, |d| d.hp = 60);
             {
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.set_current_tech(Some(c6_core::TechKind::Rocketry));
                 p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
                 if victor {

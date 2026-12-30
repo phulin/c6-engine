@@ -114,7 +114,7 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     // all earlier technologies and select Refining then Steel after the
     // two free border acquisitions. Steel is just a control.
     for t in r.techs.iter().filter(|t| t.era < Era::Modern) {
-        w.player_mut(owner).unwrap().insert_tech(t.kind);
+        w.player_mut(owner).unwrap().techs.insert(t.kind.index());
     }
     *w.gameplay_rng() = StockRng::from_seed(88);
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
@@ -157,7 +157,7 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     let gap = PlotId::new(1276);
     let engineer = spawn_unit(&mut w, owner, UnitKind::MilitaryEngineer, gap, None);
     let charges = w.state().units().get(engineer).unwrap().charges;
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.strategic_stock[ResourceKind::Iron.index()] = 1;
     p.strategic_stock[ResourceKind::Coal.index()] = 1;
     let before = score(w.state());
@@ -214,12 +214,12 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     // T193 Satellites and T222's first Future tech bracket the player era.
     // Computers supplies a controlled +25% tourism modifier.
     w.set_world_era(Era::Modern);
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.era = Era::Information;
     for tech in r.techs.iter().filter(|t| t.era <= Era::Modern) {
-        p.insert_tech(tech.kind);
+        p.techs.insert(tech.kind.index());
     }
-    p.insert_tech(TechKind::Computers);
+    p.techs.insert(TechKind::Computers.index());
     let kind = r
         .wonders
         .iter()
@@ -334,7 +334,8 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     let ski = ImprovementKind::SkiResort;
     w.player_mut(owner)
         .unwrap()
-        .insert_civic(r.improvement(ski).prereq_civic.unwrap());
+        .civics
+        .insert(r.improvement(ski).prereq_civic.unwrap().index());
     let mut expected = 0;
     for turn in 216..=242 {
         w.set_turn(turn);
@@ -344,7 +345,10 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
         crate::progression::culture::settle_tourism(&mut w, owner);
         if turn == 222 {
             let future = r.techs.iter().find(|t| t.era == Era::Future).unwrap();
-            w.player_mut(owner).unwrap().insert_tech(future.kind);
+            w.player_mut(owner)
+                .unwrap()
+                .techs
+                .insert(future.kind.index());
             crate::progression::activate_era(&mut w, owner);
         }
         if matches!(turn, 230 | 234) {
@@ -405,10 +409,10 @@ fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
     let capital = found(3059);
     let city = found(2708);
     let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
-    let mut pl = w.player_mut(actor).unwrap();
-    pl.insert_tech(resort.prereq_tech.unwrap());
-    pl.insert_tech(TechKind::Computers);
-    pl.insert_civic(r.forest_planting.unwrap());
+    let pl = w.player_mut(actor).unwrap();
+    pl.techs.insert(resort.prereq_tech.unwrap().index());
+    pl.techs.insert(TechKind::Computers.index());
+    pl.civics.insert(r.forest_planting.unwrap().index());
     // Restore the district pair and surviving neighbor on the T215 ring.
     for (site, kind) in [
         (2791, DistrictKind::TheaterSquare),
@@ -534,7 +538,10 @@ fn gotm_226_mali_coast_location_totals() {
             226 => w.set_improvement_pillaged(PlotId::new(2707), true),
             227 => w.player_mut(actor).unwrap().era = Era::Information,
             237 => {
-                w.player_mut(actor).unwrap().insert_civic(environmentalism);
+                w.player_mut(actor)
+                    .unwrap()
+                    .civics
+                    .insert(environmentalism.index());
             }
             240 => {
                 w.player_mut(actor).unwrap().era = Era::Future;
@@ -590,13 +597,20 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     let games = found(1612);
     let city = found(1858);
     w.set_turn(216);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_computer_difficulty(Some(Difficulty::Deity));
     p.era = Era::Information;
     for t in r.techs.iter().filter(|t| t.era <= Era::Information) {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
-    p.insert_civic(r.civics.iter().find(|c| c.key == "feudalism").unwrap().kind);
+    p.civics.insert(
+        r.civics
+            .iter()
+            .find(|c| c.key == "feudalism")
+            .unwrap()
+            .kind
+            .index(),
+    );
     let policy = |key| r.policies.iter().find(|d| d.key == key).unwrap();
     p.set_government(
         r.governments
@@ -607,7 +621,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     );
     let research = policy("military_research");
     for card in [policy("third_alternative"), research] {
-        p.insert_civic(card.prereq_civic.unwrap());
+        p.civics.insert(card.prereq_civic.unwrap().index());
         assert!(crate::progression::policy_available(
             &p,
             Era::Information,
@@ -731,7 +745,8 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 // does not distinguish obsolescence from manual removal.
                 w.player_mut(actor)
                     .unwrap()
-                    .insert_civic(research.obsolete_civic.unwrap());
+                    .civics
+                    .insert(research.obsolete_civic.unwrap().index());
                 assert!(crate::progression::expire_policies(&mut w, actor));
             }
             228 => w.set_improvement(PlotId::new(2028), solar),

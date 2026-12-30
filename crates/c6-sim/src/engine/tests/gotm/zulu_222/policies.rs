@@ -35,7 +35,8 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
     }
     w.player_mut(actor)
         .unwrap()
-        .insert_civic(CivicKind::CodeOfLaws);
+        .civics
+        .insert(CivicKind::CodeOfLaws.index());
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let set =
         |cards: Vec<_>| Command::Progression(ProgressionOrder::SetPolicies { policies: cards });
@@ -60,14 +61,19 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     assert_eq!(p.policies_enacted(), 3);
     assert!(
         p.has_enacted_policy(PolicyKind::UrbanPlanning) && !p.has_policy(PolicyKind::UrbanPlanning)
     );
-    p.insert_civic(r.policy(PolicyKind::Discipline).obsolete_civic.unwrap());
+    p.civics.insert(
+        r.policy(PolicyKind::Discipline)
+            .obsolete_civic
+            .unwrap()
+            .index(),
+    );
     assert!(government::expire_policies(&mut w, actor));
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     assert!(p.has_enacted_policy(PolicyKind::Discipline) && !p.has_policy(PolicyKind::Discipline));
     p.change_government(GovernmentKind::Oligarchy, 2, None);
     // With only Code of Laws and Colonialism supplied, Native Conquest
@@ -149,9 +155,9 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
                 c6_rules::Era::Modern,
             ][usize::from(tier - 1)],
         );
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         let score = p.ages.era_score;
-        p.insert_civic(gov.prereq_civic.unwrap());
+        p.civics.insert(gov.prereq_civic.unwrap().index());
         p.policy_unlocked_this_turn = true;
         government::can_adopt_government(r, w.state(), actor, gov.kind).unwrap();
         government::adopt(w, actor, gov.kind);
@@ -209,12 +215,14 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         };
         r.policies.iter().find(|d| d.key == key).unwrap()
     };
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     assert_eq!(p.government_changed_on, Some(num(&saved["adopted"])));
     assert_eq!(p.governments_used.count(), 4);
     assert_eq!(p.last_governments[3], GovernmentKind::NONE);
-    p.insert_government_legacy(GovernmentKind::ClassicalRepublic);
-    p.insert_government_legacy(GovernmentKind::MerchantRepublic);
+    p.government_legacies
+        .insert(GovernmentKind::ClassicalRepublic.index());
+    p.government_legacies
+        .insert(GovernmentKind::MerchantRepublic.index());
     assert_eq!(
         saved["unlocked"],
         serde_json::json!(["gov_classical_republic", "gov_merchant_republic"])
@@ -237,7 +245,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         }
         let def = policy(&row["key"]);
         if let Some(k) = def.prereq_civic {
-            p.insert_civic(k);
+            p.civics.insert(k.index());
         }
         cards.push(PolicyPlacement {
             policy: def.kind,
@@ -334,7 +342,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     // Compare explicit re-enactment in a separate control. The policy
     // positions alone do not establish those effects after the transfer.
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_policy_slots(&[]);
     p.set_policy_slots(&cards);
     assert_eq!(training(&s), saved_bonus + 128);
@@ -393,8 +401,8 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
         lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(34), String::new());
     let wonder = r.wonders.iter().find(|d| d.key == "alhambra").unwrap().kind;
     w.complete_wonder(wonder, city, PlotId::new(35));
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(actor).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     let survey = r.policies.iter().find(|d| d.key == "survey").unwrap().kind;
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing, survey];
     let layout = government::Layout::before_resolution(r, w.state(), actor);
@@ -504,7 +512,7 @@ pub(super) fn apply_enactments(
             }
             return;
         }
-        let mut player = w.player_mut(actor).unwrap();
+        let player = w.player_mut(actor).unwrap();
         let active = player.active_policies_mut();
         if turn < 50 {
             // Chiefdom has just two slots. Both enactments are present.
@@ -719,7 +727,7 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         GovernmentKind::Chiefdom,
     ));
     lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(14), String::new());
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.change_government(GovernmentKind::ClassicalRepublic, 1, None);
     let serfdom = r.policies.iter().find(|d| d.key == "serfdom").unwrap().kind;
     let card = |index, policy| PolicyPlacement {
@@ -730,7 +738,7 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         policy,
     };
     for k in [serfdom, PolicyKind::UrbanPlanning, PolicyKind::Colonization] {
-        p.insert_civic(r.policy(k).prereq_civic.unwrap());
+        p.civics.insert(r.policy(k).prereq_civic.unwrap().index());
     }
     p.set_policy_slots(&[
         card(0, PolicyKind::UrbanPlanning),

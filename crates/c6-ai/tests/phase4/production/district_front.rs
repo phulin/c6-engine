@@ -19,10 +19,16 @@ fn tail_plan_preserves_locked_work_and_terrain_until_first_activation() {
     let r = stock_rules();
     let p = plot(3);
     let (mut sim, city) = setup(|w, _| {
-        let mut player = w.player_mut(A).unwrap();
-        player.insert_tech(TechKind::Writing);
-        player.insert_tech(TechKind::Mining);
-        player.insert_tech(r.resource(ResourceKind::Wheat).harvest.unwrap().tech);
+        let player = w.player_mut(A).unwrap();
+        player.techs.insert(TechKind::Writing.index());
+        player.techs.insert(TechKind::Mining.index());
+        player.techs.insert(
+            r.resource(ResourceKind::Wheat)
+                .harvest
+                .unwrap()
+                .tech
+                .index(),
+        );
         w.set_resource(p, ResourceKind::Wheat);
         w.set_feature(p, Feature::Woods);
         w.set_improvement(p, ImprovementKind::Farm);
@@ -82,7 +88,10 @@ fn site_can_change_cities_before_activation_but_not_after() {
         let b = found(w, A, 7);
         found(w, B, 17);
         w.claim_plot_for_city(a, p);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
         (a, b)
     });
     let item = District {
@@ -123,9 +132,14 @@ fn site_can_change_cities_before_activation_but_not_after() {
 fn changed_specialty_capacity_drops_the_plan_without_clearing_its_tile() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, _| {
-        let mut player = w.player_mut(A).unwrap();
-        player.insert_tech(TechKind::Writing);
-        player.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
+        let player = w.player_mut(A).unwrap();
+        player.techs.insert(TechKind::Writing.index());
+        player.techs.insert(
+            r.district(DistrictKind::HolySite)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         w.set_improvement(plot(1), ImprovementKind::Farm);
     });
     let first = District {
@@ -162,7 +176,10 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
             let city = found(w, A, 2);
             found(w, B, 11);
             found(w, C, 19);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Writing.index());
             city
         },
     );
@@ -178,7 +195,8 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .insert_tech(TechKind::Mining);
+        .techs
+        .insert(TechKind::Mining.index());
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = v
@@ -230,7 +248,8 @@ fn empire_limit_applies_to_activated_sites_and_their_preview() {
         found(w, B, 17);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(d.prereq_civic.unwrap());
+            .civics
+            .insert(d.prereq_civic.unwrap().index());
         (a, b)
     });
     set(&mut sim, a, Train(UnitKind::Scout));
@@ -268,13 +287,14 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
             c.hp = 1;
             c.population = 4;
         });
-        let mut player = w.player_mut(B).unwrap();
-        player.insert_tech(TechKind::Writing);
-        player.insert_tech(
+        let player = w.player_mut(B).unwrap();
+        player.techs.insert(TechKind::Writing.index());
+        player.techs.insert(
             stock_rules()
                 .district(DistrictKind::HolySite)
                 .prereq_tech
-                .unwrap(),
+                .unwrap()
+                .index(),
         );
         w.set_improvement(plot(9), ImprovementKind::Farm);
         w.set_war(A, B, true);
@@ -324,9 +344,14 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
 fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Writing);
-        p.insert_tech(r.district(DistrictKind::HolySite).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Writing.index());
+        p.techs.insert(
+            r.district(DistrictKind::HolySite)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         w.edit_city(city, |c| {
             c.queue.clear();
             c.population = 3;

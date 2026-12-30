@@ -22,7 +22,7 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
                     fraction: 0,
                 });
             });
-            let mut p = w.player_mut(owner).unwrap();
+            let p = w.player_mut(owner).unwrap();
             p.set_current_tech(Some(c6_core::TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }

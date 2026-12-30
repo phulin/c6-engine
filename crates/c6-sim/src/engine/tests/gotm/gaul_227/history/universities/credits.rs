@@ -80,7 +80,7 @@ pub(super) fn run(
     };
     if t == 109 {
         // Only the counts and the Harbor prerequisite constrain the price.
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         for tech in [
             TechKind::CelestialNavigation,
             TechKind::Astrology,
@@ -88,16 +88,20 @@ pub(super) fn run(
             TechKind::Castles,
             TechKind::Cartography,
         ] {
-            p.insert_tech(tech);
+            p.techs.insert(tech.index());
         }
         for key in ["education", "buttress", "astronomy"] {
-            p.insert_tech(r.techs.iter().find(|d| d.key == key).unwrap().kind);
+            p.techs
+                .insert(r.techs.iter().find(|d| d.key == key).unwrap().kind.index());
         }
         w.edit_city(capital, |c| c.queue.clear());
         start(w, capital, project, 10084);
     }
     if t == 112 {
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
     }
     for (turn, key) in [
         (116, "military_tactics"),
@@ -107,7 +111,8 @@ pub(super) fn run(
         if turn == t {
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.techs.iter().find(|d| d.key == key).unwrap().kind);
+                .techs
+                .insert(r.techs.iter().find(|d| d.key == key).unwrap().kind.index());
         }
     }
     assert_eq!(

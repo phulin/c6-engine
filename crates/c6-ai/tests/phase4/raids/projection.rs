@@ -227,7 +227,8 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
                 for owner in [A, C] {
                     w.player_mut(owner)
                         .unwrap()
-                        .insert_tech(c6_core::TechKind::Shipbuilding);
+                        .techs
+                        .insert(c6_core::TechKind::Shipbuilding.index());
                 }
                 let u = spawn(
                     w,

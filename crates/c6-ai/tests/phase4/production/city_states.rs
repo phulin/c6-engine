@@ -141,9 +141,9 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         let (mut sim, unit) = scenario_at_speed(&[CityState, Major, FreeCities], speed, |w| {
             for (owner, x) in [(A, 3), (B, 12), (C, 20)] {
                 found(w, owner, x);
-                let mut p = w.player_mut(owner).unwrap();
+                let p = w.player_mut(owner).unwrap();
                 p.set_gold(100000);
-                p.insert_tech(c6_core::TechKind::Archery);
+                p.techs.insert(c6_core::TechKind::Archery.index());
             }
             let unit = spawn(w, A, UnitKind::Slinger, 3);
             w.transfer_unit(unit, B);
@@ -207,7 +207,7 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             w.claim_plot_for_city(city, plot(5));
             w.set_terrain(plot(2), Terrain::Coast, false);
             w.edit_city(city, |c| c.queue.clear());
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.city_state = Some(
                 c6_rules::CityState::ALL
                     .into_iter()
@@ -221,10 +221,10 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             {
                 let def = r.district(kind);
                 if let Some(tech) = def.prereq_tech {
-                    p.insert_tech(tech);
+                    p.techs.insert(tech.index());
                 }
                 if let Some(civic) = def.prereq_civic {
-                    p.insert_civic(civic);
+                    p.civics.insert(civic.index());
                 }
             }
             city
@@ -333,8 +333,9 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             );
             let d = w.state().board().district(plot(13)).unwrap();
             w.transfer_city(city, A);
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(r.district(kind).prereq_tech.unwrap());
+            let p = w.player_mut(A).unwrap();
+            p.techs
+                .insert(r.district(kind).prereq_tech.unwrap().index());
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
                 p.unique_districts.insert(kind.index());
@@ -367,9 +368,10 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
             if kind == DistrictKind::Harbor {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.city_state = Some(c6_rules::CityState::Cahokia);
-            p.insert_tech(r.district(kind).prereq_tech.unwrap());
+            p.techs
+                .insert(r.district(kind).prereq_tech.unwrap().index());
             city
         });
         set(

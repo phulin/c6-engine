@@ -77,7 +77,8 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     assert_eq!(modified(r, s, u, 4, false), xp);
     w.player_mut(owner)
         .unwrap()
-        .insert_civic(r.flanking_civic.unwrap());
+        .civics
+        .insert(r.flanking_civic.unwrap().index());
     for (rank, bonus) in [(Single, 0), (Corps, 15), (Army, 22)] {
         w.edit_unit(unit, |u| u.formation = rank);
         let u = w.state().units().get(unit).unwrap();

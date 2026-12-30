@@ -110,11 +110,11 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
                 c.agenda = vec![Issue::WorldIdeology, Issue::DiplomaticVictory];
             }
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.diplomatic_favor = 100;
         p.set_government(GovernmentKind::Autocracy);
-        p.insert_civic(counter.prereq_civic.unwrap());
-        p.insert_civic(c6_core::CivicKind::CodeOfLaws);
+        p.civics.insert(counter.prereq_civic.unwrap().index());
+        p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
         let slot = |index, policy| PolicyPlacement {
             position: PolicyPosition {
                 slot: PolicySlotKind::Wildcard,

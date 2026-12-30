@@ -171,7 +171,8 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         for b in [BuildingKind::WaterMill, BuildingKind::AncientWalls] {
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.building(b).prereq_tech.unwrap());
+                .techs
+                .insert(r.building(b).prereq_tech.unwrap().index());
             assert!(
                 economy::can_produce(r, w.state(), second, ProductionItem::Building(b)).is_ok()
             );

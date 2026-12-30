@@ -13,7 +13,10 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
         ("ada_lovelace", TechKind::Computers),
     ] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
-            w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Writing.index());
             economy::complete_item(
                 w,
                 city,
@@ -125,7 +128,8 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
             w.set_river(plot(3), c6_core::Direction::East);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.wonder(k).prereq_tech.unwrap());
+                .techs
+                .insert(r.wonder(k).prereq_tech.unwrap().index());
         });
         let item = ProductionItem::Wonder {
             kind: k,
@@ -190,7 +194,10 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         }
     }
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, _| {
-        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Rocketry.index());
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -440,8 +447,13 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     use c6_rules::great_people::actions::Legacy;
     let r = stock_rules();
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(
+            r.project(ProjectKind::Exoplanet)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         p.space.space_stage = 3;
         w.retire_person(A, Legacy::RocketEngineering);
         w.edit_city(c, |c| c.production_overflow = 100);

@@ -49,7 +49,7 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut penalties = [0i32; 64];
     let requested = demand;
     {
-        let Some(mut player) = world.player_mut(actor) else {
+        let Some(player) = world.player_mut(actor) else {
             return;
         };
         // XP2 samples requests before capping payments. A unit created
@@ -635,7 +635,7 @@ pub(crate) fn dispatch_with_notices(
         before_conversion,
     } = evaluate(rules, world.state(), player, extraction);
     if !player.power_fuel.is_empty() || !deliveries.is_empty() {
-        let mut p = world.player_mut(actor).unwrap();
+        let p = world.player_mut(actor).unwrap();
         p.power_fuel.clear();
         for d in deliveries.iter().filter(|d| d.units > 0) {
             p.strategic_stock[d.fuel.index()] -= d.units;

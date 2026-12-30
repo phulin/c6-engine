@@ -312,7 +312,7 @@ pub(crate) fn detach_lost_bonuses(world: &mut WorldMut<'_>, pid: PlayerId) {
             .iter()
             .find_map(|&(_, kind)| (!world.state().has_city_state_bonus(pid, kind)).then_some(kind))
     }) {
-        world.player_mut(pid).unwrap().detach_district_bonus(kind);
+        world.detach_district_bonus(pid, kind);
     }
 }
 

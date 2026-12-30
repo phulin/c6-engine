@@ -219,7 +219,6 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
 pub(crate) fn submit(w: &mut WorldMut<'_>, actor: PlayerId, key: EmergencyKey) {
     w.player_mut(actor).unwrap().change_diplomatic_favor(-30);
     w.congress_mut().proposals.push((actor, key));
-
 }
 
 pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
@@ -312,7 +311,6 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
         ballots,
     );
     super::ballots::refund_discussion(w, issue, ballots, passed);
-
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
@@ -436,7 +434,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             hostile::reward(w, key, entrants.clone(), success);
         }
         signal(w, Some(key), &entrants, false);
-
     }
     let s = w.state();
     let mut updates = Vec::new();
@@ -515,7 +512,7 @@ pub(super) fn signal(
     for m in members {
         roster.insert(m.player.index());
         if start {
-            let mut player = w.player_mut(m.player).unwrap();
+            let player = w.player_mut(m.player).unwrap();
             player.emergencies_joined = player.emergencies_joined + 1;
         }
     }
@@ -581,7 +578,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
             && e.score(actor).is_some()
         {
             let target = e.key.target;
-            let mut p = w.player_mut(target).unwrap();
+            let p = w.player_mut(target).unwrap();
             p.gold = p.gold.saturating_add(i64::from(points) * 100);
         }
     }

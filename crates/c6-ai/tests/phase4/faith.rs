@@ -275,7 +275,8 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
         );
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Writing);
+            .techs
+            .insert(c6_core::TechKind::Writing.index());
         w.player_mut(A).unwrap().set_faith(100_000);
         let prophet = spawn(w, A, UnitKind::GreatProphet, 3);
         c6_sim::progression::religion::apply_found_religion(

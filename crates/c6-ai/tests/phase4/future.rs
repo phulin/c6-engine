@@ -116,7 +116,8 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::new(idx as u16));
+            .techs
+            .insert(TechKind::new(idx as u16).index());
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.technology_node(tech), Some(node));
@@ -203,7 +204,8 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         w.set_world_era(Era::Future);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::new(idx as u16));
+            .civics
+            .insert(c6_core::CivicKind::new(idx as u16).index());
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.civic_node(civic), Some(node));
@@ -237,7 +239,7 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         w.state().civic_node(civic).prereqs,
     );
     w.set_world_era(Era::Future);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_techs(prereqs.0);
     p.set_civics(prereqs.1);
     let (favor, titles) = (p.diplomatic_favor, p.governor_titles);
@@ -324,11 +326,14 @@ fn buttress_replaces_the_two_direct_shipbuilding_edges() {
             // The other player has Shipbuilding in place of Buttress.
             for kind in [tech("education"), tech("military_tactics")] {
                 for actor in [A, B] {
-                    w.player_mut(actor).unwrap().insert_tech(kind);
+                    w.player_mut(actor).unwrap().techs.insert(kind.index());
                 }
             }
-            w.player_mut(A).unwrap().insert_tech(buttress);
-            w.player_mut(B).unwrap().insert_tech(TechKind::Shipbuilding);
+            w.player_mut(A).unwrap().techs.insert(buttress.index());
+            w.player_mut(B)
+                .unwrap()
+                .techs
+                .insert(TechKind::Shipbuilding.index());
         });
         for actor in [A, B] {
             let view = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -357,7 +362,7 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         found(w, B, 15);
         for key in ["globalization", "social_media"] {
             let civic = r.civics.iter().find(|d| d.key == key).unwrap().kind;
-            w.player_mut(A).unwrap().insert_civic(civic);
+            w.player_mut(A).unwrap().civics.insert(civic.index());
         }
     });
     let mut state = sim.snapshot();
@@ -389,7 +394,8 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(B)
             .unwrap()
-            .insert_civic(parent.kind);
+            .civics
+            .insert(parent.kind.index());
         let restored = Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         );

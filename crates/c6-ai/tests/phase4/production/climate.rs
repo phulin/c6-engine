@@ -35,12 +35,12 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
                     fraction: 0,
                 })
             });
-            let mut p = w.player_mut(owner).unwrap();
+            let p = w.player_mut(owner).unwrap();
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
         spawn(w, A, UnitKind::Infantry, 4);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Oil.index()] = 2;
         p.strategic_stock[ResourceKind::Coal.index()] = 1;
     });
@@ -79,13 +79,14 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
 fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let r = stock_rules();
     let (sim, _) = setup(|w, city| {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(
             r.techs
                 .iter()
                 .find(|t| t.key == "advanced_power_cells")
                 .unwrap()
-                .kind,
+                .kind
+                .index(),
         );
         p.strategic_stock[ResourceKind::Oil.index()] = 4;
         economy::complete_item(w, city, Train(UnitKind::Infantry));
@@ -124,7 +125,8 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
         industrial(w, city);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(project.prereq_civic.unwrap());
+            .civics
+            .insert(project.prereq_civic.unwrap().index());
     });
     for n in 1..=2 {
         set(&mut sim, city, item);
@@ -165,7 +167,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
@@ -181,9 +183,9 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         .unwrap();
     let kind = barrier.kind;
     let item = Building(kind);
-    let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(barrier.prereq_tech.unwrap());
-    p.insert_tech(TechKind::SteamPower);
+    let p = w.player_mut(A).unwrap();
+    p.techs.insert(barrier.prereq_tech.unwrap().index());
+    p.techs.insert(TechKind::SteamPower.index());
     for resource in [ResourceKind::Iron, ResourceKind::Coal] {
         p.strategic_stock[resource.index()] = 1;
     }

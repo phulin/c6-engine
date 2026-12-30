@@ -404,9 +404,12 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     let host = outpost(&mut w, center, 4);
     let campus = district(&mut w, host, DistrictKind::Campus);
     let plot = w.state().districts().get(campus).unwrap().plot;
-    w.player_mut(CHINA)
-        .unwrap()
-        .insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
+    w.player_mut(CHINA).unwrap().techs.insert(
+        r.district(DistrictKind::Campus)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     w.set_resource(plot, ResourceKind::Silk);
     w.player_mut(CHINA)
         .unwrap()
@@ -519,8 +522,8 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         let next = def(target);
         let mut state = checkpoint(&s);
         let mut w = state.world_mut(&mut context);
-        let mut owner = w.player_mut(CHINA).unwrap();
-        owner.insert_tech(next.prereq_tech.unwrap());
+        let owner = w.player_mut(CHINA).unwrap();
+        owner.techs.insert(next.prereq_tech.unwrap().index());
         owner.set_gold(100000);
         if let Some(k) = next.prereq_resource {
             owner.strategic_stock[k.index()] = cost;
@@ -580,7 +583,8 @@ fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
     w.set_resource(site, ResourceKind::Diamonds);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Mining);
+        .techs
+        .insert(c6_core::TechKind::Mining.index());
     let builder = spawn_unit(&mut w, CHINA, UnitKind::Builder, site, None);
     economy::reconcile_luxury_amenities(&mut w);
     assert_eq!(grants(w.state()), [0]);

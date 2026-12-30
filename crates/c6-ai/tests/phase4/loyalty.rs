@@ -124,7 +124,7 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             found(w, A, 21);
             let city = found(w, B, 10);
             // Neither tree needs a decision after the last city leaves.
-            let mut p = w.player_mut(B).unwrap();
+            let p = w.player_mut(B).unwrap();
             p.set_current_tech(Some(c6_core::TechKind::Mining));
             p.set_current_civic(Some(CivicKind::CodeOfLaws));
             drop(p);
@@ -438,7 +438,10 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         });
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
-        w.player_mut(A).unwrap().insert_civic(CivicKind::new(0));
+        w.player_mut(A)
+            .unwrap()
+            .civics
+            .insert(CivicKind::new(0).index());
         assert_eq!(
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
@@ -575,7 +578,8 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                 if enforce {
                     w.player_mut(C)
                         .unwrap()
-                        .insert_civic(CivicKind::EarlyEmpire);
+                        .civics
+                        .insert(CivicKind::EarlyEmpire.index());
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
                 w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);

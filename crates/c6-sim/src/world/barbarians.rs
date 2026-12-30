@@ -79,7 +79,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
         let mut grants: Vec<_> = added_civics.iter_ones().map(|i| &rules.civics[i]).collect();
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
-            p.insert_civic(grant.kind);
+            p.civics.insert(grant.kind.index());
             crate::progression::civic_grants(&mut p, grant);
         }
     }
@@ -152,7 +152,7 @@ pub(super) fn disperse(
     if unit.is_some() {
         gold = i64::from(world.state().game_speed().adjust(gold as i32));
     }
-    if !clan_clear && let Some(mut p) = world.player_mut(actor) {
+    if !clan_clear && let Some(p) = world.player_mut(actor) {
         p.gold += 100 * gold;
     }
     if major
@@ -245,12 +245,14 @@ mod tests {
         w.edit_unit(unit, |u| u.has_moved = false);
         w.player_mut(major)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::ForeignTrade);
+            .civics
+            .insert(c6_core::CivicKind::ForeignTrade.index());
         share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
         w.player_mut(major)
             .unwrap()
-            .insert_tech(c6_core::TechKind::AnimalHusbandry);
+            .techs
+            .insert(c6_core::TechKind::AnimalHusbandry.index());
         share_research(&mut w, BARB);
         assert!(w.state().units().get(unit).unwrap().has_moved);
         let p = w.state().players().get(BARB).unwrap();
@@ -266,15 +268,15 @@ mod tests {
         let mut state = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let mut major = w.player_mut(PlayerId::new(1)).unwrap();
+        let major = w.player_mut(PlayerId::new(1)).unwrap();
         let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
-        major.insert_tech(seasteads);
+        major.techs.insert(seasteads.index());
         for d in r
             .civics
             .iter()
             .filter(|d| d.victory_points > 0 || d.favor > 0)
         {
-            major.insert_civic(d.kind);
+            major.civics.insert(d.kind.index());
         }
         for _ in 0..2 {
             share_research(&mut w, BARB);
@@ -317,17 +319,17 @@ mod tests {
         let minor = add(PlayerKind::CityState);
         let dead = add(PlayerKind::Major);
         for id in [a, minor, dead] {
-            let mut p = w.player_mut(id).unwrap();
-            p.set_alive(id != dead);
-            p.insert_tech(c6_core::TechKind::Writing);
-            p.insert_civic(c6_core::CivicKind::ForeignTrade);
+            w.set_alive(id, id != dead);
+            let p = w.player_mut(id).unwrap();
+            p.techs.insert(c6_core::TechKind::Writing.index());
+            p.civics.insert(c6_core::CivicKind::ForeignTrade.index());
             p.district_discounts = None;
         }
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert_eq!(p.techs, r.barbarian_research.free_techs);
         assert!(!p.has_civic(c6_core::CivicKind::ForeignTrade));
-        w.player_mut(c).unwrap().set_alive(false);
+        w.set_alive(c, false);
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert!(p.has_tech(c6_core::TechKind::Writing));
@@ -340,7 +342,7 @@ mod tests {
                 .unwrap()
                 .has_tech(c6_core::TechKind::Writing)
         );
-        w.player_mut(c).unwrap().set_alive(true);
+        w.set_alive(c, true);
         let before = state.players().get(barb).unwrap().techs;
         context.clear_reports();
         share_research(&mut state.world_with_rules(r, &mut context), barb);

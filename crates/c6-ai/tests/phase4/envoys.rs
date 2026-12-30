@@ -41,7 +41,7 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
         for city in [a, other, minor_city] {
             w.edit_city(city, |c| c.add_religion_pressure(religion, 500));
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.leader = Some(Leader::Tamar);
         p.set_envoys_available(3);
         p.active_policies_mut().push(
@@ -139,9 +139,10 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
             kind: quarter.kind,
             plot: plot(x),
         };
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(quarter.prereq_tech.unwrap());
-        p.insert_civic(r.building(chancery).prereq_civic.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(quarter.prereq_tech.unwrap().index());
+        p.civics
+            .insert(r.building(chancery).prereq_civic.unwrap().index());
         assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
         let first = w.state().players().get(A).unwrap().envoys_available;
         economy::complete_item(w, home, item(3));
@@ -213,7 +214,7 @@ fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
         // The second city has -10% from amenities, additive with Kilwa.
         assert_eq!(outside, (1100 - 110) * 100 / 256);
         assert_eq!(culture(w, other), (1100 + 55) * 100 / 256);
-        w.player_mut(C).unwrap().set_alive(false);
+        w.set_alive(C, false);
         assert_eq!(culture(w, other), (844 - 84) * 100 / 256);
     });
 }

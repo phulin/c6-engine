@@ -316,9 +316,7 @@ mod tests {
         let reserved = w.state().clan_seats().to_vec();
         assert_eq!(reserved.len(), 47);
         assert!(!reserved.iter().any(|e| active.contains(&e.0)));
-        w.player_mut(PlayerId::new(1))
-            .unwrap()
-            .trigger_boost(Reward::Eureka(c6_core::TechKind::Archery));
+        w.trigger_boost(PlayerId::new(1), Reward::Eureka(c6_core::TechKind::Archery));
         let calls = w.gameplay_rng().call_count();
         run(&mut s, 1);
         let t = &s.tribes()[0];
@@ -383,9 +381,7 @@ mod tests {
         let major = PlayerId::new(1);
         steal(&mut w, BARB, id);
         assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, -1);
-        w.player_mut(major)
-            .unwrap()
-            .trigger_boost(Reward::Eureka(c6_core::TechKind::Masonry));
+        w.trigger_boost(major, Reward::Eureka(c6_core::TechKind::Masonry));
         for _ in 0..2 {
             steal(&mut w, BARB, id);
             let t = &w.state().tribes()[0];
@@ -398,15 +394,14 @@ mod tests {
         }
         w.player_mut(major)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Masonry);
+            .techs
+            .insert(c6_core::TechKind::Masonry.index());
         world::barbarians::activate_research(&mut w, BARB);
         let calls = w.gameplay_rng().call_count();
         steal(&mut w, BARB, id);
         assert_eq!(w.gameplay_rng().call_count(), calls);
         assert_eq!(w.state().tribes()[0].clan.unwrap().steal_cooldown, 0);
-        w.player_mut(major)
-            .unwrap()
-            .trigger_boost(Reward::Eureka(c6_core::TechKind::Currency));
+        w.trigger_boost(major, Reward::Eureka(c6_core::TechKind::Currency));
         steal(&mut w, BARB, id);
         assert_eq!(
             w.state().tribes()[0].theft_order,

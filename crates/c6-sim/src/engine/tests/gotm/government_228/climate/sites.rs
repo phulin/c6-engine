@@ -548,22 +548,22 @@ fn gotm_228_cincinnati_marsh_growth_control() {
     // Isolate a possible T89 removal before placement. Only the counts
     // enter price escalation. Irrigation supplies the removal technology.
     w.set_turn(89);
-    let mut p = w.player_mut(A).unwrap();
-    p.insert_tech(TechKind::Irrigation);
+    let p = w.player_mut(A).unwrap();
+    p.techs.insert(TechKind::Irrigation.index());
     for t in r
         .techs
         .iter()
         .filter(|t| t.kind != TechKind::Irrigation)
         .take(num(&d["turns"][88]["techs"]) as usize - 1)
     {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
     for c in r
         .civics
         .iter()
         .take(num(&d["turns"][88]["civics"]) as usize)
     {
-        p.insert_civic(c.kind);
+        p.civics.insert(c.kind.index());
     }
     assert_eq!(w.state().board().feature(site), Feature::Marsh);
     let builder = crate::world::spawn_unit(&mut w, A, UnitKind::Builder, site, None);

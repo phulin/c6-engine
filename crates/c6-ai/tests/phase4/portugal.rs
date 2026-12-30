@@ -17,7 +17,7 @@ fn unique(leader: Leader) -> UnitKind {
 }
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.leader = Some(leader);
     p.unique_units.insert(unique(leader).index());
 }
@@ -147,7 +147,8 @@ fn nau_replaces_the_caravel_with_two_charges_and_a_promotion() {
         assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_err());
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Cartography);
+            .techs
+            .insert(c6_core::TechKind::Cartography.index());
         assert!(
             economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Caravel))
                 .is_err()

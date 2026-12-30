@@ -80,7 +80,8 @@ fn gotm_226_varangian_unique_moments() {
     w.add_city_building(city, BuildingKind::Shrine);
     w.player_mut(owner)
         .unwrap()
-        .insert_civic(r.building(church).prereq_civic.unwrap());
+        .civics
+        .insert(r.building(church).prereq_civic.unwrap().index());
     w.set_turn(110);
     let before = score(w.state());
     let item = ProductionItem::Building(church);
@@ -93,8 +94,8 @@ fn gotm_226_varangian_unique_moments() {
             .contains(&(owner, MomentKey::UniqueBuilding(church)))
     );
     w.set_turn(138);
-    let mut p = w.player_mut(owner).unwrap();
-    p.insert_tech(r.unit(guard).prereq_tech.unwrap());
+    let p = w.player_mut(owner).unwrap();
+    p.techs.insert(r.unit(guard).prereq_tech.unwrap().index());
     p.strategic_stock[ResourceKind::Iron.index()] = 10;
     economy::can_produce(r, w.state(), city, ProductionItem::Unit(guard)).unwrap();
     let before = score(w.state());
@@ -241,7 +242,8 @@ fn gotm_226_knarr_and_berserker() {
     assert!(!ability(w.state(), ship, RuleFlag::OceanAccess));
     w.player_mut(a)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
     assert!(ability(w.state(), ship, RuleFlag::OceanAccess));
 }
 

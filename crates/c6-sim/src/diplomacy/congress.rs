@@ -176,7 +176,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
                 } else {
                     0
                 };
-            let mut p = world.player_mut(id).unwrap();
+            let p = world.player_mut(id).unwrap();
             if v.choice == winner {
                 p.change_diplomatic_favor(refund);
                 p.change_diplomatic_victory_points(1);
@@ -190,7 +190,6 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
             }
         }
         world.congress_mut().record_decision(turn, winner, &ballots);
-
     }
     crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
@@ -241,7 +240,6 @@ pub fn advance(world: &mut WorldMut<'_>) {
         session.agenda = selection;
     };
     store_favor(world);
-
 }
 
 fn store_favor(w: &mut WorldMut<'_>) {

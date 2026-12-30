@@ -32,7 +32,10 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
         assert!(
             economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).is_err()
         );
-        w.player_mut(A).unwrap().insert_tech(TechKind::Wheel);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Wheel.index());
         economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).unwrap();
         complete(w, home, Building(BuildingKind::WaterMill));
         assert_eq!(tile(w).food, 300);
@@ -76,10 +79,10 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
             let unlock = r.district(kind);
             assert!(economy::can_produce(r, w.state(), city, district).is_err());
             if let Some(t) = unlock.prereq_tech {
-                w.player_mut(A).unwrap().insert_tech(t);
+                w.player_mut(A).unwrap().techs.insert(t.index());
             }
             if let Some(c) = unlock.prereq_civic {
-                w.player_mut(A).unwrap().insert_civic(c);
+                w.player_mut(A).unwrap().civics.insert(c.index());
             }
             economy::can_produce(r, w.state(), city, district).unwrap();
             assert!(
@@ -244,9 +247,12 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         let id = w.state().board().district(site).unwrap();
         w.edit_district(id, |d| d.pillaged = true);
         let repair = RepairBuilding(BuildingKind::Amphitheater);
-        w.player_mut(A)
-            .unwrap()
-            .insert_civic(r.building(BuildingKind::Amphitheater).prereq_civic.unwrap());
+        w.player_mut(A).unwrap().civics.insert(
+            r.building(BuildingKind::Amphitheater)
+                .prereq_civic
+                .unwrap()
+                .index(),
+        );
         assert!(economy::can_produce(r, w.state(), city, repair).is_err());
         assert_eq!(culture(w), baseline - 400);
         complete(w, city, ProductionItem::RepairDistrict(id));
@@ -420,7 +426,8 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
     w.player_mut(B)
         .unwrap()
-        .insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+        .techs
+        .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
     for (kind, plot) in [
         (DistrictKind::Campus, vacant[1]),
         (DistrictKind::IndustrialZone, vacant[2]),

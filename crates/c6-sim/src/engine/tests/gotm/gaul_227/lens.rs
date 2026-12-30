@@ -165,7 +165,8 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
         if t == computers {
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Computers);
+                .techs
+                .insert(c6_core::TechKind::Computers.index());
         }
         if t == environment {
             let k = r
@@ -174,7 +175,7 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
                 .find(|k| k.key == "environmentalism")
                 .unwrap()
                 .kind;
-            w.player_mut(A).unwrap().insert_civic(k);
+            w.player_mut(A).unwrap().civics.insert(k.index());
         }
         // Ferris Wheel is the 14th building, with a matching +2 report.
         if t == 176 {

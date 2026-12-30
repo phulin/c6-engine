@@ -141,7 +141,8 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(seat)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::CivilService);
+            .civics
+            .insert(c6_core::CivicKind::CivilService.index());
     }
     r = MatchRunner::from_snapshot(checkpoint, seats(), false);
     let alliance = Terms {

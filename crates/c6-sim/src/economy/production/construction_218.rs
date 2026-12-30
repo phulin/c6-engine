@@ -14,7 +14,7 @@ fn withdraw(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     let slots = p.active_policies_mut();
     let index = slots.len();
     slots.push(card);

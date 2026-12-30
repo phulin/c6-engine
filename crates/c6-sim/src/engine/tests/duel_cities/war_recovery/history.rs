@@ -166,7 +166,8 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     w.move_unit(veteran, plots[0]);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Archery);
+        .techs
+        .insert(c6_core::TechKind::Archery.index());
     w.player_mut(ROME).unwrap().set_gold(100000);
     assert_eq!(
         w.state()

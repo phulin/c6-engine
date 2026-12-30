@@ -111,7 +111,8 @@ fn embarked_archer_must_reach_dry_land_to_offer_a_shot() {
         w.set_war(A, B, true);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Shipbuilding);
+            .techs
+            .insert(c6_core::TechKind::Shipbuilding.index());
         w.set_terrain(plot(6), Terrain::Coast, false);
         let u = spawn(w, A, UnitKind::Archer, 6);
         w.edit_unit(u, |u| u.embarked = true);

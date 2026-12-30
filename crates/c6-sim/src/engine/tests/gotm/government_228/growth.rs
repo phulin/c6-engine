@@ -397,10 +397,10 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         let (mut state, actor, city) = grassland_city();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.leader = Some(Leader::Suleiman);
         p.unique_units.insert(unit.kind.index());
-        p.insert_tech(unit.prereq_tech.unwrap());
+        p.techs.insert(unit.prereq_tech.unwrap().index());
         p.strategic_stock[ResourceKind::Niter.index()] = 20;
         w.edit_city(city, |c| {
             c.population = size;
@@ -467,9 +467,9 @@ pub(super) fn second_city(
     let builder = find(w.state(), UnitKind::Builder);
     let trader = find(w.state(), UnitKind::Trader);
     w.move_unit(builder, PlotId::new(2828));
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(TechKind::Pottery);
-    p.insert_tech(TechKind::Irrigation);
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(TechKind::Pottery.index());
+    p.techs.insert(TechKind::Irrigation.index());
     let granary = ProductionItem::Building(BuildingKind::Granary);
     order(w, second, granary);
 
@@ -614,7 +614,7 @@ pub(super) fn second_city(
             economy::apply_build_improvement(w, builder, site, ImprovementKind::Plantation);
         }
         if turn == 32 {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.active_policies_mut()
                 .retain(|&k| k != PolicyKind::GodKing);
             p.active_policies_mut().push(PolicyKind::UrbanPlanning);
@@ -649,7 +649,8 @@ pub(super) fn second_city(
             // two, Horses plus Honey account for seven Food.
             w.player_mut(actor)
                 .unwrap()
-                .insert_tech(TechKind::AnimalHusbandry);
+                .techs
+                .insert(TechKind::AnimalHusbandry.index());
             let site = PlotId::new(num(&d["cities"][2]["plot"]));
             let unit = find(w.state(), UnitKind::Settler);
             w.move_unit(unit, site);
@@ -709,7 +710,8 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     w.remember_moment(rival, crate::state::MomentKey::GovernmentTier(1));
     w.player_mut(rival)
         .unwrap()
-        .insert_civic(CivicKind::PoliticalPhilosophy);
+        .civics
+        .insert(CivicKind::PoliticalPhilosophy.index());
     assert!(ages::advance(w, Era::Classical).contains(&(actor, Age::Golden)));
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.ages.era_start_score, score);
@@ -737,7 +739,7 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
         slot: PolicySlotKind::Wildcard,
         index: 0,
     };
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.enact_policy(PolicyKind::UrbanPlanning);
     p.set_policy_slots(&cards);
     assert!(p.has_policy_effects(PolicyKind::UrbanPlanning));
@@ -846,9 +848,9 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     let (mut state, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.leader = Some(Leader::JohnCurtin);
-    p.insert_tech(TechKind::AnimalHusbandry);
+    p.techs.insert(TechKind::AnimalHusbandry.index());
     let site = PlotId::new(41);
     let claim = PlotId::new(42);
     w.set_resource(site, ResourceKind::Cattle);
@@ -895,9 +897,14 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
         .unwrap()
         .kind;
     w.set_world_era(c6_rules::Era::Information);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_government(GovernmentKind::Autocracy);
-    p.insert_civic(r.policy(PolicyKind::GodKing).obsolete_civic.unwrap());
+    p.civics.insert(
+        r.policy(PolicyKind::GodKing)
+            .obsolete_civic
+            .unwrap()
+            .index(),
+    );
     *p.active_policies_mut() = vec![PolicyKind::GodKing, dark];
     assert!(government::expire_policies(&mut w, actor));
     assert!(!government::expire_policies(&mut w, actor));
@@ -936,9 +943,9 @@ fn potala_loss_retracts_retained_builder_policy_once() {
         .kind;
     w.complete_wonder(wonder, city, site);
     let card = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_government(GovernmentKind::Autocracy);
-    p.insert_civic(card.prereq_civic.unwrap());
+    p.civics.insert(card.prereq_civic.unwrap().index());
     p.active_policies_mut().push(card.kind);
     let layout = government::Layout::before(r, w.state(), actor);
     w.set_wonder_pillaged(site, true);

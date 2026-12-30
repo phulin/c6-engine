@@ -320,7 +320,8 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             w.set_war(A, B, true);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Shipbuilding);
+                .techs
+                .insert(c6_core::TechKind::Shipbuilding.index());
             w.set_terrain(plot(4), Terrain::Coast, false);
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             w.edit_unit(gun, |u| {

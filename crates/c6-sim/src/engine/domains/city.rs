@@ -122,7 +122,6 @@ impl Dispatch<'_> {
                 lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
                 return self.edit(|w| {
                     lifecycle::ownership::resolve(w, city, disposition);
-
                 });
             }
             CityOrder::PurchaseGold { city, item } => {
@@ -305,7 +304,7 @@ impl Dispatch<'_> {
         }
         self.edit(|w| {
             economy::purchases::purchase_with_payment(w, city, item, |w| {
-                let mut player = w.player_mut(actor).unwrap();
+                let player = w.player_mut(actor).unwrap();
                 match currency {
                     Currency::Faith => player.change_faith(-cost),
                     Currency::Gold => player.change_gold(-cost),

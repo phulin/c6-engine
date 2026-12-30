@@ -114,12 +114,26 @@ fn replay(mut s: GameState, case: Case) {
     if old.embarked || def.domain == Domain::Sea {
         w.set_terrain(plot, Terrain::Coast, false);
     }
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     for k in techs {
-        p.insert_tech(r.techs.iter().find(|d| d.key == name(&k)).unwrap().kind);
+        p.techs.insert(
+            r.techs
+                .iter()
+                .find(|d| d.key == name(&k))
+                .unwrap()
+                .kind
+                .index(),
+        );
     }
     for k in civics {
-        p.insert_civic(r.civics.iter().find(|d| d.key == name(&k)).unwrap().kind);
+        p.civics.insert(
+            r.civics
+                .iter()
+                .find(|d| d.key == name(&k))
+                .unwrap()
+                .kind
+                .index(),
+        );
     }
     for k in policies {
         p.active_policies_mut()

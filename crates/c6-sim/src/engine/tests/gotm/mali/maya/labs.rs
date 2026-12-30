@@ -351,7 +351,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         owner,
         c6_rules::great_people::actions::Legacy::FactoryProduction,
     );
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.active_policies_mut().push(
         r.policies
             .iter()
@@ -360,13 +360,15 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
             .kind,
     );
     for key in ["mercantilism", "feudalism"] {
-        p.insert_civic(r.civics.iter().find(|d| d.key == key).unwrap().kind);
+        p.civics
+            .insert(r.civics.iter().find(|d| d.key == key).unwrap().kind.index());
     }
     for key in ["scientific_theory", "replaceable_parts"] {
-        p.insert_tech(r.techs.iter().find(|d| d.key == key).unwrap().kind);
+        p.techs
+            .insert(r.techs.iter().find(|d| d.key == key).unwrap().kind.index());
     }
     for t in [TechKind::Flight, TechKind::Printing, TechKind::Computers] {
-        p.insert_tech(t);
+        p.techs.insert(t.index());
     }
     // Representative envoy counts for the saved religious and cultural building grants.
     for (name, n) in [

@@ -185,7 +185,8 @@ fn paxton_and_water_park_overlap_with_power_at_the_source() {
     w.pillage_building(home, zoo);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_civic(r.building(zoo).prereq_civic.unwrap());
+        .civics
+        .insert(r.building(zoo).prereq_civic.unwrap().index());
     let repair = predict(w.state(), Some((home, RepairBuilding(zoo))));
     assert_eq!(repair.activation[1].before_production.amenities, before);
     assert_eq!(repair.cities[1].amenities, before);
@@ -236,7 +237,8 @@ fn renewable_energy_credits_hydro_gold_and_power_only_while_operating() {
     assert_eq!(predict(w.state(), None).cities[0].free, 0);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.building(dam).prereq_tech.unwrap());
+        .techs
+        .insert(r.building(dam).prereq_tech.unwrap().index());
     let restored = predict(w.state(), Some((home, RepairBuilding(dam))));
     assert_eq!(restored.cities[0].free, 24);
     assert_eq!(restored.activation[0].before_production.free, 0);
@@ -281,13 +283,13 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     w.edit_city(remote, |c| {
         c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 13
     });
-    let mut player = w.player_mut(CHINA).unwrap();
+    let player = w.player_mut(CHINA).unwrap();
     player.strategic_stock[ResourceKind::Coal.index()] = 2;
     player.set_current_tech(Some(TechKind::Rocketry));
     player.set_gold(100000);
     let research = player.tech_progress_precise(TechKind::Rocketry.index());
     let gold = player.gold_precise();
-    drop(player);
+
     visibility::refresh_all(&mut w);
     let forecast = predict(&s, None);
     assert_eq!(forecast, predict(&s, Some((home, logistics))));

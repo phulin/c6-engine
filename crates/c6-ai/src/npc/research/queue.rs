@@ -350,7 +350,7 @@ mod tests {
         let mut context = c6_sim::SimRuntime::setup();
         {
             let mut w = state.world_mut(&mut context);
-            let mut p = w.player_mut(me).unwrap();
+            let p = w.player_mut(me).unwrap();
             p.set_current_tech(Some(c6_core::TechKind::Writing));
             p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
             p.set_science_overflow(237);
@@ -552,8 +552,8 @@ mod tests {
         {
             let mut context = c6_sim::SimRuntime::setup();
             let mut world = s.world_mut(&mut context);
-            let mut p = world.player_mut(me).unwrap();
-            p.clear_research_reports();
+            let p = world.player_mut(me).unwrap();
+            p.research_reports.clear();
             p.complete_civic(c6_core::CivicKind::CodeOfLaws);
         }
         let mut sim = Simulator::from_snapshot(s);

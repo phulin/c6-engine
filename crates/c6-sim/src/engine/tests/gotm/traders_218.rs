@@ -28,7 +28,8 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
     w.set_met(actor, partner);
     w.player_mut(actor)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
     let trader = crate::world::spawn_unit(&mut w, actor, c6_core::UnitKind::Trader, path[11], None);
     w.add_trade_route(crate::state::TradeRoute {
         owner: actor,

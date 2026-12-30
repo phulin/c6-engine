@@ -33,7 +33,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
     }
     match mission {
         SpaceProject::LagrangeLaser(_) => {
-            let mut p = world.player_mut(owner).unwrap();
+            let p = world.player_mut(owner).unwrap();
             p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
             return;
         }
@@ -96,7 +96,7 @@ pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
     if speed == 0 {
         return;
     }
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
 
     if let Some(v) = crate::lifecycle::science(world.state(), actor) {

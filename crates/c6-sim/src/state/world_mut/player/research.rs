@@ -9,49 +9,45 @@ fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
     front
 }
 
-impl PlayerEdit<'_> {
-    pub fn trigger_boost(&mut self, reward: c6_rules::boosts::Reward) -> bool {
+impl WorldMut<'_> {
+    pub fn trigger_boost(&mut self, actor: PlayerId, reward: c6_rules::boosts::Reward) -> bool {
         use c6_rules::boosts::Reward::*;
+        let p = self.player_mut(actor).unwrap();
         let changed = match reward {
-            Eureka(t) => self.player.tech_boosts.insert(t.index()),
-            Inspiration(c) => self.player.civic_boosts.insert(c.index()),
+            Eureka(t) => p.tech_boosts.insert(t.index()),
+            Inspiration(c) => p.civic_boosts.insert(c.index()),
         };
         if changed {
             // TriggerBoost reports AsInt before a quest, dedication or
             // chained completion can change the account.
             let progress = match reward {
-                Eureka(t) => self.player.tech_progress[t.index()],
-                Inspiration(c) => self.player.civic_progress[c.index()],
+                Eureka(t) => p.tech_progress[t.index()],
+                Inspiration(c) => p.civic_progress[c.index()],
             };
-            self.output.events.push(crate::GameEvent::ResearchBoosted {
-                player: self.player.id,
+            self.notify(crate::GameEvent::ResearchBoosted {
+                player: actor,
                 reward,
                 progress_before: progress.div_euclid(100),
             });
         }
         changed
     }
-
+}
+impl Player {
     /// Barbarian::Manager calls SetTech directly. Each OnTechAdded listener
     /// sees the tree after that grant, before the next definition is visited.
     pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
         assert_eq!(self.kind, crate::state::PlayerKind::Barbarian);
-        if self.insert_tech(tech) {
-            self.player
-                .research_reports
-                .push(crate::state::research::Report {
-                    activation_grant: true,
-                    completion: ResearchCompletion::Technology {
-                        player: self.player.id,
-                        tech,
-                    },
-                    known: self.player.techs,
-                });
+        if self.techs.insert(tech.index()) {
+            self.research_reports.push(crate::state::research::Report {
+                activation_grant: true,
+                completion: ResearchCompletion::Technology {
+                    player: self.id,
+                    tech,
+                },
+                known: self.techs,
+            });
         }
-    }
-
-    pub fn clear_research_reports(&mut self) {
-        self.player.research_reports.clear();
     }
 
     fn capture_research(&mut self, item: ResearchCompletion) {
@@ -66,13 +62,11 @@ impl PlayerEdit<'_> {
                 ResearchCompletion::Technology { .. } => self.techs,
                 ResearchCompletion::Civic { .. } => self.civics,
             };
-            self.player
-                .research_reports
-                .push(crate::state::research::Report {
-                    activation_grant: false,
-                    completion: item,
-                    known,
-                });
+            self.research_reports.push(crate::state::research::Report {
+                activation_grant: false,
+                completion: item,
+                known,
+            });
         }
     }
 
@@ -84,9 +78,9 @@ impl PlayerEdit<'_> {
 
     /// OnTechAdded sees the ownership mask before any nested grants.
     pub fn add_researched_tech(&mut self, kind: TechKind) {
-        self.insert_tech(kind);
+        self.techs.insert(kind.index());
         self.capture_research(ResearchCompletion::Technology {
-            player: self.player.id,
+            player: self.id,
             tech: kind,
         });
     }
@@ -96,17 +90,10 @@ impl PlayerEdit<'_> {
     pub fn finish_tech(&mut self, kind: TechKind) {
         debug_assert!(self.has_tech(kind));
         self.set_tech_progress_precise(kind.index(), 0);
-        #[cfg(feature = "native-replay")]
-        self.output.tech_choices.insert(self.player.id.index());
-        self.output.events.push(crate::GameEvent::TechCompleted {
-            player: self.player.id,
-            tech: kind,
-        });
         if self.current_tech == Some(kind) {
             let known = self.techs;
-            self.player.current_tech = advance(&mut self.player.queued_techs, |item| {
-                known.contains(item.index())
-            });
+            self.current_tech =
+                advance(&mut self.queued_techs, |item| known.contains(item.index()));
         }
     }
     pub fn complete_civic(&mut self, kind: CivicKind) {
@@ -116,9 +103,9 @@ impl PlayerEdit<'_> {
 
     /// OnCivicCompleted captures the minor's vote before any nested boosts.
     pub fn add_researched_civic(&mut self, kind: CivicKind, titles: u8) {
-        self.insert_civic(kind);
+        self.civics.insert(kind.index());
         self.capture_research(ResearchCompletion::Civic {
-            player: self.player.id,
+            player: self.id,
             civic: kind,
         });
         if titles > 0 {
@@ -129,18 +116,11 @@ impl PlayerEdit<'_> {
     /// SetCulturalProgress reports discovery after all SetCivic listeners return.
     pub fn finish_civic(&mut self, kind: CivicKind) {
         debug_assert!(self.has_civic(kind));
-        #[cfg(feature = "native-replay")]
-        self.output.civic_choices.push((self.player.id, kind));
         self.set_civic_progress_precise(kind.index(), 0);
-        self.output.events.push(crate::GameEvent::CivicCompleted {
-            player: self.player.id,
-            civic: kind,
-        });
         if self.current_civic == Some(kind) {
             let known = self.civics;
-            self.player.current_civic = advance(&mut self.player.queued_civics, |item| {
-                known.contains(item.index())
-            });
+            self.current_civic =
+                advance(&mut self.queued_civics, |item| known.contains(item.index()));
         }
     }
 }

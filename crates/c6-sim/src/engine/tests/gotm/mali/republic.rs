@@ -99,11 +99,11 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
     assert_eq!(pair["turns"][57]["civics"], 5);
     assert_eq!(pair["turns"][58]["civics"], 6);
     assert_eq!(pair["turns"][58]["stats"]["Favor"], 1);
-    let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_civic(CivicKind::StateWorkforce);
-    p.insert_tech(TechKind::Currency);
-    p.insert_tech(TechKind::Writing);
-    p.insert_tech(TechKind::AnimalHusbandry);
+    let p = w.player_mut(ACTOR).unwrap();
+    p.civics.insert(CivicKind::StateWorkforce.index());
+    p.techs.insert(TechKind::Currency.index());
+    p.techs.insert(TechKind::Writing.index());
+    p.techs.insert(TechKind::AnimalHusbandry.index());
     // Supply undated changes from the end map, without assigning chop
     // production or dating the placement of each district.
     for n in [2891, 2975, 2976, 3060] {
@@ -126,8 +126,8 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
     );
     district(pair, w, home, 2974, hub(), "DISTRICT_SUGUBA");
     assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
-    let mut p = w.player_mut(ACTOR).unwrap();
-    p.insert_civic(CivicKind::PoliticalPhilosophy);
+    let p = w.player_mut(ACTOR).unwrap();
+    p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     p.change_government(GovernmentKind::ClassicalRepublic, 58, None);
     p.active_policies_mut().push(PolicyKind::UrbanPlanning);
     recorded_policy(w, "diplomatic_league", None);

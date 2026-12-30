@@ -243,7 +243,7 @@ fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
     assert!(!unit.embarked && unit.movement.is_zero());
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(C).unwrap().set_alive(false);
+    w.set_alive(C, false);
     levy::settle(&mut w);
     assert!(state.units().get(new).is_none());
     assert!(state.players().get(C).unwrap().units.is_empty());
@@ -317,8 +317,8 @@ fn give_back() -> Command {
 fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_escorts() {
     let r = stock_rules();
     let (mut sim, ()) = setup(|w, _, _| {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(c6_core::TechKind::IronWorking);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(c6_core::TechKind::IronWorking.index());
         p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
         let old = spawn(w, C, UnitKind::Warrior, 13);
         w.edit_unit(old, |u| {

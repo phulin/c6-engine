@@ -11,7 +11,7 @@ fn prepare(w: &mut WorldMut<'_>, prior: i64) {
     // The saved flag does not identify the source. Assume the Masonry
     // Eureka came in the Classical world era, before this queue.
     assert!(progression::boost_tech(w, A, TechKind::Masonry));
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     assert_eq!(
         p.tech_progress_precise(TechKind::Masonry.index()),
         25 * 256 * TICK

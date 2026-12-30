@@ -88,7 +88,7 @@ pub(crate) fn offer(w: &mut WorldMut<'_>, id: UnitId) {
 }
 
 pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: PromotionKind) {
-    if let Some(mut p) = w.player_mut(owner) {
+    if let Some(p) = w.player_mut(owner) {
         if let Some((_, n)) = p
             .promotion_history
             .iter_mut()

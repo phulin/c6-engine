@@ -37,15 +37,15 @@ fn copied(
                 w.player_mut(id).unwrap().city_state = s.players().get(other).unwrap().city_state;
             }
         }
-        let mut owner = w.player_mut(actor).unwrap();
+        let owner = w.player_mut(actor).unwrap();
         owner.set_gold(100_000);
-        owner.insert_tech(TechKind::AnimalHusbandry);
-        owner.insert_civic(CivicKind::CodeOfLaws);
+        owner.techs.insert(TechKind::AnimalHusbandry.index());
+        owner.civics.insert(CivicKind::CodeOfLaws.index());
         owner.set_tech_queue(&[TechKind::Archery, TechKind::Mining, TechKind::Pottery]);
         owner.set_civic_queue(&[CivicKind::Craftsmanship, CivicKind::ForeignTrade]);
         owner.set_science_overflow(100);
         owner.set_culture_overflow(100);
-        drop(owner);
+
         w.edit_city(p.capital, |c| c.queue.clear());
         for (id, u) in s.units().iter().filter(|(_, u)| u.owner == actor) {
             if u.plot == city.plot {
@@ -74,12 +74,12 @@ fn copied(
                 });
             }
         };
-        let mut q = w.player_mut(QIN).unwrap();
-        q.insert_tech(TechKind::AnimalHusbandry);
-        q.insert_civic(CivicKind::CodeOfLaws);
+        let q = w.player_mut(QIN).unwrap();
+        q.techs.insert(TechKind::AnimalHusbandry.index());
+        q.civics.insert(CivicKind::CodeOfLaws.index());
         q.set_current_tech(Some(TechKind::Archery));
         q.set_current_civic(Some(CivicKind::Craftsmanship));
-        drop(q);
+
         assert_eq!(
             progression::credit_science(w, QIN, 100_000),
             Some(TechKind::Archery)
@@ -235,10 +235,10 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
         let (sim, mut npc, _) = copied(&start, actor, false);
         let mut sim = edit(&sim, |w| {
             w.set_active_player(actor);
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery]);
             p.set_current_civic(Some(CivicKind::ForeignTrade));
-            drop(p);
+
             assert!(progression::boost_civic(w, actor, CivicKind::Craftsmanship));
             assert!(progression::boost_tech(w, actor, TechKind::Archery));
         });

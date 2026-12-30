@@ -117,7 +117,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     let (mut sim, ()) = scenario(&[Major, Major, Major, CityState], |w| {
         settlers(w);
         w.player_mut(A).unwrap().era = Era::Future;
-        w.player_mut(C).unwrap().set_alive(false);
+        w.set_alive(C, false);
         found(w, PlayerId::new(3), 10);
         w.set_turn(29);
     });

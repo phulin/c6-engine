@@ -204,7 +204,10 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     district(&mut w, DistrictKind::Campus);
-    w.player_mut(B).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(B)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let due = completion(&sim);
@@ -235,7 +238,8 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
         .world_mut(&mut context)
         .player_mut(A)
         .unwrap()
-        .insert_tech(TechKind::Writing);
+        .techs
+        .insert(TechKind::Writing.index());
     let (after, _) = advance(state, due + 1);
     let after = restore(after.state());
     assert_eq!(

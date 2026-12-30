@@ -122,7 +122,8 @@ fn gotm_226_egypt_declarations_and_route_115() {
             for player in [mali, egypt] {
                 w.player_mut(player)
                     .unwrap()
-                    .insert_civic(c6_core::CivicKind::CivilService);
+                    .civics
+                    .insert(c6_core::CivicKind::CivilService.index());
             }
             // The alliance event omits the type. Supply Economic, consistent
             // with the saved +4/+2 Gold vectors on five expired routes.

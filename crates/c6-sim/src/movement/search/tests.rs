@@ -29,7 +29,8 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
         }
         w.player_mut(actor)
             .unwrap()
-            .insert_tech(rules.embark_tech.unwrap());
+            .techs
+            .insert(rules.embark_tech.unwrap().index());
         let nearby: Vec<_> = w
             .state()
             .board()
@@ -110,7 +111,8 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
         if seed % 3 == 0 {
             w.player_mut(actor)
                 .unwrap()
-                .insert_tech(rules.embark_tech.unwrap());
+                .techs
+                .insert(rules.embark_tech.unwrap().index());
         }
         let geom = w.state().board().geometry().clone();
         for i in 0..geom.plot_count() as u32 {

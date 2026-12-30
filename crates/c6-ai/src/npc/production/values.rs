@@ -659,7 +659,8 @@ mod assaults {
                     if masonry {
                         w.player_mut(actor)
                             .unwrap()
-                            .insert_tech(c6_core::TechKind::Masonry);
+                            .techs
+                            .insert(c6_core::TechKind::Masonry.index());
                     }
                     w.edit_city(city, |c| c.production_overflow = overflow);
                 },
@@ -688,7 +689,8 @@ mod assaults {
             |w, actor, _| {
                 w.player_mut(actor)
                     .unwrap()
-                    .insert_tech(c6_core::TechKind::Masonry);
+                    .techs
+                    .insert(c6_core::TechKind::Masonry.index());
             },
             |eval| {
                 let request = |previous| {

@@ -42,7 +42,7 @@ fn gotm_227_satellite_and_resource_visibility() {
         w.set_resource(plot, def.kind);
         // Even granting the prerequisite cannot substitute for visibility.
         if let Some(t) = def.reveal_tech {
-            w.player_mut(A).unwrap().insert_tech(t);
+            w.player_mut(A).unwrap().techs.insert(t.index());
         }
         stable.push(plot);
     }
@@ -304,7 +304,7 @@ fn gotm_227_shared_sight_after_satellite() {
         w.set_resource(site, def.kind);
         if let Some(t) = def.reveal_tech {
             for player in [A, donor] {
-                w.player_mut(player).unwrap().insert_tech(t);
+                w.player_mut(player).unwrap().techs.insert(t.index());
             }
         }
         w.set_met(A, donor);
@@ -475,7 +475,8 @@ fn shared_resource_report_depends_on_prior_survey_and_subsequent_research() {
         w.set_resource(iron, ResourceKind::Iron);
         w.player_mut(donor)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
         crate::world::spawn_unit(&mut w, donor, UnitKind::Scout, wheat, None);
         let mut sim = Simulator::from_snapshot(s);
         let mut w = sim.world_mut();
@@ -808,10 +809,10 @@ fn gotm_227_donor_reports_after_patron_research() {
             };
             crate::world::spawn_unit(&mut w, donor, unit, plot, None);
             if let Some(t) = r.resource(kind).reveal_tech {
-                w.player_mut(A).unwrap().insert_tech(t);
+                w.player_mut(A).unwrap().techs.insert(t.index());
             }
             if let Some(c) = r.resource(kind).reveal_civic {
-                w.player_mut(A).unwrap().insert_civic(c);
+                w.player_mut(A).unwrap().civics.insert(c.index());
             }
         }
         w.set_resource(plot, kind);

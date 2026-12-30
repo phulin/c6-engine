@@ -68,11 +68,11 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::SteamPower);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::SteamPower.index());
         p.strategic_stock[ResourceKind::Iron.index()] = iron;
         p.strategic_stock[ResourceKind::Coal.index()] = coal;
-        p.insert_tech(TechKind::IronWorking);
+        p.techs.insert(TechKind::IronWorking.index());
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
         if reserve {
             branch
@@ -119,8 +119,8 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             found(w, owner, x);
             found(w, C, x + 4);
             found(w, owner, x + 8);
-            let mut p = w.player_mut(owner).unwrap();
-            p.insert_tech(TechKind::SteamPower);
+            let p = w.player_mut(owner).unwrap();
+            p.techs.insert(TechKind::SteamPower.index());
             p.strategic_stock[ResourceKind::Iron.index()] = 3;
             p.strategic_stock[ResourceKind::Coal.index()] = 3;
             for dx in [1, 3, 5, 7] {

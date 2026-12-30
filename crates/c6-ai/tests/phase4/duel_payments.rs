@@ -23,7 +23,7 @@ fn setup(give: Payment, request: Payment) -> Simulator {
                     fraction: 0,
                 })
             });
-            let mut p = w.player_mut(id).unwrap();
+            let p = w.player_mut(id).unwrap();
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
             p.set_gold(10000);
@@ -126,7 +126,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
     let sim = setup(recurring(2), recurring(2));
     assert_eq!(view(&sim, A).iter_deals().count(), 1);
     let mut sim = edit(&sim, |w| {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_gold(0);
         p.change_government(
             GovernmentKind::NONE,

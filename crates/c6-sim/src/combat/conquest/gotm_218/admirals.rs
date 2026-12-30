@@ -100,7 +100,10 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
     w.set_met(a, b);
     let city = lifecycle::apply_found_city(&mut w, b, UnitId::NONE, p(2543), String::new());
     for owner in [a, b] {
-        w.player_mut(owner).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(owner)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
     }
     // Use the T147 placements to compare the same unit with each modifier
     // switched on. The opponent and the shot are controlled.

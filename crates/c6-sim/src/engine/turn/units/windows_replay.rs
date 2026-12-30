@@ -158,7 +158,8 @@ fn predict(
     if mathematics {
         w.player_mut(actor)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Mathematics);
+            .techs
+            .insert(c6_core::TechKind::Mathematics.index());
     }
     // Radius membership is sufficient here. Place the observed commanders
     // exactly two tiles away and let the simulator check class and era.
@@ -225,7 +226,7 @@ fn predict(
             }
             "cybernetics" => {
                 let tech = r.techs.iter().find(|d| d.key == "cybernetics").unwrap();
-                w.player_mut(actor).unwrap().insert_tech(tech.kind);
+                w.player_mut(actor).unwrap().techs.insert(tech.kind.index());
                 crate::traits::grant_researched_promotions(&mut w, unit);
             }
             name if name.starts_with("promotion_") => {
@@ -244,7 +245,7 @@ fn predict(
                 } else {
                     Dedication::ExodusOfTheEvangelists
                 };
-                let mut player = w.player_mut(actor).unwrap();
+                let player = w.player_mut(actor).unwrap();
                 let age = &mut player.ages;
                 age.age = Age::Golden;
                 age.dedications.insert(dedication as usize);

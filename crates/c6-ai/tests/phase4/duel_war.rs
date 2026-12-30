@@ -32,7 +32,8 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
         duel(w);
         w.player_mut(B)
             .unwrap()
-            .insert_civic(CivicKind::DefensiveTactics);
+            .civics
+            .insert(CivicKind::DefensiveTactics.index());
         let city = found(w, B, 8);
         w.edit_city(city, |c| c.hp = 1);
         city
@@ -138,7 +139,8 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
         w.player_mut(A).unwrap().set_envoys_available(1);
         w.player_mut(B)
             .unwrap()
-            .insert_civic(CivicKind::DefensiveTactics);
+            .civics
+            .insert(CivicKind::DefensiveTactics.index());
     });
     sim.execute(A, Command::Diplomacy(DeclareWar { target: C }))
         .unwrap();

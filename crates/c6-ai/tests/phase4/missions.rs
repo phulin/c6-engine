@@ -23,7 +23,8 @@ fn setup(embassy: bool) -> Simulator {
         if embassy {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(CivicKind::DiplomaticService);
+                .civics
+                .insert(CivicKind::DiplomaticService.index());
         }
         let kind = r
             .districts
@@ -147,7 +148,7 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut player = w.player_mut(A).unwrap();
+        let player = w.player_mut(A).unwrap();
         player.set_current_civic(Some(civic));
         if boost {
             player.civic_progress[civic.index()] = cost - 1;
@@ -180,7 +181,7 @@ fn diplomatic_quarter_counts_incoming_missions_only_while_operating() {
         w.state().players().get(B).unwrap().diplomatic_favor - before
     };
     let active = gain(&mut w);
-    w.player_mut(C).unwrap().set_alive(false);
+    w.set_alive(C, false);
     assert_eq!(gain(&mut w), active - 1);
     let id = w.state().board().district(plot(11)).unwrap();
     w.edit_district(id, |d| d.pillaged = true);

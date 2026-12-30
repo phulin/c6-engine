@@ -36,7 +36,8 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
     w.set_improvement(deposit, ImprovementKind::Mine);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+        .techs
+        .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
     for t in 130..159 {
         w.set_turn(t);
         if t == 142 {

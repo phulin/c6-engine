@@ -181,7 +181,7 @@ impl PolicyChange {
         let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
         let retract = |w: &mut WorldMut<'_>, k| {
             retract_policy_modifiers(w, actor, k);
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             let index = p
                 .active_policies
                 .iter()
@@ -209,7 +209,7 @@ impl PolicyChange {
             w.report_government(actor, PolicyEnacted(kind));
         }
         w.report_government(actor, PoliciesChanged);
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         if self.price > 0 {
             p.gold -= self.price;
             p.policy_unlocked_this_turn = true;

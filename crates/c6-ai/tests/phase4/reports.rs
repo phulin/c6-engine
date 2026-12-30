@@ -29,10 +29,10 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         found(w, C, 20);
         contact(w, B, A, 0);
         contact(w, C, A, 3);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_faith(5000);
         p.policy_unlocked_this_turn = true;
-        p.insert_civic(CivicKind::PoliticalPhilosophy);
+        p.civics.insert(CivicKind::PoliticalPhilosophy.index());
     });
     let belief = BeliefId::ReligiousSettlements;
     sim.execute(
@@ -127,9 +127,9 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         found(w, C, 20);
         contact(w, B, A, 4);
         contact(w, C, A, 3);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Rocketry);
-        p.insert_tech(unlock.prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Rocketry.index());
+        p.techs.insert(unlock.prereq_tech.unwrap().index());
         p.strategic_stock[ResourceKind::Uranium.index()] = 2 * device.cost();
         city
     });
@@ -174,17 +174,17 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
 fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payloads() {
     let mut sim = setup(|w| {
         contact(w, A, B, 3);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.set_current_tech(Some(TechKind::Mining));
         progression::credit_science(w, B, 100_000);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         progression::credit_culture(w, B, 100_000);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.era = Era::Classical;
         p.set_current_tech(Some(TechKind::AnimalHusbandry));
         progression::credit_science(w, B, 100_000);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.era = Era::Medieval;
         p.set_current_civic(Some(CivicKind::StateWorkforce));
         progression::credit_culture(w, B, 100_000);
@@ -429,7 +429,7 @@ fn moon_landing_archives_culture_completion_before_public_launch_news() {
         let city = found(w, A, 3);
         found(w, B, 16);
         contact(w, B, A, 0);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.space.space_stage = 1;
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         p.set_civic_progress_precise(

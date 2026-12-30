@@ -85,7 +85,7 @@ fn gotm_222_civilian_prices() {
 
     // Independently import the final known vectors, including discoveries
     // too old to enter the gossip history. Unit counts exclude captures.
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     for tech in &r.techs {
         if ratings["techs"][0]["known"]
             .as_array()
@@ -93,7 +93,7 @@ fn gotm_222_civilian_prices() {
             .iter()
             .any(|v| v == tech.collection_index)
         {
-            p.insert_tech(tech.kind);
+            p.techs.insert(tech.kind.index());
         }
     }
     for civic in &r.civics {
@@ -103,7 +103,7 @@ fn gotm_222_civilian_prices() {
             .iter()
             .any(|v| v == civic.collection_index)
         {
-            p.insert_civic(civic.kind);
+            p.civics.insert(civic.kind.index());
         }
     }
     assert_eq!(p.techs.count(), 52);
@@ -117,7 +117,7 @@ fn gotm_222_civilian_prices() {
             ratings["civilian_costs"][key],
             serde_json::json!([count, price])
         );
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         for _ in p.unit_built_count(kind)..count {
             p.record_training(kind);
         }

@@ -8,7 +8,7 @@ use c6_core::{TechKind, UnitKind};
 fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::UnitKind {
     let r = stock_rules();
     let kind = r.leader(Some(leader)).unwrap().unit(UnitKind::Archer);
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.leader = Some(leader);
     p.unique_units.insert(kind.index());
     kind
@@ -89,7 +89,10 @@ fn gotm_226_archer_training_and_upgrades() {
         assert_eq!(def.obsolete_tech, r.unit(UnitKind::Archer).obsolete_tech);
         let item = ProductionItem::Unit(kind);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
-        w.player_mut(owner).unwrap().insert_tech(TechKind::Archery);
+        w.player_mut(owner)
+            .unwrap()
+            .techs
+            .insert(TechKind::Archery.index());
         economy::can_produce(r, w.state(), city, item).unwrap();
         assert!(
             economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Archer))
@@ -124,7 +127,8 @@ fn gotm_226_archer_training_and_upgrades() {
         assert_eq!(w.state().units().get(new).unwrap().kind, kind);
         w.player_mut(owner)
             .unwrap()
-            .insert_tech(TechKind::Machinery);
+            .techs
+            .insert(TechKind::Machinery.index());
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         assert_eq!(
             economy::available_upgrade(r, w.state().players().get(owner).unwrap(), kind),

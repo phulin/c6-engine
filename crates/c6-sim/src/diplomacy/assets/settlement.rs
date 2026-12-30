@@ -152,7 +152,7 @@ pub(super) fn ship(
     kind: ResourceKind,
     amount: i32,
 ) {
-    let mut payer = w.player_mut(from).unwrap();
+    let payer = w.player_mut(from).unwrap();
     let stock = &mut payer.strategic_stock[kind.index()];
     *stock = (*stock - amount).max(0);
     w.player_mut(to).unwrap().strategic_stock[kind.index()] += amount;

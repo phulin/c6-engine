@@ -440,10 +440,13 @@ fn gotm_222_consulate_and_oasis_after_growth() {
                 .iter()
                 .any(|v| v == tech.collection_index)
         );
-        w.player_mut(a).unwrap().insert_tech(tech.kind);
+        w.player_mut(a).unwrap().techs.insert(tech.kind.index());
     }
     let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap();
-    w.player_mut(a).unwrap().insert_civic(feudalism.kind);
+    w.player_mut(a)
+        .unwrap()
+        .civics
+        .insert(feudalism.kind.index());
     for &plot in &locks {
         let tile = &pair["end"]["plots"][plot.index()];
         let key = tile["im"]
@@ -759,8 +762,8 @@ fn heartbeat_stacks_with_skyscrapers_before_brussels() {
     };
     let steel = r.techs.iter().find(|d| d.key == "steel").unwrap();
     let card = r.policies.iter().find(|d| d.key == "skyscrapers").unwrap();
-    let mut p = w.player_mut(a).unwrap();
-    p.insert_tech(steel.kind);
+    let p = w.player_mut(a).unwrap();
+    p.techs.insert(steel.kind.index());
     p.active_policies_mut().push(card.kind);
     order(&mut w, city, item);
     let brussels = minor(&mut w, CityState::Brussels);

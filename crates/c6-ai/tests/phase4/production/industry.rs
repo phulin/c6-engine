@@ -150,12 +150,12 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         let flight = spawn(w, A, UnitKind::Fighter, 2);
         w.base_aircraft(flight, Base::Center(city));
         w.edit_unit(flight, |u| u.hp = 70);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.change_reserved_resource(ResourceKind::Aluminum, 30);
         p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
         p.set_gold(100000);
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
-        p.insert_tech(r.unit(next).prereq_tech.unwrap());
+        p.techs.insert(r.unit(next).prereq_tech.unwrap().index());
         flight
     });
     let mut s = sim.snapshot();

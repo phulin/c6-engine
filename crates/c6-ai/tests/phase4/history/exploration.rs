@@ -66,7 +66,7 @@ fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination()
     let mut state: GameState = serde_json::from_slice(&json).unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().set_alive(false);
+    w.set_alive(A, false);
     for x in [12, 2, 20, 2] {
         w.move_unit(b, plot(x));
         refresh(&mut w);

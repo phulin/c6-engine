@@ -701,7 +701,10 @@ fn gotm_218_route_52_cannot_complete_before_war() {
     let city = |p| cities.iter().find(|(q, _)| *q == p).unwrap().1;
     w.set_met(a, b);
     w.player_mut(a).unwrap().trade_capacity = 5;
-    w.player_mut(a).unwrap().insert_tech(TechKind::Shipbuilding);
+    w.player_mut(a)
+        .unwrap()
+        .techs
+        .insert(TechKind::Shipbuilding.index());
     let edges = pair["seat_two_routes"].as_array().unwrap();
     let mut dispatched = Vec::new();
     for t in 112..136 {

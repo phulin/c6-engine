@@ -250,7 +250,8 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         w.set_active_player(C);
         w.player_mut(C)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Masonry);
+            .techs
+            .insert(c6_core::TechKind::Masonry.index());
         w.place_camp(plot(15), 1);
         let tribe = w
             .start_tribe(

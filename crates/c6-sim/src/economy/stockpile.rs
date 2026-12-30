@@ -212,7 +212,7 @@ pub(super) fn spend(
         return;
     };
     if let Some((resource, amount)) = cost(rules, world.state(), player, city, item) {
-        let Some(mut player) = world.player_mut(owner) else {
+        let Some(player) = world.player_mut(owner) else {
             return;
         };
         if player.kind != PlayerKind::Major && item.unit().is_some() {
@@ -272,7 +272,7 @@ pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
     {
         return;
     }
-    if let Some(mut player) = w.player_mut(actor) {
+    if let Some(player) = w.player_mut(actor) {
         for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
             *amount = (*amount).min(cap + reserved);
         }
@@ -290,7 +290,7 @@ pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Later production and ownership changes cannot alter that counter.
 pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let extracted = increment(world, actor);
-    if let Some(mut p) = world.player_mut(actor) {
+    if let Some(p) = world.player_mut(actor) {
         record_rates(&mut p.extracted_resources, &extracted);
     }
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
@@ -369,7 +369,7 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
         }
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        if let Some(mut player) = world.player_mut(id) {
+        if let Some(player) = world.player_mut(id) {
             for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
                 *amount += gain;
             }

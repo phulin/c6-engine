@@ -79,7 +79,7 @@ pub(crate) fn send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: 
         return;
     };
     grant_envoy(world, actor, city_state);
-    if let Some(mut p) = world.player_mut(actor) {
+    if let Some(p) = world.player_mut(actor) {
         p.set_envoys_available(available - 1);
     }
 }
@@ -203,7 +203,7 @@ pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {
         .game_speed()
         .adjust(i32::from(gov.influence_threshold))
         * 100;
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     while threshold > 0 && p.influence_points >= threshold {
         p.influence_points -= threshold;
         p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
@@ -377,7 +377,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
             )
         })
         .sum::<i32>();
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     p.change_diplomatic_favor(
         government_favor
             + favor * suzerainties as i32

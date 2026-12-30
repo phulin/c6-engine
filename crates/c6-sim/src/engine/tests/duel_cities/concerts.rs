@@ -98,10 +98,12 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(r.unit(band()).prereq_civic.unwrap());
+        .civics
+        .insert(r.unit(band()).prereq_civic.unwrap().index());
     w.player_mut(CHINA)
         .unwrap()
-        .insert_civic(r.border_civic.unwrap());
+        .civics
+        .insert(r.border_civic.unwrap().index());
     card(&mut w, ROME, "future_victory_culture");
     let venue = tourism::theater(&mut w, host);
     let mut sim = ready(s);

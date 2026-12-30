@@ -108,7 +108,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
     // recorded culture and the departures from all eight visitor rows.
     let rows = d["major_culture"].as_array().unwrap();
     for (i, row) in rows.iter().enumerate() {
-        let mut p = w.player_mut(PlayerId::new(i as u32)).unwrap();
+        let p = w.player_mut(PlayerId::new(i as u32)).unwrap();
         p.set_lifetime_culture_precise(i64::from(num(&row["lifetime_q8"])) * 25);
         p.tourism.departed = rows
             .iter()
@@ -117,7 +117,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
     }
     // Reverse only the candidate awards. Known contacts, no other credits,
     // no shortage of domestic tourists. Preserve all sub-point residues.
-    let mut p = w.player_mut(USA).unwrap();
+    let p = w.player_mut(USA).unwrap();
     for (i, amount) in [(4, 5437), (6, if lower { 1750 } else { 3500 }), (7, 2062)] {
         p.cumulative_tourism[i] -= amount;
         let visitors = p.cumulative_tourism[i] / 1600;

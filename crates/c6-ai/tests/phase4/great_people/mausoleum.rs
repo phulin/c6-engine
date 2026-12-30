@@ -25,7 +25,8 @@ fn harbor(w: &mut WorldMut<'_>, city: CityId) {
     );
     w.player_mut(A)
         .unwrap()
-        .insert_civic(c6_core::CivicKind::DefensiveTactics);
+        .civics
+        .insert(c6_core::CivicKind::DefensiveTactics.index());
 }
 
 #[test]
@@ -151,7 +152,8 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
             w.retire_person(A, Legacy::SpaceProduction);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Rocketry);
+                .techs
+                .insert(c6_core::TechKind::Rocketry.index());
             if role != DistrictRole::Spaceport {
                 economy::complete_item(
                     w,

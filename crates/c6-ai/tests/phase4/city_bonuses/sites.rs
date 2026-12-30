@@ -14,23 +14,25 @@ fn site(minor: CityState) -> ImprovementKind {
         .kind
 }
 fn civic(w: &mut WorldMut<'_>, key: &str) {
-    w.player_mut(A).unwrap().insert_civic(
+    w.player_mut(A).unwrap().civics.insert(
         stock_rules()
             .civics
             .iter()
             .find(|c| c.key == key)
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
 }
 fn tech(w: &mut WorldMut<'_>, key: &str) {
-    w.player_mut(A).unwrap().insert_tech(
+    w.player_mut(A).unwrap().techs.insert(
         stock_rules()
             .techs
             .iter()
             .find(|t| t.key == key)
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
@@ -441,7 +443,8 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
         };
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Flight);
+            .techs
+            .insert(c6_core::TechKind::Flight.index());
         let original = tourism(w);
         w.set_improvement(p, site(LaVenta));
         assert_eq!(tile(w.state(), p).faith, 200);

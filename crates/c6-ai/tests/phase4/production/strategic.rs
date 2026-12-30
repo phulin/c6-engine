@@ -68,10 +68,10 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             found(w, B, 17);
             let unit = spawn(w, A, UnitKind::Swordsman, 3);
             w.edit_unit(unit, |u| u.hp = 50);
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
-            p.insert_tech(TechKind::IronWorking);
+            p.techs.insert(TechKind::IronWorking.index());
             p.strategic_stock[ResourceKind::Iron.index()] = stock;
             (city, unit)
         });
@@ -102,10 +102,11 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 let unit = spawn(w, C, UnitKind::Warrior, 3);
                 let own = spawn(w, A, UnitKind::Warrior, 1);
                 let line = spawn(w, C, r.unit(UnitKind::Musketman).upgrade_to.unwrap(), 2);
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.set_gold(100_000);
-                p.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
-                p.insert_tech(TechKind::IronWorking);
+                p.techs
+                    .insert(r.unit(UnitKind::Infantry).prereq_tech.unwrap().index());
+                p.techs.insert(TechKind::IronWorking.index());
                 p.strategic_stock[ResourceKind::Iron.index()] = 20;
                 p.leader = Some(c6_rules::Leader::Matthias);
                 if let Some(key) = key {

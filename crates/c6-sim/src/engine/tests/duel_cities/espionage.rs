@@ -24,7 +24,7 @@ fn recruit(w: &mut WorldMut<'_>, who: PlayerId) {
         .find(|c| c.grants_spy && !w.state().players().get(who).unwrap().has_civic(c.kind))
         .unwrap()
         .kind;
-    w.player_mut(who).unwrap().insert_civic(civic);
+    w.player_mut(who).unwrap().civics.insert(civic.index());
     economy::complete_item(w, city, ProductionItem::Unit(UnitKind::Spy));
 }
 
@@ -124,7 +124,8 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let other = lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(c6_core::CivicKind::DiplomaticService);
+        .civics
+        .insert(c6_core::CivicKind::DiplomaticService.index());
     let train = |city| {
         Command::City(CityOrder::SetProduction {
             city,
@@ -383,7 +384,10 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
         })
         .unwrap();
     w.claim_plot_for_city(city, plot);
-    w.player_mut(CHINA).unwrap().insert_tech(TechKind::Rocketry);
+    w.player_mut(CHINA)
+        .unwrap()
+        .techs
+        .insert(TechKind::Rocketry.index());
     economy::complete_item(
         &mut w,
         city,

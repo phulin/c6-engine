@@ -204,7 +204,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         (true, Deity, 0, 0, 0),
     ] {
         for id in [A, B] {
-            let mut p = w.player_mut(id).unwrap();
+            let p = w.player_mut(id).unwrap();
             if human {
                 p.set_human_difficulty(Some(difficulty));
             } else {
@@ -497,7 +497,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         ));
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.era = Future;
         for wonder in &r.wonders {
             let item = c6_sim::state::ProductionItem::Wonder {

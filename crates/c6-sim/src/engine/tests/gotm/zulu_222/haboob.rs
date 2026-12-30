@@ -144,7 +144,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
                 .find(|d| u32::from(d.collection_index) == num(&row[1]))
                 .unwrap()
                 .kind;
-            w.player_mut(actor).unwrap().insert_tech(k);
+            w.player_mut(actor).unwrap().techs.insert(k.index());
         }
     }
     // Supply the Campus, policy window, happiness bands and both building

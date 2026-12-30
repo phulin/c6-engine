@@ -75,7 +75,8 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         if owner == ROME {
             w.player_mut(owner)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Pottery);
+                .techs
+                .insert(c6_core::TechKind::Pottery.index());
         }
         let item = ProductionItem::Building(building);
         economy::can_produce(r, w.state(), id, item).unwrap();

@@ -124,7 +124,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         .unwrap()
         .kind;
     if repair {
-        let mut player = w.player_mut(a).unwrap();
+        let player = w.player_mut(a).unwrap();
         player.set_government(GovernmentKind::MerchantRepublic);
         player.complete_tech(r.district(DistrictKind::Harbor).prereq_tech.unwrap());
     }
@@ -175,7 +175,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         for i in [2216, 2297] {
             w.set_improvement(p(i), ImprovementKind::FishingBoats);
         }
-        let mut player = w.player_mut(a).unwrap();
+        let player = w.player_mut(a).unwrap();
         player.complete_tech(c6_core::TechKind::Cartography);
         player.complete_civic(
             r.civics
@@ -198,7 +198,8 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         // The save has free Oil visibility, not the Refining technology.
         w.player_mut(a)
             .unwrap()
-            .insert_revealed_resource(ResourceKind::Oil);
+            .revealed_resources
+            .insert(ResourceKind::Oil.index());
         w.add_city_building(city, BuildingKind::Monument);
         w.complete_wonder(WonderKind::Pyramids, city, p(3048));
     }

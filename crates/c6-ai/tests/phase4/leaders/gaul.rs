@@ -9,7 +9,7 @@ use c6_sim::{
 
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let r = stock_rules();
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.leader = Some(Leader::Ambiorix);
     let kind = r
         .leader(p.leader)
@@ -34,9 +34,9 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         assert!(can_produce(r, w.state(), city, item).is_err());
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::IronWorking);
-        p.insert_tech(TechKind::Writing);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::IronWorking.index());
+        p.techs.insert(TechKind::Writing.index());
         for district in [kind, DistrictKind::Campus] {
             assert_eq!(
                 can_produce(
@@ -120,7 +120,8 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
         assert_eq!(adjacent(w.state()), 200);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(TechKind::BronzeWorking);
+            .techs
+            .insert(TechKind::BronzeWorking.index());
         assert_eq!(adjacent(w.state()), 400);
         assert_eq!(
             economy::yields::plot_yields(r, w.state(), plot(4), Some(A)).culture,

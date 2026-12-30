@@ -9,7 +9,7 @@ fn permit(w: &mut WorldMut<'_>) {
         .improvement(ImprovementKind::Airstrip)
         .prereq_tech
         .unwrap();
-    w.player_mut(A).unwrap().insert_tech(tech);
+    w.player_mut(A).unwrap().techs.insert(tech.index());
 }
 
 pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
@@ -22,7 +22,7 @@ pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
             fraction: 0,
         })
     });
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_current_tech(Some(TechKind::Rocketry));
     p.set_current_civic(Some(r.civics.last().unwrap().kind));
 }
@@ -170,7 +170,7 @@ fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
         open_turn(w, home);
         let away = found(w, B, 16);
         open_turn(w, away);
-        let mut second = w.player_mut(B).unwrap();
+        let second = w.player_mut(B).unwrap();
         second.set_current_tech(Some(TechKind::Rocketry));
         second.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
         let plane = station(w, A, 7);
@@ -328,7 +328,8 @@ fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
             w.player_mut(A).unwrap().set_gold(50000);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(CivicKind::EarlyEmpire);
+                .civics
+                .insert(CivicKind::EarlyEmpire.index());
             let plane = if patrol {
                 let home = found(w, B, 8);
                 let plane = spawn(w, B, UnitKind::Fighter, 8);
@@ -368,7 +369,8 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
             w.player_mut(A).unwrap().set_gold(50000);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(CivicKind::EarlyEmpire);
+                .civics
+                .insert(CivicKind::EarlyEmpire.index());
             for p in w.state().board().geometry().neighbors_raw(plot(4)) {
                 if p != plot(3) && p != plot(5) {
                     w.set_terrain(p, Terrain::Mountain, false);
@@ -404,7 +406,8 @@ fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
         w.player_mut(A).unwrap().set_gold(50000);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(CivicKind::EarlyEmpire);
+            .civics
+            .insert(CivicKind::EarlyEmpire.index());
         w.set_terrain(plot(6), Terrain::Coast, false);
         let carrier = spawn(w, B, UnitKind::AircraftCarrier, 6);
         let plane = spawn(w, B, UnitKind::Fighter, 6);

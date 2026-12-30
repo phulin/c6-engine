@@ -49,9 +49,9 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
         |w| {
             let t = r.techs.iter().find(|t| t.era == Medieval).unwrap();
             let c = r.civics.iter().find(|c| c.era == Classical).unwrap();
-            w.player_mut(B).unwrap().insert_tech(t.kind);
-            w.player_mut(B).unwrap().set_alive(false);
-            w.player_mut(C).unwrap().insert_civic(c.kind);
+            w.player_mut(B).unwrap().techs.insert(t.kind.index());
+            w.set_alive(B, false);
+            w.player_mut(C).unwrap().civics.insert(c.kind.index());
             w.edit_age(A, |age| {
                 age.dedications.insert(Dedication::FreeInquiry as usize);
                 age.dedications
@@ -81,7 +81,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
         w.set_world_era(Future);
         for id in [A, B] {
             for c in &r.civics {
-                w.player_mut(id).unwrap().insert_civic(c.kind);
+                w.player_mut(id).unwrap().civics.insert(c.kind.index());
             }
         }
     });

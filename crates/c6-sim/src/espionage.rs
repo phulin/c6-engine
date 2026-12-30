@@ -457,7 +457,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
         }
         Mission::SiphonFunds => {
             if job.siphon > 0 {
-                if let Some(mut p) = world.player_mut(actor) {
+                if let Some(p) = world.player_mut(actor) {
                     p.gold += i64::from(job.siphon) * 100;
                 }
                 world.edit_city(s.city, |city| city.siphoned_gold += job.siphon);

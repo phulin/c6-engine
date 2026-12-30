@@ -159,7 +159,8 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
         duel(w);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::Nationalism);
+            .civics
+            .insert(c6_core::CivicKind::Nationalism.index());
         let a = spawn(w, A, UnitKind::Warrior, 7);
         let b = spawn(w, A, UnitKind::Warrior, 8);
         w.edit_unit(a, |u| {

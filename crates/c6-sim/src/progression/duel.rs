@@ -27,7 +27,7 @@ fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     let baseline = p.lifetime_culture;
     p.set_science_overflow(117);
     p.set_culture_overflow(119);
@@ -43,7 +43,7 @@ fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
         instant_culture(&mut w, ROME, 105),
         Some(CivicKind::CodeOfLaws)
     );
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     assert_eq!((p.science_overflow, p.culture_overflow), (3, 5));
     assert_eq!(p.lifetime_culture, baseline + 2000);
     assert_eq!(p.tech_progress[TechKind::Mining.index()], 0);
@@ -67,7 +67,7 @@ fn qins_construction_inspiration_can_finish_a_second_tree_without_spending_overf
     let mut w = s.world_mut(&mut context);
     let civic = CivicKind::GamesAndRecreation;
     for actor in [QIN, ROME] {
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.set_techs(r.tech(TechKind::Construction).prereqs);
         p.set_civics(r.civic(civic).prereqs);
         p.set_current_civic(Some(civic));
@@ -119,8 +119,8 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
         .find(|(_, t)| *t == TechKind::Stirrups)
         .unwrap()
         .0;
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_civic(CivicKind::DefensiveTactics);
+    let p = w.player_mut(QIN).unwrap();
+    p.civics.insert(CivicKind::DefensiveTactics.index());
     let score = p.ages.era_score;
     w.set_turn(70);
     assert!(can_research_civic(r, w.state(), QIN, feudalism));
@@ -160,7 +160,7 @@ fn era_discount_settles_existing_progress_even_with_no_income() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_current_tech(Some(TechKind::Pottery));
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_science_overflow(0);
@@ -196,7 +196,7 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_techs(r.tech(TechKind::IronWorking).prereqs);
     p.set_current_tech(Some(TechKind::IronWorking));
     p.set_science_overflow(14407);
@@ -229,7 +229,7 @@ fn research_queues_keep_banked_income_and_skip_completed_tail_entries() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_tech_queue(&[TechKind::Mining, TechKind::Pottery, TechKind::Writing]);
     p.set_civic_queue(&[
         CivicKind::CodeOfLaws,
@@ -277,7 +277,7 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     let civic = CivicKind::GamesAndRecreation;
     p.set_techs(r.tech(TechKind::Construction).prereqs);
     p.set_civics(r.civic(civic).prereqs);
@@ -298,7 +298,7 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_governor_titles(limit - 1);
     p.set_civics(r.civic(CivicKind::EarlyEmpire).prereqs);
     p.set_current_civic(Some(CivicKind::EarlyEmpire));

@@ -103,7 +103,8 @@ fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
             if urban {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_tech(stock_rules().urban_defenses.unwrap().0);
+                    .techs
+                    .insert(stock_rules().urban_defenses.unwrap().0.index());
             }
             (
                 city,

@@ -18,7 +18,7 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        let mut p = w.player_mut(C).unwrap();
+        let p = w.player_mut(C).unwrap();
         // Finish the other early branches without making a terminal leaf
         // immediately available. An available leaf beats a deferred goal.
         loop {
@@ -28,7 +28,7 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
                     && matches!(d.era, c6_rules::Era::Ancient | c6_rules::Era::Classical)
                     && d.prereqs.0 & !p.techs.0 == 0
                 {
-                    p.insert_tech(d.kind);
+                    p.techs.insert(d.kind.index());
                 }
             }
             if before == p.techs {

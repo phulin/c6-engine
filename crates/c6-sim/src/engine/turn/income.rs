@@ -32,7 +32,7 @@ pub(crate) fn opening_income(
 }
 
 pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     p.set_faith_precise(crate::state::income::balance_after(
         p.faith_precise(),
         faith_q8 * crate::state::income::TICK,
@@ -92,7 +92,7 @@ pub(super) fn opening_before_faith(
         opening = budget(world.state(), cities);
     }
     let first_era_turn = world.state().turn() == world.state().era_start_turn();
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     if p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal {
         p.policy_unlocked_this_turn = true;
     }

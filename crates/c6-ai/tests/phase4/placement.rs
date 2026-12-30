@@ -11,7 +11,10 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
         w.set_war(A, B, true);
         (city, spawn(w, B, UnitKind::Warrior, 3))
     });
@@ -148,12 +151,12 @@ fn district(key: &str) -> DistrictKind {
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
     let d = stock_rules().district(kind);
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
-        p.insert_tech(t);
+        p.techs.insert(t.index());
     }
     if let Some(c) = d.prereq_civic {
-        p.insert_civic(c);
+        p.civics.insert(c.index());
     }
     if d.unique {
         p.unique_districts.insert(kind.index());
@@ -368,12 +371,15 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
         unlock(w, A, DistrictKind::Campus);
         w.set_feature(plot(3), Feature::Woods);
         assert!(!legal(w, city, DistrictKind::Campus, 3));
-        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
         assert!(legal(w, city, DistrictKind::Campus, 3));
         w.set_resource(plot(3), ResourceKind::Wheat);
         assert!(!legal(w, city, DistrictKind::Campus, 3));
         let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
-        w.player_mut(A).unwrap().insert_tech(tech);
+        w.player_mut(A).unwrap().techs.insert(tech.index());
         assert!(legal(w, city, DistrictKind::Campus, 3));
         city
     });
@@ -419,7 +425,7 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     let mut w = s.world_mut(&mut context);
     assert!(legal(&w, two, DistrictKind::Campus, 10));
     let reveal = rules.resource(ResourceKind::Iron).reveal_tech.unwrap();
-    w.player_mut(A).unwrap().insert_tech(reveal);
+    w.player_mut(A).unwrap().techs.insert(reveal.index());
     assert_eq!(
         w.state().board().resource(plot(3)),
         Some(ResourceKind::Iron)
@@ -438,7 +444,7 @@ fn maori_harvest_restriction_applies_to_districts_and_builders() {
         unlock(w, A, DistrictKind::Campus);
         w.set_resource(plot(3), ResourceKind::Wheat);
         let tech = rules.resource(ResourceKind::Wheat).harvest.unwrap().tech;
-        w.player_mut(A).unwrap().insert_tech(tech);
+        w.player_mut(A).unwrap().techs.insert(tech.index());
         let builder = spawn(w, A, UnitKind::Builder, 3);
         assert!(legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
@@ -543,7 +549,8 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         for i in 0..rules.techs.len() {
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(TechKind::new(i as u16));
+                .techs
+                .insert(TechKind::new(i as u16).index());
         }
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));

@@ -357,7 +357,10 @@ fn roman_chop_beats_qin_and_only_whole_investment_reaches_the_next_opening() {
     let builder = stage(&mut sim, ROME, |w| {
         terrain(w, plots[1], Terrain::Grassland, false);
         w.set_feature(plots[1], Feature::Woods);
-        w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(ROME)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
         w.edit_city(rome, |c| c.queue[0].progress = c.queue[0].cost - 100);
         spawn_at(w, ROME, UnitKind::Builder, plots[1])
     });
@@ -488,8 +491,8 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
         .find(|&q| g.distance(a, q) == 1)
         .unwrap();
     let [first, second] = stage(&mut sim, QIN, |w| {
-        let mut p = w.player_mut(QIN).unwrap();
-        p.insert_tech(TechKind::Masonry);
+        let p = w.player_mut(QIN).unwrap();
+        p.techs.insert(TechKind::Masonry.index());
         p.set_gold(100_000);
         [a, b].map(|p| {
             terrain(w, p, Terrain::Grassland, false);
@@ -542,7 +545,10 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
             .contains(&wall)
     );
     stage(&mut sim, QIN, |w| {
-        w.player_mut(QIN).unwrap().insert_tech(TechKind::Castles);
+        w.player_mut(QIN)
+            .unwrap()
+            .techs
+            .insert(TechKind::Castles.index());
     });
     assert_eq!(
         economy::plot_yields(r, sim.state(), a, Some(QIN)) - base,
@@ -640,7 +646,7 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
         w.player_mut(ROME)
             .unwrap()
             .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-        let mut p = w.player_mut(ROME).unwrap();
+        let p = w.player_mut(ROME).unwrap();
         p.set_current_tech(Some(TechKind::Pottery));
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
     });

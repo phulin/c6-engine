@@ -55,7 +55,7 @@ fn gotm_227_excavation_reports_and_museum() {
     let reports = report(&pair, &pair["cities"][2]);
     assert_eq!(reports["plot"], 2924);
     w.add_city_building(city, d.museum);
-    w.player_mut(A).unwrap().insert_civic(d.history);
+    w.player_mut(A).unwrap().civics.insert(d.history.index());
     actions::contact(&mut w, 2);
     let unit = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(3169), None);
     archaeology::assign(&mut w, city, d.archaeologist, unit);
@@ -209,7 +209,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     }
     let t = r.tech(d.combustion);
     let price = progression::scaled_research_cost(t.cost, t.era, w.state().world_era());
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_current_tech(Some(d.combustion));
     p.set_tech_progress_precise(d.combustion.index(), i64::from(price) * 64 - 1);
     w.edit_age(A, |a| {

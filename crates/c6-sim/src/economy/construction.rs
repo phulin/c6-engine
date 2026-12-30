@@ -719,7 +719,7 @@ pub(super) fn finish_district(
         gossip::notify(world, Gossip::District(city_id, kind), owner, None);
     }
     if rules.district(kind).role == c6_rules::DistrictRole::Government
-        && let Some(mut p) = world.player_mut(owner)
+        && let Some(p) = world.player_mut(owner)
     {
         p.grant_plaza_title(None);
     }
@@ -732,7 +732,7 @@ pub(super) fn finish_district(
             .into_iter()
             .filter_map(PlotId::into_option)
             .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
-        && let Some(mut p) = world.player_mut(owner)
+        && let Some(p) = world.player_mut(owner)
     {
         p.set_envoys_available(p.envoys_available.saturating_add(1));
     }
@@ -799,7 +799,7 @@ pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId
     // UnitCreated gossip tests Game::Stats == 1 during initialization.
     // Stock training and free grants update only Player::Stats afterward.
     // Those counters drive prices, but cannot qualify a unit for news.
-    if let Some(mut p) = world.player_mut(owner) {
+    if let Some(p) = world.player_mut(owner) {
         p.record_training(kind);
     }
     // A purchase or a completed copy raises the live price in every

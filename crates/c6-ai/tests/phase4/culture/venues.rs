@@ -33,9 +33,9 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         found(w, C, 20);
         for (rival, era) in [(B, Era::Modern), (C, Era::Industrial)] {
             w.set_met(A, rival);
-            let mut p = w.player_mut(rival).unwrap();
+            let p = w.player_mut(rival).unwrap();
             p.era = era;
-            p.insert_civic(civic("the_enlightenment"));
+            p.civics.insert(civic("the_enlightenment").index());
         }
         let studio = building("film_studio");
         let mall = building("shopping_mall");
@@ -63,13 +63,20 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
             });
         }
         assert_eq!(income(w), 14);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         assert_eq!(income(w), 16);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Computers);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Computers.index());
         assert_eq!(income(w), 20);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(civic("environmentalism"));
+            .civics
+            .insert(civic("environmentalism").index());
         assert_eq!(income(w), 24);
         w.pillage_building(city, BuildingKind::Amphitheater);
         assert_eq!(income(w), 24, "displayed works survive pillage");
@@ -103,7 +110,10 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
         assert_eq!(income(w), 0);
         // The two grants combine before the multiplier and round only once.
         assert_eq!(faith(w), 879);
-        w.player_mut(A).unwrap().insert_civic(civic("conservation"));
+        w.player_mut(A)
+            .unwrap()
+            .civics
+            .insert(civic("conservation").index());
         for (age, n) in [(Age::Golden, 7), (Age::Heroic, 7), (Age::Normal, 4)] {
             w.edit_age(A, |a| a.age = age);
             assert_eq!(income(w), n);
@@ -136,7 +146,10 @@ fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_fea
         );
         assert_eq!(output(w, plot(3)), ice);
         assert_eq!(income(w), 0);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Flight);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Flight.index());
         assert_eq!(income(w), 2);
         w.set_improvement(p, ImprovementKind::Plantation);
         assert_eq!(
@@ -239,7 +252,8 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
             if case != "early" {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_civic(civic("professional_sports"));
+                    .civics
+                    .insert(civic("professional_sports").index());
             }
             if case == "foreign" {
                 w.transfer_territory(foreign, p);

@@ -9,7 +9,7 @@ fn gotm_226_capital_growth_before_second_founding() {
     // the fixture and give it fresh water. Omit later tile acquisitions,
     // build orders, worker locks and tribal village rewards.
     scenario(&[PlayerKind::Major; 2], |w| {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.leader = Some(Leader::MansaMusa);
         p.set_human_difficulty(Some(Difficulty::Deity));
         let home = plot(6);

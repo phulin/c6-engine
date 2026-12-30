@@ -232,7 +232,7 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
             a.dedications.insert(Dedication::Monumentality as usize);
         });
         {
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.leader = Some(Leader::Seondeok);
             p.unique_districts.insert(kind.index());
         }
@@ -373,7 +373,8 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
         assert_eq!(production(w), 0);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::BronzeWorking);
+            .techs
+            .insert(c6_core::TechKind::BronzeWorking.index());
         assert_eq!(production(w), 100);
         w.set_improvement(z, ImprovementKind::Mine);
         assert_eq!(production(w), 200);
@@ -435,10 +436,10 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
         found(w, A, 3);
         found(w, B, 17);
         if let Some(tech) = solar.prereq_tech {
-            w.player_mut(A).unwrap().insert_tech(tech);
+            w.player_mut(A).unwrap().techs.insert(tech.index());
         }
         if let Some(civic) = solar.prereq_civic {
-            w.player_mut(A).unwrap().insert_civic(civic);
+            w.player_mut(A).unwrap().civics.insert(civic.index());
         }
         [2, 4].map(|x| {
             w.add_fertility(plot(x), Yields::whole(1, 0, 0, 0, 0, 0));

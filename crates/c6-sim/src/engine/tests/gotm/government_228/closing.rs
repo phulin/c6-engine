@@ -63,8 +63,8 @@ fn gotm_228_government_moments_and_closing_score() {
             "industrial" => Era::Industrial,
             _ => unreachable!(),
         });
-        let mut p = w.player_mut(US).unwrap();
-        p.insert_civic(g.prereq_civic.unwrap());
+        let p = w.player_mut(US).unwrap();
+        p.civics.insert(g.prereq_civic.unwrap().index());
         p.policy_unlocked_this_turn = true;
         government::can_adopt_government(r, w.state(), US, g.kind).unwrap();
         government::adopt(&mut w, US, g.kind);
@@ -80,15 +80,16 @@ fn gotm_228_government_moments_and_closing_score() {
         .find(|c| c.key == "near_future_governance")
         .unwrap()
         .kind;
-    let mut p = w.player_mut(US).unwrap();
+    let p = w.player_mut(US).unwrap();
     p.era = Era::Information;
     for k in d["techs"].as_array().unwrap() {
-        p.insert_tech(r.techs.iter().find(|t| k == &t.key).unwrap().kind);
+        p.techs
+            .insert(r.techs.iter().find(|t| k == &t.key).unwrap().kind.index());
     }
     for k in d["civics"].as_array().unwrap() {
         let c = r.civics.iter().find(|c| k == &c.key).unwrap().kind;
         if c != digital {
-            p.insert_civic(c);
+            p.civics.insert(c.index());
         }
     }
     let mut late = vec![];
@@ -135,8 +136,8 @@ fn gotm_228_government_moments_and_closing_score() {
     w.player_mut(US).unwrap().save_score(203, score);
     // Supply the recorded completion and overflow directly. Neither
     // the previous overflow nor the opening civic progress is available.
-    let mut p = w.player_mut(US).unwrap();
-    p.insert_civic(digital);
+    let p = w.player_mut(US).unwrap();
+    p.civics.insert(digital.index());
     p.set_culture_overflow_precise(
         i64::from(num(&d["culture_overflow"])) * crate::state::income::TICK,
     );
@@ -161,7 +162,7 @@ fn gotm_228_government_moments_and_closing_score() {
         departed += num(&row["visitors"][0]);
     }
     let end = &majors[0];
-    let mut p = w.player_mut(US).unwrap();
+    let p = w.player_mut(US).unwrap();
     p.tourism.departed = departed as i32;
     p.tourism.last_domestic = num(&end["last_domestic"]) as i32;
     p.set_lifetime_culture_precise(

@@ -349,7 +349,8 @@ fn gotm_227_acquired_campus_and_mine_border() {
     assert_eq!(w.state().board().owner(PlotId::new(2508)), None);
     w.player_mut(gaul)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Mining);
+        .techs
+        .insert(c6_core::TechKind::Mining.index());
     let builder = crate::world::spawn_unit(&mut w, gaul, UnitKind::Builder, site, None);
     let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
     sim.execute(

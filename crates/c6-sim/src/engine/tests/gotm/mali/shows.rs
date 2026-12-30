@@ -552,7 +552,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
         w.set_met(babylon, id);
         w.player_mut(id).unwrap().set_lifetime_culture(1_000_000);
         let before = raw - if id == mali { 11750 * 256 } else { 0 };
-        let mut p = w.player_mut(babylon).unwrap();
+        let p = w.player_mut(babylon).unwrap();
         p.cumulative_tourism[seat] = before / 256;
         p.tourism.from.resize(8, Default::default());
         p.tourism.from[seat].fraction_q8 = before as u8;

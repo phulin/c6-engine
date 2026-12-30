@@ -39,7 +39,6 @@ impl Simulator {
             return;
         }
         combat::weapons::apply(&mut world, actor, strike);
-
     }
 
     pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
@@ -56,7 +55,8 @@ impl Simulator {
         self.world_mut()
             .player_mut(actor)
             .unwrap()
-            .clear_research_reports();
+            .research_reports
+            .clear();
         self.continue_activation(actor);
     }
 
@@ -284,7 +284,8 @@ impl Simulator {
             self.world_mut()
                 .player_mut(actor)
                 .unwrap()
-                .clear_research_reports();
+                .research_reports
+                .clear();
         }
 
         if let Some(id) = command.operation_issuer()
@@ -296,6 +297,5 @@ impl Simulator {
         {
             crate::movement::orders::clear(&mut self.world_mut(), id, true);
         }
-
     }
 }

@@ -8,12 +8,18 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
     for key in d["techs"].as_array().unwrap() {
         w.player_mut(actor)
             .unwrap()
-            .insert_tech(r.techs.iter().find(|v| key == &v.key).unwrap().kind);
+            .techs
+            .insert(r.techs.iter().find(|v| key == &v.key).unwrap().kind.index());
     }
     for key in d["civics"].as_array().unwrap() {
-        w.player_mut(actor)
-            .unwrap()
-            .insert_civic(r.civics.iter().find(|v| key == &v.key).unwrap().kind);
+        w.player_mut(actor).unwrap().civics.insert(
+            r.civics
+                .iter()
+                .find(|v| key == &v.key)
+                .unwrap()
+                .kind
+                .index(),
+        );
     }
     for (index, row) in d["envoys"].as_array().unwrap().iter().enumerate() {
         let minor = PlayerId::new(8 + index as u32);

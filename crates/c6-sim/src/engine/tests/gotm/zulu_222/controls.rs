@@ -35,11 +35,12 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.leader = Some(Leader::Shaka);
-    p.insert_tech(TechKind::Astrology);
-    p.insert_tech(TechKind::Pottery);
-    p.insert_civic(c6_core::CivicKind::GamesAndRecreation);
+    p.techs.insert(TechKind::Astrology.index());
+    p.techs.insert(TechKind::Pottery.index());
+    p.civics
+        .insert(c6_core::CivicKind::GamesAndRecreation.index());
     let [capital, _, _, _, host] = [1578, 1510, 1798, 2026, 1084].map(|n| {
         let id = crate::lifecycle::apply_found_city(
             &mut w,
@@ -254,7 +255,10 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
             r.resources.len(),
             GovernmentKind::Chiefdom,
         ));
-        w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
+        w.player_mut(owner)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
         w.set_terrain(plot, Terrain::Grassland, false);
         w.set_feature(plot, feature);
         let id = crate::lifecycle::apply_found_city(
@@ -298,7 +302,10 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
     assert_eq!(c.production_salvage, 8050);
     assert_eq!(c.worked_plots, [job]);
     w.set_active_player(a);
-    w.player_mut(a).unwrap().insert_tech(TechKind::Pottery);
+    w.player_mut(a)
+        .unwrap()
+        .techs
+        .insert(TechKind::Pottery.index());
     order(
         &mut w,
         capital,
@@ -401,10 +408,11 @@ fn gotm_222_neighborhood_over_antiquity() {
             ))
         });
         w.player_mut(zulu).unwrap().leader = Some(Leader::Shaka);
-        w.player_mut(zulu).unwrap().insert_civic(a.history);
+        w.player_mut(zulu).unwrap().civics.insert(a.history.index());
         w.player_mut(old)
             .unwrap()
-            .insert_civic(d.prereq_civic.unwrap());
+            .civics
+            .insert(d.prereq_civic.unwrap().index());
         let record = Record {
             plot,
             source: Source::Village,
@@ -423,7 +431,7 @@ fn gotm_222_neighborhood_over_antiquity() {
         let item = ProductionItem::District { kind: d.kind, plot };
         order(&mut w, city, item);
         if visible {
-            w.player_mut(old).unwrap().insert_civic(a.history);
+            w.player_mut(old).unwrap().civics.insert(a.history.index());
         }
         assert_eq!(w.state().board().resource(plot), Some(a.antiquity));
         assert_eq!(economy::credit_production(&mut w, city, 100000), Some(item));

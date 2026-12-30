@@ -51,7 +51,10 @@ pub(super) fn reserve_training_slot(w: &mut WorldMut<'_>, actor: PlayerId) {
         .iter()
         .find(|c| c.grants_spy && !w.state().players().get(actor).unwrap().has_civic(c.kind))
         .unwrap();
-    w.player_mut(actor).unwrap().insert_civic(extra.kind);
+    w.player_mut(actor)
+        .unwrap()
+        .civics
+        .insert(extra.kind.index());
 }
 
 fn dispatch_to(index: u16, city: CityId) -> Command {
@@ -167,7 +170,8 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
         w.player_mut(host)
             .unwrap()
-            .insert_tech(r.unit(UnitKind::Spearman).prereq_tech.unwrap());
+            .techs
+            .insert(r.unit(UnitKind::Spearman).prereq_tech.unwrap().index());
         refresh(&mut w);
         let mut sim = restore(w.state());
         dispatch(&mut sim, actor, host);

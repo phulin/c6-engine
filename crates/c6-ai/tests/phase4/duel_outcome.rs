@@ -193,7 +193,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         w.set_turn(500);
         w.set_active_player(last);
         for id in [A, B] {
-            let mut p = w.player_mut(id).unwrap();
+            let p = w.player_mut(id).unwrap();
             p.ages.era_score = 10;
             p.save_score(500, if id == A { 0 } else { 99 });
         }
@@ -201,7 +201,8 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         if ahead {
             w.player_mut(B)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Archery);
+                .techs
+                .insert(c6_core::TechKind::Archery.index());
         }
         if diplomacy {
             w.player_mut(A).unwrap().diplomatic_victory_points = 20;

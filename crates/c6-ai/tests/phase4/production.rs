@@ -204,7 +204,8 @@ fn repairing_a_holy_site_uses_hojos_district_multiplier() {
         w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Astrology);
+            .techs
+            .insert(c6_core::TechKind::Astrology.index());
         economy::complete_item(
             w,
             city,
@@ -303,7 +304,8 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     let (sim, city) = setup(|w, _| {
         w.player_mut(A)
             .unwrap()
-            .insert_tech(second.prereq_tech.unwrap());
+            .techs
+            .insert(second.prereq_tech.unwrap().index());
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.production_cost(city, Project(second.kind)).is_none());
@@ -340,10 +342,11 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
         (contract, UnitKind::Archer, 150),
     ] {
         let (mut sim, city) = setup(|w, _| {
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.active_policies_mut().push(policy);
             if kind == UnitKind::Archer {
-                p.insert_tech(r.unit(UnitKind::Archer).prereq_tech.unwrap());
+                p.techs
+                    .insert(r.unit(UnitKind::Archer).prereq_tech.unwrap().index());
             }
         });
         let item = Train(kind);

@@ -54,7 +54,7 @@ fn attack_at_speed(net: i32, known: bool, speed: c6_rules::GameSpeed) -> Simulat
     let (mut sim, ()) = scenario_at_speed(&[PlayerKind::Major; 4], speed, |w| {
         for (p, x) in [(A, 2), (B, 9), (C, 15)] {
             found(w, p, x);
-            let mut player = w.player_mut(p).unwrap();
+            let player = w.player_mut(p).unwrap();
             player.set_gold(100000);
             player.diplomatic_favor = 100;
         }

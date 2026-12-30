@@ -139,7 +139,7 @@ pub(super) fn receipt(w: &mut WorldMut<'_>) {
         expires: w.state().turn() + 30,
         terms,
     });
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.change_gold(900);
     p.change_diplomatic_favor(3);
 }

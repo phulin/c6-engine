@@ -64,7 +64,7 @@ fn gotm_218_policy_occurrences_follow_command_order() {
         let mut s = fixture(turn);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(OWNER).unwrap();
+        let p = w.player_mut(OWNER).unwrap();
         p.set_government(prior);
         p.policy_unlocked_this_turn = true;
         p.era = match turn {
@@ -81,10 +81,10 @@ fn gotm_218_policy_occurrences_follow_command_order() {
                 assert!(cards.is_empty());
                 let def = r.governments.iter().find(|g| g.key == key).unwrap();
                 prior = def.kind;
-                p.insert_civic(def.prereq_civic.unwrap());
+                p.civics.insert(def.prereq_civic.unwrap().index());
             } else {
                 let def = r.policies.iter().find(|d| d.key == key).unwrap();
-                p.insert_civic(def.prereq_civic.unwrap());
+                p.civics.insert(def.prereq_civic.unwrap().index());
                 cards.push(def.kind);
             }
         }
@@ -154,11 +154,11 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(OWNER).unwrap();
+    let p = w.player_mut(OWNER).unwrap();
     p.set_government(republic.kind);
     p.era = Era::Medieval;
     for card in [army, serfdom] {
-        p.insert_civic(card.prereq_civic.unwrap());
+        p.civics.insert(card.prereq_civic.unwrap().index());
     }
     let price = |s: &GameState| {
         economy::actions::base_upgrade_price(r, s, OWNER, UnitKind::Galley).unwrap()
@@ -227,10 +227,10 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
     let mut s = fixture(57);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(OWNER).unwrap();
+    let p = w.player_mut(OWNER).unwrap();
     let ilkum = r.policies.iter().find(|c| c.key == "ilkum").unwrap();
-    p.insert_civic(ilkum.prereq_civic.unwrap());
-    p.insert_civic(c6_core::CivicKind::CodeOfLaws);
+    p.civics.insert(ilkum.prereq_civic.unwrap().index());
+    p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
     let card = |slot, policy| PolicyPlacement {
         position: PolicyPosition { slot, index: 0 },
         policy,

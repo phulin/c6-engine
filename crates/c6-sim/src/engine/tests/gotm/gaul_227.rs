@@ -121,7 +121,10 @@ fn district_forecast_uses_the_optional_factor_once() {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(owner).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(owner)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     let id = crate::lifecycle::apply_found_city(
         &mut w,
         owner,
@@ -140,7 +143,10 @@ fn district_forecast_uses_the_optional_factor_once() {
     };
     order(&mut w, id, item);
     assert_eq!(economy::credit_production(&mut w, id, 1500), None);
-    w.player_mut(owner).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(owner)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
     let check = |s: &GameState| {
         let city = s.cities().get(id).unwrap();
         // 18 invested, 40 remaining even after the empire price rises.
@@ -573,7 +579,7 @@ fn gotm_227_final_tourism() {
         pair["totals"]["CurrentGovernment"]["GOVERNMENT_SYNTHETIC_TECHNOCRACY"],
         0
     );
-    let mut player = w.player_mut(A).unwrap();
+    let player = w.player_mut(A).unwrap();
     player.set_government(
         r.governments
             .iter()
@@ -582,10 +588,19 @@ fn gotm_227_final_tourism() {
             .kind,
     );
     player.era = Era::Future;
-    player.insert_tech(TechKind::Flight);
-    player.insert_tech(r.techs.iter().find(|g| g.key == "computers").unwrap().kind);
+    player.techs.insert(TechKind::Flight.index());
+    player.techs.insert(
+        r.techs
+            .iter()
+            .find(|g| g.key == "computers")
+            .unwrap()
+            .kind
+            .index(),
+    );
     for key in ["environmentalism", "conservation"] {
-        player.insert_civic(r.civics.iter().find(|g| g.key == key).unwrap().kind);
+        player
+            .civics
+            .insert(r.civics.iter().find(|g| g.key == key).unwrap().kind.index());
     }
     let mut cities = Vec::new();
     for c in pair["cities"].as_array().unwrap() {

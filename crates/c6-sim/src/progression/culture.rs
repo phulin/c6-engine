@@ -559,7 +559,7 @@ pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
         total
     };
     if i64::from(p.tourism.departed) != left
-        && let Some(mut p) = world.player_mut(actor)
+        && let Some(p) = world.player_mut(actor)
     {
         p.tourism.departed = left as i32;
     }
@@ -726,7 +726,7 @@ fn apply_output(
         && (!out.records.entries.is_empty()
             || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8))
     {
-        let mut p = world.player_mut(actor).unwrap();
+        let p = world.player_mut(actor).unwrap();
         let progress = &mut p.tourism;
         out.records.apply(&mut progress.locations);
         if !targets.is_empty() {
@@ -814,7 +814,7 @@ fn apply_output(
         // DistributeTourists includes all living majors. GetTouristsTo
         // separately filters by contact for dominance and victory.
         let at_locations = visitor_count(s, actor, false) as i32;
-        let mut p = world.player_mut(actor).unwrap();
+        let p = world.player_mut(actor).unwrap();
         let n = p.cumulative_tourism.len();
         let progress = &mut p.tourism;
         locations::distribute(&mut progress.locations, at_locations);
@@ -863,7 +863,7 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
     };
     let (whole, flow, delta) = projected_flow(s, p, other, gain);
     if (gain != 0 || delta != 0)
-        && let Some(mut p) = world.player_mut(actor)
+        && let Some(p) = world.player_mut(actor)
     {
         p.cumulative_tourism[i] = whole;
         let n = p.cumulative_tourism.len();
@@ -871,7 +871,7 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
         p.tourism.from[i] = flow;
     }
     if delta != 0
-        && let Some(mut source) = world.player_mut(id)
+        && let Some(source) = world.player_mut(id)
     {
         source.tourism.departed += delta;
     }

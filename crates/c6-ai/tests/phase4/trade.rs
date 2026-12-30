@@ -23,7 +23,7 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
                 fraction: 0,
             })
         });
-        let mut p = w.player_mut(owner).unwrap();
+        let p = w.player_mut(owner).unwrap();
         p.trade_capacity = 2;
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(rules.civics.last().unwrap().kind));
@@ -200,7 +200,7 @@ fn sea_legs_require_trader_embark_and_never_build_water_roads() {
                 let rules = stock_rules();
                 let tech = rules.unit(UnitKind::Trader).early_embark.unwrap();
                 assert_eq!(rules.tech(tech).key, "celestial_navigation");
-                w.player_mut(A).unwrap().insert_tech(tech);
+                w.player_mut(A).unwrap().techs.insert(tech.index());
             }
             t
         });
@@ -266,7 +266,8 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
             if water {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_tech(rules.unit(UnitKind::Trader).early_embark.unwrap());
+                    .techs
+                    .insert(rules.unit(UnitKind::Trader).early_embark.unwrap().index());
             } else {
                 for x in [3, 11] {
                     w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
@@ -565,7 +566,8 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
             let result = setup(w, 6);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.unit(UnitKind::Trader).early_embark.unwrap());
+                .techs
+                .insert(r.unit(UnitKind::Trader).early_embark.unwrap().index());
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if p != plot(2) && p != plot(6) {

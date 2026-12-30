@@ -48,7 +48,8 @@ fn gotm_226_ramses_early_moments() {
     assert!(economy::can_build_improvement(r, w.state(), owner, builder, kind).is_err());
     w.player_mut(owner)
         .unwrap()
-        .insert_civic(CivicKind::Craftsmanship);
+        .civics
+        .insert(CivicKind::Craftsmanship.index());
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let before = score(w.state());
     let site = economy::can_build_improvement(r, w.state(), owner, builder, kind).unwrap();
@@ -86,7 +87,8 @@ fn gotm_226_ramses_early_moments() {
         .kind;
     w.player_mut(owner)
         .unwrap()
-        .insert_tech(r.unit(unit).prereq_tech.unwrap());
+        .techs
+        .insert(r.unit(unit).prereq_tech.unwrap().index());
     for k in [unit, UnitKind::HeavyChariot] {
         economy::can_produce(r, w.state(), capital, ProductionItem::Unit(k)).unwrap();
     }
@@ -113,7 +115,8 @@ fn gotm_226_ramses_and_sphinx_conditions() {
     let site = |s: &GameState| economy::improvement_site(r, s, owner, plot, d.kind);
     w.player_mut(owner)
         .unwrap()
-        .insert_civic(CivicKind::Craftsmanship);
+        .civics
+        .insert(CivicKind::Craftsmanship.index());
     assert!(site(w.state()).is_err());
     w.player_mut(owner).unwrap().leader = Some(Leader::Ramses);
     w.set_terrain(plot, Terrain::Snow, false);
@@ -136,7 +139,7 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         .find(|d| d.key == "natural_history")
         .unwrap()
         .kind;
-    w.player_mut(owner).unwrap().insert_civic(civic);
+    w.player_mut(owner).unwrap().civics.insert(civic.index());
     let bath = r
         .wonders
         .iter()

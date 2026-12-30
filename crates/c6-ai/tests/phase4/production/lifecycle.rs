@@ -178,9 +178,9 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
         let rival = found(w, B, 17);
         for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
             w.set_terrain(plot(x), Terrain::Grassland, true);
-            let mut p = w.player_mut(owner).unwrap();
+            let p = w.player_mut(owner).unwrap();
             p.leader = Some(leader);
-            p.insert_civic(oracle.prereq_civic.unwrap());
+            p.civics.insert(oracle.prereq_civic.unwrap().index());
         }
         w.player_mut(A)
             .unwrap()
@@ -219,7 +219,10 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
             .position(|d| d.name == "Ik-Kil")
             .unwrap();
         w.set_natural_wonder(plot(4), c6_core::NaturalWonderKind::new(landmark as u16));
-        w.player_mut(A).unwrap().insert_tech(TechKind::Writing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
     });
     let item = District {
         kind: c6_core::DistrictKind::Campus,
@@ -238,7 +241,10 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
     assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
     economy::credit_production(&mut w, city, 100);
     let order = w.state().cities().get(city).unwrap().queue[0];
@@ -261,7 +267,7 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
             .iter()
             .find(|p| p.key == "serfdom")
             .unwrap();
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.active_policies_mut().push(serfdom.kind);
         p.set_faith(7000);
         (city, other)

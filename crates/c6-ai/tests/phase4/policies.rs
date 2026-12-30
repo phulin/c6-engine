@@ -19,7 +19,7 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_government(
             r.governments
                 .iter()
@@ -36,7 +36,8 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
-            p.insert_civic(r.civics.iter().find(|c| c.key == key).unwrap().kind);
+            p.civics
+                .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
         }
     });
     let available = PlayerView::from_simulator(&sim, A)
@@ -92,7 +93,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
             found(w, A, 2);
             found(w, B, 20);
             c6_sim::progression::great_people::initialize(w);
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_government(
                 r.governments
                     .iter()
@@ -100,7 +101,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
                     .unwrap()
                     .kind,
             );
-            p.insert_civic(inspiration.prereq_civic.unwrap());
+            p.civics.insert(inspiration.prereq_civic.unwrap().index());
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
@@ -198,9 +199,10 @@ fn military_upgrade_discounts_are_independent() {
         found(w, B, 18);
         let unit = spawn(w, A, UnitKind::Warrior, 3);
         {
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_gold(11000);
-            p.insert_tech(r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
+            p.techs
+                .insert(r.unit(UnitKind::Swordsman).prereq_tech.unwrap().index());
             p.strategic_stock[ResourceKind::Iron.index()] = 20;
         }
         for (key, gold, iron) in [
@@ -592,7 +594,8 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             }
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(band.prereq_civic.unwrap());
+                .civics
+                .insert(band.prereq_civic.unwrap().index());
             economy::complete_item(
                 w,
                 venue,

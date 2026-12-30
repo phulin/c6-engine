@@ -44,7 +44,8 @@ fn rock_hewn_church_is_foreign_to_shaka() {
     w.player_mut(actor).unwrap().leader = Some(Leader::Shaka);
     w.player_mut(actor)
         .unwrap()
-        .insert_civic(CivicKind::DramaAndPoetry);
+        .civics
+        .insert(CivicKind::DramaAndPoetry.index());
     crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(44), String::new());
     let plot = PlotId::new(45);
     w.set_terrain(plot, Terrain::Grassland, true);
@@ -85,12 +86,12 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     // Only the progress counts enter plunder. The exact research order,
     // any policy multiplier and the target site are unknown.
     let stats = &pair["turns"][200]["stats"];
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     for tech in r.techs.iter().take(num(&stats["TechsAcquired"]) as usize) {
-        p.insert_tech(tech.kind);
+        p.techs.insert(tech.kind.index());
     }
     for civic in r.civics.iter().take(num(&stats["CivicsAcquired"]) as usize) {
-        p.insert_civic(civic.kind);
+        p.civics.insert(civic.kind.index());
     }
     let progress = economy::actions::progress_percent(r, w.state(), actor);
     assert_eq!(progress, 4800 / r.techs.len() as i64);

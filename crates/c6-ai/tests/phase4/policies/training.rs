@@ -24,7 +24,7 @@ fn equip(w: &mut WorldMut<'_>, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.active_policies_mut().clear();
     p.active_policies_mut().push(kind);
 }
@@ -177,7 +177,7 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
             assert_eq!(bonus(&w, city, Train(UnitKind::Slinger)), n);
             assert_eq!(bonus(&w, city, Train(UnitKind::Archer)), 50);
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.active_policies_mut().clear();
         p.pantheon = Some(forge);
         for (kind, n) in [

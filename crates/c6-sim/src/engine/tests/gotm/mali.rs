@@ -15,7 +15,7 @@ fn recorded_policy(w: &mut crate::WorldMut<'_>, key: &str, replace: Option<&str>
             .unwrap()
             .kind
     };
-    let mut p = w.player_mut(PlayerId::new(0)).unwrap();
+    let p = w.player_mut(PlayerId::new(0)).unwrap();
     if let Some(previous) = replace {
         let index = p
             .active_policies_mut()
@@ -454,7 +454,7 @@ fn iron_and_luxury(
         TechKind::Pottery,
         TechKind::Irrigation,
     ] {
-        w.player_mut(actor).unwrap().insert_tech(tech);
+        w.player_mut(actor).unwrap().techs.insert(tech.index());
     }
     assert_eq!(pair["start"]["plots"][2802]["r"], "RESOURCE_IRON");
     assert_eq!(pair["end"]["plots"][3054]["im"], "IMPROVEMENT_PLANTATION");

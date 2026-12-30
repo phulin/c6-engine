@@ -29,7 +29,8 @@ fn gotm_227_canadian_rinks() {
     w.player_mut(canada).unwrap().leader = Some(Leader::Laurier);
     w.player_mut(canada)
         .unwrap()
-        .insert_civic(r.improvement(rink()).prereq_civic.unwrap());
+        .civics
+        .insert(r.improvement(rink()).prereq_civic.unwrap().index());
     let mut reports = Vec::new();
     w.set_turn(205);
     for row in pair["rinks"].as_array().unwrap() {
@@ -67,7 +68,8 @@ fn gotm_227_canadian_rinks() {
         if t == 206 {
             w.player_mut(canada)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Flight);
+                .techs
+                .insert(c6_core::TechKind::Flight.index());
         }
         for &(city, report) in &reports {
             assert_eq!(
@@ -123,12 +125,13 @@ fn rink_limits_damage_and_stadium_adjacency() {
     assert!(!legal(w.state(), p));
     w.player_mut(id).unwrap().leader = Some(Leader::Laurier);
     assert!(!legal(w.state(), p));
-    w.player_mut(id).unwrap().insert_civic(
+    w.player_mut(id).unwrap().civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "colonialism")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     w.set_terrain(p, Terrain::Plains, false);
     assert!(!legal(w.state(), p));
@@ -145,12 +148,13 @@ fn rink_limits_damage_and_stadium_adjacency() {
         .find(|b| b.key == "stadium")
         .unwrap()
         .kind;
-    w.player_mut(id).unwrap().insert_civic(
+    w.player_mut(id).unwrap().civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "professional_sports")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     for (city, site) in [(first, 39), (second, 41)] {
         w.add_city_building(city, stadium);

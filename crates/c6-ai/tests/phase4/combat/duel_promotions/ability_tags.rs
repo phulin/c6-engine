@@ -21,7 +21,8 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
         |w, [from, mid, to]| {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(c6_core::CivicKind::Nationalism);
+                .civics
+                .insert(c6_core::CivicKind::Nationalism.index());
             let primary = spawn_at(w, A, kind("warrior_monk"), mid);
             let defender = spawn_at(w, B, kind("warrior"), from);
             let start = w

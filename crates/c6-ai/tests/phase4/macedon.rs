@@ -15,7 +15,7 @@ fn army() -> (UnitKind, UnitKind, c6_core::BuildingKind) {
 }
 fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     let (infantry, cavalry, barracks) = army();
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.leader = Some(Leader::Alexander);
     p.unique_units.insert(infantry.index());
     p.unique_units.insert(cavalry.index());
@@ -94,7 +94,8 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
             if tradition {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_civic(CivicKind::MilitaryTradition);
+                    .civics
+                    .insert(CivicKind::MilitaryTradition.index());
             }
             let city = found(w, B, 8);
             spawn(w, A, UnitKind::Warrior, 6);
@@ -179,10 +180,10 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
             if pillaged {
                 w.pillage_building(city, b);
             }
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(TechKind::BronzeWorking);
-            p.insert_tech(TechKind::IronWorking);
-            p.insert_tech(TechKind::HorsebackRiding);
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(TechKind::BronzeWorking.index());
+            p.techs.insert(TechKind::IronWorking.index());
+            p.techs.insert(TechKind::HorsebackRiding.index());
             p.strategic_stock[ResourceKind::Horses.index()] = 20;
             p.strategic_stock[ResourceKind::Iron.index()] = 20;
             p.set_gold(100000);

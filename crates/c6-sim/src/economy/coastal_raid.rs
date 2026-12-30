@@ -170,7 +170,7 @@ impl Plan {
         }
         if matches!(target, Target::Site | Target::Pillage(_))
             && bonus > 0
-            && let Some(mut p) = w.player_mut(player)
+            && let Some(p) = w.player_mut(player)
         {
             p.gold += 100 * i64::from(bonus);
         }

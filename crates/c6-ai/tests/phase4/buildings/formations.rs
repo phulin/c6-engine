@@ -13,7 +13,7 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
         .find(|c| c.key == key)
         .unwrap()
         .kind;
-    w.player_mut(A).unwrap().insert_civic(k);
+    w.player_mut(A).unwrap().civics.insert(k.index());
 }
 fn military_city(w: &mut WorldMut<'_>, leader: Option<Leader>) -> CityId {
     let r = stock_rules();
@@ -188,7 +188,10 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         w.add_city_building(city, building("seaport"));
         w.add_city_building(city, building("military_academy"));
         civic(w, "mercantilism");
-        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Sailing.index());
         w.player_mut(A).unwrap().set_gold(100000);
         city
     });
@@ -269,7 +272,10 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         w.add_city_building(city, building("military_academy"));
         civic(w, "nationalism");
         civic(w, "mobilization");
-        w.player_mut(A).unwrap().insert_tech(TechKind::IronWorking);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::IronWorking.index());
         w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 45;
         city
     });
@@ -354,8 +360,8 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             w.add_city_building(city, building("military_academy"));
             civic(w, "nationalism");
             civic(w, "mobilization");
-            let mut player = w.player_mut(A).unwrap();
-            player.insert_tech(TechKind::IronWorking);
+            let player = w.player_mut(A).unwrap();
+            player.techs.insert(TechKind::IronWorking.index());
             player.strategic_stock[ResourceKind::Iron.index()] = iron;
             city
         });

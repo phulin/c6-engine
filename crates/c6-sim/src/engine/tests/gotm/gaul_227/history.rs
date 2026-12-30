@@ -420,19 +420,22 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         economy::allocate_luxuries(&mut w, A);
         match t {
             49 => {
-                w.player_mut(A).unwrap().insert_tech(TechKind::Wheel);
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(TechKind::Wheel.index());
             }
             50 => {
-                let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(CivicKind::PoliticalPhilosophy);
+                let p = w.player_mut(A).unwrap();
+                p.civics.insert(CivicKind::PoliticalPhilosophy.index());
                 p.set_government(c6_core::GovernmentKind::ClassicalRepublic);
                 p.active_policies_mut().clear();
                 p.active_policies_mut()
                     .extend([PolicyKind::UrbanPlanning, PolicyKind::GodKing]);
             }
             51 => {
-                let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(CivicKind::Mysticism);
+                let p = w.player_mut(A).unwrap();
+                p.civics.insert(CivicKind::Mysticism.index());
                 p.active_policies_mut()
                     .retain(|&k| k != PolicyKind::GodKing);
             }
@@ -455,12 +458,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             56 => w.add_city_building(third, BuildingKind::Granary),
             58 => {
                 staff(&mut w, third, &[3008, 2840, 2839]);
-                w.player_mut(A).unwrap().insert_civic(drama);
+                w.player_mut(A).unwrap().civics.insert(drama.index());
                 assert!(progression::can_research_civic(r, w.state(), A, history));
                 // The opening supplied a Slinger and Gaesatae without selecting
                 // a civic. Their 19 Culture belongs to the supplied prior
                 // advances, not the new ledger.
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 assert_eq!(p.culture_overflow_precise(), 19 * 256 * TICK);
                 p.set_culture_overflow(0);
                 p.set_current_civic(Some(history));
@@ -477,7 +480,10 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, second, &[3337, 3506, 3507]);
             }
             61 => {
-                w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(TechKind::Sailing.index());
             }
             63 => {
                 // The Iron site gives one Science too many on the next report.
@@ -530,9 +536,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 districts::complete(&mut w, third, &records[2], DistrictKind::Campus, 2670);
                 w.add_city_building(cities[3], BuildingKind::Monument);
                 staff(&mut w, second, &[3504, 3170, 3507, 3591]);
-                let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(TechKind::IronWorking);
-                p.insert_civic(CivicKind::MilitaryTradition);
+                let p = w.player_mut(A).unwrap();
+                p.techs.insert(TechKind::IronWorking.index());
+                p.civics.insert(CivicKind::MilitaryTradition.index());
             }
             68 => {
                 staff(&mut w, third, &[3008, 2840, 2839, 2925]);
@@ -556,8 +562,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
                 if t == 69 {
                     assert_eq!(base.science, 300);
-                    let mut p = w.player_mut(A).unwrap();
-                    p.insert_civic(CivicKind::GamesAndRecreation);
+                    let p = w.player_mut(A).unwrap();
+                    p.civics.insert(CivicKind::GamesAndRecreation.index());
                     staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3260, 3594]);
                 } else {
                     assert_eq!(base.science, 400);
@@ -652,8 +658,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 order(&mut w, second, industrial(3592));
             }
             87 => {
-                let mut p = w.player_mut(A).unwrap();
-                p.insert_civic(r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind);
+                let p = w.player_mut(A).unwrap();
+                p.civics.insert(
+                    r.civics
+                        .iter()
+                        .find(|d| d.key == "feudalism")
+                        .unwrap()
+                        .kind
+                        .index(),
+                );
                 p.active_policies_mut()
                     .retain(|&k| k != PolicyKind::UrbanPlanning);
                 staff(
@@ -747,7 +760,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 progression::grant_technology(&mut w, A, TechKind::Engineering);
                 w.player_mut(A)
                     .unwrap()
-                    .insert_civic(CivicKind::MilitaryTraining);
+                    .civics
+                    .insert(CivicKind::MilitaryTraining.index());
                 let science = minor(&mut w, CityState::Bologna);
                 w.add_envoys(A, science, 1);
                 assert_eq!(pair["end"]["plots"][3176]["im"], "IMPROVEMENT_MINE");
@@ -761,12 +775,13 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assign(&mut w, third, &[3008, 2840, 3007, 2923, 2757]);
             }
             94 => {
-                w.player_mut(A).unwrap().insert_civic(
+                w.player_mut(A).unwrap().civics.insert(
                     r.civics
                         .iter()
                         .find(|c| c.key == "mercenaries")
                         .unwrap()
-                        .kind,
+                        .kind
+                        .index(),
                 );
                 w.player_mut(A)
                     .unwrap()
@@ -842,7 +857,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
         serde_json::json!([80, 1.0])
     );
     w.set_turn(80);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     // No new tech is recorded with this completion. Supply prior
     // Apprenticeship, and other advances consistent with the counts.
     for tech in [
@@ -850,9 +865,9 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
         TechKind::Masonry,
         TechKind::Construction,
     ] {
-        p.insert_tech(tech);
+        p.techs.insert(tech.index());
     }
-    p.insert_civic(CivicKind::DefensiveTactics);
+    p.civics.insert(CivicKind::DefensiveTactics.index());
     for (city, building) in [
         (cities[0], BuildingKind::Library),
         (cities[0], BuildingKind::Granary),

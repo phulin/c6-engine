@@ -378,7 +378,8 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
     recruit(&mut w, ROME);
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Writing);
+        .techs
+        .insert(c6_core::TechKind::Writing.index());
     let center = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
     let plot = b

@@ -53,11 +53,11 @@ fn restored() -> (Value, GameState) {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(TechKind::Flight);
-    p.insert_tech(TechKind::Computers);
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(TechKind::Flight.index());
+    p.techs.insert(TechKind::Computers.index());
     p.era = Era::Information;
-    p.insert_tech(TechKind::Printing);
+    p.techs.insert(TechKind::Printing.index());
     for key in ["satellite_broadcasts", "heritage_tourism"] {
         p.active_policies_mut()
             .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
@@ -252,7 +252,7 @@ fn gotm_228_tourists_and_concert_history() {
         for j in 0..i {
             w.set_met(actor, PlayerId::new(j as _));
         }
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.set_lifetime_culture_precise(i64::from(num(&row["lifetime_q8"])) * 25);
         p.tourism.from.resize(8, Default::default());
         for j in 0..8 {
@@ -322,7 +322,8 @@ fn gotm_228_tourists_and_concert_history() {
         .collect();
     w.player_mut(actor)
         .unwrap()
-        .insert_tech(TechKind::Shipbuilding);
+        .techs
+        .insert(TechKind::Shipbuilding.index());
     for site in venues.iter().chain(d["extra_venues"].as_array().unwrap()) {
         let plot = PlotId::new(num(&site["plot"]));
         let owner = PlayerId::new(num(&site["owner"]));
@@ -408,7 +409,7 @@ fn gotm_228_tourists_and_concert_history() {
             }
             u.movement = c6_core::MovementPoints::ZERO;
         });
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.tourism.bands.push(crate::state::works::Band {
             unit,
             name: row["name"].as_str().unwrap().to_owned(),
@@ -646,7 +647,10 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     let city =
         crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     w.add_city_building(city, d.museum);
-    w.player_mut(actor).unwrap().insert_civic(d.history);
+    w.player_mut(actor)
+        .unwrap()
+        .civics
+        .insert(d.history.index());
     let city_row = pair["cities"]
         .as_array()
         .unwrap()

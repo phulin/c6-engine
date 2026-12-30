@@ -227,11 +227,11 @@ fn apply(
         Reward::Faith(n) => w.player_mut(owner).unwrap().faith += grant(n),
         Reward::Favor(n) => w.player_mut(owner).unwrap().change_diplomatic_favor(n),
         Reward::Envoy => {
-            let mut player = w.player_mut(owner).unwrap();
+            let player = w.player_mut(owner).unwrap();
             player.set_envoys_available(player.envoys_available + 1);
         }
         Reward::GovernorTitle => {
-            let mut player = w.player_mut(owner).unwrap();
+            let player = w.player_mut(owner).unwrap();
             player.set_governor_titles(player.governor_titles + 1);
         }
         Reward::Strategic(n) => {

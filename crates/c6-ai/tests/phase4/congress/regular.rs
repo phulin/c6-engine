@@ -323,11 +323,11 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
                 movable_on: 0,
             })
         });
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
         p.active_policies_mut().push(PolicyKind::Discipline);
         p.policy_unlocked_this_turn = false;
-        p.insert_civic(c6_core::CivicKind::CodeOfLaws);
+        p.civics.insert(c6_core::CivicKind::CodeOfLaws.index());
         home
     });
     let output = |s: &Simulator| {
@@ -358,9 +358,9 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
     let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(TechKind::Mining);
-        p.insert_tech(TechKind::Writing);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(TechKind::Mining.index());
+        p.techs.insert(TechKind::Writing.index());
         w.plant_forest(plot(3));
         (city, spawn(w, A, UnitKind::Builder, 3))
     });
@@ -392,7 +392,10 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
     let r = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
-        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
         w.set_feature(plot(3), c6_rules::Feature::Woods);
         spawn(w, A, UnitKind::Builder, 3)
     });
@@ -588,7 +591,10 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
                 plot: plot(3),
             },
         );
-        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Rocketry.index());
         home
     });
     let s = reopened(&sim, &[Issue::PublicWorks]);
@@ -686,7 +692,10 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
             found(w, A, 2);
             [(B, 10), (C, 18)].map(|(id, x)| {
                 let city = found(w, id, x);
-                w.player_mut(id).unwrap().insert_tech(TechKind::Mining);
+                w.player_mut(id)
+                    .unwrap()
+                    .techs
+                    .insert(TechKind::Mining.index());
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
                 let cost = economy::production_cost_hundredths(r, w.state(), id, item);
                 w.edit_city(city, |c| {

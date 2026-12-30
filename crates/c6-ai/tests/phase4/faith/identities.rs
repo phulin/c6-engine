@@ -306,7 +306,7 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
 fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for actor in [A, B] {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
             p.set_faith(2500);
         }

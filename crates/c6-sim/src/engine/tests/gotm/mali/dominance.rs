@@ -25,14 +25,15 @@ fn gotm_226_resort_rates_and_dominance() {
         .unwrap()
         .kind;
     w.complete_wonder(eiffel, capital, PlotId::new(3060));
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(c6_core::TechKind::Computers);
-    p.insert_civic(
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(c6_core::TechKind::Computers.index());
+    p.civics.insert(
         r.civics
             .iter()
             .find(|d| d.key == "environmentalism")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     // Isolate both resorts in each portrait city. The samples alone
     // cannot date construction, especially at 2637 (only 9 lifetime).
@@ -89,10 +90,10 @@ fn gotm_226_resort_rates_and_dominance() {
     for seat in 1..8 {
         let rival = PlayerId::new(seat as u32);
         w.set_met(actor, rival);
-        let mut p = w.player_mut(rival).unwrap();
+        let p = w.player_mut(rival).unwrap();
         p.set_lifetime_culture_precise(lifetime[seat] * 25);
         p.tourism.departed = (lifetime[seat] / 25600) as i32 - domestic[seat] - visitors[seat];
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.cumulative_tourism[seat] = totals[seat] / 256;
         p.tourism.from.resize(8, Default::default());
         p.tourism.from[seat].fraction_q8 = totals[seat] as u8;

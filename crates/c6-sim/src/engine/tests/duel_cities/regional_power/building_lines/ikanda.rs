@@ -7,7 +7,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut owner = w.player_mut(CHINA).unwrap();
+    let owner = w.player_mut(CHINA).unwrap();
     owner.leader = Some(Leader::Shaka);
     owner.set_human_difficulty(None);
     let kind = r

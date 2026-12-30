@@ -492,11 +492,7 @@ pub(crate) fn unit_pillage(
     gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
 }
 
-pub fn apply_pillage(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    plan: PillagePlan,
-) {
+pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePlan) {
     unit_pillage(world, plan.unit, plan.plot, plan.target);
     crate::movement::spend_unit_moves(world, plan.unit, plan.cost);
     if plan.plunder == PlunderKind::Heal {
@@ -516,20 +512,23 @@ pub fn apply_pillage(
     }
 }
 
-fn award(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    kind: PlunderKind,
-    n: i32,
-) {
+fn award(world: &mut WorldMut<'_>, actor: PlayerId, kind: PlunderKind, n: i32) {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => world.player_mut(actor).unwrap().change_gold(i64::from(gain)),
-        PlunderKind::Faith => world.player_mut(actor).unwrap().change_faith(i64::from(gain)),
+        PlunderKind::Gold => world
+            .player_mut(actor)
+            .unwrap()
+            .change_gold(i64::from(gain)),
+        PlunderKind::Faith => world
+            .player_mut(actor)
+            .unwrap()
+            .change_faith(i64::from(gain)),
         PlunderKind::Science => {
             crate::progression::instant_science(world, actor, gain);
         }
-        PlunderKind::Culture => {crate::progression::instant_culture(world,actor,gain);}
+        PlunderKind::Culture => {
+            crate::progression::instant_culture(world, actor, gain);
+        }
         PlunderKind::Heal | PlunderKind::None => {}
     }
 }
@@ -908,7 +907,7 @@ pub fn apply_builder_action(
     if plan.yields.food > 0 {
         super::settlement::credit_food(world, plan.city, plan.yields.food);
     }
-    if let Some(mut p) = world.player_mut(actor) {
+    if let Some(p) = world.player_mut(actor) {
         p.change_gold(i64::from(plan.yields.gold));
         p.change_faith(i64::from(plan.yields.faith));
     }

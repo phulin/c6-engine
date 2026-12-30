@@ -20,9 +20,9 @@ fn gotm_228_alerts_and_first_aircraft() {
     let city = w.state().city_at_plot(PlotId::new(2916)).unwrap().0;
     let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
     w.add_city_building(city, hangar);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-    p.insert_tech(c6_core::TechKind::Flight);
+    p.techs.insert(c6_core::TechKind::Flight.index());
     // Supply one construction payment and two subsequent activations.
     // Seat 6 already holds the world first for Oil on turn 193.
     p.strategic_stock[ResourceKind::Oil.index()] = 3;
@@ -297,7 +297,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
             ..Default::default()
         },
     });
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
     p.strategic_stock[ResourceKind::Niter.index()] = num(&h["niter"]) as i32;
     let kind = r

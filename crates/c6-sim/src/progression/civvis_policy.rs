@@ -45,7 +45,8 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(17);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(TechKind::AnimalHusbandry);
+        .techs
+        .insert(TechKind::AnimalHusbandry.index());
     grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
@@ -54,15 +55,24 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Archery);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Archery.index());
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 6000);
     w.set_turn(27);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
     w.set_turn(31);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
     w.set_turn(40);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Pottery);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Pottery.index());
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
@@ -106,7 +116,7 @@ fn recorded() {
             for tech in &poll.techs {
                 let name = tech.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
                 let kind = r.techs.iter().find(|t| t.key == name).unwrap().kind;
-                w.player_mut(ROME).unwrap().insert_tech(kind);
+                w.player_mut(ROME).unwrap().techs.insert(kind.index());
             }
             for civic in &poll.civics {
                 let name = civic.strip_prefix("CIVIC_").unwrap().to_ascii_lowercase();
@@ -114,7 +124,7 @@ fn recorded() {
                 if start == 1 {
                     grant_civic(&mut w, ROME, kind);
                 } else {
-                    w.player_mut(ROME).unwrap().insert_civic(kind);
+                    w.player_mut(ROME).unwrap().civics.insert(kind.index());
                 }
             }
             match key {
@@ -122,7 +132,7 @@ fn recorded() {
                 // This excerpt begins mid-game. A raw Lua request bypassed
                 // the UI fee on 67/1. Seed its result, never execute the bypass.
                 (66, 0) | (67, 1) => {
-                    let mut p = w.player_mut(ROME).unwrap();
+                    let p = w.player_mut(ROME).unwrap();
                     *p.active_policies_mut() = poll
                         .policies
                         .iter()

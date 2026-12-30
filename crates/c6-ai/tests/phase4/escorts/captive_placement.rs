@@ -80,7 +80,10 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
             found(w, C, 21);
             w.set_met(A, B);
             w.set_war(A, B, true);
-            w.player_mut(B).unwrap().insert_tech(r.embark_tech.unwrap());
+            w.player_mut(B)
+                .unwrap()
+                .techs
+                .insert(r.embark_tech.unwrap().index());
             w.set_improvement(plot(8), c6_core::ImprovementKind::Fort);
             if pillaged {
                 w.damage_improvement(plot(8));
@@ -162,7 +165,7 @@ fn captured_center_retreats_before_transfer_and_liberation_expels_only_the_new_v
             found(w, B, 15);
             let city = found(w, C, 8);
             w.transfer_city(city, B);
-            w.player_mut(C).unwrap().set_alive(false);
+            w.set_alive(C, false);
             w.edit_city(city, |c| {
                 c.hp = 1;
                 c.is_original_capital = false;

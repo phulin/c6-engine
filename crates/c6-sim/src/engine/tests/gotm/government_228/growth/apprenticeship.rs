@@ -18,7 +18,7 @@ pub(super) fn prepare(d: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(w.state().turn(), 79);
     let tech = TechKind::Apprenticeship;
     assert_eq!(r.tech(tech).collection_index, 20);
-    let mut p = w.player_mut(ACTOR).unwrap();
+    let p = w.player_mut(ACTOR).unwrap();
     assert!(!p.tech_boosts.contains(tech.index()));
     p.set_science_overflow(0);
     p.set_tech_queue(&[tech, TechKind::Sailing]);
@@ -52,7 +52,8 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         assert!(num(&row[1]) < w.state().turn());
         w.player_mut(PlayerId::new(num(&row[0])))
             .unwrap()
-            .insert_tech(tech);
+            .techs
+            .insert(tech.index());
     }
     let mines = [2488, 2825, 2996].map(PlotId::new);
     let plots = |s: &GameState| {

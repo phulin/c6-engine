@@ -621,7 +621,8 @@ fn babylon_writing_keeps_its_origin_but_printing_follows_the_new_owner() {
         w.set_met(A, B);
         w.player_mut(B)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Printing);
+            .techs
+            .insert(c6_core::TechKind::Printing.index());
         (
             a,
             b,

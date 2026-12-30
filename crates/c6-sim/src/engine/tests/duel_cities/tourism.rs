@@ -97,12 +97,12 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     assert_eq!(q.tourism.locations[0].lifetime, 2);
     w.set_met(ROME, CHINA);
     w.set_open_borders(ROME, CHINA, true);
-    let mut roman = w.player_mut(ROME).unwrap();
+    let roman = w.player_mut(ROME).unwrap();
     roman.set_lifetime_culture(9_999);
     roman.set_current_civic(Some(CivicKind::CodeOfLaws));
     credit_culture(&mut w, ROME, 1);
     assert_eq!(domestic_tourists(w.state(), ROME), 1);
-    let mut q = w.player_mut(CHINA).unwrap();
+    let q = w.player_mut(CHINA).unwrap();
     q.cumulative_tourism[0] = 397;
     q.tourism.from.resize(2, Default::default());
     q.tourism.from[0].fraction_q8 = 128;
@@ -304,9 +304,9 @@ fn district_and_collection_round_separately_before_plot_distribution() {
         .kind;
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(200_000);
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(conservation);
-    p.insert_tech(TechKind::Computers);
+    let p = w.player_mut(CHINA).unwrap();
+    p.civics.insert(conservation.index());
+    p.techs.insert(TechKind::Computers.index());
     p.cumulative_tourism[0] = 1994;
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
@@ -320,7 +320,10 @@ fn district_and_collection_round_separately_before_plot_distribution() {
         ),
         (5, 5)
     );
-    w.player_mut(CHINA).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(CHINA)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     assert_eq!(q.cumulative_tourism[0], 2008);
@@ -361,7 +364,10 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [0]);
     settle_tourism(&mut w, ROME);
     assert_eq!(trade_tourism_q8(r, w.state(), ROME), [102]);
-    w.player_mut(CHINA).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(CHINA)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     assert_eq!(
         trade_tourism_q8(r, checkpoint(w.state()).state(), ROME),
         [102]
@@ -471,11 +477,11 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_lifetime_culture(19_999);
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(100);
-    drop(p);
+
     opening_income(&mut w, ROME, &mut vec![], Scope::Live);
     assert_eq!(
         w.state().players().get(ROME).unwrap().tourism.last_domestic,

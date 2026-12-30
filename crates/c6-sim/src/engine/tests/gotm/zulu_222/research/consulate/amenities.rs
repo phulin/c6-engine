@@ -140,7 +140,7 @@ fn gotm_222_empire_amenities_after_potala() {
             });
         }
     }
-    let mut p = w.player_mut(a).unwrap();
+    let p = w.player_mut(a).unwrap();
     p.change_government(
         r.governments
             .iter()
@@ -154,7 +154,7 @@ fn gotm_222_empire_amenities_after_potala() {
         p.active_policies_mut()
             .push(r.policies.iter().find(|d| d.key == key).unwrap().kind);
     }
-    drop(p);
+
     economy::allocate_luxuries(&mut w, a);
     assert_eq!(economy::city_amenities(r, w.state(), id(1578)).civics, 2);
     crate::lifecycle::ownership::transfer_at_population(&mut w, id(2602), a, 50, 8);

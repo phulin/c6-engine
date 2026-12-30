@@ -235,7 +235,10 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         200
     );
     w.set_feature(p, Feature::Floodplains);
-    w.player_mut(A).unwrap().insert_tech(TechKind::Pottery);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Pottery.index());
     let builder = spawn_unit(&mut w, A, UnitKind::Builder, p, None);
     let plan =
         actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)

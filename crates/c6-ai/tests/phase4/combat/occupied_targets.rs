@@ -29,7 +29,8 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
             w.set_war(A, B, true);
             w.player_mut(C)
                 .unwrap()
-                .insert_civic(r.border_civic.unwrap());
+                .civics
+                .insert(r.border_civic.unwrap().index());
             w.set_open_borders(C, A, open);
             w.set_open_borders(C, B, true);
             let a = spawn(w, A, UnitKind::Warrior, 7);

@@ -34,8 +34,9 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
             if extract {
                 w.set_resource(plot(2), ResourceKind::Coal);
             }
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(r.resource(ResourceKind::Coal).reveal_tech.unwrap());
+            let p = w.player_mut(A).unwrap();
+            p.techs
+                .insert(r.resource(ResourceKind::Coal).reveal_tech.unwrap().index());
             p.strategic_stock[ResourceKind::Coal.index()] = coal;
             p.strategic_stock[ResourceKind::Oil.index()] = oil;
             if reserve {
@@ -67,11 +68,11 @@ fn high_output_beats_large_stock_and_the_activation_replays_after_reload() {
         let other = found(w, A, 8);
         station(w, city, 3, BuildingKind::CoalPowerPlant);
         station(w, other, 7, BuildingKind::NuclearPowerPlant);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 40;
         p.strategic_stock[ResourceKind::Uranium.index()] = 1;
         w.set_active_player(B);
-        let mut p = w.player_mut(B).unwrap();
+        let p = w.player_mut(B).unwrap();
         p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         let capital = p.capital;
@@ -152,7 +153,7 @@ fn industrialist_applies_at_the_destination_and_only_to_new_fuel() {
                 gov.sites
                     .push((g, city, g.turns_to_establish() - u8::from(!established)));
             });
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.strategic_stock[ResourceKind::Coal.index()] = 1;
             economy::power::settle(w, A);
             (host, remote)
@@ -199,7 +200,7 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
             assignments[g as usize] = first;
             gov.sites.push((g, first, g.turns_to_establish()));
         });
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 2;
         economy::power::settle(w, A);
         (first, host, last)
@@ -261,7 +262,7 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
                 citizen: None,
             },
         );
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.strategic_stock[ResourceKind::Coal.index()] = 1;
         p.strategic_stock[ResourceKind::Oil.index()] = 2;
         economy::power::settle(w, A);

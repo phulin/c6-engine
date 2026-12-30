@@ -72,7 +72,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     ] {
         w.add_city_building(id, b);
         if let Some(tech) = r.building(b).prereq_tech {
-            w.player_mut(CHINA).unwrap().insert_tech(tech);
+            w.player_mut(CHINA).unwrap().techs.insert(tech.index());
         }
     }
     w.pillage_building(home, BuildingKind::Factory);
@@ -105,11 +105,11 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     let market = RepairBuilding(BuildingKind::Market);
     let mut s = orders(s, &[(home, factory), (other, market)]);
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_gold(0);
     p.strategic_stock[ResourceKind::Coal.index()] = 3;
     p.strategic_stock[ResourceKind::Oil.index()] = 3;
-    drop(p);
+
     let mut solvent = s.clone();
     solvent
         .world_mut(&mut context)
@@ -245,8 +245,8 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     let center = w.state().cities().get(home).unwrap().plot;
     spawn_unit(&mut w, CHINA, UnitKind::Archer, center, None);
     let turn = w.state().turn();
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(CHINA).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_gold(0);
     p.change_government(
         GovernmentKind::NONE,
@@ -257,7 +257,7 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
             previous: vec![(c6_rules::PolicySlotKind::Economic, PolicyKind::GodKing)],
         }),
     );
-    drop(p);
+
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let expected = check(&mut sim);
     assert_eq!(expected.opening.tax.units, 100);
@@ -286,10 +286,10 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
     w.edit_unit(archer, |u| u.formation = c6_rules::MilitaryFormation::Corps);
     policy(&mut w, "conscription");
     let mobilization = r.policy(PolicyKind::Conscription).obsolete_civic.unwrap();
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_current_civic(Some(mobilization));
     p.set_culture_overflow(1000000);
-    drop(p);
+
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let expected = check(&mut sim);
     assert_eq!(expected.opening.tax.units, 100);
@@ -306,7 +306,7 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
     let cost = crate::progression::civic_cost(&s, r.civic(CivicKind::CodeOfLaws));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(cost);
 
@@ -337,10 +337,10 @@ fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(2);
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
-    p.insert_civic(CivicKind::EarlyEmpire);
-    p.insert_civic(CivicKind::StateWorkforce);
+    let p = w.player_mut(CHINA).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
+    p.civics.insert(CivicKind::EarlyEmpire.index());
+    p.civics.insert(CivicKind::StateWorkforce.index());
     p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(cost);
@@ -373,9 +373,14 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
     let origin = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, origin, 5);
     let cost = crate::progression::civic_cost(w.state(), r.civic(CivicKind::StateWorkforce));
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_tech(r.district(DistrictKind::Campus).prereq_tech.unwrap());
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(CHINA).unwrap();
+    p.techs.insert(
+        r.district(DistrictKind::Campus)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(CivicKind::StateWorkforce));
     p.set_civic_progress_precise(CivicKind::StateWorkforce.index(), i64::from(cost) * 48);
@@ -433,8 +438,8 @@ fn growth_can_unlock_policies_without_finishing_production() {
     w.edit_city(other, |c| c.population = 4);
     let civic = CivicKind::EarlyEmpire;
     let cost = crate::progression::civic_cost(w.state(), r.civic(civic));
-    let mut p = w.player_mut(CHINA).unwrap();
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(CHINA).unwrap();
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(civic));
     p.set_civic_progress_precise(civic.index(), i64::from(cost) * 48);

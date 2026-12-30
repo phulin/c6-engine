@@ -171,15 +171,16 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     };
     display(&mut w, city, 0, "geoffrey_chaucer", 2, 105);
     display(&mut w, city, 1, "sun_tzu", 1, 118);
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(TechKind::Printing);
-    p.insert_tech(TechKind::Computers);
-    p.insert_civic(
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(TechKind::Printing.index());
+    p.techs.insert(TechKind::Computers.index());
+    p.civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "environmentalism")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     w.set_turn(239);
     w.congress_mut().resolutions.push(Resolution {
@@ -279,12 +280,13 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     ] {
         economy::create_building(&mut w, first_display, b);
     }
-    w.player_mut(actor).unwrap().insert_civic(
+    w.player_mut(actor).unwrap().civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "conservation")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     let greco = WorkId {
         person: person("el_greco"),
@@ -545,10 +547,14 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         if turn == 209 {
             w.player_mut(actor)
                 .unwrap()
-                .insert_tech(TechKind::Computers);
+                .techs
+                .insert(TechKind::Computers.index());
         }
         if turn == 237 {
-            w.player_mut(actor).unwrap().insert_civic(environmentalism);
+            w.player_mut(actor)
+                .unwrap()
+                .civics
+                .insert(environmentalism.index());
         }
         culture::settle_tourism(&mut w, actor);
         if turn == 217 {
@@ -636,14 +642,15 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         });
     }
     recorded_policy(&mut w, "heritage_tourism", None);
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(TechKind::Printing);
-    p.insert_civic(
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(TechKind::Printing.index());
+    p.civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "conservation")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     let eiffel = r
         .wonders

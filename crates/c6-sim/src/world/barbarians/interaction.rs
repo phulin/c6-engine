@@ -130,7 +130,9 @@ impl Plan {
                 c.change_conversion_points(-ClanKind::RAID_CONVERSION_LOSS);
                 t.clan_raids.push((actor, turn));
             });
-        } else { super::disperse(w, actor, plot, Some(unit)); }
+        } else {
+            super::disperse(w, actor, plot, Some(unit));
+        }
     }
 }
 
@@ -154,7 +156,7 @@ pub(super) fn rewards(w: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, tribe
             // A root technology has no row and earns no science or quest.
             if r.tech(tech).has_boost {
                 boost_tech(w, actor, tech);
-            } else if let Some(mut p) = w.player_mut(actor)
+            } else if let Some(p) = w.player_mut(actor)
                 && !p.has_tech(tech)
             {
                 // Without a Boost row the flag is silent.

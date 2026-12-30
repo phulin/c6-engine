@@ -83,7 +83,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     w.set_turn(139);
     let def = r.tech(theory);
     let cost = progression::scaled_research_cost(def.cost, def.era, w.state().world_era());
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.era = Era::Industrial;
     p.set_tech_queue(&[theory, robotics]);
     p.set_civic_queue(&[enlightenment, global, synthetic]);
@@ -265,8 +265,8 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     let next = civic("environmentalism");
     let robotics = r.techs.iter().find(|d| d.key == "robotics").unwrap().kind;
     // A minor can copy research at cost minus one before its prerequisites.
-    let mut p = w.player_mut(player).unwrap();
-    p.insert_civic(civic("social_media"));
+    let p = w.player_mut(player).unwrap();
+    p.civics.insert(civic("social_media").index());
     p.set_civic_queue(&[global, synthetic, next]);
     p.set_current_tech(Some(robotics));
     p.set_tech_progress_precise(robotics.index(), (2155 * 120 - 100) * CENT);

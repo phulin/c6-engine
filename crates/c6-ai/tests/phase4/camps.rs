@@ -179,9 +179,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
         let mut known = w.state().players().get(A).unwrap().techs;
         known.insert(TechKind::Sailing.index());
         w.player_mut(A).unwrap().set_techs(known);
-        w.player_mut(A)
-            .unwrap()
-            .trigger_boost(c6_rules::boosts::Reward::Eureka(TechKind::Shipbuilding));
+        w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(TechKind::Shipbuilding));
         let unit = spawn(w, A, UnitKind::Warrior, 6);
         w.edit_unit(unit, |u| u.hp = 35);
         unit

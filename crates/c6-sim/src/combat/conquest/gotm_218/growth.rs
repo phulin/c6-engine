@@ -218,7 +218,7 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
         w.edit_city(id, |c| c.population = pop);
         // Only the count and the early unlocks are relevant to this quote.
         for t in r.techs.iter().take(techs) {
-            w.player_mut(owner).unwrap().insert_tech(t.kind);
+            w.player_mut(owner).unwrap().techs.insert(t.kind.index());
         }
         let sea = target == 3638;
         if sea {

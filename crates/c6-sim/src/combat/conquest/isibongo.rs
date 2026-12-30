@@ -54,7 +54,7 @@ impl Site {
         w.set_war(owner, defender, true);
         for key in ["mercenaries", "nationalism"].into_iter().take(unlocks) {
             let k = r.civics.iter().find(|d| d.key == key).unwrap().kind;
-            w.player_mut(owner).unwrap().insert_civic(k);
+            w.player_mut(owner).unwrap().civics.insert(k.index());
         }
         let from = w
             .state()

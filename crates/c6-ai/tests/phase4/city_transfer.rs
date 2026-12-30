@@ -23,7 +23,7 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.leader = Some(leader);
     for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match unlock {
@@ -118,8 +118,9 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
         insert(w, id, DistrictKind::HolySite, plot(9), false);
         insert(w, id, district("government"), PlotId::new(2 * 24 + 8), true);
         w.add_city_building(id, gov);
-        let mut p = w.player_mut(B).unwrap();
-        p.insert_government_legacy(GovernmentKind::Oligarchy);
+        let p = w.player_mut(B).unwrap();
+        p.government_legacies
+            .insert(GovernmentKind::Oligarchy.index());
         p.set_government(GovernmentKind::Autocracy);
         p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
         p.last_policy_change = Some(1);

@@ -17,7 +17,10 @@ fn cap_and_listener_expiry_revoke_live_city_access_before_gossip_changes() {
     let mut w = state.world_mut(&mut context);
     let host = capital(w.state(), B);
     let center = w.state().cities().get(host).unwrap().plot;
-    w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+    w.player_mut(A)
+        .unwrap()
+        .techs
+        .insert(TechKind::Printing.index());
     w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
     w.assign_governor(B, G::Victor, host);
     w.edit_spies(A, |spies| spies[0].as_mut().unwrap().rank = 2);
@@ -74,7 +77,10 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
         let second = found(w, B, 15);
         let hidden = found(w, B, 21);
         w.set_met(A, B);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         w.set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
         w.assign_governor(B, G::Magnus, host);
         w.advance_governors(B);
@@ -161,7 +167,10 @@ fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
     let (mut sim, (_, host, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let pair = crate::trade::setup(w, 12);
         w.assign_governor(B, G::Pingala, pair.1);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         survey(w, pair.1);
         pair
     });

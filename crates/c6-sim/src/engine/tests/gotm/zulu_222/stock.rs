@@ -124,7 +124,10 @@ fn gotm_222_strategic_balances() {
         w.transfer_territory(city, site);
         w.set_resource(site, res.kind);
         if res.kind != ResourceKind::Uranium {
-            w.player_mut(a).unwrap().insert_revealed_resource(res.kind);
+            w.player_mut(a)
+                .unwrap()
+                .revealed_resources
+                .insert(res.kind.index());
         }
         if !plot["im"].is_null() {
             let im = r
@@ -286,7 +289,7 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    let mut p = w.player_mut(a).unwrap();
+    let p = w.player_mut(a).unwrap();
     p.leader = Some(Leader::Shaka);
     p.strategic_stock[ResourceKind::Oil.index()] = 102;
     p.strategic_stock[ResourceKind::Coal.index()] = 146;
@@ -306,7 +309,7 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
             }
         })
     );
-    let mut p = w.player_mut(a).unwrap();
+    let p = w.player_mut(a).unwrap();
     p.extracted_resources[0].1 = 12;
     p.extracted_resources[1].1 = 4;
     w.runtime_mut().clear_reports();

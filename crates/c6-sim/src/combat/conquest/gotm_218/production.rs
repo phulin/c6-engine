@@ -185,20 +185,20 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     let policy = |key| r.policies.iter().find(|d| d.key == key).unwrap();
     // The submitted cost is 198. The summary's 55 training credits
     // include other events and cannot establish each purchase.
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     for _ in 0..37 {
         p.record_training(UnitKind::Builder);
     }
     let ilkum = policy("ilkum");
     p.active_policies_mut().push(ilkum.kind);
-    p.insert_civic(ilkum.obsolete_civic.unwrap());
+    p.civics.insert(ilkum.obsolete_civic.unwrap().index());
     assert!(government::expire_policies(&mut w, owner));
     assert!(!government::expire_policies(&mut w, owner));
     let item = Item::Unit(UnitKind::Builder);
     enqueue(&mut w, home, item);
     let public = policy("public_works");
-    let mut p = w.player_mut(owner).unwrap();
-    p.insert_civic(public.prereq_civic.unwrap());
+    let p = w.player_mut(owner).unwrap();
+    p.civics.insert(public.prereq_civic.unwrap().index());
     p.active_policies_mut().push(public.kind);
     // A government change clears the old slot even if it can restore it.
     let credit = |w: &mut WorldMut<'_>, expected| {

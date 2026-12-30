@@ -111,9 +111,9 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     let settlements = BeliefId::ReligiousSettlements;
     assert!(sim.validate(A, &pantheon(settlements)).is_err());
     let dead = resume(&sim, |w| {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_faith(2500);
-        p.set_alive(false);
+        w.set_alive(A, false);
     });
     assert!(choices(&dead, A).is_empty());
     assert!(choices(&dead, B).is_empty());

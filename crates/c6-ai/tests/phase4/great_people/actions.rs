@@ -374,7 +374,10 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
 fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     let r = stock_rules();
     let (sim, city, unit) = setup("carl_sagan", Some(DistrictRole::Spaceport), |w, _| {
-        w.player_mut(A).unwrap().insert_tech(TechKind::Rocketry);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Rocketry.index());
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -608,7 +611,7 @@ fn trade_merchants_change_the_correct_endpoints() {
             w.set_resource(plot(14), ResourceKind::Iron);
             let reveal = r.resource(ResourceKind::Iron).reveal_tech.unwrap();
             for id in [A, B] {
-                w.player_mut(id).unwrap().insert_tech(reveal);
+                w.player_mut(id).unwrap().techs.insert(reveal.index());
             }
         });
         let other = sim.state().players().get(A).unwrap().cities[1];
@@ -745,7 +748,7 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
         for (i, &city) in cities.iter().enumerate() {
             w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.free_luxuries = vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)];
         economy::reconcile_luxury_amenities(w);
         economy::reconcile_luxury_amenities(w);

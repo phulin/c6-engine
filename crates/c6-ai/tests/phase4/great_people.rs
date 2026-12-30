@@ -44,7 +44,7 @@ fn claims(b_balance: i32) -> Simulator {
         found(w, B, 15);
         w.add_city_building(city, BuildingKind::Amphitheater);
         for (actor, balance) in [(A, 5900), (B, b_balance)] {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.set_human_difficulty(Some(Difficulty::Prince));
             p.set_gold(150000);
             w.change_person_points(actor, G::Writer, balance);
@@ -197,7 +197,7 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.complete_wonder(c6_core::WonderKind::Oracle, city, plot(3));
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.leader = Some(Leader::Pedro);
         p.set_faith(33800);
         p.set_gold(64999);
@@ -593,7 +593,7 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
                     .unwrap()
                     .set_human_difficulty(Some(Difficulty::Prince));
             }
-            let mut p = w.player_mut(B).unwrap();
+            let p = w.player_mut(B).unwrap();
             p.leader = Some(Leader::Pedro);
             p.set_gold(150000);
             w.change_person_points(A, G::Scientist, 5900);

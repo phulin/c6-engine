@@ -72,11 +72,13 @@ fn stage<T>(
     ];
     w.player_mut(B)
         .unwrap()
-        .insert_tech(c6_core::TechKind::BronzeWorking);
+        .techs
+        .insert(c6_core::TechKind::BronzeWorking.index());
     for wall in walls {
         w.player_mut(B)
             .unwrap()
-            .insert_tech(r.building(wall).prereq_tech.unwrap());
+            .techs
+            .insert(r.building(wall).prereq_tech.unwrap().index());
     }
     economy::complete_item(&mut w, city, Building(walls[0]));
     economy::complete_item(

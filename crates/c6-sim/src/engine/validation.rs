@@ -168,7 +168,7 @@ impl Dispatch<'_> {
                     return Err("review requires a human seat".into());
                 }
                 self.edit(|w| {
-                    let mut player = w.player_mut(actor).unwrap();
+                    let player = w.player_mut(actor).unwrap();
                     if matches!(command, Command::ConsiderGovernors) {
                         player.consider_governors();
                     } else {

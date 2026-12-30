@@ -103,12 +103,12 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         w.player_mut(a).unwrap().active_policies_mut().push(raid);
     }
     {
-        let mut player = w.player_mut(a).unwrap();
+        let player = w.player_mut(a).unwrap();
         for t in r.techs.iter().take(techs) {
-            player.insert_tech(t.kind);
+            player.techs.insert(t.kind.index());
         }
         for c in r.civics.iter().take(civics) {
-            player.insert_civic(c.kind);
+            player.civics.insert(c.kind.index());
         }
     }
     let partner = world::spawn_unit(

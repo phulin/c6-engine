@@ -55,12 +55,19 @@ fn independent(
         .unwrap();
     w.player_mut(actor)
         .unwrap()
-        .insert_civic(museum.prereq_civic.unwrap());
-    w.player_mut(actor).unwrap().insert_tech(TechKind::Writing);
+        .civics
+        .insert(museum.prereq_civic.unwrap().index());
+    w.player_mut(actor)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     w.add_city_building(second, BuildingKind::AncientWalls);
     w.player_mut(major).unwrap().highest_melee_strength = 75;
     w.player_mut(actor).unwrap().era = Era::Modern;
-    w.player_mut(actor).unwrap().insert_tech(TechKind::Castles);
+    w.player_mut(actor)
+        .unwrap()
+        .techs
+        .insert(TechKind::Castles.index());
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
         w.congress_mut().resolutions.push(Resolution {
@@ -225,11 +232,11 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                         ..template
                     });
                 }
-                let mut player = w.player_mut(p).unwrap();
+                let player = w.player_mut(p).unwrap();
                 player.era = Era::Modern;
                 if known {
-                    player.insert_civic(museum.prereq_civic.unwrap());
-                    player.insert_tech(TechKind::Writing);
+                    player.civics.insert(museum.prereq_civic.unwrap().index());
+                    player.techs.insert(TechKind::Writing.index());
                 }
             },
             |eval| {

@@ -14,7 +14,7 @@ fn unit(key: &str) -> UnitKind {
         .kind
 }
 fn australia(w: &mut WorldMut<'_>) {
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.leader = Some(Leader::JohnCurtin);
     p.unique_units.insert(unit("digger").index());
 }
@@ -92,11 +92,13 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
                 w.set_resource(plot(4), ResourceKind::Cattle);
                 w.player_mut(A)
                     .unwrap()
-                    .insert_tech(c6_core::TechKind::AnimalHusbandry);
+                    .techs
+                    .insert(c6_core::TechKind::AnimalHusbandry.index());
             } else {
                 w.player_mut(A)
                     .unwrap()
-                    .insert_civic(r.improvement(improvement).prereq_civic.unwrap());
+                    .civics
+                    .insert(r.improvement(improvement).prereq_civic.unwrap().index());
             }
             (home, foreign, spawn(w, A, UnitKind::Builder, 4))
         });
@@ -150,16 +152,19 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         let guilds = r.improvement(k).prereq_civic.unwrap().index();
         w.player_mut(A)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::new(guilds as u16));
+            .civics
+            .insert(c6_core::CivicKind::new(guilds as u16).index());
         assert!(!legal(w));
         australia(w);
         w.player_mut(A)
             .unwrap()
-            .remove_civic(c6_core::CivicKind::new(guilds as u16));
+            .civics
+            .remove(c6_core::CivicKind::new(guilds as u16).index());
         assert!(!legal(w));
         w.player_mut(A)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::new(guilds as u16));
+            .civics
+            .insert(c6_core::CivicKind::new(guilds as u16).index());
         for (t, hills, expected) in [
             (Terrain::Plains, false, true),
             (Terrain::Grassland, false, true),
@@ -225,7 +230,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
         economy::plot_yields(r, w.state(), plot(4), w.state().board().owner(plot(4)))
     };
     assert_eq!(y(&w), Yields::whole(5, 1, 0, 0, 0, 0));
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     let steam = r
         .techs
         .iter()
@@ -233,13 +238,14 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
         .unwrap()
         .kind
         .index();
-    p.insert_tech(c6_core::TechKind::new(steam as u16));
-    p.insert_civic(
+    p.techs.insert(c6_core::TechKind::new(steam as u16).index());
+    p.civics.insert(
         r.civics
             .iter()
             .find(|c| c.key == "rapid_deployment")
             .unwrap()
-            .kind,
+            .kind
+            .index(),
     );
     assert_eq!(y(&w), Yields::whole(6, 2, 0, 0, 0, 0));
     for &p in &ring[..2] {
@@ -255,7 +261,8 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
     let initial = on_pasture(&w);
     w.player_mut(B)
         .unwrap()
-        .insert_tech(c6_core::TechKind::new(steam as u16));
+        .techs
+        .insert(c6_core::TechKind::new(steam as u16).index());
     assert!(on_pasture(&w) > initial);
 }
 
@@ -279,8 +286,8 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             if coastal {
                 w.set_terrain(plot(6), Terrain::Coast, false);
             }
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(r.unit(k).prereq_tech.unwrap());
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(r.unit(k).prereq_tech.unwrap().index());
             p.set_gold(100000);
             w.set_war(A, B, true);
             spawn(w, B, UnitKind::Warrior, 8);
@@ -320,7 +327,7 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
         found(w, B, 14);
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.player_mut(C).unwrap().set_alive(false);
+        w.set_alive(C, false);
         w.edit_city(city, |c| {
             c.hp = 1;
             c.is_original_capital = false;

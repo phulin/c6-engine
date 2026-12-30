@@ -10,7 +10,8 @@ const MINOR: PlayerKind = PlayerKind::CityState;
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
     w.player_mut(host)
         .unwrap()
-        .insert_civic(CivicKind::EarlyEmpire);
+        .civics
+        .insert(CivicKind::EarlyEmpire.index());
 }
 fn foreign(s: &GameState, unit: UnitId, host: PlayerId) -> bool {
     s.board().owner(s.units().get(unit).unwrap().plot) == Some(host)
@@ -108,7 +109,7 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             found(w, A, 2);
             found(w, B, 12);
             w.set_met(A, B);
-            let mut p = w.player_mut(B).unwrap();
+            let p = w.player_mut(B).unwrap();
             let c = CivicKind::EarlyEmpire;
             p.set_current_civic(Some(c));
             p.civic_progress[c.index()] = progression::scaled_research_cost(
@@ -411,7 +412,7 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
             w.set_met(A, B);
             enforce(w, A);
             enforce(w, B);
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_government(
                 r.governments
                     .iter()
@@ -419,7 +420,7 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
                     .unwrap()
                     .kind,
             );
-            p.insert_civic(card.prereq_civic.unwrap());
+            p.civics.insert(card.prereq_civic.unwrap().index());
             p.set_gold(1_000_000);
             if ban {
                 spawn(
@@ -581,7 +582,7 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
 fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_current_civic(Some(CivicKind::EarlyEmpire));
         spawn(w, B, UnitKind::Warrior, 3)
     });
@@ -649,7 +650,10 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
                 w.set_war(A, B, true);
                 w.set_turn(12);
             }
-            w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(r.embark_tech.unwrap().index());
             w.set_terrain(plot(11), Terrain::Coast, false);
             let guard = spawn(w, A, UnitKind::Warrior, 11);
             w.edit_unit(guard, |u| {

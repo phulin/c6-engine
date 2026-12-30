@@ -133,7 +133,10 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     for p in [farm, campus] {
         climate::coast::claim(&mut w, city, p);
     }
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Writing);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Writing.index());
     w.set_improvement(farm, ImprovementKind::Farm);
     w.set_route(farm, RouteTier::Railroad);
     economy::complete_item(
@@ -383,7 +386,10 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     climate::coast::claim(&mut w, city, plot);
     w.set_feature(plot, c6_rules::Feature::Woods);
     w.set_met(ROME, PlayerId::new(4));
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
     w.climate_mut().removed_features = threshold - 2;
@@ -421,7 +427,8 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     w.set_feature(plot, c6_rules::Feature::None);
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(r.forest_planting.unwrap());
+        .civics
+        .insert(r.forest_planting.unwrap().index());
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;

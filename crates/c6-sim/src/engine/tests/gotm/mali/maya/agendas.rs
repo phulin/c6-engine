@@ -232,7 +232,7 @@ fn gotm_226_agenda_yield_samples() {
             }
             w.set_turn(242);
             for civic in [false, true] {
-                let mut p = w.player_mut(norway).unwrap();
+                let p = w.player_mut(norway).unwrap();
                 p.opening_agenda = (!civic).then_some(Industrialist);
                 p.civic_agenda = civic.then_some(Industrialist);
                 opinion::start(&mut w, norway);

@@ -195,7 +195,7 @@ impl Dispatch<'_> {
                     return Err("cannot purchase a policy unlock".into());
                 }
                 return self.edit(|w| {
-                    let mut player = w.player_mut(actor).unwrap();
+                    let player = w.player_mut(actor).unwrap();
                     player.gold -= price;
                     player.policy_unlocked_this_turn = true;
                 });

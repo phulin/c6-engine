@@ -87,7 +87,7 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
     );
     payments(r, w.state().clone(), pair);
     let computers = c6_core::TechKind::Computers;
-    w.player_mut(actor).unwrap().insert_tech(computers);
+    w.player_mut(actor).unwrap().techs.insert(computers.index());
     let sampled = |s: &GameState| {
         let p = s.players().get(actor).unwrap();
         let mut out = output(r, s, p, false);

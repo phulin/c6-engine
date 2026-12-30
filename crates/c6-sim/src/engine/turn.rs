@@ -194,9 +194,9 @@ impl Simulator {
             .get(actor)
             .is_some_and(|p| !p.training_reports.is_empty() || !p.research_reports.is_empty())
         {
-            let mut p = w.player_mut(actor).unwrap();
+            let p = w.player_mut(actor).unwrap();
             p.training_reports.clear();
-            p.clear_research_reports();
+            p.research_reports.clear();
         }
         self.finish_action();
         if self.state.phase() == Phase::Finished {

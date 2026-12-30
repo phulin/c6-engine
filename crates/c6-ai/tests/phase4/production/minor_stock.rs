@@ -12,8 +12,8 @@ fn minor(stock: i32) -> (Simulator, CityId) {
                 c.queue.clear();
                 c.population = 3;
             });
-            let mut p = w.player_mut(A).unwrap();
-            p.insert_tech(c6_core::TechKind::IronWorking);
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(c6_core::TechKind::IronWorking.index());
             p.set_gold(150000);
             p.strategic_stock[ResourceKind::Iron.index()] = stock;
             city

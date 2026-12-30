@@ -311,7 +311,8 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
             });
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(c6_core::CivicKind::Nationalism);
+                .civics
+                .insert(c6_core::CivicKind::Nationalism.index());
             intelligence(w);
             (a, b, k, path)
         });
@@ -378,8 +379,8 @@ fn ranger_training_uses_both_tags_but_only_compatible_abilities_follow_spec_ops(
             }
         });
         intelligence(w);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(r.unit(spec).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(r.unit(spec).prereq_tech.unwrap().index());
         p.set_gold(200_000);
         id
     });

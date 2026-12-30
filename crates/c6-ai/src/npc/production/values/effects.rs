@@ -473,7 +473,8 @@ pub(super) mod tests {
                 |w, actor, city| {
                     w.player_mut(actor)
                         .unwrap()
-                        .insert_tech(c6_core::TechKind::AnimalHusbandry);
+                        .techs
+                        .insert(c6_core::TechKind::AnimalHusbandry.index());
                     w.edit_city(city, |c| c.population = 12);
                     if supply {
                         let center = w.state().cities().get(city).unwrap().plot;
@@ -574,7 +575,8 @@ pub(super) mod tests {
                     }
                     w.player_mut(actor)
                         .unwrap()
-                        .insert_tech(c6_core::TechKind::Gunpowder);
+                        .techs
+                        .insert(c6_core::TechKind::Gunpowder.index());
                 },
                 |eval| {
                     let d = rules.unit(c6_core::UnitKind::Warrior);
@@ -637,7 +639,8 @@ pub(super) mod tests {
             |w, actor, city| {
                 w.player_mut(actor)
                     .unwrap()
-                    .insert_tech(c6_core::TechKind::Writing);
+                    .techs
+                    .insert(c6_core::TechKind::Writing.index());
                 let center = w.state().cities().get(city).unwrap().plot;
                 let p = w.state().board().geometry().neighbors_raw(center)[0];
                 w.set_resource(p, c6_core::ResourceKind::NONE);

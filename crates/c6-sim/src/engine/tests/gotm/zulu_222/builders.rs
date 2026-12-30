@@ -59,13 +59,13 @@ fn gotm_222_final_builder_operations() {
             assert_eq!(tile["r"], "RESOURCE_IRON");
             w.set_resource(plot, c6_core::ResourceKind::Iron);
         }
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         for tech in [
             TechKind::Mining,
             TechKind::BronzeWorking,
             TechKind::Construction,
         ] {
-            p.insert_tech(tech);
+            p.techs.insert(tech.index());
         }
         p.set_policy_slots(&[PolicyPlacement {
             policy: r
@@ -175,7 +175,8 @@ fn gotm_222_final_builder_captures() {
         // Isolate the inherited grant by giving Sailing to the previous owner alone.
         w.player_mut(previous)
             .unwrap()
-            .insert_tech(TechKind::Sailing);
+            .techs
+            .insert(TechKind::Sailing.index());
         let old = spawn_unit(&mut w, previous, UnitKind::Builder, plot, None);
         w.edit_unit(old, |u| u.charges = charges);
         let guard = spawn_unit(&mut w, actor, UnitKind::Warrior, plot, None);

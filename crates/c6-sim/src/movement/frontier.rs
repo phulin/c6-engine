@@ -327,7 +327,8 @@ mod tests {
                 if seed > 12 && seed % 2 == 1 {
                     w.player_mut(actor)
                         .unwrap()
-                        .insert_tech(c6_core::TechKind::Shipbuilding);
+                        .techs
+                        .insert(c6_core::TechKind::Shipbuilding.index());
                 }
                 for p in plots {
                     if seed > 12 {

@@ -483,7 +483,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        let mut p = world.player_mut(A).unwrap();
+        let p = world.player_mut(A).unwrap();
         p.change_diplomatic_favor(-21);
         p.change_diplomatic_favor(10);
     }
@@ -510,7 +510,8 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
     w.set_improvement(plot(3), c6_core::ImprovementKind::Mine);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(r.resource(ResourceKind::Iron).reveal_tech.unwrap());
+        .techs
+        .insert(r.resource(ResourceKind::Iron).reveal_tech.unwrap().index());
     let measure = |w: &mut WorldMut<'_>| {
         let before = w
             .state()

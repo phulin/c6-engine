@@ -289,7 +289,7 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let techs = w.state().technology_node(tech).prereqs;
     let civics = w.state().civic_node(civic).prereqs;
-    let mut p = w.player_mut(B).unwrap();
+    let p = w.player_mut(B).unwrap();
     p.set_techs(techs);
     p.set_civics(civics);
     drop(p);
@@ -351,11 +351,18 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         for id in [A, B] {
             w.player_mut(id).unwrap().ages.era_score = 0;
         }
-        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Archery.index());
         w.player_mut(B)
             .unwrap()
-            .insert_civic(c6_core::CivicKind::CodeOfLaws);
+            .civics
+            .insert(c6_core::CivicKind::CodeOfLaws.index());
         ages::record(&mut w, B, ages::Moment::Village);
         if extra {
             ages::record(&mut w, B, ages::Moment::Village);
@@ -363,7 +370,7 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         let rival = if host == A { B } else { A };
         w.player_mut(rival).unwrap().set_lifetime_culture(10_000);
         w.player_mut(rival).unwrap().tourism.departed = 1;
-        let mut p = w.player_mut(host).unwrap();
+        let p = w.player_mut(host).unwrap();
         p.tourism.from.resize(2, Default::default());
         p.tourism.from[rival.index()].visitors = 1;
         let mut sim = restore(&s);

@@ -296,7 +296,7 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let mut player = w.player_mut(ROME).unwrap();
+        let player = w.player_mut(ROME).unwrap();
         if human {
             player.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
         } else {

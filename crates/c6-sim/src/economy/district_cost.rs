@@ -63,7 +63,7 @@ pub(crate) fn refresh_all(w: &mut WorldMut<'_>, owner: PlayerId) {
     };
     let mask = discounts(rules, w.state(), p);
     if p.district_discounts != Some(mask)
-        && let Some(mut player) = w.player_mut(owner)
+        && let Some(player) = w.player_mut(owner)
     {
         player.district_discounts = Some(mask);
     }
@@ -89,7 +89,7 @@ pub(super) fn refresh_type(w: &mut WorldMut<'_>, owner: PlayerId, kind: District
     } else {
         previous.remove(kind.index());
     }
-    if let Some(mut player) = w.player_mut(owner) {
+    if let Some(player) = w.player_mut(owner) {
         player.district_discounts = Some(previous);
     }
 }

@@ -161,7 +161,10 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
     w.player_mut(ROME).unwrap().set_gold(100000);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Archery);
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Archery.index());
     spawn_unit(&mut w, minor, UnitKind::Slinger, plot, None);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());

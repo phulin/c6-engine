@@ -415,15 +415,15 @@ impl ChargedAction {
                     .unwrap()
                     .change_gold(i64::from(speed.adjust(n)) * 100),
                 GovernorTitle => {
-                    let mut p = w.player_mut(actor).unwrap();
+                    let p = w.player_mut(actor).unwrap();
                     p.set_governor_titles(p.governor_titles.saturating_add(1));
                 }
                 Envoys(n) => {
-                    let mut p = w.player_mut(actor).unwrap();
+                    let p = w.player_mut(actor).unwrap();
                     p.set_envoys_available(p.envoys_available.saturating_add(n));
                 }
                 TradeCapacity => {
-                    let mut p = w.player_mut(actor).unwrap();
+                    let p = w.player_mut(actor).unwrap();
                     p.trade_capacity = p.trade_capacity.saturating_add(1);
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
@@ -509,7 +509,8 @@ impl ChargedAction {
                 RevealOil => {
                     if w.player_mut(actor)
                         .unwrap()
-                        .insert_revealed_resource(ResourceKind::Oil)
+                        .revealed_resources
+                        .insert(ResourceKind::Oil.index())
                     {
                         crate::visibility::reveal_resource(w, actor, r.resource(ResourceKind::Oil));
                     }

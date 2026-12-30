@@ -546,7 +546,7 @@ fn check_opening(cards: Option<&Value>) {
             35 => improve(&mut w, cities[1], 1435, ImprovementKind::Camp),
             37 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][0][0], turn);
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 if cards.is_none() {
                     p.active_policies_mut().clear();
                 }
@@ -557,7 +557,7 @@ fn check_opening(cards: Option<&Value>) {
                 economy::reconcile_luxury_amenities(&mut w);
             }
             38 => {
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 if cards.is_none() {
                     p.active_policies_mut().push(PolicyKind::UrbanPlanning);
                 }
@@ -644,7 +644,7 @@ fn check_opening(cards: Option<&Value>) {
                     pair["totals"]["GovernmentInUseByType"]["GOVERNMENT_CHIEFDOM"],
                     turn
                 );
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 p.change_government(c6_core::GovernmentKind::ClassicalRepublic, turn, None);
                 p.active_policies_mut().push(PolicyKind::UrbanPlanning);
                 if cards.is_none() {
@@ -659,7 +659,7 @@ fn check_opening(cards: Option<&Value>) {
                 }
             }
             51 => {
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 p.active_policies_mut().push(policy("inspiration"));
             }
             52 => {
@@ -711,7 +711,10 @@ fn check_opening(cards: Option<&Value>) {
                 );
                 let rival = PlayerId::new(4);
                 w.set_active_player(rival);
-                w.player_mut(rival).unwrap().insert_tech(TechKind::Writing);
+                w.player_mut(rival)
+                    .unwrap()
+                    .techs
+                    .insert(TechKind::Writing.index());
                 let id = crate::lifecycle::apply_found_city(
                     &mut w,
                     rival,
@@ -735,7 +738,7 @@ fn check_opening(cards: Option<&Value>) {
                 eprintln!("T64 salvage {}", c.production_salvage);
             }
             65 => {
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 p.active_policies_mut()
                     .retain(|&k| k != PolicyKind::Colonization);
                 p.active_policies_mut().push(policy("corvee"));
@@ -766,9 +769,9 @@ fn check_opening(cards: Option<&Value>) {
             68 => {
                 let rival = PlayerId::new(2);
                 w.set_active_player(rival);
-                let mut p = w.player_mut(rival).unwrap();
-                p.insert_tech(TechKind::Irrigation);
-                p.insert_tech(TechKind::Mining);
+                let p = w.player_mut(rival).unwrap();
+                p.techs.insert(TechKind::Irrigation.index());
+                p.techs.insert(TechKind::Mining.index());
                 let site = PlotId::new(902);
                 let id = crate::lifecycle::apply_found_city(
                     &mut w,
@@ -930,7 +933,7 @@ fn check_opening(cards: Option<&Value>) {
                     w.appoint_governor(actor, c6_rules::GovernorKind::Liang);
                 }
                 let k = policy("natural_philosophy");
-                let mut p = w.player_mut(actor).unwrap();
+                let p = w.player_mut(actor).unwrap();
                 p.active_policies_mut().retain(|&k| {
                     k != PolicyKind::UrbanPlanning
                         && k != policy("corvee")

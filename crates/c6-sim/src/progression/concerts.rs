@@ -384,7 +384,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     // XP2 counts the initial unit level. An unspent promotion locks XP,
     // but only an actual level at the cap sets the promotion flag.
     let capped = u.level >= ConcertResult::MAX_PROMOTIONS - 1;
-    if let Some(mut p) = w.player_mut(owner)
+    if let Some(p) = w.player_mut(owner)
         && let Some(b) = p.tourism.bands.iter_mut().find(|b| b.unit == unit)
     {
         b.sales += result.album_sales;
@@ -447,7 +447,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
         }
     }
     if let Some(pct) = gold
-        && let Some(mut p) = w.player_mut(owner)
+        && let Some(p) = w.player_mut(owner)
     {
         p.gold += i64::from(tourism * pct / 100) * 100;
     }

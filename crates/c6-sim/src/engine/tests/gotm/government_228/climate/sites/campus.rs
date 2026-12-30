@@ -86,16 +86,16 @@ fn gotm_228_second_campus() {
     assert_eq!(count(w.state()), graph(120));
     assert_eq!(count(w.state()), 18);
     // Supply the counts and early unlocks for pricing. Research order is unknown.
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     for t in r.techs.iter().take(num(&d["turns"][119]["techs"]) as usize) {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
     for c in r
         .civics
         .iter()
         .take(num(&d["turns"][119]["civics"]) as usize)
     {
-        p.insert_civic(c.kind);
+        p.civics.insert(c.kind.index());
     }
     economy::district_cost::refresh_all(&mut w, A);
     w.transfer_territory(boston, plot);

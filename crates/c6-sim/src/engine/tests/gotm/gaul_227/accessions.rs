@@ -115,7 +115,8 @@ fn gotm_227_five_free_city_activations() {
     economy::create_building(&mut w, city, BuildingKind::Monument);
     w.player_mut(PlayerId::new(7))
         .unwrap()
-        .insert_tech(r.urban_defenses.unwrap().0);
+        .techs
+        .insert(r.urban_defenses.unwrap().0.index());
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     assert_eq!(saved["owner"], 62);
     assert_eq!(saved["founder"], 7);
@@ -300,7 +301,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                     .unwrap();
                 let def = r.units.iter().find(|d| d.key == *key).unwrap();
                 if let Some(t) = def.prereq_tech {
-                    w.player_mut(old).unwrap().insert_tech(t);
+                    w.player_mut(old).unwrap().techs.insert(t.index());
                 }
                 Some(def.kind)
             });
@@ -395,9 +396,11 @@ fn gotm_227_independent_treasury_and_defenders() {
     let old = PlayerId::new(7);
     w.edit_city(city, |c| c.population = 2);
     economy::create_building(&mut w, city, BuildingKind::Monument);
-    let mut founder = w.player_mut(old).unwrap();
-    founder.insert_tech(r.urban_defenses.unwrap().0);
-    founder.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
+    let founder = w.player_mut(old).unwrap();
+    founder.techs.insert(r.urban_defenses.unwrap().0.index());
+    founder
+        .techs
+        .insert(r.unit(UnitKind::Infantry).prereq_tech.unwrap().index());
     // Distinguish the original owner's militia from the current battery.
     founder.highest_melee_strength = 75;
     founder.highest_ranged_strength = 85;

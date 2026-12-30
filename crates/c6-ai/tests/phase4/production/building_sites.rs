@@ -25,14 +25,14 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 }
 
 fn trained(w: &mut WorldMut<'_>, buildings: &[BuildingKind]) {
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     for &k in buildings {
         let b = stock_rules().building(k);
         if let Some(t) = b.prereq_tech {
-            p.insert_tech(t);
+            p.techs.insert(t.index());
         }
         if let Some(c) = b.prereq_civic {
-            p.insert_civic(c);
+            p.civics.insert(c.index());
         }
     }
 }
@@ -108,7 +108,8 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
             w.player_mut(A).unwrap().leader = Some(leader);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(r.district(kind).prereq_tech.unwrap());
+                .techs
+                .insert(r.district(kind).prereq_tech.unwrap().index());
             district(w, city, kind, 3);
             let id = w.state().board().district(plot(3)).unwrap();
             w.edit_district(id, |d| d.pillaged = true);
@@ -179,7 +180,7 @@ fn government_plaza_buildings_are_production_only() {
     let hall = building("gov_wide");
     let (sim, city) = setup(|w, city| {
         district(w, city, r.building(hall).district, 3);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_government(r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
         p.set_gold(100000);
     });
@@ -450,7 +451,8 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
         w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Masonry);
+            .techs
+            .insert(c6_core::TechKind::Masonry.index());
         for x in [1, 3] {
             w.set_terrain(plot(x), Terrain::Desert, false);
         }

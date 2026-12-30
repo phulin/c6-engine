@@ -189,7 +189,7 @@ fn gotm_222_hunza() {
     // Supply research choices consistent with the score increments.
     for turn in 182..=210 {
         w.set_turn(turn);
-        let mut p = w.player_mut(owner).unwrap();
+        let p = w.player_mut(owner).unwrap();
         if turn > 182 && p.current_tech.is_none() {
             let next = [TechKind::Astrology, TechKind::Sailing, TechKind::Pottery]
                 .into_iter()
@@ -402,21 +402,23 @@ fn gotm_222_seven_initial_eras_and_shaka() {
                 .map(|x| num(&x[1]) as u16)
         };
         for n in discoveries("TechsAcquired") {
-            w.player_mut(actor).unwrap().insert_tech(
+            w.player_mut(actor).unwrap().techs.insert(
                 r.techs
                     .iter()
                     .find(|d| d.collection_index == n)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
         for n in discoveries("CivicsAcquired") {
-            w.player_mut(actor).unwrap().insert_civic(
+            w.player_mut(actor).unwrap().civics.insert(
                 r.civics
                     .iter()
                     .find(|d| d.collection_index == n)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
         if turn != 177 {

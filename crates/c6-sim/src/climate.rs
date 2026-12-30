@@ -1,11 +1,11 @@
 //! Gathering Storm resource accounting, deforestation and climate transitions.
 pub(crate) mod coast;
 use crate::WorldMut;
+use crate::modifiers::{EvalContext, sum_i32};
 use crate::state::{
     PlayerKind,
     climate::{Climate, Consumption, Deforestation, Fuel},
 };
-use crate::modifiers::{EvalContext, sum_i32};
 use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
 
@@ -85,7 +85,6 @@ pub(crate) fn consume(
             counter.raw_q8 += raw;
         }
     };
-
 }
 
 pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
@@ -114,7 +113,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
         return;
     }
     world.climate_mut().account_mut(owner).captured += amount;
-    if let Some(mut player) = world.player_mut(owner) {
+    if let Some(player) = world.player_mut(owner) {
         player.change_diplomatic_favor(favor);
     }
 }
@@ -205,7 +204,6 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
                     PlotId::NONE,
                 ));
         };
-
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
     // City::TurnManager assigns citizens after loyalty, unless population,

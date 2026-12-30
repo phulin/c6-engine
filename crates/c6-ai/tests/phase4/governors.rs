@@ -125,8 +125,14 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Pottery);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Mining.index());
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Pottery.index());
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), c6_core::ResourceKind::Wheat);
         (
@@ -351,7 +357,7 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                 if revealed {
                     spawn(w, A, UnitKind::Warrior, 12);
                 }
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.set_governor_titles(1);
                 p.set_envoys_available(1);
                 p.active_policies_mut().push(

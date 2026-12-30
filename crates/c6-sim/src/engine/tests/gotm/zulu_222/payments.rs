@@ -66,7 +66,7 @@ fn gotm_222_formation_payments() {
         );
         w.set_turn(turn);
         let stats = &pair["turns"][turn as usize - 1]["stats"];
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         let research = &data["actions"]["discoveries"];
         for event in research["TechsAcquired"]
             .as_array()
@@ -74,12 +74,13 @@ fn gotm_222_formation_payments() {
             .iter()
             .filter(|e| num(&e[0]) < turn)
         {
-            p.insert_tech(
+            p.techs.insert(
                 r.techs
                     .iter()
                     .find(|d| event[1] == d.collection_index)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
         for event in research["CivicsAcquired"]
@@ -88,12 +89,13 @@ fn gotm_222_formation_payments() {
             .iter()
             .filter(|e| num(&e[0]) < turn)
         {
-            p.insert_civic(
+            p.civics.insert(
                 r.civics
                     .iter()
                     .find(|d| event[1] == d.collection_index)
                     .unwrap()
-                    .kind,
+                    .kind
+                    .index(),
             );
         }
         let balance = i64::from(num(&stats["Gold"])) * 100;
@@ -194,8 +196,8 @@ fn gotm_222_bombard_balance() {
         crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     // Supply a single-unit order and control the credit that moves to
     // Artillery. The save only gives the Bombard balance after replacement.
-    let mut p = w.player_mut(actor).unwrap();
-    p.insert_tech(bombard.prereq_tech.unwrap());
+    let p = w.player_mut(actor).unwrap();
+    p.techs.insert(bombard.prereq_tech.unwrap().index());
     p.strategic_stock[ResourceKind::Niter.index()] = 80;
     p.strategic_stock[ResourceKind::Oil.index()] = 1;
     let item = ProductionItem::Unit(bombard.kind);
@@ -210,7 +212,8 @@ fn gotm_222_bombard_balance() {
     economy::credit_production(&mut w, city, 1200);
     w.player_mut(actor)
         .unwrap()
-        .insert_tech(artillery.prereq_tech.unwrap());
+        .techs
+        .insert(artillery.prereq_tech.unwrap().index());
     economy::credit_production(&mut w, city, 7000);
     let saved: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let c = saved.cities().get(city).unwrap();

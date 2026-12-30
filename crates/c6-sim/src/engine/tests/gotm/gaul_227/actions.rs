@@ -172,7 +172,7 @@ fn gotm_227_private_occurrences() {
         let mut trial = s.clone();
         let mut w = trial.world_mut(&mut context);
         w.set_turn(turn);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_government(prior);
         p.policy_unlocked_this_turn = true;
         p.era = era;
@@ -195,7 +195,7 @@ fn gotm_227_private_occurrences() {
                     assert_eq!(row[2][0], format!("ERA_{era:?}").to_uppercase());
                     assert_eq!(row[2][1], format!("ERA_{next:?}").to_uppercase());
                     if ix == 0 {
-                        p.insert_civic(CivicKind::PoliticalPhilosophy);
+                        p.civics.insert(CivicKind::PoliticalPhilosophy.index());
                     } else {
                         let key = [
                             "",
@@ -209,7 +209,8 @@ fn gotm_227_private_occurrences() {
                         ][ix];
                         assert!(rows.iter().any(|v| num(&v[0]) == turn - u32::from(ix == 4)
                             && v[2] == format!("TECH_{}", key.to_uppercase())));
-                        p.insert_tech(r.techs.iter().find(|t| t.key == key).unwrap().kind);
+                        p.techs
+                            .insert(r.techs.iter().find(|t| t.key == key).unwrap().kind.index());
                     }
                     era = next;
                     totals[0] += 1;
@@ -222,7 +223,7 @@ fn gotm_227_private_occurrences() {
                         .unwrap()
                         .to_lowercase();
                     let def = r.governments.iter().find(|d| d.key == key).unwrap();
-                    p.insert_civic(def.prereq_civic.unwrap());
+                    p.civics.insert(def.prereq_civic.unwrap().index());
                     government = Some(def.kind);
                 }
                 "POLICY_ENACTED" => {
@@ -233,7 +234,7 @@ fn gotm_227_private_occurrences() {
                         .unwrap()
                         .to_lowercase();
                     let def = r.policies.iter().find(|d| d.key == key).unwrap();
-                    p.insert_civic(def.prereq_civic.unwrap());
+                    p.civics.insert(def.prereq_civic.unwrap().index());
                     cards.push(def.kind);
                     if key == "colonial_offices" {
                         colonial.push(turn);
@@ -317,12 +318,12 @@ fn gotm_227_private_occurrences() {
     for (n, turn) in colonial.into_iter().enumerate() {
         let mut w = s.world_mut(&mut context);
         w.set_turn(turn);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         if n == 0 {
             p.set_government(GovernmentKind::MerchantRepublic);
         }
         p.era = Era::Renaissance;
-        p.insert_civic(def.prereq_civic.unwrap());
+        p.civics.insert(def.prereq_civic.unwrap().index());
         p.policy_unlocked_this_turn = true;
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         sim.execute(

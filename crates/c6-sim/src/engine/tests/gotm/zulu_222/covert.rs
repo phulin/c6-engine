@@ -59,7 +59,7 @@ fn gotm_222_undetected_operations() {
                     .find(|t| u32::from(t.collection_index) == num(&row["loot"]))
                     .unwrap()
                     .kind;
-                w.player_mut(host).unwrap().insert_tech(tech);
+                w.player_mut(host).unwrap().techs.insert(tech.index());
                 (
                     Mission::StealTechBoost,
                     Some(Gossip::StealTechBoost),

@@ -108,7 +108,7 @@ fn support_before_promotion_and_formation_after_promotion() {
             .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
             .unwrap()
             .kind;
-        w.player_mut(C).unwrap().insert_civic(unlock);
+        w.player_mut(C).unwrap().civics.insert(unlock.index());
         (guard, spawn(w, C, UnitKind::BatteringRam, 10))
     });
     let mut ai = NpcDriver::new();
@@ -142,7 +142,7 @@ fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
                     .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
                     .unwrap()
                     .kind;
-                w.player_mut(C).unwrap().insert_civic(unlock);
+                w.player_mut(C).unwrap().civics.insert(unlock.index());
             }
             (
                 spawn(w, C, UnitKind::Warrior, 10),

@@ -259,16 +259,16 @@ pub(crate) fn civic_cost(s: &GameState, d: &c6_rules::CivicDef) -> i32 {
     research_cost_at_speed(s.civic_node(d).cost, d.era, s.world_era(), s.game_speed())
 }
 
-fn record_tech(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::TechDef) {
+fn record_tech(p: &mut crate::state::Player, def: &c6_rules::TechDef) {
     if def.repeatable && p.has_tech(def.kind) {
-        p.repeat_tech()
+        p.repeated_techs += 1
     }
     p.add_researched_tech(def.kind);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
-fn record_civic(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
+fn record_civic(p: &mut crate::state::Player, def: &c6_rules::CivicDef) {
     if def.repeatable && p.has_civic(def.kind) {
-        p.repeat_civic()
+        p.repeated_civics += 1
     }
     p.add_researched_civic(def.kind, def.governor_titles);
     civic_grants(p, def);
@@ -276,10 +276,7 @@ fn record_civic(p: &mut crate::state::world_mut::PlayerEdit<'_>, def: &c6_rules:
 
 /// CivicModifiers also attach on direct SetCivic, without a discovery
 /// report or any change to the recipient's research queue.
-pub(crate) fn civic_grants(
-    p: &mut crate::state::world_mut::PlayerEdit<'_>,
-    def: &c6_rules::CivicDef,
-) {
+pub(crate) fn civic_grants(p: &mut crate::state::Player, def: &c6_rules::CivicDef) {
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
@@ -309,10 +306,7 @@ pub fn boost_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> 
         &crate::modifiers::EvalContext::for_player(actor),
     );
     let boost = boosts::amount(cost, rules.boost_percent, extra);
-    world
-        .player_mut(actor)
-        .unwrap()
-        .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
+    world.trigger_boost(actor, c6_rules::boosts::Reward::Eureka(tech));
     crate::diplomacy::quests::complete(world, actor, crate::state::quests::Quest::Eureka(tech));
     ages::record(world, actor, ages::Moment::Eureka);
     let before = world
@@ -362,10 +356,7 @@ pub fn boost_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) 
         .filter(|&(k, _)| k == civic)
         .map_or(rules.boost_percent, |(_, percent)| percent);
     let boost = boosts::amount(cost, percent, extra);
-    world
-        .player_mut(actor)
-        .unwrap()
-        .trigger_boost(c6_rules::boosts::Reward::Inspiration(civic));
+    world.trigger_boost(actor, c6_rules::boosts::Reward::Inspiration(civic));
     crate::diplomacy::quests::complete(
         world,
         actor,
@@ -459,7 +450,7 @@ pub(crate) fn instant_science(w: &mut WorldMut<'_>, id: PlayerId, amount: i32) -
 
 fn science(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<TechKind> {
     let r = w.rules();
-    let mut p = w.player_mut(id)?;
+    let p = w.player_mut(id)?;
     let gain = income.change(p.science_overflow_precise());
     if matches!(income, Income::Opening(_)) {
         p.set_science_overflow(0);
@@ -517,6 +508,16 @@ fn set_science(
     crate::traits::researched(world, actor, tech);
     boosts::researched(world, actor, tech);
     world.player_mut(actor).unwrap().finish_tech(tech);
+    #[cfg(feature = "native-replay")]
+    world
+        .runtime_mut()
+        .output
+        .tech_choices
+        .insert(actor.index());
+    world.notify(crate::GameEvent::TechCompleted {
+        player: actor,
+        tech,
+    });
     Some(tech)
 }
 
@@ -550,7 +551,7 @@ pub(crate) fn instant_culture_q8(
 
 fn culture_income(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<CivicKind> {
     let r = w.rules();
-    let mut p = w.player_mut(id)?;
+    let p = w.player_mut(id)?;
     let gain = income.change(p.culture_overflow_precise());
     if matches!(income, Income::Opening(_)) {
         p.set_culture_overflow(0);
@@ -619,7 +620,7 @@ fn set_culture(
     }
     // The last returning discovery determines ConsiderGovernmentChange,
     // even if a nested Inspiration unlocked a government in the meantime.
-    let mut p = world.player_mut(actor).unwrap();
+    let p = world.player_mut(actor).unwrap();
     p.finish_civic(civic);
     use crate::state::GovernmentReview;
     if p.government_review != GovernmentReview::Considered {
@@ -635,6 +636,16 @@ fn set_culture(
     }
     // A completion waives the price but leaves the last actual swap intact.
     p.policy_unlocked_this_turn = true;
+    #[cfg(feature = "native-replay")]
+    world
+        .runtime_mut()
+        .output
+        .civic_choices
+        .push((actor, civic));
+    world.notify(crate::GameEvent::CivicCompleted {
+        player: actor,
+        civic,
+    });
     Some(civic)
 }
 
@@ -716,7 +727,7 @@ fn catch_up(
     actor: PlayerId,
     knows: impl Fn(&crate::state::Player) -> bool,
     dormant: impl FnOnce(&mut crate::state::game::FreeCityResearch),
-    apply: impl Fn(&mut crate::state::world_mut::PlayerEdit<'_>),
+    apply: impl Fn(&mut crate::state::Player),
 ) {
     use crate::state::PlayerKind::*;
     let players = w.state().players();

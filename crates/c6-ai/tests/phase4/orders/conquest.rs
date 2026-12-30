@@ -17,7 +17,8 @@ fn shore(w: &mut WorldMut<'_>) {
     w.set_terrain(plot(5), Terrain::Coast, false);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
 }
 
 #[test]

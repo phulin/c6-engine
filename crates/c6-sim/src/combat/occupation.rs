@@ -2,8 +2,8 @@
 //! occupants of one layer, after a military unit moves onto their plot.
 use super::theology;
 use crate::WorldMut;
-use crate::state::{GameState, StandingOrder, Unit};
 use crate::economy::trade;
+use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
 
@@ -122,19 +122,17 @@ impl Action {
                     w.delay_unit_death(other);
                     theology::condemn(w, actor, &target);
                     if favor > 0
-                        && let Some(mut p) = w.player_mut(actor)
+                        && let Some(p) = w.player_mut(actor)
                     {
                         p.change_diplomatic_favor(favor);
                     }
-
                 }
                 Self::Plunder => {
                     let gold = trade::plunder(w, &unit, other);
-                    if let Some(mut p) = w.player_mut(actor) {
+                    if let Some(p) = w.player_mut(actor) {
                         p.change_gold(100 * i64::from(gold));
                     }
                     w.delay_unit_death(other);
-
                 }
             }
         }

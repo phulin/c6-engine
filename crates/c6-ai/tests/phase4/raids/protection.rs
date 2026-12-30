@@ -31,7 +31,8 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         found(w, B, 22);
         w.player_mut(C)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Sailing);
+            .techs
+            .insert(c6_core::TechKind::Sailing.index());
         w.set_terrain(plot(7), Terrain::Coast, false);
         let u = spawn(w, C, UnitKind::Galley, 7);
         w.edit_unit(u, |u| u.hp = hp);

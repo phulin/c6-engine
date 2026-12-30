@@ -29,11 +29,11 @@ fn duel() -> Simulator {
     assert!(view(&sim, A).deal_assets(B, A).is_none());
     change(&sim, A, |w| {
         w.set_met(A, B);
-        let mut rome = w.player_mut(A).unwrap();
+        let rome = w.player_mut(A).unwrap();
         rome.strategic_stock[ResourceKind::Iron.index()] = 12;
         rome.change_reserved_resource(ResourceKind::Iron, 2);
         rome.free_luxuries.push((ResourceKind::Silk, 2));
-        let mut qin = w.player_mut(B).unwrap();
+        let qin = w.player_mut(B).unwrap();
         qin.strategic_stock[ResourceKind::Iron.index()] = 50;
         qin.change_reserved_resource(ResourceKind::Iron, 8);
         qin.strategic_stock[ResourceKind::Horses.index()] = 54;

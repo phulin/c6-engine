@@ -162,15 +162,16 @@ mod tests {
         let r = stock_rules();
         with_city(
             |w, p, city| {
-                let mut player = w.player_mut(p).unwrap();
+                let player = w.player_mut(p).unwrap();
                 player.city_state = Some(CityState::Geneva);
-                player.insert_tech(c6_core::TechKind::Writing);
-                player.insert_tech(
+                player.techs.insert(c6_core::TechKind::Writing.index());
+                player.techs.insert(
                     r.building(c6_core::BuildingKind::University)
                         .prereq_tech
-                        .unwrap(),
+                        .unwrap()
+                        .index(),
                 );
-                drop(player);
+
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plots = w.state().board().geometry().neighbors_raw(center);
                 for plot in plots {
@@ -234,10 +235,10 @@ mod tests {
     fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
         with_city(
             |w, p, city| {
-                let mut player = w.player_mut(p).unwrap();
-                player.insert_tech(c6_core::TechKind::Writing);
+                let player = w.player_mut(p).unwrap();
+                player.techs.insert(c6_core::TechKind::Writing.index());
                 player.city_state = Some(CityState::Geneva);
-                drop(player);
+
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plot = w.state().board().geometry().neighbors_raw(center)[0];
                 w.set_resource(plot, c6_core::ResourceKind::NONE);

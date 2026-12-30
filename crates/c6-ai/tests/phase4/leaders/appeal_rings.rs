@@ -199,7 +199,8 @@ fn saved_district_appeal() {
             let model = appeal(r, w.state(), target);
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(r.forest_planting.unwrap());
+                .civics
+                .insert(r.forest_planting.unwrap().index());
             (control, model, appeal(r, w.state(), target))
         });
         checked += 1;

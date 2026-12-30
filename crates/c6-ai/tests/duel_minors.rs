@@ -198,18 +198,18 @@ fn first_contacts_quests_influence_and_city_bonuses() {
         .state()
         .technology_node(sim.rules().tech(TechKind::Wheel))
         .prereqs;
-    let mut p = w.player_mut(ROME).unwrap();
+    let p = w.player_mut(ROME).unwrap();
     p.set_techs(prereqs);
     p.set_current_tech(Some(TechKind::Wheel));
     p.set_tech_progress_precise(TechKind::Wheel.index(), i64::from(cost) * CENT - TICK);
     p.set_envoys_available(2);
-    drop(p);
+
     let city = view(&sim, QIN).player().capital;
     w.add_city_building(city, BuildingKind::Library);
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_gold(300_000);
     p.influence_points = 9_950;
-    drop(p);
+
     let mut sim = restore(&s);
     let person = s.great_people().offer(Scientist).unwrap().person;
     issue(

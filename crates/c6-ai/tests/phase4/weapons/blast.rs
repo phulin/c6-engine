@@ -229,7 +229,7 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         found(w, B, 17);
         queue(w, home, ProductionItem::Unit(UnitKind::Warrior));
         {
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_current_tech(Some(c6_core::TechKind::Rocketry));
             p.set_current_civic(Some(stock_rules().civics.last().unwrap().kind));
         }

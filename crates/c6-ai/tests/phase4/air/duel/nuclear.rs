@@ -29,9 +29,9 @@ pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simul
 fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints() {
     let r = stock_rules();
     let (mut sim, city) = duel(|w, rome, _| {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         for project in r.projects.iter().filter(|p| p.weapon.is_some()) {
-            p.insert_tech(project.prereq_tech.unwrap());
+            p.techs.insert(project.prereq_tech.unwrap().index());
         }
         p.strategic_stock[ResourceKind::Uranium.index()] = 30;
         rome

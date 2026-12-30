@@ -228,14 +228,14 @@ fn gotm_228_opening_gold() {
             envoy(&mut w, c6_rules::CityState::Jerusalem);
         }
         if turn == 24 {
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_civic(CivicKind::ForeignTrade);
+            let p = w.player_mut(actor).unwrap();
+            p.civics.insert(CivicKind::ForeignTrade.index());
             p.trade_capacity = 1;
         }
         if turn == 10 {
             assert_eq!(d["turns"][turn - 1]["stats"]["CivicsAcquired"], 1);
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_civic(CivicKind::CodeOfLaws);
+            let p = w.player_mut(actor).unwrap();
+            p.civics.insert(CivicKind::CodeOfLaws.index());
             p.active_policies_mut().push(PolicyKind::GodKing);
         }
         let b = economy::treasury::budget(r, w.state(), actor, |_, y| {
@@ -459,7 +459,7 @@ fn gotm_228_resource_assignments() {
     let actor = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let mut p = w.player_mut(actor).unwrap();
+    let p = w.player_mut(actor).unwrap();
     p.set_government(GovernmentKind::DigitalDemocracy);
     p.active_policies_mut().push(
         r.policies

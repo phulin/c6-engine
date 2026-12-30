@@ -206,13 +206,13 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(61);
     w.edit_age(A, |a| a.era_score = 10);
     w.edit_age(B, |a| a.era_score = 31);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_civics(r.civic(CivicKind::PoliticalPhilosophy).prereqs);
-    p.insert_civic(CivicKind::CodeOfLaws);
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_civic(Some(CivicKind::PoliticalPhilosophy));
     p.set_culture_overflow(100_000);
     let mut sim = reload(&state).with_runtime_verification(true);
-    let events = sim.execute(seat, Command::EndTurn).unwrap().events;
+    sim.execute(seat, Command::EndTurn).unwrap();
 
     let qin = PlayerView::from_simulator(&sim, B).unwrap();
     assert_eq!(qin.player().ages.age, Age::Golden);
@@ -252,7 +252,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     w.schedule_era_transition(121);
     w.edit_age(A, |a| a.era_score = 33);
     let mut sim = reload(&s).with_runtime_verification(true);
-    let events = sim.execute(seat, Command::EndTurn).unwrap().events;
+    sim.execute(seat, Command::EndTurn).unwrap();
 
     assert!(sim.state().players().get(A).unwrap().has_policy(card));
     super::super::congress::finish(&mut sim);

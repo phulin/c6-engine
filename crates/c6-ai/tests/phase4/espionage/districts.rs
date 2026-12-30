@@ -172,7 +172,10 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         },
     );
     let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
-    w.player_mut(B).unwrap().insert_tech(tech("future_tech"));
+    w.player_mut(B)
+        .unwrap()
+        .techs
+        .insert(tech("future_tech").index());
     let mut empty = Simulator::from_snapshot(state.clone());
     assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
     let normal = tech("robotics");
@@ -192,7 +195,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
             .insert(expected.index());
         for k in available {
             if k != expected {
-                w.player_mut(B).unwrap().insert_tech(k);
+                w.player_mut(B).unwrap().techs.insert(k.index());
             }
         }
         *w.gameplay_rng() = roll_seed(196..216);
@@ -203,7 +206,8 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
             lost.world_mut(&mut context)
                 .player_mut(A)
                 .unwrap()
-                .insert_tech(t);
+                .techs
+                .insert(t.index());
         }
         let (after, events) = advance(lost, 9);
         assert!(matches!(
@@ -295,7 +299,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         })
     });
     {
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }

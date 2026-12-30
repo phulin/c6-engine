@@ -16,8 +16,9 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(c6_core::CivicKind::DiplomaticService);
+        let p = w.player_mut(A).unwrap();
+        p.civics
+            .insert(c6_core::CivicKind::DiplomaticService.index());
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });
@@ -645,9 +646,15 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
         w.player_mut(A).unwrap().leader = leader;
         if printing {
-            w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Printing.index());
         }
-        w.player_mut(B).unwrap().insert_tech(TechKind::Printing);
+        w.player_mut(B)
+            .unwrap()
+            .techs
+            .insert(TechKind::Printing.index());
         if post {
             w.edit_city(target, |c| {
                 c.trading_posts.insert(A.index());

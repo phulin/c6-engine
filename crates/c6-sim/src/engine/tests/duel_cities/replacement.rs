@@ -337,7 +337,10 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     w.set_war(CHINA, minor, true);
     w.complete_wonder(WonderKind::Pyramids, city, monument);
     economy::wonders::set_damage(&mut w, monument, true);
-    w.player_mut(minor).unwrap().insert_tech(TechKind::Masonry);
+    w.player_mut(minor)
+        .unwrap()
+        .techs
+        .insert(TechKind::Masonry.index());
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| {
         c.population = 6;

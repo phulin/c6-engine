@@ -256,10 +256,10 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         let old = spawn_at(&mut w, actor, UnitKind::Slinger, home);
         let reserve = spawn_at(&mut w, actor, UnitKind::Slinger, station);
         spawn_at(&mut w, barb, UnitKind::Catapult, enemy);
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(CivicKind::ForeignTrade));
-        p.insert_tech(TechKind::Archery);
+        p.techs.insert(TechKind::Archery.index());
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
         p.set_gold(100_000);
@@ -318,7 +318,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         found(w, C, 10);
         w.set_active_player(C);
         w.set_war(C, A, true);
-        let mut p = w.player_mut(C).unwrap();
+        let p = w.player_mut(C).unwrap();
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(CivicKind::ForeignTrade));
         p.set_gold(0);
@@ -335,7 +335,10 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     let turn = s.turn() + 1;
     let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
-    w.player_mut(C).unwrap().insert_tech(TechKind::Archery);
+    w.player_mut(C)
+        .unwrap()
+        .techs
+        .insert(TechKind::Archery.index());
     let save = MatchSnapshot {
         state: s,
         npc_ai: driver.state().clone(),
@@ -375,7 +378,10 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
             });
         }
         if age == 3 {
-            w.player_mut(C).unwrap().insert_tech(TechKind::Irrigation);
+            w.player_mut(C)
+                .unwrap()
+                .techs
+                .insert(TechKind::Irrigation.index());
         }
         let (end, commands) = replay(next, C);
         assert_eq!(

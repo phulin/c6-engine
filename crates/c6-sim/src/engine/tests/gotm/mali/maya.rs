@@ -22,7 +22,7 @@ fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
         .leader(Some(Leader::LadySixSky))
         .unwrap()
         .district(DistrictKind::Campus);
-    let mut player = w.player_mut(owner).unwrap();
+    let player = w.player_mut(owner).unwrap();
     player.leader = Some(Leader::LadySixSky);
     player.unique_districts.insert(kind.index());
     kind
@@ -125,7 +125,7 @@ fn gotm_226_maya_observatories() {
     let district = ProductionItem::District { kind, plot };
     assert!(economy::can_produce(r, w.state(), second, district).is_err());
     {
-        let mut p = w.player_mut(owner).unwrap();
+        let p = w.player_mut(owner).unwrap();
         p.set_computer_difficulty(Some(Difficulty::Deity));
         for tech in [
             TechKind::Writing,
@@ -133,7 +133,7 @@ fn gotm_226_maya_observatories() {
             r.building(BuildingKind::University).prereq_tech.unwrap(),
             TechKind::Chemistry,
         ] {
-            p.insert_tech(tech);
+            p.techs.insert(tech.index());
         }
     }
     assert!(
@@ -537,7 +537,7 @@ fn gotm_226_maya_luxury_distribution() {
     let card = |key: &str| r.policies.iter().find(|p| p.key == key).unwrap();
     let [prestige, liberalism, music] =
         ["civil_prestige", "liberalism", "music_censorship"].map(card);
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.set_government(
         r.governments
             .iter()
@@ -546,7 +546,7 @@ fn gotm_226_maya_luxury_distribution() {
             .kind,
     );
     for def in [prestige, liberalism, music] {
-        p.insert_civic(def.prereq_civic.unwrap());
+        p.civics.insert(def.prereq_civic.unwrap().index());
     }
     let slot = |policy, slot| PolicyPlacement {
         policy,
@@ -575,7 +575,7 @@ fn gotm_226_maya_luxury_distribution() {
     assert_eq!(government::placements(r, w.state(), p), cards);
     assert_eq!(economy::city_housing(r, w.state(), cities[2]), housing - 2);
     cards.insert(1, slot(music.kind, Diplomatic));
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.enact_policy(music.kind);
     p.set_policy_slots(&cards);
     assert!(p.has_policy_effects(music.kind));
@@ -752,7 +752,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
         w.set_improvement(PlotId::new(n), ImprovementKind::Plantation);
     }
     let card = r.policies.iter().find(|p| p.key == "rationalism").unwrap();
-    let mut p = w.player_mut(owner).unwrap();
+    let p = w.player_mut(owner).unwrap();
     p.set_government(
         r.governments
             .iter()
@@ -760,13 +760,13 @@ fn rationalism_reattaches_only_on_changed_slot() {
             .unwrap()
             .kind,
     );
-    p.insert_civic(card.prereq_civic.unwrap());
+    p.civics.insert(card.prereq_civic.unwrap().index());
     let prestige = r
         .policies
         .iter()
         .find(|p| p.key == "civil_prestige")
         .unwrap();
-    p.insert_civic(prestige.prereq_civic.unwrap());
+    p.civics.insert(prestige.prereq_civic.unwrap().index());
     p.policy_unlocked_this_turn = true;
     let slot = |policy, slot, index| PolicyPlacement {
         policy,

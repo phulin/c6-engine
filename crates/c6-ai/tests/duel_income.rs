@@ -55,7 +55,7 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
         let mut s = initial.clone();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(QIN).unwrap();
+        let p = w.player_mut(QIN).unwrap();
         p.set_current_tech(Some(t));
         p.set_current_civic(Some(c));
         for (cost, rate, tech) in [
@@ -76,7 +76,7 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
             }
         }
         p.set_lifetime_culture_precise(10_000 * CENT - (rates.culture + 1) * TICK);
-        drop(p);
+
         let mut sim = restore(&s);
         sim.execute(ROME, Command::EndTurn).unwrap();
         let sim = restore(sim.state());
@@ -106,13 +106,13 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let mut w = s.world_mut(&mut context);
     let class = GreatPersonClass::Scientist as usize;
     w.great_people_mut().current[class] = None;
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     let mut fractions = p.gp_fractions;
     fractions.earned[class] = 25;
     p.gp_fractions = fractions;
     p.set_faith_precise(254 * TICK);
     p.set_gold_precise(255 * TICK);
-    drop(p);
+
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, QIN).unwrap();
     let rates = v.income_q8();
@@ -149,16 +149,16 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
         c.siphoned_gold = 2;
     });
     let theology = r.policy(PolicyKind::GodKing).obsolete_civic.unwrap();
-    let mut p = w.player_mut(QIN).unwrap();
-    p.insert_tech(TechKind::Masonry);
-    p.insert_tech(TechKind::Construction);
-    p.insert_civic(CivicKind::CodeOfLaws);
+    let p = w.player_mut(QIN).unwrap();
+    p.techs.insert(TechKind::Masonry.index());
+    p.techs.insert(TechKind::Construction.index());
+    p.civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_tech(Some(TechKind::Castles));
     p.set_current_civic(Some(theology));
     p.set_science_overflow(100000);
     p.set_culture_overflow(100000);
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
-    drop(p);
+
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, QIN).unwrap();
     let initial = v.income_q8();
@@ -192,10 +192,10 @@ fn forecasting_bronze_working_never_reports_a_hidden_iron_deposit() {
     let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(QIN).unwrap().capital;
     let tile = w.state().cities().get(city).unwrap().plot;
-    let mut p = w.player_mut(QIN).unwrap();
+    let p = w.player_mut(QIN).unwrap();
     p.set_current_tech(r.resource(ResourceKind::Iron).reveal_tech);
     p.set_science_overflow(100000);
-    drop(p);
+
     for kind in [ResourceKind::Iron, ResourceKind::NONE] {
         w.set_resource(tile, kind);
         let sim = restore(w.state());

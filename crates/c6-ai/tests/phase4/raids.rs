@@ -673,7 +673,8 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         w.set_active_player(C);
         w.player_mut(C)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Sailing);
+            .techs
+            .insert(c6_core::TechKind::Sailing.index());
         let city = found(w, A, 3);
         let other = found(w, B, 16);
         w.place_camp(plot(13), 1);

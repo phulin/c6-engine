@@ -23,7 +23,7 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
         .map(|d| d.envoys_per_local_wonder)
         .sum();
     if envoys != 0 {
-        let mut player = world.player_mut(owner).unwrap();
+        let player = world.player_mut(owner).unwrap();
         player.set_envoys_available(player.envoys_available.saturating_add(envoys));
     }
     for &reward in &rules.wonder(kind).rewards {
@@ -83,22 +83,22 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                 }
             }
             GoldPercent(pct) => {
-                let mut p = world.player_mut(owner).unwrap();
+                let p = world.player_mut(owner).unwrap();
                 // MultiplyGoldBalance scales the entire Q8 treasury once.
                 let ticks = p.gold_precise() / crate::state::income::TICK;
                 let adjusted = (ticks.saturating_mul(100 + pct) / 100).min(i64::from(i32::MAX));
                 p.set_gold_precise(adjusted * crate::state::income::TICK);
             }
             VictoryPoints(n) => {
-                let mut p = world.player_mut(owner).unwrap();
+                let p = world.player_mut(owner).unwrap();
                 p.change_diplomatic_victory_points(i32::from(n));
             }
             GovernorTitles(n) => {
-                let mut p = world.player_mut(owner).unwrap();
+                let p = world.player_mut(owner).unwrap();
                 p.set_governor_titles(p.governor_titles.saturating_add(n));
             }
             Envoys(n) => {
-                let mut p = world.player_mut(owner).unwrap();
+                let p = world.player_mut(owner).unwrap();
                 p.set_envoys_available(p.envoys_available.saturating_add(n));
             }
             PopulationAllCities {

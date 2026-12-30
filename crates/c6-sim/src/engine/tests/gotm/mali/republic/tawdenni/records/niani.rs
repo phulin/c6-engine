@@ -32,7 +32,8 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     w.set_turn(189);
     w.player_mut(ACTOR)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Apprenticeship);
+        .techs
+        .insert(c6_core::TechKind::Apprenticeship.index());
     w.edit_city(home, |c| {
         c.population = num(&history["Population"]["189"]) as u16
     });

@@ -31,11 +31,11 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
         });
         assert_eq!(economy::city_yields(r, w.state(), city).faith, 0);
     }
-    let mut p = w.player_mut(CHINA).unwrap();
+    let p = w.player_mut(CHINA).unwrap();
     p.set_current_tech(None);
     p.set_science_overflow_precise(TICK);
     p.set_faith(0);
-    drop(p);
+
     let opening = economy::treasury::budget(r, w.state(), CHINA, |_, _| {});
     assert_eq!(opening.total.faith, 4);
     // Two unassigned citizens earn half a gold apiece before Prince.

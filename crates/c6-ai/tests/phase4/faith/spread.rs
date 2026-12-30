@@ -102,7 +102,8 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
         assert_eq!(pressure(w, target, faith), 320);
         w.player_mut(A)
             .unwrap()
-            .insert_tech(c6_core::TechKind::Printing);
+            .techs
+            .insert(c6_core::TechKind::Printing.index());
         spread(w, A);
         assert_eq!(pressure(w, target, faith), 320 + 384);
         moksha(w, A, via);

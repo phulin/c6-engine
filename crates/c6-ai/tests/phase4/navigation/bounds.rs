@@ -76,7 +76,8 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
             corridor(w);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Shipbuilding);
+                .techs
+                .insert(c6_core::TechKind::Shipbuilding.index());
             for x in 1..=4 {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }

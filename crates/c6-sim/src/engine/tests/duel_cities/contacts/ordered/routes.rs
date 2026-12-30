@@ -184,7 +184,8 @@ fn projected_order_checks_new_borders_in_fog() {
         if closed {
             w.player_mut(CHINA)
                 .unwrap()
-                .insert_civic(c6_core::CivicKind::EarlyEmpire);
+                .civics
+                .insert(c6_core::CivicKind::EarlyEmpire.index());
         }
         for p in [start, middle, goal] {
             w.set_route(p, RouteTier::Classical);
@@ -844,7 +845,7 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
         if manual {
             human(&mut w, ROME);
         } else {
-            let mut p = w.player_mut(ROME).unwrap();
+            let p = w.player_mut(ROME).unwrap();
             p.set_human_difficulty(None);
             p.set_computer_difficulty(Some(Difficulty::Prince));
         }

@@ -63,7 +63,8 @@ fn capture(breached_camp: bool) {
     for player in [owner, defender] {
         w.player_mut(player)
             .unwrap()
-            .insert_tech(r.urban_defenses.unwrap().0);
+            .techs
+            .insert(r.urban_defenses.unwrap().0.index());
     }
     let center = PlotId::new(2602);
     let camp = PlotId::new(2530);

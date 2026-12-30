@@ -73,7 +73,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
         }]
     );
     w.set_met(a, b);
-    w.player_mut(a).unwrap().set_alive(false);
+    w.set_alive(a, false);
     w.climate_mut().phase = 7;
     w.submerge_lowland(low);
     let rt = SimRuntime::rebuild(w.state());

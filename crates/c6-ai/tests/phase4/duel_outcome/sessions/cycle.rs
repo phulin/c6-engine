@@ -129,10 +129,11 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         } else {
             build
         };
-        w.player_mut(B).unwrap().insert_tech(
+        w.player_mut(B).unwrap().techs.insert(
             r.building(BuildingKind::CoalPowerPlant)
                 .prereq_tech
-                .unwrap(),
+                .unwrap()
+                .index(),
         );
         let mut sim = restore(&s);
         checkpoint(

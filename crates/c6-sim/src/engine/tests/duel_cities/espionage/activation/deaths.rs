@@ -68,7 +68,10 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_active_player(actor);
-        w.player_mut(actor).unwrap().insert_tech(TechKind::Archery);
+        w.player_mut(actor)
+            .unwrap()
+            .techs
+            .insert(TechKind::Archery.index());
         w.player_mut(actor).unwrap().set_gold(100000);
         let free = spawn_unit(&mut w, actor, UnitKind::Scout, sites[0], None);
         let source = spawn_unit(&mut w, actor, UnitKind::Slinger, sites[1], None);
@@ -116,8 +119,11 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
         .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
         .unwrap()
         .kind;
-    w.player_mut(ROME).unwrap().insert_civic(civic);
-    w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
+    w.player_mut(ROME).unwrap().civics.insert(civic.index());
+    w.player_mut(ROME)
+        .unwrap()
+        .techs
+        .insert(TechKind::Mining.index());
     w.set_feature(sites[0], Feature::Woods);
     w.set_resource(sites[0], ResourceKind::NONE);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, sites[0], None);
@@ -248,10 +254,10 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     let sites = ring(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let first = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[0], None);
+    let _first = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[0], None);
     let second = spawn_unit(&mut w, CHINA, UnitKind::Archer, sites[1], None);
     w.player_mut(CHINA).unwrap().set_gold(-5000);
-    let (sim, events) = activate(s, CHINA);
+    let (sim, _events) = activate(s, CHINA);
 
     assert!(sim.state().units().get(second).is_some());
     let mut state = loaded(sim.state()).snapshot();

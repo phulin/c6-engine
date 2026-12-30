@@ -147,8 +147,14 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
 fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 956);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
-        w.player_mut(B).unwrap().insert_tech(TechKind::Writing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Sailing.index());
+        w.player_mut(B)
+            .unwrap()
+            .techs
+            .insert(TechKind::Writing.index());
     });
     let offer = |k| {
         Command::Deal(Offer {
@@ -312,7 +318,10 @@ fn alliance_science_requires_same_or_already_known_research() {
             .unwrap()
             .set_current_tech(Some(TechKind::Sailing));
         assert_eq!(extra(w, A), 0);
-        w.player_mut(A).unwrap().insert_tech(TechKind::Sailing);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(TechKind::Sailing.index());
         assert_eq!(extra(w, A), 10);
         assert_eq!(extra(w, B), 10);
     });
@@ -345,9 +354,9 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
         w.player_mut(A).unwrap().set_government(democracy);
         for use_card in [false, true] {
             if use_card {
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.set_government(c6_core::GovernmentKind::Chiefdom);
-                p.insert_government_legacy(democracy);
+                p.government_legacies.insert(democracy.index());
                 p.active_policies_mut().push(legacy);
             }
             assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);

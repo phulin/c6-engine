@@ -217,11 +217,11 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     let mut w = state.world_mut(&mut context);
     let techs = w.state().technology_node(t).prereqs;
     let civics = w.state().civic_node(c).prereqs;
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_techs(techs);
     p.set_civics(civics);
-    p.insert_tech(t.kind);
-    p.insert_civic(c.kind);
+    p.techs.insert(t.kind.index());
+    p.civics.insert(c.kind.index());
     s = Simulator::from_snapshot(state);
     s.execute(A, research).unwrap();
     s.execute(A, culture).unwrap();
@@ -297,7 +297,7 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     p.set_science_overflow(2500);
     p.set_culture_overflow(2000);
     let mut replay =

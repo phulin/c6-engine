@@ -73,7 +73,7 @@ pub(super) fn advance(pair: &Value, w: &mut WorldMut<'_>, turn: u32, faith: i64)
         for &kind in &old {
             government::retract_policy_modifiers(w, A, kind);
         }
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.active_policies_mut().clear();
         p.active_policies_mut().extend(cards);
     }
@@ -214,7 +214,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
                 p.discovered.insert(mine.index());
             }
         });
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.set_tech_queue(&[
             TechKind::BronzeWorking,
             TechKind::IronWorking,
@@ -355,12 +355,12 @@ fn gotm_227_pantheon_and_civilian_prices() {
     // Supply the final research counts. Only the larger completion percentage
     // enters the Trader price, independent of the particular discoveries.
     let last = &pair["turns"][220];
-    let mut p = w.player_mut(A).unwrap();
+    let p = w.player_mut(A).unwrap();
     for t in r.techs.iter().take(num(&last["techs"]) as usize) {
-        p.insert_tech(t.kind);
+        p.techs.insert(t.kind.index());
     }
     for t in r.civics.iter().take(num(&last["civics"]) as usize) {
-        p.insert_civic(t.kind);
+        p.civics.insert(t.kind.index());
     }
     for (name, kind, count, price) in [
         ("SETTLER", UnitKind::Settler, 12, 440),
@@ -370,7 +370,7 @@ fn gotm_227_pantheon_and_civilian_prices() {
         let row = &pair["civilian_costs"][name];
         assert_eq!(row[0], count);
         assert_eq!(row[1], price);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         for _ in p.unit_built_count(kind)..count {
             p.record_training(kind);
         }

@@ -389,7 +389,10 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
             spawn(w, A, UnitKind::Settler, 2);
             spawn(w, B, UnitKind::Settler, 21);
             w.set_terrain(plot(11), c6_rules::Terrain::Coast, false);
-            w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(TechKind::Archery.index());
             spawn(w, C, UnitKind::Warrior, 10)
         },
     );

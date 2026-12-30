@@ -67,7 +67,8 @@ fn stage_in(outpost: bool) -> Fixture {
     let mut w = s.world_mut(&mut context);
     w.player_mut(ROME)
         .unwrap()
-        .insert_tech(r.district(kind).prereq_tech.unwrap());
+        .techs
+        .insert(r.district(kind).prereq_tech.unwrap().index());
     let sites = [plots[0], plots[1]];
     let workers = [0, 1].map(|n| {
         let p = sites[n];
@@ -273,8 +274,13 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     w.player_mut(CHINA).unwrap().era = c6_rules::Era::Industrial;
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
-    let mut player = w.player_mut(ROME).unwrap();
-    player.insert_tech(r.improvement(ImprovementKind::Fort).prereq_tech.unwrap());
+    let player = w.player_mut(ROME).unwrap();
+    player.techs.insert(
+        r.improvement(ImprovementKind::Fort)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -285,8 +291,8 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     )
     .unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let mut player = w.player_mut(ROME).unwrap();
-    player.insert_tech(c6_core::TechKind::SteamPower);
+    let player = w.player_mut(ROME).unwrap();
+    player.techs.insert(c6_core::TechKind::SteamPower.index());
     player.strategic_stock[ResourceKind::Iron.index()] = 1;
     player.strategic_stock[ResourceKind::Coal.index()] = 1;
     w.edit_unit(other, |u| u.movement = c6_core::MovementPoints::ONE);
@@ -335,7 +341,8 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     };
     w.player_mut(CHINA)
         .unwrap()
-        .insert_tech(r.district(kind).prereq_tech.unwrap());
+        .techs
+        .insert(r.district(kind).prereq_tech.unwrap().index());
     let unit = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, p, None);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, Command::Unit(UnitOrder::RepairRoute { unit }))
@@ -447,7 +454,8 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         assert!(checkpoint(w.state()).validate(ROME, &repair).is_err());
         w.player_mut(ROME)
             .unwrap()
-            .insert_civic(d.prereq_civic.unwrap());
+            .civics
+            .insert(d.prereq_civic.unwrap().index());
         let mut sim = checkpoint(w.state());
         assert_eq!(sim.execute(ROME, repair).is_ok(), !d.unique);
     }

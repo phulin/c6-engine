@@ -265,9 +265,10 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         w.edit_city(city, |c| c.incoming_trade_bonuses = 1);
     }
     for (seat, techs) in d["trade_techs"].as_object().unwrap() {
-        let mut p = w.player_mut(PlayerId::new(seat.parse().unwrap())).unwrap();
+        let p = w.player_mut(PlayerId::new(seat.parse().unwrap())).unwrap();
         for key in techs.as_array().unwrap() {
-            p.insert_tech(r.techs.iter().find(|v| key == &v.key).unwrap().kind);
+            p.techs
+                .insert(r.techs.iter().find(|v| key == &v.key).unwrap().kind.index());
         }
     }
     for (center, deposits) in d["trade_resources"].as_object().unwrap() {

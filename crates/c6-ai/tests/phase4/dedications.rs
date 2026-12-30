@@ -370,7 +370,8 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             let def = r.resource(resource);
             w.player_mut(A)
                 .unwrap()
-                .insert_tech(def.reveal_tech.unwrap());
+                .techs
+                .insert(def.reveal_tech.unwrap().index());
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }

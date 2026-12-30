@@ -107,7 +107,8 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
             assert_eq!(pair["turns"][90]["techs"], 15);
             w.player_mut(ACTOR)
                 .unwrap()
-                .insert_tech(c6_core::TechKind::Apprenticeship);
+                .techs
+                .insert(c6_core::TechKind::Apprenticeship.index());
             // Remove only the T60 Dyes input, holding earlier Sugar access fixed.
             let n = w
                 .state()

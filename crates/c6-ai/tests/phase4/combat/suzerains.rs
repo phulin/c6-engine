@@ -80,9 +80,11 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        let mut player = world.player_mut(A).unwrap();
+        let player = world.player_mut(A).unwrap();
         for kind in [UnitKind::BatteringRam, UnitKind::Galley, UnitKind::Bomber] {
-            player.insert_tech(r.unit(kind).prereq_tech.unwrap());
+            player
+                .techs
+                .insert(r.unit(kind).prereq_tech.unwrap().index());
         }
     }
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -156,7 +158,7 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
         let (mut sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Valletta);
             if key == "tsikhe" {
-                let mut p = w.player_mut(A).unwrap();
+                let p = w.player_mut(A).unwrap();
                 p.leader = Some(Leader::Tamar);
                 p.unique_buildings.insert(kind.index());
                 w.edit_city(city, |c| {
@@ -166,10 +168,10 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
                     c.outer_hp = 200;
                 });
             }
-            let mut p = w.player_mut(A).unwrap();
+            let p = w.player_mut(A).unwrap();
             p.set_faith(cost);
             if let Some(t) = r.building(kind).prereq_tech {
-                p.insert_tech(t);
+                p.techs.insert(t.index());
             }
             city
         });
@@ -208,9 +210,14 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         );
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
-        let mut p = w.player_mut(A).unwrap();
-        p.insert_tech(c6_core::TechKind::Computers);
-        p.insert_tech(r.building(BuildingKind::Barracks).prereq_tech.unwrap());
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(c6_core::TechKind::Computers.index());
+        p.techs.insert(
+            r.building(BuildingKind::Barracks)
+                .prereq_tech
+                .unwrap()
+                .index(),
+        );
         p.set_faith(20_000);
         city
     });

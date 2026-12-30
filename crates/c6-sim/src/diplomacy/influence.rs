@@ -325,7 +325,7 @@ pub(crate) fn nalanda(w: &mut crate::WorldMut<'_>) {
         })
         .collect();
     for (actor, attach, grant) in changes {
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         if attach {
             p.attach_nalanda_reward();
         }

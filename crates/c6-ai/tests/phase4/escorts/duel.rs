@@ -75,7 +75,8 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     w.set_war(A, B, true);
     w.player_mut(A)
         .unwrap()
-        .insert_tech(c6_core::TechKind::Shipbuilding);
+        .techs
+        .insert(c6_core::TechKind::Shipbuilding.index());
     let data = setup(&mut w, shore);
     c6_sim::visibility::refresh_all(&mut w);
     (
@@ -360,7 +361,8 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
         let (mut sim, p, (unit, enemy)) = duel(|w, p| {
             w.player_mut(A)
                 .unwrap()
-                .insert_civic(r.flanking_civic.unwrap());
+                .civics
+                .insert(r.flanking_civic.unwrap().index());
             if center {
                 let settler = spawn_at(w, A, UnitKind::Settler, p.beach);
                 lifecycle::apply_found_city(w, A, settler, p.beach, "Rome".into());

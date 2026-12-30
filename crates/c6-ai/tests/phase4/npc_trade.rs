@@ -25,9 +25,9 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
             player.remembered[p.index()] = m;
         }
     });
-    let mut p = w.player_mut(C).unwrap();
+    let p = w.player_mut(C).unwrap();
     p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-    p.insert_civic(CivicKind::ForeignTrade);
+    p.civics.insert(CivicKind::ForeignTrade.index());
     p.set_current_civic(Some(CivicKind::EarlyEmpire));
     p.trade_capacity = capacity;
 }

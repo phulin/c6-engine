@@ -49,10 +49,10 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             .unwrap();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(TechKind::Archery);
+            let p = w.player_mut(actor).unwrap();
+            p.techs.insert(TechKind::Archery.index());
             p.set_gold(0);
-            drop(p);
+
             w.edit_unit(unit, |u| {
                 u.kind = UnitKind::Slinger;
                 u.hp = 90;
@@ -74,7 +74,8 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             w.set_turn(sim.state().turn() + 1);
             w.player_mut(actor)
                 .unwrap()
-                .insert_civic(c6_core::CivicKind::Craftsmanship);
+                .civics
+                .insert(c6_core::CivicKind::Craftsmanship.index());
             w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
@@ -123,11 +124,11 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
         let mut pair = Vec::new();
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 1);
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(TechKind::Archery);
-            p.insert_tech(TechKind::Machinery);
+            let p = w.player_mut(actor).unwrap();
+            p.techs.insert(TechKind::Archery.index());
+            p.techs.insert(TechKind::Machinery.index());
             p.set_gold(0);
-            drop(p);
+
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
             }
@@ -213,10 +214,10 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
         let mut old = UnitId::NONE;
         let mut sim = edit(&peace, |w| {
             w.set_turn(v.turn() + 2);
-            let mut p = w.player_mut(actor).unwrap();
-            p.insert_tech(TechKind::Archery);
+            let p = w.player_mut(actor).unwrap();
+            p.techs.insert(TechKind::Archery.index());
             p.set_gold(50000);
-            drop(p);
+
             for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home) {
                 w.remove_unit(id);
             }

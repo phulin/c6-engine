@@ -369,7 +369,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         .iter()
         .find(|d| d.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
         .unwrap();
-    w.player_mut(A).unwrap().insert_civic(unlock.kind);
+    w.player_mut(A).unwrap().civics.insert(unlock.kind.index());
     w.edit_unit(first, |u| u.movement = MovementPoints::ONE);
     let merge = formations::prepare(r, w.state(), A, first, second).unwrap();
     let before = w.state().players().get(A).unwrap().ages.era_score;
@@ -389,7 +389,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     // One possible path to both Field Cannons. Upgrades contribute to the
     // ranged peak but neither one increments the construction counter.
     let ballistics = r.techs.iter().find(|d| d.key == "ballistics").unwrap().kind;
-    w.player_mut(A).unwrap().insert_tech(ballistics);
+    w.player_mut(A).unwrap().techs.insert(ballistics.index());
     w.player_mut(A).unwrap().set_gold(500_000);
     assert_eq!(totals["UNIT_FIELD_CANNON"], 2);
     for _ in 0..2 {
@@ -489,7 +489,8 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         w.set_active_player(owner);
         w.player_mut(owner)
             .unwrap()
-            .insert_tech(c6_core::TechKind::IronWorking);
+            .techs
+            .insert(c6_core::TechKind::IronWorking.index());
         w.transfer_territory(city, site);
         order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
     }
