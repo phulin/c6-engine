@@ -53,7 +53,7 @@ impl WorldMut<'_> {
             Vec::new()
         };
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
         orders
     }
 }

@@ -212,6 +212,28 @@ impl GameState {
         }
     }
 
+    pub(super) fn local_income(&mut self, id: CityId) {
+        if self.derived.warm() {
+            self.touch_city(id);
+            self.refresh_parts(id);
+        }
+    }
+
+    pub(super) fn queue_changed(&mut self, id: CityId) {
+        if !self.derived.warm() {
+            return;
+        }
+        // Industrial Zone Logistics can power a factory immediately.
+        if let Some(c) = self.cities().get(id)
+            && let Some(parts) = &self.derived().parts[id.index()]
+            && parts.project_power != c.powered_by_project(self.content.compiled())
+        {
+            self.power_changed(id);
+        } else {
+            self.touch_city(id);
+        }
+    }
+
     pub(super) fn power_changed(&mut self, id: CityId) {
         if !self.derived.warm() {
             return;
@@ -493,6 +515,22 @@ impl GameState {
         for id in cities {
             self.refresh_parts(id);
             self.refresh_city_trade(id);
+        }
+    }
+
+    pub(super) fn feature_permissions(&mut self, feature: c6_rules::Feature) {
+        if !self.derived.warm() {
+            return;
+        }
+        for i in 0..self.cities().slot_count() {
+            let id = CityId::from_index(i);
+            if self.cities().get(id).is_some_and(|c| {
+                c.territory
+                    .iter()
+                    .any(|&p| self.board().feature(p) == feature)
+            }) {
+                self.refresh_sites(id, None);
+            }
         }
     }
 

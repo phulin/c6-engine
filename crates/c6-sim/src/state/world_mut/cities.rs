@@ -173,25 +173,37 @@ impl WorldMut<'_> {
         self.state.refresh_city(id);
     }
 
+    fn loyalty_changed(&mut self, id: CityId, was_full: bool) {
+        // Only the Monument's extra culture enters fixed income.
+        if was_full != (self.state.cities.get(id).unwrap().loyalty == 100) {
+            self.state.local_income(id);
+        } else {
+            self.state.touch_city(id);
+        }
+    }
+
     pub fn set_city_loyalty(&mut self, id: CityId, loyalty: i16) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let full = city.loyalty == 100;
             city.loyalty = loyalty;
+            self.loyalty_changed(id, full);
         }
-        self.state.touch_city(id);
     }
 
     pub fn set_city_loyalty_q8(&mut self, id: CityId, loyalty: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let full = city.loyalty == 100;
             city.set_loyalty_q8(loyalty);
+            self.loyalty_changed(id, full);
         }
-        self.state.touch_city(id);
     }
 
     pub fn change_city_loyalty(&mut self, id: CityId, delta_q8: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let full = city.loyalty == 100;
             city.change_loyalty_q8(delta_q8);
+            self.loyalty_changed(id, full);
         }
-        self.state.touch_city(id);
     }
 
     pub fn set_city_food(&mut self, id: CityId, stored: i32, fraction: u8) {
@@ -223,7 +235,7 @@ impl WorldMut<'_> {
             city.queue.clear();
             city.construction_requests.clear();
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn remove_city_order(&mut self, id: CityId, index: usize) -> Option<ProductionOrder> {
@@ -234,7 +246,7 @@ impl WorldMut<'_> {
             .and_then(|city| (index < city.queue.len()).then(|| city.queue.remove(index)));
         if removed.is_some() {
             self.prune_construction_requests(id);
-            self.state.touch_city(id);
+            self.state.queue_changed(id);
         }
         removed
     }
@@ -243,7 +255,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.queue.insert(index.min(city.queue.len()), order);
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn set_city_order(&mut self, id: CityId, index: usize, order: ProductionOrder) {
@@ -253,7 +265,7 @@ impl WorldMut<'_> {
             *slot = order;
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn set_city_order_progress(
@@ -287,7 +299,7 @@ impl WorldMut<'_> {
             city.construction_requests
                 .retain(|req| city.queue.iter().any(|o| req.matches(o.item)));
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn set_city_building_plot(
@@ -1012,7 +1024,7 @@ impl WorldMut<'_> {
             o.item = item;
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
     pub fn set_city_trading_post_index(&mut self, id: CityId, index: usize, has_post: bool) {
         self.set_city_trading_post(id, PlayerId::from_index(index), has_post);
@@ -1354,7 +1366,7 @@ impl WorldMut<'_> {
             }
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn apply_city_loyalty_tick(
@@ -1368,6 +1380,7 @@ impl WorldMut<'_> {
         newcomers: Vec<PlayerId>,
     ) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let full = city.loyalty == 100;
             city.identity.trend = trend;
             city.change_loyalty_q8(delta);
             if city.loyalty_q8() < floor * 256 {
@@ -1393,8 +1406,8 @@ impl WorldMut<'_> {
                     }
                 }
             }
+            self.loyalty_changed(id, full);
         }
-        self.state.touch_city(id);
     }
 
     pub fn set_city_identity_inherited_urban_defenses(&mut self, id: CityId, amount: i16) {
@@ -1471,7 +1484,7 @@ impl WorldMut<'_> {
                 c.queue[0] = order;
             }
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn credit_city_order_overflow(&mut self, id: CityId, progress: i32, fraction: u8) {
@@ -1562,7 +1575,7 @@ impl WorldMut<'_> {
             c.zoning.push(district);
             c.queue[0] = order;
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn set_city_suspended_order_cost(&mut self, id: CityId, index: usize, cost: i32) {
@@ -1614,7 +1627,7 @@ impl WorldMut<'_> {
             false
         };
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
         changed
     }
 
@@ -1625,7 +1638,7 @@ impl WorldMut<'_> {
             }
             c.queue.insert(0, order);
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
     pub fn transfer_city_order_progress(&mut self, id: CityId, source: ProductionOrder) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1709,7 +1722,7 @@ impl WorldMut<'_> {
             c.overflow_fraction = overflow.1;
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
     pub fn clear_city_production_overflow(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1764,7 +1777,7 @@ impl WorldMut<'_> {
             }
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
     pub fn pop_city_order_and_clear_overflow(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1775,7 +1788,7 @@ impl WorldMut<'_> {
             c.overflow_fraction = 0;
         }
         self.prune_construction_requests(id);
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn add_city_production_salvage(&mut self, id: CityId, amount: i32) {
@@ -1869,7 +1882,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.queue.push(order);
         }
-        self.state.touch_city(id);
+        self.state.queue_changed(id);
     }
 
     pub fn set_city_production_overflow_stored(&mut self, id: CityId, stored: i32) {

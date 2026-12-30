@@ -37,14 +37,42 @@ impl WorldMut<'_> {
         self.state.congress.last_special_session = turn;
     }
     pub fn clear_congress_resolutions(&mut self) {
-        self.state.congress.resolutions.clear();
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_trade_terms();
+        self.take_congress_resolutions();
     }
     pub fn set_congress_resolutions(&mut self, values: Vec<Resolution>) {
-        self.state.congress.resolutions = values;
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_trade_terms();
+        let old = std::mem::replace(&mut self.state.congress.resolutions, values);
+        for r in old {
+            self.resolution_changed(r);
+        }
+        for i in 0..self.state.congress.resolutions.len() {
+            self.resolution_changed(self.state.congress.resolutions[i]);
+        }
+    }
+    fn resolution_changed(&mut self, resolution: Resolution) {
+        use crate::state::congress::Target;
+        match resolution.target {
+            Target::CityStates(category) => {
+                for i in 0..self.state.players.slot_count() {
+                    let id = PlayerId::from_index(i);
+                    if self
+                        .state
+                        .players
+                        .get(id)
+                        .and_then(|p| p.city_state)
+                        .is_some_and(|k| k.category() == category)
+                        && let Some(patron) = self.state.suzerain(id)
+                    {
+                        self.patron_bonus(patron);
+                    }
+                }
+                self.state.refresh_trade_terms();
+                self.runtime.changes.supply_changed = true;
+            }
+            Target::Trade(_) => self.state.refresh_trade_terms(),
+            Target::Feature(f) => self.state.feature_permissions(f),
+            Target::Luxury(_) | Target::PowerPlant(_) => self.runtime.changes.supply_changed = true,
+            _ => {}
+        }
     }
 
     pub fn add_competition_entrant_at(&mut self, index: usize, entrant: Entrant) {
@@ -130,8 +158,9 @@ impl WorldMut<'_> {
 
     pub fn take_congress_resolutions(&mut self) -> Vec<Resolution> {
         let out = std::mem::take(&mut self.state.congress.resolutions);
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_trade_terms();
+        for &r in &out {
+            self.resolution_changed(r);
+        }
         out
     }
 
@@ -178,8 +207,7 @@ impl WorldMut<'_> {
 
     pub fn add_congress_resolution(&mut self, resolution: Resolution) {
         self.state.congress.resolutions.push(resolution);
-        self.runtime.changes.supply_changed = true;
-        self.state.refresh_trade_terms();
+        self.resolution_changed(resolution);
     }
 
     pub fn clear_congress_holy_majority(&mut self, plot: PlotId) {

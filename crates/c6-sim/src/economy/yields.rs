@@ -619,6 +619,7 @@ pub(crate) struct CityParts {
     fixed: Yields,
     pub(crate) worked: Yields,
     pub(crate) plant_copy: i32,
+    pub(crate) project_power: bool,
 }
 fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
     s.derived().parts[c.id.index()]
@@ -729,6 +730,7 @@ pub(crate) fn build_parts(
         fixed: y,
         worked: worked(rules, state, city, &city.worked_plots),
         plant_copy,
+        project_power: city.powered_by_project(rules),
     }
 }
 
