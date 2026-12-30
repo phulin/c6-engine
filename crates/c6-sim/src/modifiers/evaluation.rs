@@ -301,12 +301,11 @@ mod tests {
                     c.pillaged_buildings.insert(k.index());
                 }
             });
-            w.edit_unit(uid, |u| {
-                u.kind = nth(&all.units, step).kind;
-                u.promotions = Default::default();
-                u.promotions
-                    .insert(nth(&all.promotions, step * 2).kind.index());
-            });
+            {
+                w.replace_unit_kind(uid, nth(&all.units, step).kind);
+                w.clear_unit_promotions(uid);
+                w.grant_unit_promotion(uid, nth(&all.promotions, step * 2).kind.index());
+            };
             w.edit_player(owner, |p| {
                 *p.active_policies_mut() = vec![
                     nth(&all.policies, step).kind,

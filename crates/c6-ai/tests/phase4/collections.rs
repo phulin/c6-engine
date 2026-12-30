@@ -43,7 +43,7 @@ pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let (id, d) = individuals().find(|(_, d)| d.key == name).unwrap();
     let kind = stock_rules().great_people_units[d.class as usize].unwrap();
     let unit = spawn(w, A, kind, x);
-    w.edit_unit(unit, |u| u.charges = d.action_charges);
+    w.set_unit_charges(unit, d.action_charges);
     let turn = w.state().turn();
     w.great_people_mut().past.push(Past {
         cost: 0,
@@ -129,7 +129,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     );
     s = advance(&s, t + 1, |w| {
         w.edit_works(city, |works| works.clear());
-        w.edit_unit(artist, |u| u.movement = u.movement_start);
+        w.set_unit_movement(artist, w.unit(artist).movement_start);
     });
     assert!(
         PlayerView::from_simulator(&s, A)
@@ -178,7 +178,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
             .is_none()
     );
     s = advance(&s, t + 2, |w| {
-        w.edit_unit(artist, |u| u.movement = u.movement_start)
+        w.set_unit_movement(artist, w.unit(artist).movement_start)
     });
     let last = create(&mut s, artist);
     assert_eq!(last.authorship.unwrap().id.ordinal, 1);
@@ -510,7 +510,7 @@ fn mixed_wonder_slots_enforce_object_and_city_in_commands_and_view() {
     assert!(s.execute(A, command(book.slot, forged)).is_err());
     s.execute(A, command(book.slot, empty)).unwrap();
     s = advance(&s, s.state().turn() + 1, |w| {
-        w.edit_unit(musician, |u| u.movement = u.movement_start)
+        w.set_unit_movement(musician, w.unit(musician).movement_start)
     });
     let second = create(&mut s, musician);
     assert_eq!(
@@ -555,7 +555,7 @@ fn automatic_theme_applies_to_full_two_slot_wonder_only() {
     create(&mut s, writer);
     assert_eq!(output(&s), (200, 2));
     s = advance(&s, s.state().turn() + 1, |w| {
-        w.edit_unit(writer, |u| u.movement = u.movement_start)
+        w.set_unit_movement(writer, w.unit(writer).movement_start)
     });
     create(&mut s, writer);
     assert_eq!(output(&s), (800, 8));
@@ -575,7 +575,7 @@ fn hermitage_keeps_full_duplicate_artist_output() {
     });
     for index in 0..3 {
         s = advance(&s, s.state().turn() + 1, |w| {
-            w.edit_unit(artist, |u| u.movement = u.movement_start)
+            w.set_unit_movement(artist, w.unit(artist).movement_start)
         });
         assert_eq!(create(&mut s, artist).slot.index, index);
     }
@@ -688,13 +688,13 @@ fn museum_progress_uses_artist_order_and_counts_every_slot_for_automatic_themes(
     let turn = sim.state().turn();
     create(&mut sim, artist);
     sim = advance(&sim, turn + 1, |w| {
-        w.edit_unit(artist, |u| u.movement = u.movement_start);
+        w.set_unit_movement(artist, w.unit(artist).movement_start);
     });
     create(&mut sim, artist);
     assert_eq!(progress(&sim).matching, 1);
     sim = advance(&sim, turn + 2, |w| {
         w.set_leader(A, Some(c6_rules::Leader::Kristina));
-        w.edit_unit(artist, |u| u.movement = u.movement_start);
+        w.set_unit_movement(artist, w.unit(artist).movement_start);
     });
     assert_eq!(progress(&sim).matching, 2);
     assert!(!progress(&sim).themed);

@@ -62,11 +62,10 @@ fn patrol_can_return_to_its_own_reserved_slot_and_ignores_other_layers() {
     );
     sim.execute(A, Command::Air(patrol(5))).unwrap();
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(plane, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+    {
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(plane);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(plane, false);
+        };
     let mut sim = Simulator::from_snapshot(s);
     assert!(
         c6_sim::combat::air::forecast_order(

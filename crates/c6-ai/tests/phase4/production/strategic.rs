@@ -91,7 +91,7 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             let city = found(w, A, 2);
             found(w, B, 17);
             let unit = spawn(w, A, UnitKind::Swordsman, 3);
-            w.edit_unit(unit, |u| u.hp = 50);
+            w.set_unit_hp(unit, 50);
             w.edit_player(A, |p| {
                 p.set_current_tech(Some(TechKind::Rocketry));
                 p.set_current_civic(Some(r.civics.last().unwrap().kind));
@@ -168,10 +168,10 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         for id in [unit, line] {
-            state.world_mut(&mut context).edit_unit(id, |u| {
-                u.movement = MovementPoints::from_whole(2);
-                u.acted_this_turn = false;
-            });
+            {
+                state.world_mut(&mut context).set_unit_movement(id, MovementPoints::from_whole(2));
+                state.world_mut(&mut context).set_unit_acted(id, false);
+            };
         }
         let mut sim = Simulator::from_snapshot(state);
         let infantry = economy::actions::prepare_upgrade(r, sim.state(), A, line).unwrap();

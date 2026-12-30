@@ -139,7 +139,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let builder = spawn(w, A, UnitKind::Builder, 4);
-        w.edit_unit(builder, |u| u.embarked = true);
+        w.set_unit_embarked(builder, true);
         let legal = |w: &WorldMut<'_>| {
             economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Kampung)
                 .is_ok()
@@ -541,7 +541,7 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
                 w.set_resource(plot(5), ResourceKind::Fish);
             }
             let builder = spawn(w, A, UnitKind::Builder, 4);
-            w.edit_unit(builder, |u| u.embarked = true);
+            w.set_unit_embarked(builder, true);
             builder
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -589,14 +589,14 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
         let ships = [4, 5].map(|x| {
             w.set_terrain(plot(x), Terrain::Coast, false);
             let id = spawn(w, A, unit("indonesian_jong"), x);
-            w.edit_unit(id, |u| {
-                u.xp = 15;
-                u.movement = MovementPoints::ZERO;
-            });
+            {
+                w.set_unit_xp(id, 15);
+                w.set_unit_movement(id, MovementPoints::ZERO);
+            };
             id
         });
         let scout = spawn(w, B, UnitKind::Scout, 17);
-        w.edit_unit(scout, |u| u.xp = 15);
+        w.set_unit_xp(scout, 15);
 
         ships
     });
@@ -611,10 +611,10 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     assert!(w.state().units().get(first).unwrap().can_promote());
-    w.edit_unit(first, |u| {
-        u.level = 1;
-        u.xp = 45;
-    });
+    {
+        w.set_unit_level(first, 1);
+        w.set_unit_xp(first, 45);
+    };
     w.transfer_unit(first, B);
 }
 
@@ -642,7 +642,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let old = spawn(w, A, unit("quadrireme"), 4);
-        w.edit_unit(old, |u| u.xp = 15);
+        w.set_unit_xp(old, 15);
         (old, spawn(w, A, jong, 5))
     });
     let mut state = sim.snapshot();
@@ -651,7 +651,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
     let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
     assert_eq!(plan.next_kind, jong);
     let new = economy::actions::apply_upgrade(&mut w, A, plan);
-    w.edit_unit(new, |u| u.movement = MovementPoints::ONE);
+    w.set_unit_movement(new, MovementPoints::ONE);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,

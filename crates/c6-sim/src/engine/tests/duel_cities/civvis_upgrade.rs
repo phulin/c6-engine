@@ -154,14 +154,14 @@ fn replay(mut s: GameState, case: Case) {
     if def.domain == Domain::Air {
         w.base_aircraft(unit, crate::state::air::Base::Center(city));
     }
-    w.edit_unit(unit, |u| {
-        u.hp = old.hp;
-        u.level = old.level - 1;
-        u.xp = old.xp;
-        u.formation = formation(old.formation);
-        u.embarked = old.embarked;
-        u.movement = MovementPoints::from_q8((old.moves * 256.) as u32);
-    });
+    {
+        w.set_unit_hp(unit, old.hp);
+        w.set_unit_level(unit, old.level - 1);
+        w.set_unit_xp(unit, old.xp);
+        w.set_unit_formation(unit, formation(old.formation));
+        w.set_unit_embarked(unit, old.embarked);
+        w.set_unit_movement(unit, MovementPoints::from_q8((old.moves * 256.) as u32));
+    };
     for k in &old.promotions {
         let promo = r.promotions.iter().find(|d| d.key == name(k)).unwrap().kind;
         crate::progression::choices::set(&mut w, unit, promo);

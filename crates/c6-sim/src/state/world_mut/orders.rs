@@ -12,7 +12,7 @@ impl WorldMut<'_> {
             return;
         };
         if !u.has_pending_operation() {
-            self.edit_unit(unit, |u| u.standing_order = StandingOrder::Teleport);
+            self.set_unit_standing_order(unit, StandingOrder::Teleport);
         }
         self.state.teleports.push((unit, plot, self.state.turn()));
     }
@@ -47,13 +47,16 @@ impl WorldMut<'_> {
             self.state.teleports.remove(i);
         }
         let queued = self.front_teleport(unit).is_some();
-        self.edit_unit(unit, |u| {
-            u.standing_order = if queued {
-                StandingOrder::Teleport
-            } else {
-                StandingOrder::None
-            }
-        });
+        {
+            self.set_unit_standing_order(
+                unit,
+                if queued {
+                    StandingOrder::Teleport
+                } else {
+                    StandingOrder::None
+                },
+            )
+        };
     }
 
     pub fn take_waypoints(&mut self, unit: UnitId) -> Vec<Waypoint> {

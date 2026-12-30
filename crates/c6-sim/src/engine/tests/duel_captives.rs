@@ -239,10 +239,10 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_terrain(NEXT, Terrain::Coast, false);
-        w.edit_unit(id, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+        {
+            w.set_unit_movement(id, w.unit(id).movement_start);
+            w.set_unit_acted(id, false);
+        };
         let rt = refresh(&mut w);
         assert!(matches!(
             movement::prepare_step(
@@ -275,7 +275,7 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     let old = spawn_unit(&mut w, BARB, UnitKind::Builder, TO, None);
     w.grant_tech(QIN, TechKind::Sailing);
     w.record_capture(old, QIN);
-    w.edit_unit(old, |u| u.embarked = true);
+    w.set_unit_embarked(old, true);
     let rt = refresh(&mut w);
     let slots = w.state().units().slot_count();
     let step = movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, unit, TO)
@@ -308,7 +308,7 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     assert!(!w.state().players().get(MINOR).unwrap().alive);
     assert!(w.state().units().get(original).is_none());
     w.link_escort(raider, prisoner);
-    w.edit_unit(raider, |u| u.hp = 1);
+    w.set_unit_hp(raider, 1);
     refresh(&mut w);
     let mut sim = restore(w.state());
     let attack = Command::Movement(MovementOrder::AttackMove {
@@ -322,10 +322,10 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     assert!(state.barbarian_captures().is_empty());
     assert!(state.units().get(raider).is_none() && state.units().get(prisoner).is_none());
     let mut w = state.world_mut(&mut context);
-    w.edit_unit(founder, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    {
+        w.set_unit_movement(founder, w.unit(founder).movement_start);
+        w.set_unit_acted(founder, false);
+    };
     w.link_escort(guard, founder);
     let mut live = restore(w.state());
     let mut resumed = restore(w.state());
@@ -354,7 +354,7 @@ fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
         let guard = spawn_unit(&mut w, QIN, UnitKind::Warrior, TO, None);
         let builder = spawn_unit(&mut w, QIN, UnitKind::Builder, TO, None);
         w.link_escort(guard, builder);
-        w.edit_unit(guard, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(guard, MovementPoints::ONE);
         w.record_capture(builder, MINOR);
         w.grant_tech(MINOR, TechKind::Sailing);
         let new = if capture {

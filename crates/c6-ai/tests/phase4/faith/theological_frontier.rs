@@ -25,9 +25,9 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
         let a = religious(w, A, inquisitor, WEST, ours, 100);
         let same = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
         let d = religious(w, B, UnitKind::Apostle, SITE, theirs, 100);
-        w.edit_unit(d, |u| {
-            u.promotions.insert(promotion("debater").index());
-        });
+        {
+            w.grant_unit_promotion(d, promotion("debater").index());
+        };
         (a, d, same)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -74,7 +74,7 @@ fn projected_defense_leaves_the_source_site_and_gains_destination_fortification(
         let rival = religious(w, B, UnitKind::Apostle, PlotId::new(495), ours, 100);
         let guru = r.units.iter().find(|d| d.religious_heal > 0).unwrap().kind;
         let guide = religious(w, A, guru, EAST, theirs, 100);
-        w.edit_unit_grants(guide, |g| g.training.insert(Training::GuruGuidance));
+        w.add_unit_training(guide, Training::GuruGuidance);
         (defender, rival)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -96,7 +96,7 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
         let d = religious(w, B, UnitKind::Apostle, WEST, ours, 100);
         let kind = r.units.iter().find(|d| d.religious_heal > 0).unwrap().kind;
         let guru = religious(w, B, kind, SITE, ours, 100);
-        w.edit_unit_grants(guru, |g| g.training.insert(Training::GuruGuidance));
+        w.add_unit_training(guru, Training::GuruGuidance);
         (a, d)
     });
     let visible = PlayerView::from_simulator(&sim, A).unwrap();
@@ -144,9 +144,9 @@ fn martyr_on_attack_loses_carried_pressure_before_the_winners_conversion() {
     let (mut sim, (a, d, city, ours, theirs)) = position(|w, city, _, ours, theirs| {
         let a = religious(w, A, UnitKind::Apostle, WEST, theirs, 1);
         let d = religious(w, B, UnitKind::Apostle, SITE, ours, 100);
-        w.edit_unit(a, |u| {
-            u.promotions.insert(promotion("martyr").index());
-        });
+        {
+            w.grant_unit_promotion(a, promotion("martyr").index());
+        };
         w.edit_city(city, |c| c.add_pressure_q8(theirs, 251 * 256 + 13));
         (a, d, city, ours, theirs)
     });
@@ -205,11 +205,11 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
                 assert_eq!(c.majority_religion(), Some(theirs));
             });
             let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
-            w.edit_unit(a, |u| {
-                u.promotions.insert(promotion("pilgrim").index());
-                u.charges = 1;
-            });
-            w.edit_unit_grants(a, |g| g.deferred_charges = 3);
+            {
+                w.grant_unit_promotion(a, promotion("pilgrim").index());
+                w.set_unit_charges(a, 1);
+            };
+            w.set_unit_deferred_charges(a, 3);
             let landmark = r
                 .natural_wonders
                 .iter()

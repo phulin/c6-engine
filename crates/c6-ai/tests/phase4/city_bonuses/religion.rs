@@ -107,7 +107,7 @@ fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
         let rel = faith(w, B, holy);
         effect(w, C, CityState::Fez);
         let u = spawn(w, A, UnitKind::Missionary, 3);
-        w.edit_unit(u, |u| u.religion = Some(rel));
+        w.set_unit_religion(u, Some(rel));
         w.edit_city(home, |c| c.population = 3);
         for _ in 0..2 {
             religion::apply_spread(w, u, home, rel);
@@ -191,7 +191,7 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
         effect(w, C, CityState::VaticanCity);
         super::local::district(w, home, DistrictKind::Campus, 3);
         let unit = collections::creator(w, 3, "euclid");
-        w.edit_unit(unit, |u| u.charges = 1);
+        w.set_unit_charges(unit, 1);
         (unit, first, other, target)
     });
     let before = sim.state().cities().get(target).unwrap().pressure_q8(other);
@@ -218,7 +218,7 @@ fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
             effect(w, PlayerId::new(3), CityState::Ayutthaya);
             economy::complete_item(w, home, ProductionItem::Building(BuildingKind::Monument));
             let u = spawn(w, A, UnitKind::Missionary, 3);
-            w.edit_unit(u, |u| u.religion = Some(rel));
+            w.set_unit_religion(u, Some(rel));
             w.edit_city(home, |c| c.population = 3);
             religion::apply_spread(w, u, home, rel);
             let p = w.state().players().get(A).unwrap();

@@ -332,8 +332,7 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
     assert_eq!(sim.state().unit_grants(id).stored_promotions, 1);
     super::pilgrimage::next(&mut sim, A);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(id, |u| u.xp = u.xp_for_next_level());
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp_to_next_level(id);
     let mut sim = Simulator::from_snapshot(s);
     let promotion = PlayerView::from_simulator(&sim, A)
         .unwrap()
@@ -517,11 +516,11 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
         let defender = spawn(w, B, UnitKind::Missionary, 8);
 
         title(w, near, Title::CitadelOfGod, 5);
-        w.edit_unit(attacker, |u| u.religion = Some(first));
-        w.edit_unit(defender, |u| {
-            u.religion = Some(second);
-            u.hp = 1;
-        });
+        w.set_unit_religion(attacker, Some(first));
+        {
+            w.set_unit_religion(defender, Some(second));
+            w.set_unit_hp(defender, 1);
+        };
         (near, attacker, defender)
     });
     let before = sim.state().cities().get(near).unwrap().faiths.clone();

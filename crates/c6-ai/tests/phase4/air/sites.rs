@@ -70,7 +70,7 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
                 c.outer_hp = 20;
             });
             let infantry = spawn(w, B, UnitKind::Infantry, 6);
-            w.edit_unit(infantry, |u| u.hp = 50);
+            w.set_unit_hp(infantry, 50);
             spawn(w, B, UnitKind::Builder, 6);
             (plane, city, fort, infantry)
         });
@@ -110,7 +110,7 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
         let city = found(w, B, 7);
         w.set_war(A, B, true);
         let plane = train(w, base, UnitKind::Bomber);
-        w.edit_unit(plane, |u| u.attacks_remaining = 4);
+        w.set_unit_attacks_remaining(plane, 4);
         let district = site(w, city, false);
         w.add_city_building(city, BuildingKind::Library);
         w.add_city_building(city, BuildingKind::University);
@@ -204,12 +204,12 @@ fn defenses_can_abort_a_pillage_after_takeoff_but_superfortress_can_still_follow
             found(w, B, 7);
             w.set_war(A, B, true);
             let plane = train(w, home, UnitKind::Bomber);
-            w.edit_unit(plane, |u| {
-                u.hp = hp;
+            {
+                w.set_unit_hp(plane, hp);
                 if advanced {
-                    u.promotions.insert(promotion);
+                    w.grant_unit_promotion(plane, promotion);
                 }
-            });
+            };
             w.set_improvement(plot(6), ImprovementKind::Mine);
             let aa = spawn(w, B, UnitKind::AntiairGun, 7);
             (plane, aa)
@@ -289,7 +289,7 @@ fn lethal_aa_does_not_cancel_garrison_damage_or_automatically_pillage_the_encamp
         let city = found(w, B, 7);
         w.set_war(A, B, true);
         let plane = train(w, home, UnitKind::Bomber);
-        w.edit_unit(plane, |u| u.hp = 1);
+        w.set_unit_hp(plane, 1);
         let id = site(w, city, true);
         w.edit_district(id, |d| d.hp = 1);
         spawn(w, B, UnitKind::AntiairGun, 6);

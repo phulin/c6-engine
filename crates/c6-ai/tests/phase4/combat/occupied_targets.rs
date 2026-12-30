@@ -34,7 +34,7 @@ fn neutral_territory_filters_approaches_before_any_attack_roll() {
             w.set_open_borders(C, B, true);
             let a = spawn(w, A, UnitKind::Warrior, 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(b, |u| u.hp = 1);
+            w.set_unit_hp(b, 1);
             (a, b)
         });
         let legal = open && !center;
@@ -75,11 +75,11 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
         let builder = spawn_at(w, B, UnitKind::Builder, to);
         w.link_escort(guard, builder);
         w.link_escort(guard, ram);
-        w.edit_unit(builder, |u| {
-            u.hp = 71;
-            u.charges = 1;
-        });
-        w.edit_unit(guard, |u| u.hp = 1);
+        {
+            w.set_unit_hp(builder, 71);
+            w.set_unit_charges(builder, 1);
+        };
+        w.set_unit_hp(guard, 1);
         let winner = spawn_at(w, A, UnitKind::Infantry, from);
         veteran(w, winner, &["battlecry"]);
         let retaker = spawn_at(w, B, kind("mechanized_infantry"), far);
@@ -113,7 +113,7 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = branch.world_mut(&mut context);
     w.set_active_player(B);
-    w.edit_unit(winner, |u| u.hp = 1);
+    w.set_unit_hp(winner, 1);
     let mut sim = Simulator::from_snapshot(branch);
     sim.execute(B, strike(retaker, to)).unwrap();
     let s = sim.state();
@@ -142,7 +142,7 @@ fn occupied_prize_cancels_only_the_attackers_placement() {
         let a = spawn(w, A, UnitKind::Horseman, 7);
         let b = spawn(w, B, UnitKind::Horseman, 8);
         veteran(w, b, &["caparison"]);
-        w.edit_unit(b, |u| u.hp = 1);
+        w.set_unit_hp(b, 1);
         let ram = spawn(w, B, UnitKind::BatteringRam, 8);
         let builder = spawn(w, B, UnitKind::Builder, 8);
         w.link_escort(b, builder);
@@ -176,7 +176,7 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
         let guard = spawn_at(w, B, UnitKind::Infantry, to);
         let ram = spawn_at(w, B, UnitKind::BatteringRam, to);
         w.link_escort(guard, ram);
-        w.edit_unit(ram, |u| u.hp = 65);
+        w.set_unit_hp(ram, 65);
         (a, guard, ram, to)
     });
     let cmd = Command::Combat(CombatOrder::PriorityTarget {
@@ -214,7 +214,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         let b = spawn_at(w, A, UnitKind::Warrior, to);
         let worker = spawn_at(w, A, UnitKind::Builder, to);
         w.link_escort(b, worker);
-        w.edit_unit(b, |u| u.hp = 1);
+        w.set_unit_hp(b, 1);
         w.set_active_player(actor);
         (actor, a, b, worker, to)
     });
@@ -277,7 +277,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             }
             let carrier = spawn(w, A, UnitKind::AircraftCarrier, 5);
             let attacker = spawn(w, B, kind("destroyer"), 6);
-            w.edit_unit(carrier, |u| u.hp = 1);
+            w.set_unit_hp(carrier, 1);
             let def = r.unit(UnitKind::Fighter);
             if let Some(k) = def.prereq_resource {
                 w.edit_player(A, |player| {

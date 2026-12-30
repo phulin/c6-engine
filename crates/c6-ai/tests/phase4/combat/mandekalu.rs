@@ -17,7 +17,7 @@ fn combat_gold(kind: UnitKind, owner: PlayerId, victim_hp: i16, speed: GameSpeed
         } else {
             spawn(w, A, target, 7)
         };
-        w.edit_unit(victim, |u| u.hp = victim_hp);
+        w.set_unit_hp(victim, victim_hp);
         (if owner == A { cavalry } else { victim }, victim)
     });
     let before = sim.state().players().get(owner).unwrap().gold;

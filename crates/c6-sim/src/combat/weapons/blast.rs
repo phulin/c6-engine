@@ -19,7 +19,7 @@ pub(super) fn damage(w: &mut WorldMut<'_>, id: UnitId, hits: i16) {
     if w.state().units().get(id).is_some_and(|u| u.hp <= hits) {
         crate::lifecycle::destroy_unit(w, id);
     } else {
-        w.edit_unit(id, |u| u.change_damage(hits));
+        w.damage_unit(id, hits);
     }
 }
 

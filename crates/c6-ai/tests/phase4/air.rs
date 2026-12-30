@@ -75,7 +75,7 @@ fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
         let home = found(w, A, 3);
         found(w, B, 17);
         let plane = train(w, home, UnitKind::Bomber);
-        w.edit_unit(plane, |u| u.hp = 1);
+        w.set_unit_hp(plane, 1);
         let defender = spawn(w, B, UnitKind::Infantry, 6);
         let aa = spawn(w, B, UnitKind::AntiairGun, 7);
         w.set_war(A, B, true);

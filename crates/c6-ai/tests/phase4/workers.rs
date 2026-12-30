@@ -213,11 +213,11 @@ fn resume(
     w.set_active_player(actor);
     w.set_turn(sim.state().turn() + 1);
     for &id in units {
-        w.edit_unit(id, |unit| {
-            unit.movement = unit.movement_start;
-            unit.acted_this_turn = false;
-            unit.has_moved = false;
-        });
+        {
+            w.set_unit_movement(id, w.unit(id).movement_start);
+            w.set_unit_acted(id, false);
+            w.set_unit_has_moved(id, false);
+        };
     }
     edit(&mut w);
     c6_sim::visibility::refresh_all(&mut w);

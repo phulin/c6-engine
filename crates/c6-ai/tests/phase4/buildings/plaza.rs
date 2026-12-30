@@ -323,9 +323,9 @@ fn war_department_heals_the_surviving_unit_on_a_kill() {
                 w.pillage_building(home, war);
             }
             let victim = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(victim, |u| u.hp = 1);
+            w.set_unit_hp(victim, 1);
             let unit = spawn(w, A, UnitKind::Archer, 7);
-            w.edit_unit(unit, |u| u.hp = 55);
+            w.set_unit_hp(unit, 55);
             unit
         });
         sim.execute(
@@ -452,9 +452,9 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
         let mut w = s.world_mut(&mut context);
         match case {
             0 => w.pillage_building(home, building("gov_science")),
-            1 => w.edit_unit(unit, |u| u.charges = 0),
-            2 => w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO),
-            3 => w.edit_unit(unit, |u| u.kind = UnitKind::Warrior),
+            1 => w.set_unit_charges(unit, 0),
+            2 => w.set_unit_movement(unit, MovementPoints::ZERO),
+            3 => w.replace_unit_kind(unit, UnitKind::Warrior),
             _ => w.move_unit(unit, plot(9)),
         }
         let mut sim = Simulator::from_snapshot(s);

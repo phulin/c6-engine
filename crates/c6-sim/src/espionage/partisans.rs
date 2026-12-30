@@ -128,7 +128,7 @@ pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) 
             let next = plots.next();
             let unit = crate::world::spawn_unit(world, barbs, kind, next.unwrap_or(center), None);
             if next.is_some() {
-                world.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                world.set_unit_movement(unit, MovementPoints::ZERO);
             } else {
                 // The engine consumes the unit ID even on failed placement.
                 world.remove_unit(unit);

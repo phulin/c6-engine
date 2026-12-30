@@ -306,7 +306,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         })
     });
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, pyramids, None);
-    w.edit_unit(builder, |u| u.charges = 1);
+    w.set_unit_charges(builder, 1);
     climate::consume(
         &mut w,
         ROME,
@@ -641,7 +641,7 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, plot, None);
     let warrior = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     for id in [ship, warrior] {
-        w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+        w.set_unit_standing_order(id, StandingOrder::Sleep);
     }
     let moves = w.state().units().get(ship).unwrap().movement;
     let zone = w.state().board().lowland(plot).unwrap();

@@ -239,9 +239,9 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
         Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
         Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
     }
-    world.edit_unit(plan.target, |u| {
-        u.hp = u.hp.saturating_sub(result.defender_damage as i16)
-    });
+    {
+        world.set_unit_hp(plan.target, world.unit(plan.target).hp.saturating_sub(result.defender_damage as i16))
+    };
     let target = world.state().units().get(plan.target).unwrap();
     if super::experience::eligible(rules, target) && rules.unit(target.kind).is_combat() {
         super::experience::award(

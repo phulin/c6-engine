@@ -82,7 +82,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
         w.grant_tech(C, TechKind::Irrigation);
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(guard, |u| u.hp = 90);
+        w.set_unit_hp(guard, 90);
         let builder = spawn(w, C, UnitKind::Builder, 10);
         w.link_escort(guard, builder);
         (guard, builder)
@@ -167,10 +167,10 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    w.edit_unit(returned, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    {
+        w.set_unit_movement(returned, w.unit(returned).movement_start);
+        w.set_unit_acted(returned, false);
+    };
     let sim = Simulator::from_snapshot(state);
     npc_order(&sim, &mut ai);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -220,7 +220,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         w.grant_tech(C, TechKind::Irrigation);
         w.set_resource(plot(11), ResourceKind::Silk);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(guard, |u| u.hp = 90);
+        w.set_unit_hp(guard, 90);
         let builder = spawn(w, C, UnitKind::Builder, 10);
         w.link_escort(guard, builder);
         builder
@@ -304,11 +304,11 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    w.edit_unit(unit, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-        u.standing_order = c6_sim::state::StandingOrder::None;
-    });
+    {
+        w.set_unit_movement(unit, w.unit(unit).movement_start);
+        w.set_unit_acted(unit, false);
+        w.set_unit_standing_order(unit, c6_sim::state::StandingOrder::None);
+    };
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert!(
@@ -334,7 +334,7 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
         found(w, C, 10);
         w.set_active_player(C);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(guard, MovementPoints::ZERO);
         spawn(w, C, UnitKind::Warrior, 11)
     });
     let mut ai = NpcDriver::new();

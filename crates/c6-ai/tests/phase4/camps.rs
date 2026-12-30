@@ -48,7 +48,7 @@ fn annexing_a_camp_grants_gold_and_faith_without_unit_rewards() {
             .id;
         w.claim_pantheon(A, rites);
         let guard = spawn(w, A, UnitKind::Warrior, 2);
-        w.edit_unit(guard, |u| u.hp = 21);
+        w.set_unit_hp(guard, 21);
         w.place_camp(plot(3), 1);
         found(w, A, 2);
         found(w, B, 18);
@@ -181,7 +181,7 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
         w.edit_player(A, |player| player.set_techs(known));
         w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(TechKind::Shipbuilding));
         let unit = spawn(w, A, UnitKind::Warrior, 6);
-        w.edit_unit(unit, |u| u.hp = 35);
+        w.set_unit_hp(unit, 35);
         unit
     });
     let cmd = Command::Combat(CombatOrder::DisperseClan { unit });
@@ -373,7 +373,7 @@ fn civilian_exhaustion_and_mode_gate_both_commands() {
             }
             let unit = spawn(w, A, kind, 7);
             if spent {
-                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(unit, MovementPoints::ZERO);
             }
             unit
         });
@@ -407,7 +407,7 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
             c.stolen.insert(TechKind::Mining.index());
         });
         let unit = spawn(w, A, UnitKind::Warrior, 7);
-        w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
+        w.set_unit_xp(unit, w.unit(unit).xp_for_next_level() - 1);
         unit
     });
     sim.execute(A, Command::Combat(CombatOrder::DisperseClan { unit }))
@@ -437,11 +437,11 @@ fn clan_transactions_reprice_and_survive_save() {
             )]);
             let guard = spawn(w, C, UnitKind::Warrior, 3);
             let captive = spawn(w, C, UnitKind::Builder, 9);
-            w.edit_unit(guard, |u| u.tribe = Some(tribe));
-            w.edit_unit(captive, |u| {
-                u.tribe = Some(tribe);
-                u.charges = 1;
-            });
+            w.set_unit_tribe(guard, Some(tribe));
+            {
+                w.set_unit_tribe(captive, Some(tribe));
+                w.set_unit_charges(captive, 1);
+            };
             w.record_capture(captive, A);
             w.edit_tribe(tribe, |t| t.add_incite_target(B));
             w.set_met(A, B);
@@ -559,7 +559,7 @@ fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
             clan(w, 12);
             clan(w, 17);
             let builder = spawn(w, C, UnitKind::Builder, 8);
-            w.edit_unit(builder, |u| u.tribe = Some(TribeId::new(0)));
+            w.set_unit_tribe(builder, Some(TribeId::new(0)));
             let scout = spawn(w, C, UnitKind::Scout, 9);
             let spyglass = r
                 .promotions
@@ -568,10 +568,10 @@ fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
                 .unwrap()
                 .kind;
             let tribe = TribeId::new(1);
-            w.edit_unit(scout, |u| {
-                u.tribe = Some(tribe);
-                u.promotions.insert(spyglass.index());
-            });
+            {
+                w.set_unit_tribe(scout, Some(tribe));
+                w.grant_unit_promotion(scout, spyglass.index());
+            };
             w.edit_tribe(tribe, |t| {
                 t.scout = scout;
                 t.bribes.push((B, 20));

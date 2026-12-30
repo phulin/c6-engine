@@ -114,7 +114,7 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     // Start the next leg on land adjacent to the theater.
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(unit, |u| u.movement = u.movement_start);
+    w.set_unit_movement(unit, w.unit(unit).movement_start);
     let mut sim = ready(s);
     replay(&mut sim, promote(unit, promotion("roadies")));
     let mp = crate::movement::max_movement(r, sim.state(), unit);
@@ -148,10 +148,10 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
         250
     );
     assert!(prepare(r, w.state(), ROME, unit).is_none());
-    w.edit_unit(unit, |u| {
-        u.movement = mp;
-        u.movement_start = mp;
-    });
+    {
+        w.set_unit_movement(unit, mp);
+        w.set_unit_movement_start(unit, mp);
+    };
     let mut sim = ready(s);
     assert_eq!(
         economy::faith_purchase_cost_hundredths(r, sim.state(), home, band()),
@@ -186,12 +186,12 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
     let plot = tourism::theater(&mut s.world_mut(&mut context), host);
     let unit = concert_at(&mut s, plot);
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(unit, |u| {
-        u.promotions.insert(promotion("pop").index());
-        u.promotions.insert(promotion("indie").index());
-        u.level = 2;
-        u.xp = 45;
-    });
+    {
+        w.grant_unit_promotion(unit, promotion("pop").index());
+        w.grant_unit_promotion(unit, promotion("indie").index());
+        w.set_unit_level(unit, 2);
+        w.set_unit_xp(unit, 45);
+    };
     w.set_open_borders(CHINA, ROME, true);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     assert!(crate::movement::can_escort(r, w.state(), ROME, guard, unit));
@@ -318,15 +318,15 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     let chinese = faith(CHINA, host, belief("pilgrimage"), belief("reliquaries"));
     let attacker = spawn_unit(&mut w, ROME, UnitKind::Apostle, p(495), None);
     let defender = spawn_unit(&mut w, CHINA, UnitKind::Apostle, p(496), None);
-    w.edit_unit(attacker, |u| {
-        u.religion = Some(roman);
-        u.attacks_remaining = 1;
-    });
-    w.edit_unit(defender, |u| {
-        u.religion = Some(chinese);
-        u.hp = 1;
-        u.promotions.insert(promotion("martyr").index());
-    });
+    {
+        w.set_unit_religion(attacker, Some(roman));
+        w.set_unit_attacks_remaining(attacker, 1);
+    };
+    {
+        w.set_unit_religion(defender, Some(chinese));
+        w.set_unit_hp(defender, 1);
+        w.grant_unit_promotion(defender, promotion("martyr").index());
+    };
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -433,11 +433,11 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
         city: host,
         plots,
     });
-    w.edit_unit(unit, |u| {
-        u.promotions.insert(promotion("music_festival").index());
-        u.level = 1;
-        u.xp = 15;
-    });
+    {
+        w.grant_unit_promotion(unit, promotion("music_festival").index());
+        w.set_unit_level(unit, 1);
+        w.set_unit_xp(unit, 15);
+    };
     card(&mut w, ROME, "future_victory_culture");
     let appeal = plots
         .iter()
@@ -472,15 +472,15 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
     );
     assert!(evaluate_culture_victory(sim.state()).is_none());
     let mut s = sim.snapshot();
-    s.world_mut(&mut context)
-        .edit_unit(unit, |u| u.movement = u.movement_start);
+    let movement = s.units().get(unit).unwrap().movement_start;
+    s.world_mut(&mut context).set_unit_movement(unit, movement);
     let mut sim = ready(s);
     assert!(sim.validate(ROME, &play(unit)).is_err());
     replay(&mut sim, promote(unit, promotion("album_cover_art")));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.move_unit(unit, wonder);
-    w.edit_unit(unit, |u| u.movement = u.movement_start);
+    w.set_unit_movement(unit, w.unit(unit).movement_start);
     seed(&mut w, 212, 0);
     let mut sim = ready(s);
     let q = prepare(r, sim.state(), ROME, unit).unwrap();
@@ -533,12 +533,12 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
         },
     );
     w.edit_player(ROME, |player| player.competition_rewards.band_sales = 125);
-    w.edit_unit(unit, |u| {
-        u.level = 2;
-        u.xp = 45;
-        u.promotions.insert(promotion("space_rock").index());
-        u.promotions.insert(promotion("religious_rock").index());
-    });
+    {
+        w.set_unit_level(unit, 2);
+        w.set_unit_xp(unit, 45);
+        w.grant_unit_promotion(unit, promotion("space_rock").index());
+        w.grant_unit_promotion(unit, promotion("religious_rock").index());
+    };
     seed(&mut w, 206, 205);
     let mut sim = ready(s);
     replay(&mut sim, name(unit));
@@ -630,10 +630,10 @@ fn concert_caps_are_independent_of_locked_promotion_experience() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.edit_player(ROME, |player| player.tourism.bands[0].level = 4);
-    w.edit_unit(unit, |u| {
-        u.level = 2;
-        u.xp = 90;
-    });
+    {
+        w.set_unit_level(unit, 2);
+        w.set_unit_xp(unit, 90);
+    };
     let q = prepare(r, w.state(), ROME, unit).unwrap();
     seed(&mut w, q.weights.iter().sum(), 0);
     let mut sim = ready(s);

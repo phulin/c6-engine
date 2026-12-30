@@ -45,10 +45,10 @@ fn religious(
     hp: i16,
 ) -> UnitId {
     let id = spawn_at(w, owner, kind, plot);
-    w.edit_unit(id, |u| {
-        u.religion = Some(faith);
-        u.hp = hp;
-    });
+    {
+        w.set_unit_religion(id, Some(faith));
+        w.set_unit_hp(id, hp);
+    };
     id
 }
 
@@ -92,13 +92,13 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
             let guru = religious(w, A, guru_kind, SITE, ours, 20);
             let foreign = religious(w, B, UnitKind::Missionary, WEST, ours, 95);
             let civilian = spawn_at(w, B, UnitKind::Builder, WEST);
-            w.edit_unit(civilian, |u| u.hp = 10);
+            w.set_unit_hp(civilian, 10);
             let missionary = religious(w, A, UnitKind::Missionary, EAST, ours, 10);
-            w.edit_unit(missionary, |u| {
-                u.acted_this_turn = true;
-                u.eligible_to_heal = false;
-                u.has_moved = true;
-            });
+            {
+                w.set_unit_acted(missionary, true);
+                w.set_unit_eligible_to_heal(missionary, false);
+                w.set_unit_has_moved(missionary, true);
+            };
             let inq = religious(w, A, purge, PlotId::new(697), ours, 10);
             let apostle = religious(w, A, UnitKind::Apostle, PlotId::new(741), theirs, 10);
             let card = r
@@ -164,9 +164,9 @@ fn city_center_shelters_a_rival_at_peace_but_prevents_advance_at_war() {
             w.set_war(A, B, war);
             let a = religious(w, A, UnitKind::Apostle, PlotId::new(495), ours, 100);
             let d = religious(w, B, UnitKind::Apostle, PlotId::new(494), theirs, 1);
-            w.edit_unit(d, |u| {
-                u.promotions.insert(promotion("martyr").index());
-            });
+            {
+                w.grant_unit_promotion(d, promotion("martyr").index());
+            };
             (a, d, china)
         });
         let target = PlotId::new(494);
@@ -231,14 +231,14 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
             .unwrap()
             .0;
         let apostle = religious(w, A, UnitKind::Apostle, SITE, ours, 30);
-        w.edit_unit(apostle, |u| {
-            u.promotions.insert(promotion("heathen_conversion").index());
-        });
+        {
+            w.grant_unit_promotion(apostle, promotion("heathen_conversion").index());
+        };
         let warrior = spawn_at(w, barb, UnitKind::Warrior, WEST);
         let captive = spawn_at(w, barb, UnitKind::Builder, WEST);
         w.record_capture(captive, B);
         w.record_barbarian_capture(captive, warrior);
-        w.edit_unit(captive, |u| u.charges = 1);
+        w.set_unit_charges(captive, 1);
         (apostle, warrior, captive)
     });
     let targets = c6_sim::progression::religion::conversion::targets(sim.world(), A, apostle);
@@ -364,8 +364,8 @@ fn theological_shore_crossing_needs_embarkation_and_applies_the_destination_doma
             }
             let a = religious(w, A, UnitKind::Apostle, from, ours, 100);
             let d = religious(w, B, UnitKind::Missionary, WEST, theirs, 1);
-            w.edit_unit(a, |u| u.embarked = start_at_sea);
-            w.edit_unit(d, |u| u.embarked = end_at_sea);
+            w.set_unit_embarked(a, start_at_sea);
+            w.set_unit_embarked(d, end_at_sea);
             a
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -392,7 +392,7 @@ fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology
         w.set_improvement(WEST, wall.kind);
         let a = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
         let d = religious(w, B, UnitKind::Apostle, WEST, theirs, 100);
-        w.edit_unit(d, |u| u.fortified_turns = wall.grant_fortification);
+        w.set_unit_fortified_turns(d, wall.grant_fortification);
         a
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();

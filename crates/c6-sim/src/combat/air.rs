@@ -1,8 +1,8 @@
 //! Basing, fighter patrols and air defense shared by previews and attacks.
 use crate::WorldMut;
 use crate::modifiers;
-use crate::state::{GameState, StandingOrder, Unit, air::Base};
-use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
+use crate::state::{GameState, Unit, air::Base};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, UnitClass};
 use serde::{Deserialize, Serialize};
 
@@ -478,14 +478,10 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
     } else {
         crate::engine::healing::after_action(rules, world.state(), u)
     };
-    world.edit_unit(unit, |u| {
-        u.eligible_to_heal = eligible;
-        u.acted_this_turn = true;
-        u.movement = MovementPoints::ZERO;
+    {
         // Deploy and ReBaseUnit finish movement without spending an attack.
-        u.has_moved = true;
-        u.standing_order = StandingOrder::None;
-    });
+        world.finish_unit_air_action(unit, eligible);
+    };
 }
 
 mod projection;

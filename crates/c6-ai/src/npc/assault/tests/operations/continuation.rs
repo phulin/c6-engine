@@ -156,7 +156,7 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
                 c.outer_hp = 100;
             });
             let units = &sim.state().players().get(actor).unwrap().units;
-            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
+            w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
             support.kind = UnitKind::BatteringRam;
             ram = w.spawn_unit(support);
@@ -217,10 +217,10 @@ fn assault_protects_a_wounded_veteran_before_marching_and_replays_the_followup()
             .unwrap();
         let mut sim = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            w.edit_unit(veteran, |u| {
-                u.hp = 34;
-                u.xp = 150;
-            });
+            {
+                w.set_unit_hp(veteran, 34);
+                w.set_unit_xp(veteran, 150);
+            };
         });
         let mut promoted = false;
         for _ in 0..90 {
@@ -319,7 +319,7 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
+            w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(units[1]).unwrap();
             support.kind = UnitKind::BatteringRam;
             support.plot = p;
@@ -410,7 +410,7 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
+            w.replace_unit_kind(units[0], UnitKind::Archer);
             let mut support = *sim.state().units().get(guard).unwrap();
             support.kind = UnitKind::BatteringRam;
             ram = w.spawn_unit(support);

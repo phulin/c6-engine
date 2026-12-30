@@ -298,10 +298,10 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
             w.link_escort(units[0], units[2]);
             if owner == B {
                 for id in units {
-                    w.edit_unit(id, |u| {
-                        u.movement = MovementPoints::ZERO;
-                        u.fortified_turns = 1;
-                    });
+                    {
+                        w.set_unit_movement(id, MovementPoints::ZERO);
+                        w.set_unit_fortified_turns(id, 1);
+                    };
                 }
             }
             units
@@ -445,10 +445,10 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
         w.set_war(A, B, true);
         let a = spawn(w, A, kind("polish_hussar"), 7);
         let d = spawn(w, B, UnitKind::Knight, 8);
-        w.edit_unit(d, |u| {
-            u.hp = 72;
-            u.level = 2;
-        });
+        {
+            w.set_unit_hp(d, 72);
+            w.set_unit_level(d, 2);
+        };
         for dir in [Direction::East, Direction::NorthEast, Direction::SouthEast] {
             let p = w.state().board().geometry().neighbor(plot(8), dir).unwrap();
             w.set_terrain(p, Terrain::Mountain, false);

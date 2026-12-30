@@ -120,10 +120,10 @@ mod tests {
             )
             .unwrap();
         let scout = spawn(&mut w, barb, c6_core::UnitKind::Scout, 3);
-        w.edit_unit(scout, |u| {
-            u.tribe = Some(tribe);
-            u.hp = 70;
-        });
+        {
+            w.set_unit_tribe(scout, Some(tribe));
+            w.set_unit_hp(scout, 70);
+        };
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
             t.report = Some(c6_sim::state::ScoutReport {
@@ -154,7 +154,7 @@ mod tests {
         let mut scratch = SpatialScratch::default();
         for step in 0..7 {
             match step {
-                1 => sim.world_mut().edit_unit(enemy, |u| u.hp = 22),
+                1 => sim.world_mut().set_unit_hp(enemy, 22),
                 2 => sim.world_mut().move_unit(enemy, plot(7)),
                 3 => sim.world_mut().move_unit(guard, plot(13)),
                 4 => sim.world_mut().move_unit(guard, plot(9)),

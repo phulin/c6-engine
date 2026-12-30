@@ -7,7 +7,7 @@ fn frontier(hp: i16) -> (Simulator, UnitId) {
         found(w, A, 1);
         found(w, B, 22);
         let (_, scout) = camp(w, 5, 9);
-        w.edit_unit(scout, |u| u.hp = hp);
+        w.set_unit_hp(scout, hp);
         w.set_terrain(plot(8), Terrain::Grassland, true);
         scout
     })
@@ -119,7 +119,7 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
         let charge = spawn(w, C, UnitKind::BatteringRam, 8);
         let near = spawn(w, C, UnitKind::Warrior, 13);
         for id in [guard, charge, near] {
-            w.edit_unit(id, |u| u.tribe = Some(t));
+            w.set_unit_tribe(id, Some(t));
         }
         w.edit_tribe(t, |t| {
             t.expedition = Some(c6_sim::state::Expedition {
@@ -161,12 +161,12 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             let city = found(w, A, 3);
             found(w, B, 22);
             let (t, scout) = camp(w, 18, 17);
-            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(scout, MovementPoints::ZERO);
             if field {
                 w.set_improvement_by(plot(14), ImprovementKind::Airstrip, Some(C));
             }
             let unit = spawn(w, C, spec, 15);
-            w.edit_unit(unit, |u| u.tribe = Some(t));
+            w.set_unit_tribe(unit, Some(t));
             w.edit_tribe(t, |t| {
                 t.expedition = Some(c6_sim::state::Expedition {
                     target: target(city),
@@ -221,9 +221,9 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
             let partner = spawn(w, C, UnitKind::Builder, 11);
             w.link_escort(a, partner);
             for unit in [a, b, partner] {
-                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(unit, MovementPoints::ZERO);
             }
-            w.edit_unit(a, |u| u.hp = 80);
+            w.set_unit_hp(a, 80);
             (a, b, partner)
         });
         let mut driver = NpcDriver::new();
@@ -259,7 +259,7 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
         let charge = spawn(w, C, UnitKind::BatteringRam, 11);
         let other = spawn(w, C, UnitKind::Archer, 15);
         for id in [guard, charge, other] {
-            w.edit_unit(id, |u| u.tribe = Some(t));
+            w.set_unit_tribe(id, Some(t));
         }
         w.edit_tribe(t, |t| {
             t.expedition = Some(c6_sim::state::Expedition {
@@ -371,7 +371,7 @@ fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
             )
             .unwrap();
         let id = spawn_at(w, C, UnitKind::Galley, cell(12, 3));
-        w.edit_unit(id, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(id, Some(tribe));
         w.edit_tribe(tribe, |t| t.scout = id);
         id
     });
@@ -439,13 +439,13 @@ fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
             found(w, A, 1);
             found(w, B, 22);
             let (_, scout) = camp(w, 5, 10);
-            w.edit_unit(scout, |u| u.hp = hp);
+            w.set_unit_hp(scout, hp);
             let warrior = spawn(w, A, UnitKind::Warrior, 9);
-            w.edit_unit(warrior, |u| {
-                u.movement = MovementPoints::ZERO;
-                u.attacks_remaining = 0;
-                u.has_moved = true;
-            });
+            {
+                w.set_unit_movement(warrior, MovementPoints::ZERO);
+                w.set_unit_attacks_remaining(warrior, 0);
+                w.set_unit_has_moved(warrior, true);
+            };
             scout
         });
         let mut ai = NpcDriver::new();
@@ -483,7 +483,7 @@ fn threatened_barbarian_scout_fortifies_without_a_safety_point() {
         found(w, A, 1);
         found(w, B, 22);
         let (_, scout) = camp(w, 5, 10);
-        w.edit_unit(scout, |u| u.hp = 68);
+        w.set_unit_hp(scout, 68);
         spawn(w, A, UnitKind::Warrior, 9);
         for p in w.state().board().geometry().neighbors_raw(plot(10)) {
             if p != plot(9) {
@@ -519,7 +519,7 @@ fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
             )
             .unwrap();
         let scout = spawn(w, C, UnitKind::Scout, 7);
-        w.edit_unit(scout, |u| u.tribe = Some(id));
+        w.set_unit_tribe(scout, Some(id));
         w.edit_tribe(id, |t| {
             t.scout = scout;
             t.bribes.push((A, 20));

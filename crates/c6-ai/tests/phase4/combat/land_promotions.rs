@@ -10,9 +10,9 @@ pub(super) fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
         .find(|p| p.key == key)
         .unwrap()
         .kind;
-    w.edit_unit(id, |u| {
-        u.promotions.insert(k.index());
-    });
+    {
+        w.grant_unit_promotion(id, k.index());
+    };
 }
 pub(super) fn strength(
     w: &WorldMut<'_>,
@@ -142,7 +142,7 @@ fn matchup_filters_use_promotion_class_and_require_the_correct_combat_role() {
         scenario(&[PlayerKind::Major; 2], |w| {
             let u = spawn(w, A, own, 4);
             let v = spawn(w, B, other, 5);
-            w.edit_unit(v, |x| x.hp = 80);
+            w.set_unit_hp(v, 80);
             let scores =
                 |w: &WorldMut<'_>| [true, false].map(|attack| strength(w, u, v, attack, mode));
             let [a, d] = scores(w);
@@ -259,12 +259,12 @@ fn adjacent_hold_the_line_uses_cavalry_tags_and_excludes_anti_cavalry_recipients
         assert_eq!(scores(w), a + 10);
         w.move_unit(source, plot(2));
         assert_eq!(scores(w), a);
-        w.edit_unit(recipient, |u| u.kind = UnitKind::Spearman);
+        w.replace_unit_kind(recipient, UnitKind::Spearman);
         let d = scores(w);
         assert_eq!(d, r.unit(UnitKind::Spearman).melee as i32 + 10);
         w.move_unit(source, plot(3));
         assert_eq!(scores(w), d);
-        w.edit_unit(enemy, |u| u.kind = UnitKind::Archer);
+        w.replace_unit_kind(enemy, UnitKind::Archer);
         assert_eq!(scores(w), d - 10);
     });
 }
@@ -293,7 +293,7 @@ fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
             };
         }
         assert_eq!(scores(w), [x + 4, y + 4]);
-        w.edit_unit(flank, |u| u.embarked = true);
+        w.set_unit_embarked(flank, true);
         assert_eq!(scores(w), [x, y + 4]);
     });
 }
@@ -305,7 +305,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             let unit = spawn(w, A, UnitKind::Warrior, 4);
             if shore {
                 w.set_terrain(plot(4), Terrain::Coast, false);
-                w.edit_unit(unit, |u| u.embarked = true);
+                w.set_unit_embarked(unit, true);
                 {
                     w.grant_tech(A, r.embark_tech.unwrap())
                 };
@@ -335,7 +335,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
                 ]
             };
             let [a, d] = scores(w);
-            w.edit_unit(unit, |u| u.promotions = Default::default());
+            w.clear_unit_promotions(unit);
             assert_eq!(scores(w), if shore { [a - 10, d] } else { [a, d + 5] });
         });
     }

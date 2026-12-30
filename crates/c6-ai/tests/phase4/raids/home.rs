@@ -22,7 +22,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             found(w, B, 22);
             let (t, scout) = camp(w, 14, 13);
             spawn(w, A, UnitKind::Warrior, 12);
-            w.edit_unit(scout, |u| u.hp = hp);
+            w.set_unit_hp(scout, hp);
             w.edit_tribe(t, |t| t.report = Some(target(city)));
             scout
         });
@@ -45,7 +45,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
             let tribe = w.state().units().get(scout).unwrap().tribe.unwrap();
-            w.edit_unit(scout, |u| u.movement = MovementPoints::ONE);
+            w.set_unit_movement(scout, MovementPoints::ONE);
             if cancelled {
                 w.edit_tribe(tribe, |t| t.report = None);
             }
@@ -91,8 +91,8 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
             .unwrap();
         let scout = spawn(w, C, UnitKind::Galley, 10);
         let guard = spawn(w, C, UnitKind::Spearman, 13);
-        w.edit_unit(scout, |u| u.tribe = Some(t));
-        w.edit_unit(guard, |u| u.tribe = Some(t));
+        w.set_unit_tribe(scout, Some(t));
+        w.set_unit_tribe(guard, Some(t));
         w.edit_tribe(t, |t| {
             t.defender = guard;
             t.scout = scout;
@@ -121,7 +121,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         found(w, B, 22);
         let (t, _) = camp(w, 16, 17);
         let unit = spawn(w, C, UnitKind::Warrior, 7);
-        w.edit_unit(unit, |u| u.tribe = Some(t));
+        w.set_unit_tribe(unit, Some(t));
         w.edit_tribe(t, |t| {
             t.expedition = Some(c6_sim::state::Expedition {
                 target: target(city),
@@ -165,7 +165,7 @@ fn capture() -> (Simulator, UnitId, UnitId) {
         found(w, B, 22);
         let (t, _) = camp(w, 12, 13);
         let guard = spawn(w, C, UnitKind::Warrior, 8);
-        w.edit_unit(guard, |u| u.tribe = Some(t));
+        w.set_unit_tribe(guard, Some(t));
         spawn(w, A, UnitKind::Builder, 9);
         for x in 8..=12 {
             let p = plot(x);
@@ -200,10 +200,10 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(guard, |u| u.movement = MovementPoints::from_whole(2));
+    w.set_unit_movement(guard, MovementPoints::from_whole(2));
     let other = spawn(&mut w, C, UnitKind::Warrior, 8);
     let t = w.state().units().get(guard).unwrap().tribe;
-    w.edit_unit(other, |u| u.tribe = t);
+    w.set_unit_tribe(other, t);
     let mut swapped = resume(s);
     swapped
         .execute(
@@ -248,11 +248,11 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     for unit in [guard, charge] {
-        s.world_mut(&mut context).edit_unit(unit, |u| {
-            u.movement = MovementPoints::from_whole(2);
-            u.has_moved = false;
-            u.acted_this_turn = false;
-        });
+        {
+            s.world_mut(&mut context).set_unit_movement(unit, MovementPoints::from_whole(2));
+            s.world_mut(&mut context).set_unit_has_moved(unit, false);
+            s.world_mut(&mut context).set_unit_acted(unit, false);
+        };
     }
     let mut sim = resume(s);
     let cmd = choose(&sim, &mut ai);
@@ -276,7 +276,7 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let next = s.turn() + 1;
     let mut w = s.world_mut(&mut context);
     w.set_turn(next);
-    w.edit_unit(charge, |u| u.movement = MovementPoints::from_whole(2));
+    w.set_unit_movement(charge, MovementPoints::from_whole(2));
     let mut sim = resume(s);
     let cmd = choose(&sim, &mut ai);
     sim.execute(C, cmd).unwrap();
@@ -295,8 +295,8 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
         // report. Both reports arrive at the same suspension point.
         let (mover_id, mover) = camp(w, 18, 16);
         w.edit_tribe(mover_id, |t| t.report = Some(target(city)));
-        w.edit_unit(first, |u| u.movement = c6_core::MovementPoints::ZERO);
-        w.edit_unit(second, |u| u.movement = c6_core::MovementPoints::ZERO);
+        w.set_unit_movement(first, c6_core::MovementPoints::ZERO);
+        w.set_unit_movement(second, c6_core::MovementPoints::ZERO);
         (first, first_id, second, second_id, city, mover)
     });
     let mut ai = NpcDriver::new();
@@ -313,10 +313,10 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     // and one newly observed attacker.
     w.edit_tribe(first_id, |t| t.report = Some(target(city)));
     w.edit_tribe(second_id, |t| t.report = Some(target(city)));
-    w.edit_unit(second, |u| {
-        u.hp = 75;
-        u.movement = c6_core::MovementPoints::from_whole(3)
-    });
+    {
+        w.set_unit_hp(second, 75);
+        w.set_unit_movement(second, c6_core::MovementPoints::from_whole(3))
+    };
     spawn(&mut w, A, UnitKind::Warrior, 12);
     let mut restored = restore(&ai);
     let sim = resume(s);
@@ -328,8 +328,7 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     assert_eq!(choose(&sim, &mut restored), next);
     assert_eq!(ai.state(), restored.state());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(second, |u| u.hp = 76);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(second, 76);
     let mut fresh = NpcDriver::new();
     // The mover reached its camp before the two later sightings.
     // A fresh controller recovers that earlier trigger as well.
@@ -352,10 +351,10 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             let (tribe, scout) = camp(w, 7, 12);
             w.edit_tribe(tribe, |t| t.report = Some(target(city)));
             let horse = spawn(w, C, UnitKind::Horseman, 13);
-            w.edit_unit(horse, |u| {
-                u.movement = MovementPoints::from_whole(6);
-                u.movement_start = u.movement;
-            });
+            {
+                w.set_unit_movement(horse, MovementPoints::from_whole(6));
+                w.set_unit_movement_start(horse, w.unit(horse).movement);
+            };
             // The courier knows its route home. The field unit cannot see
             // the new target until the courier takes its first step.
             for x in 7..=10 {
@@ -426,13 +425,13 @@ fn marching_pair(hp: i16, threatened: bool) -> (Simulator, UnitId, UnitId) {
     let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     for id in [guard, charge] {
-        w.edit_unit(id, |u| {
-            u.movement = MovementPoints::from_whole(2);
-            u.has_moved = false;
-            u.acted_this_turn = false;
-        });
+        {
+            w.set_unit_movement(id, MovementPoints::from_whole(2));
+            w.set_unit_has_moved(id, false);
+            w.set_unit_acted(id, false);
+        };
     }
-    w.edit_unit(guard, |u| u.hp = hp);
+    w.set_unit_hp(guard, hp);
     w.link_escort(guard, charge);
     w.claim_plot_for_city(CityId::new(0), plot(9));
     w.set_improvement(plot(9), ImprovementKind::Farm);
@@ -498,7 +497,7 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
     let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     for id in [guard, charge] {
-        w.edit_unit(id, |u| u.movement = MovementPoints::from_whole(2));
+        w.set_unit_movement(id, MovementPoints::from_whole(2));
     }
     w.link_escort(guard, charge);
     camp(&mut w, 5, 4);
@@ -705,7 +704,7 @@ fn wounded_scout_reports_on_arrival_before_another_shelter_check() {
         found(w, B, 22);
         let (t, scout) = camp(w, 14, 12);
         spawn_at(w, A, UnitKind::Warrior, PlotId::new(4 * 24 + 14));
-        w.edit_unit(scout, |u| u.hp = 65);
+        w.set_unit_hp(scout, 65);
         w.edit_tribe(t, |t| t.report = Some(target(city)));
         scout
     });

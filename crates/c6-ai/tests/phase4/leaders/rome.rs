@@ -291,7 +291,7 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_unit(soldier, |u| u.movement = u.movement_start);
+    w.set_unit_movement(soldier, w.unit(soldier).movement_start);
     {
         w.grant_tech(A, TechKind::Apprenticeship)
     };

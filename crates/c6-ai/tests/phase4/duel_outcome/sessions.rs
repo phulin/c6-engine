@@ -272,7 +272,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
             let faith = w.state().players().get(A).unwrap().religion;
             let site = nearby(w.state(), city, 1, 1);
             let unit = spawn_at(&mut w, A, UnitKind::Missionary, site);
-            w.edit_unit(unit, |u| u.religion = faith);
+            w.set_unit_religion(unit, faith);
             Command::Religion(ReligionOrder::SpreadReligion { unit })
         };
         refresh(&mut w);

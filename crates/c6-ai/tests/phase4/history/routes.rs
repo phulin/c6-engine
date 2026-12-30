@@ -29,7 +29,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         found(w, B, 17);
         w.set_terrain(plot(8), Terrain::Coast, false);
         let water = spawn(w, A, UnitKind::MilitaryEngineer, 8);
-        w.edit_unit(water, |u| u.embarked = true);
+        w.set_unit_embarked(water, true);
         w.set_route(plot(5), AncientRoad);
         w.set_route_pillaged(plot(5), true);
         w.set_era(A, Industrial);
@@ -47,8 +47,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
     }
     for charges in [1, 2] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(engineer, |u| u.charges = charges);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_charges(engineer, charges);
         let mut branch = Simulator::from_snapshot(s);
         branch.execute(A, build(engineer)).unwrap();
         assert_eq!(branch.state().board().route(plot(5)), IndustrialRoad);

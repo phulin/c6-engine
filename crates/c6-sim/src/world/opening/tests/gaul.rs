@@ -77,7 +77,7 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
     let mut w = state.world_mut(&mut context);
     let city = apply_found_city(&mut w, b, settler, at(9, 4), "Target".into());
     let warrior = spawn_unit(&mut w, b, UnitKind::Warrior, at(1, 4), None);
-    w.edit_unit(warrior, |u| u.formation = c6_rules::MilitaryFormation::Army);
+    w.set_unit_formation(warrior, c6_rules::MilitaryFormation::Army);
     let archer = spawn_unit(&mut w, b, UnitKind::Archer, at(1, 3), None);
     let sword = spawn_unit(&mut w, b, UnitKind::Swordsman, at(1, 5), None);
     let rt = SimRuntime::rebuild(&state);

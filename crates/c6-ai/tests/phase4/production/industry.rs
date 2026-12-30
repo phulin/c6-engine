@@ -154,7 +154,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         found(w, B, 17);
         let flight = spawn(w, A, UnitKind::Fighter, 2);
         w.base_aircraft(flight, Base::Center(city));
-        w.edit_unit(flight, |u| u.hp = 70);
+        w.set_unit_hp(flight, 70);
         w.edit_player(A, |p| {
             p.change_reserved_resource(ResourceKind::Aluminum, 30);
             p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
@@ -217,14 +217,14 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
             let air = spawn(w, A, UnitKind::Fighter, 3);
             w.base_aircraft(air, Base::Carrier(carrier));
             let army = spawn(w, A, UnitKind::Archer, 4);
-            w.edit_unit(army, |u| u.formation = MilitaryFormation::Army);
-            w.edit_unit(air, |u| {
-                u.promotions.insert(0);
-            });
+            w.set_unit_formation(army, MilitaryFormation::Army);
+            {
+                w.grant_unit_promotion(air, 0);
+            };
             if cargo_first {
-                w.edit_unit(carrier, |u| {
-                    u.promotions.insert(0);
-                });
+                {
+                    w.grant_unit_promotion(carrier, 0);
+                };
             }
             w.edit_player(A, |player| player.set_gold(0));
             (carrier, air, army)
@@ -294,8 +294,8 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
         found(w, B, 17);
         let regular = spawn(w, A, UnitKind::Infantry, 3);
         let exempt = spawn(w, A, UnitKind::Infantry, 4);
-        w.edit_unit(regular, |u| u.formation = MilitaryFormation::Army);
-        w.edit_unit_grants(exempt, |g| g.ignore_resource_maintenance = true);
+        w.set_unit_formation(regular, MilitaryFormation::Army);
+        w.set_unit_ignore_resource_maintenance(exempt, true);
         (regular, exempt)
     });
     let strength = |sim: &Simulator| {

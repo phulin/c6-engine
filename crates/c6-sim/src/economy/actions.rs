@@ -203,31 +203,31 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
         player.change_gold(-plan.gold_cost_hundredths)
     });
 
-    world.edit_unit(id, |u| {
-        u.embarked = old.embarked;
-        u.hp = old.hp;
-    });
+    {
+        world.set_unit_embarked(id, old.embarked);
+        world.set_unit_hp(id, old.hp);
+    };
     crate::combat::formations::set_rank(world, id, old.formation);
-    world.edit_unit(id, |u| {
-        u.xp = old.xp;
-        u.level = old.level;
-        u.promotion_choices = old.promotion_choices;
+    {
+        world.set_unit_xp(id, old.xp);
+        world.set_unit_level(id, old.level);
+        world.set_unit_promotion_choices(id, old.promotion_choices);
         use crate::state::StandingOrder as Order;
-        u.standing_order = match old.standing_order {
+        world.set_unit_standing_order(id, match old.standing_order {
             Order::AlertSentry | Order::Sentry => Order::Sentry,
             Order::Fortify if old.is_waiting() => Order::Sentry,
             Order::Sleep => Order::Sleep,
             _ if old.is_waiting() => Order::Skip,
             _ => Order::None,
-        };
-    });
+        });
+    };
     for i in old.promotions.iter_ones() {
         crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
     }
-    world.edit_unit_grants(id, |g| {
-        g.training.merge(training);
-        g.experience_percent = experience_percent;
-    });
+    {
+        world.merge_unit_training(id, training);
+        world.set_unit_experience_percent(id, experience_percent);
+    };
     crate::combat::history::trained(world, id);
     world.replace_levied_unit(plan.unit, id);
     if let Some(player) = original {
@@ -489,9 +489,7 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
     unit_pillage(world, plan.unit, plan.plot, plan.target);
     crate::movement::spend_unit_moves(world, plan.unit, plan.cost);
     if plan.plunder == PlunderKind::Heal {
-        world.edit_unit(plan.unit, |u| {
-            u.change_damage(-(plan.amount as i16));
-        });
+        world.heal_unit(plan.unit, plan.amount as i16);
     }
     if plan.bonus_faith > 0 {
         world.edit_player(actor, |player| {

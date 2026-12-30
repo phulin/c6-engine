@@ -12,7 +12,7 @@ fn volley() -> (Simulator, (UnitId, UnitId, UnitId)) {
         w.place_camp(plot(10), 1);
         spawn(w, C, UnitKind::Builder, 10);
         let target = spawn(w, A, UnitKind::Warrior, 8);
-        w.edit_unit(target, |u| u.hp = 1);
+        w.set_unit_hp(target, 1);
         w.set_active_player(C);
         (
             spawn(w, C, UnitKind::Archer, 5),
@@ -64,7 +64,7 @@ fn blocked_destination_is_not_a_firing_origin_even_if_friendly_transit_is_legal(
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let block = spawn(&mut w, C, UnitKind::Warrior, 10);
-    w.edit_unit(block, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(block, MovementPoints::ZERO);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(
@@ -114,7 +114,7 @@ fn contested_firing_position_goes_to_the_greater_expected_damage() {
         spawn(w, A, UnitKind::Warrior, 8);
         w.set_active_player(C);
         let weak = spawn(w, C, UnitKind::Archer, 11);
-        w.edit_unit(weak, |u| u.hp = 50);
+        w.set_unit_hp(weak, 50);
         let strong = spawn(w, C, UnitKind::Archer, 14);
         let north = w
             .state()
@@ -189,8 +189,7 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
         matches!(npc_order(&sim,&mut resume(&ai)),Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit)
     );
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.hp = 1);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(unit, 1);
     let sim = Simulator::from_snapshot(s);
     // Survival is tested by PlanCombatMoves, before either command.
     // ExecuteAttack still attempts the assigned attack if it is legal.
@@ -247,7 +246,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         spawn(w, A, UnitKind::Warrior, 8);
         w.set_active_player(C);
         let friend = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(friend, |u| u.attacks_remaining = 0);
+        w.set_unit_attacks_remaining(friend, 0);
         (spawn(w, C, UnitKind::Archer, 11), friend)
     });
     // A warrior that has attacked cannot vacate the firing position just
@@ -264,11 +263,10 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         .unwrap()
         .kind;
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(friend, |u| {
-            u.promotions.insert(elite.index());
-        });
+    {
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).grant_unit_promotion(friend, elite.index());
+        };
     sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));
@@ -323,12 +321,12 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
                 .unwrap();
             let guard = spawn(w, C, UnitKind::Archer, 10);
             w.edit_tribe(tribe, |t| t.defender = guard);
-            w.edit_unit(guard, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(guard, Some(tribe));
             spawn(w, A, UnitKind::Swordsman, 8);
             w.set_active_player(C);
             let field = partner.then(|| {
                 let unit = spawn(w, C, UnitKind::Warrior, 9);
-                w.edit_unit(unit, |u| u.hp = 5);
+                w.set_unit_hp(unit, 5);
                 unit
             });
             (guard, field)
@@ -420,10 +418,10 @@ fn admission_against_a_second_unit_preserves_a_closer_group_target() {
         found(w, B, 21);
         w.place_camp(plot(8), 1);
         let weak = spawn(w, A, UnitKind::Warrior, 9);
-        w.edit_unit(weak, |u| u.hp = 1);
+        w.set_unit_hp(weak, 1);
         spawn(w, A, UnitKind::Warrior, 12);
         let idle = spawn(w, C, UnitKind::Warrior, 11);
-        w.edit_unit(idle, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(idle, MovementPoints::ZERO);
         for p in w.state().board().geometry().neighbors_raw(plot(10)) {
             if p != plot(9) && p != plot(11) {
                 w.set_terrain(p, Terrain::Mountain, false);

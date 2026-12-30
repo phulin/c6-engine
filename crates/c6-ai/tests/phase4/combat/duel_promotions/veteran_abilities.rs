@@ -21,10 +21,10 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
             };
             let primary = spawn(w, A, UnitKind::Scout, 6);
             let reinforcement = spawn(w, A, UnitKind::Scout, 5);
-            w.edit_unit(primary, |u| u.formation = rank);
+            w.set_unit_formation(primary, rank);
             veteran(w, reinforcement, &["ranger", "sentry", "spyglass"]);
-            w.edit_unit_grants(primary, |g| g.training.insert(Training::Timur));
-            w.edit_unit_grants(reinforcement, |g| g.training.insert(Training::JohnMonash));
+            w.add_unit_training(primary, Training::Timur);
+            w.add_unit_training(reinforcement, Training::JohnMonash);
             w.set_natural_wonder(plot(9), c6_core::NaturalWonderKind::new(0));
             let charge = spawn(w, A, UnitKind::Builder, 6);
             w.link_escort(primary, charge);
@@ -82,7 +82,7 @@ fn breakthrough_uses_clear_start_for_reach_and_both_attacks_after_activation() {
                     id,
                     &["barding", "rout", "reactive_armor", "breakthrough"],
                 );
-                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(id, MovementPoints::ZERO);
                 spawn_at(w, B, kind("knight"), to);
                 (id, mid, to)
             },
@@ -154,7 +154,7 @@ fn clear_start_checks_intrinsic_plot_cost_and_current_unit_ability() {
             w.set_feature(plot(7), Feature::Floodplains);
             [2, 3, 4, 5, 6, 7].map(|x| {
                 let id = spawn(w, A, k, x);
-                w.edit_unit_grants(id, |g| g.training.insert(Training::Alpine));
+                w.add_unit_training(id, Training::Alpine);
                 id
             })
         });
@@ -193,7 +193,7 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
                         vec![r.policies.iter().find(|p| p.key == policy).unwrap().kind]
                 });
                 let id = spawn(w, A, UnitKind::Catapult, 8);
-                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(id, MovementPoints::ZERO);
                 id
             });
             let bonus = friendly == allied;
@@ -226,7 +226,7 @@ fn alpine_training_uses_the_combat_plot_alongside_choke_points() {
             let unit = spawn(w, A, UnitKind::Spearman, 5);
             let enemy = spawn(w, B, UnitKind::Warrior, 4);
             veteran(w, unit, &["thrust", "schiltron", "choke_points"]);
-            w.edit_unit_grants(enemy, |g| g.training.insert(Training::Alpine));
+            w.add_unit_training(enemy, Training::Alpine);
             (unit, enemy)
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -292,7 +292,7 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
             id,
             &["charge", "marauding", "armor_piercing", "breakthrough"],
         );
-        w.edit_unit(id, |u| u.formation = MilitaryFormation::Corps);
+        w.set_unit_formation(id, MilitaryFormation::Corps);
         w.edit_player(A, |p| {
             p.set_gold(200_000);
         });

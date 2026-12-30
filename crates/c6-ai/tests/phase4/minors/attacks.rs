@@ -49,7 +49,7 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
         w.set_war(C, A, true);
         let other = spawn(w, A, UnitKind::Warrior, 8);
         let weak = spawn(w, A, UnitKind::Warrior, 11);
-        w.edit_unit(weak, |u| u.hp = 1);
+        w.set_unit_hp(weak, 1);
         w.set_active_player(C);
         (city, fort, weak, other)
     });
@@ -84,7 +84,7 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
             w.set_war(C, A, true);
             let siege = spawn(w, A, UnitKind::Catapult, if siege_first { 8 } else { 12 });
             let weak = spawn(w, A, UnitKind::Warrior, if siege_first { 12 } else { 8 });
-            w.edit_unit(weak, |u| u.hp = 1);
+            w.set_unit_hp(weak, 1);
             w.set_active_player(C);
             (city, if siege_first { siege } else { weak })
         });
@@ -114,12 +114,12 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
         // The center is occupied and lateral movement blocked. Use
         // adjacent one-range shooters so both meet their recruitment ring.
         let hurt = spawn(w, C, UnitKind::Slinger, 9);
-        w.edit_unit(hurt, |u| u.hp = 70);
+        w.set_unit_hp(hurt, 70);
         let healthy = spawn(w, C, UnitKind::Slinger, 11);
         let siege = spawn(w, C, UnitKind::Catapult, 10);
         for x in [8, 12] {
             let id = spawn(w, A, UnitKind::Warrior, x);
-            w.edit_unit(id, |u| u.hp = 1);
+            w.set_unit_hp(id, 1);
         }
         (siege, healthy)
     });
@@ -274,10 +274,10 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
         w.set_war(C, A, true);
         w.set_terrain(plot(9), Terrain::Coast, false);
         let passenger = spawn(w, A, UnitKind::Warrior, 9);
-        w.edit_unit(passenger, |u| {
-            u.hp = 1;
-            u.embarked = true;
-        });
+        {
+            w.set_unit_hp(passenger, 1);
+            w.set_unit_embarked(passenger, true);
+        };
         let escort = spawn(w, A, UnitKind::Galley, 9);
         w.set_active_player(C);
         (city, passenger, escort)

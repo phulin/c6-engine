@@ -345,13 +345,13 @@ impl WorldMut<'_> {
             && to != from
         {
             self.move_unit(trader, to);
-            self.edit_unit(trader, |u| {
-                u.movement = MovementPoints::ZERO;
-                u.embarked = false;
-                u.fortified_turns = 0;
-                u.standing_order = StandingOrder::None;
-                u.acted_this_turn = true;
-            });
+            {
+                self.set_unit_movement(trader, MovementPoints::ZERO);
+                self.set_unit_embarked(trader, false);
+                self.set_unit_fortified_turns(trader, 0);
+                self.set_unit_standing_order(trader, StandingOrder::None);
+                self.set_unit_acted(trader, true);
+            };
         }
     }
 }

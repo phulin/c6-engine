@@ -68,7 +68,7 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
         produce(w, rival, ProductionItem::Unit(UnitKind::Apostle));
         let new = *w.state().players().get(A).unwrap().units.last().unwrap();
         let other = *w.state().players().get(B).unwrap().units.last().unwrap();
-        w.edit_unit(new, |u| u.hp = 63);
+        w.set_unit_hp(new, 63);
         (old, new, other)
     });
     let martyr = promotion("martyr");
@@ -126,7 +126,7 @@ fn pilgrim_waits_for_movement_then_consumes_its_grant_exactly_once() {
             .unwrap();
         w.set_natural_wonder(plot(8), c6_core::NaturalWonderKind::new(k as u16));
         let id = spawn(w, A, UnitKind::Apostle, 7);
-        w.edit_unit(id, |u| u.xp = u.xp_for_next_level());
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
         id
     });
     sim.execute(A, promote(unit, "pilgrim")).unwrap();
@@ -153,15 +153,15 @@ fn heathen_conversion_includes_own_plot_excludes_other_layers_and_spends_one_cha
                 found(w, A, 2);
                 found(w, B, 18);
                 let unit = spawn(w, A, UnitKind::Apostle, 7);
-                w.edit_unit(unit, |u| {
-                    u.charges = charges;
-                    u.promotions.insert(promotion("heathen_conversion").index());
-                });
+                {
+                    w.set_unit_charges(unit, charges);
+                    w.grant_unit_promotion(unit, promotion("heathen_conversion").index());
+                };
                 let first = spawn(w, C, UnitKind::Warrior, 7);
-                w.edit_unit(first, |u| {
-                    u.hp = 42;
-                    u.xp = 7;
-                });
+                {
+                    w.set_unit_hp(first, 42);
+                    w.set_unit_xp(first, 7);
+                };
                 (
                     unit,
                     first,
@@ -228,13 +228,13 @@ fn proselytizer_evicts_three_quarters_and_vendor_pays_only_first_conversion() {
         let first = spawn(w, A, UnitKind::Apostle, 11);
         let second = spawn(w, A, UnitKind::Apostle, 13);
         for unit in [first, second] {
-            w.edit_unit(unit, |u| {
-                u.religion = Some(rel);
-                u.hp = 80;
+            {
+                w.set_unit_religion(unit, Some(rel));
+                w.set_unit_hp(unit, 80);
                 for key in ["proselytizer", "translator", "indulgence_vendor"] {
-                    u.promotions.insert(promotion(key).index());
+                    w.grant_unit_promotion(unit, promotion(key).index());
                 }
-            });
+            };
         }
         (city, rel, old, first, second)
     });
@@ -276,11 +276,11 @@ fn chaplain_and_medic_stack_for_regular_units_but_apostles_use_holy_site_faith()
             let far = spawn(w, A, UnitKind::Apostle, 8);
             let medic = r.units.iter().find(|u| u.key == "medic").unwrap().kind;
             spawn(w, A, medic, 3);
-            w.edit_unit(chaplain, |u| {
-                u.promotions.insert(promotion("chaplain").index());
-            });
+            {
+                w.grant_unit_promotion(chaplain, promotion("chaplain").index());
+            };
             for unit in [warrior, chaplain, patient, far] {
-                w.edit_unit(unit, |u| u.hp = 12);
+                w.set_unit_hp(unit, 12);
             }
             (warrior, chaplain, patient, far)
         });
@@ -365,11 +365,11 @@ fn holy_waters_heals_foreign_faith_but_grand_inquisitor_favors_the_local_majorit
         };
         let attacker = spawn(w, A, UnitKind::Apostle, 4);
         let defender = spawn(w, B, UnitKind::Missionary, 3);
-        w.edit_unit(attacker, |u| u.religion = Some(majority));
-        w.edit_unit(defender, |u| {
-            u.religion = Some(minority);
-            u.hp = 50;
-        });
+        w.set_unit_religion(attacker, Some(majority));
+        {
+            w.set_unit_religion(defender, Some(minority));
+            w.set_unit_hp(defender, 50);
+        };
         (attacker, defender)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

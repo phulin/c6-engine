@@ -133,7 +133,7 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
                 spawn(w, C, UnitKind::BatteringRam, 13),
             ];
             for id in blocks {
-                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(id, MovementPoints::ZERO);
             }
             (city, guard, ram, blocks)
         });
@@ -178,11 +178,11 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
         }
         for (id, x) in [(guard, 13), (ram, 12)] {
             w.move_unit(id, plot(x));
-            w.edit_unit(id, |u| {
-                u.movement = u.movement_start;
-                u.has_moved = false;
-                u.acted_this_turn = false;
-            });
+            {
+                w.set_unit_movement(id, w.unit(id).movement_start);
+                w.set_unit_has_moved(id, false);
+                w.set_unit_acted(id, false);
+            };
         }
         let mut sim = Simulator::from_snapshot(s);
         let first = checkpoint_order(&sim, &mut ai);
@@ -228,7 +228,7 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
     // reserve reaches the ram with fewer moves left on its planner.
     w.edit_tribe(tribe, |t| t.expedition = None);
     expedition.members.push(other);
-    w.edit_unit(other, |u| u.tribe = Some(tribe));
+    w.set_unit_tribe(other, Some(tribe));
     w.edit_tribe(tribe, |t| t.expedition = Some(expedition));
     let replay = Simulator::from_snapshot(s);
     let next = checkpoint_order(&replay, &mut ai);
@@ -274,7 +274,7 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         let ram = spawn(w, C, UnitKind::BatteringRam, 14);
         w.link_escort(guard, ram);
         for id in [guard, ram] {
-            w.edit_unit(id, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(id, Some(tribe));
         }
         (tribe, guard, ram)
     });
@@ -299,7 +299,7 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         (UnitKind::Catapult, 18),
     ] {
         let id = spawn(&mut w, C, kind, x);
-        w.edit_unit(id, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(id, Some(tribe));
     }
     let mut sim = Simulator::from_snapshot(s);
     let bid = checkpoint_order(&sim, &mut ai);
@@ -331,12 +331,12 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         let scout = spawn(w, C, UnitKind::Scout, 16);
         for id in [guard, scout] {
-            w.edit_unit(id, |u| {
-                u.standing_order = StandingOrder::HeldMoveTo {
+            {
+                w.set_unit_standing_order(id, StandingOrder::HeldMoveTo {
                     destination: plot(6),
                     allow_attack: false,
-                }
-            });
+                })
+            };
         }
         (city, guard, scout)
     });

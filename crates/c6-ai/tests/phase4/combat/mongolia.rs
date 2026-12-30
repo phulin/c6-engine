@@ -21,7 +21,7 @@ fn encounter(own: UnitKind, other: UnitKind) -> (Simulator, (UnitId, UnitId)) {
         w.set_leader(A, Some(Leader::GenghisKhan));
         let a = spawn(w, A, own, 7);
         let b = spawn(w, B, other, 8);
-        w.edit_unit(b, |u| u.hp = 1);
+        w.set_unit_hp(b, 1);
         (a, b)
     })
 }

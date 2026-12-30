@@ -118,7 +118,7 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
                 ) - 1;
             });
             let u = spawn(w, A, UnitKind::Warrior, 11);
-            w.edit_unit(u, |u| u.fortified_turns = 2);
+            w.set_unit_fortified_turns(u, 2);
             (u, spawn(w, A, UnitKind::Missionary, 13))
         });
         let mut s = sim.snapshot();
@@ -607,7 +607,7 @@ fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
             found(w, B, 22);
             let settler = spawn(w, A, UnitKind::Settler, 5);
             let priest = spawn(w, B, UnitKind::Missionary, 5);
-            w.edit_unit(priest, |u| u.standing_order = StandingOrder::Sleep);
+            w.set_unit_standing_order(priest, StandingOrder::Sleep);
             if stranded {
                 for p in w
                     .state()
@@ -658,10 +658,10 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
             };
             w.set_terrain(plot(11), Terrain::Coast, false);
             let guard = spawn(w, A, UnitKind::Warrior, 11);
-            w.edit_unit(guard, |u| {
-                u.embarked = true;
-                u.standing_order = StandingOrder::Sleep;
-            });
+            {
+                w.set_unit_embarked(guard, true);
+                w.set_unit_standing_order(guard, StandingOrder::Sleep);
+            };
             let ship = spawn(w, A, UnitKind::Galley, 11);
             w.link_escort(guard, ship);
             (guard, ship)

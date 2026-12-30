@@ -120,7 +120,7 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
     w.set_feature(sites[0], Feature::Woods);
     w.set_resource(sites[0], ResourceKind::NONE);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, sites[0], None);
-    w.edit_unit(builder, |u| u.charges = 1);
+    w.set_unit_charges(builder, 1);
     let primary = spawn_unit(&mut w, ROME, UnitKind::Warrior, home, None);
     recruit(&mut w, ROME);
     let reinforcement = spawn_unit(&mut w, ROME, UnitKind::Warrior, sites[1], None);
@@ -168,7 +168,7 @@ fn lethal_melee_and_capture_remove_both_occupants_before_the_losers_activation()
     w.set_feature(site, Feature::None);
     w.set_war(ROME, CHINA, true);
     let guard = spawn_unit(&mut w, CHINA, UnitKind::Warrior, site, None);
-    w.edit_unit(guard, |u| u.hp = 1);
+    w.set_unit_hp(guard, 1);
     let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, site, None);
     w.link_escort(guard, worker);
     let attacker = spawn_unit(&mut w, ROME, UnitKind::Warrior, home, None);
@@ -210,7 +210,7 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let victim = spawn_unit(&mut w, CHINA, UnitKind::Warrior, site, None);
-    w.edit_unit(victim, |u| u.hp = 50);
+    w.set_unit_hp(victim, 50);
     w.set_fallout(site, 1);
     let lost = slot(w.state(), CHINA, Unit(victim));
     let city = capital(w.state(), CHINA);

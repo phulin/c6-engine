@@ -15,7 +15,7 @@ fn encounter(kind: UnitKind) -> (Simulator, (UnitId, UnitId)) {
         spawn(w, B, UnitKind::Settler, 20);
         w.set_war(A, B, true);
         let shooter = spawn(w, A, kind, 5);
-        w.edit_unit(shooter, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(shooter, MovementPoints::ZERO);
         (shooter, spawn(w, B, UnitKind::Warrior, 7))
     })
 }
@@ -128,7 +128,7 @@ fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_suppo
         let unit = spawn(w, A, UnitKind::Catapult, 5);
         let support = spawn(w, A, UnitKind::BatteringRam, 5);
         w.link_escort(unit, support);
-        w.edit_unit(support, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(support, MovementPoints::ZERO);
         unit
     });
     let mut other = restore(&sim);
@@ -236,7 +236,7 @@ fn garrison_contributes_to_excess_strength_but_not_the_threat_baseline() {
         let city = found(w, A, 5);
         w.edit_player(A, |player| player.highest_melee_strength = 35);
         let guard = spawn(w, A, UnitKind::Swordsman, 5);
-        w.edit_unit(guard, |u| u.hp = 50);
+        w.set_unit_hp(guard, 50);
         city
     });
     let v = view(&sim);

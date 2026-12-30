@@ -382,7 +382,7 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         }]
     });
     let unit = crate::world::spawn_unit(&mut w, QIN, UnitKind::Builder, plot, None);
-    w.edit_unit(unit, |u| u.charges = 1);
+    w.set_unit_charges(unit, 1);
     w.set_active_player(QIN);
     w.grant_tech(QIN, TechKind::Masonry);
     let mut sim = Simulator::from_snapshot(s);

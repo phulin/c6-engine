@@ -64,7 +64,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         w.set_resource(site, ResourceKind::Deer);
         let builder = spawn_unit(&mut w, CHINA, UnitKind::Builder, site, None);
         assert_eq!(w.state().units().get(builder).unwrap().charges, 4);
-        w.edit_unit(builder, |u| u.charges = 1);
+        w.set_unit_charges(builder, 1);
         for tech in [
             TechKind::Mining,
             TechKind::AnimalHusbandry,
@@ -333,10 +333,10 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(builder, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    {
+        w.set_unit_movement(builder, w.unit(builder).movement_start);
+        w.set_unit_acted(builder, false);
+    };
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
     w.set_improvement_pillaged(plot, true);
     for action in [RepairImprovement, RemoveImprovement] {
@@ -379,7 +379,7 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         w.set_feature(p, Feature::None);
     }
     let unit = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
-    w.edit_unit(unit, |u| u.charges = 2);
+    w.set_unit_charges(unit, 2);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
     {
         w.grant_civic(ROME, r.forest_planting.unwrap())

@@ -442,7 +442,7 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
         }
         let galley = spawn(w, A, UnitKind::Galley, 4);
         let land = spawn(w, A, UnitKind::Warrior, 5);
-        w.edit_unit(land, |u| u.embarked = true);
+        w.set_unit_embarked(land, true);
         for unit in [galley, land] {
             let boosted = c6_sim::movement::max_movement(r, w.state(), unit);
             dedicate(w, Age::Normal, &[HicSuntDracones]);
@@ -504,10 +504,10 @@ fn combat_quests_count_formation_and_attacking_robot() {
             w.set_war(A, B, true);
             dedicate(w, Age::Dark, &[choice]);
             let target = spawn(w, B, UnitKind::Warrior, 6);
-            w.edit_unit(target, |u| {
-                u.hp = 1;
-                u.formation = formation;
-            });
+            {
+                w.set_unit_hp(target, 1);
+                w.set_unit_formation(target, formation);
+            };
             let robot = r
                 .units
                 .iter()

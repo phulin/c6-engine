@@ -41,7 +41,7 @@ fn failed_attack_into_awards_war_department_healing_but_movement_and_capture_do_
             w.add_city_building(home, department);
             w.set_war(A, B, true);
             let guard = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(guard, |u| u.hp = 55);
+            w.set_unit_hp(guard, 55);
             if linked {
                 let ram = spawn(w, A, UnitKind::BatteringRam, 7);
                 w.link_escort(guard, ram);
@@ -87,10 +87,10 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
                 w.damage_improvement(plot(8));
             }
             let old = spawn(w, B, UnitKind::Builder, 8);
-            w.edit_unit(old, |u| {
-                u.hp = 31;
-                u.charges = 1;
-            });
+            {
+                w.set_unit_hp(old, 31);
+                w.set_unit_charges(old, 1);
+            };
             (spawn(w, A, UnitKind::Warrior, 7), old)
         });
         sim.execute(A, enter(guard, false)).unwrap();

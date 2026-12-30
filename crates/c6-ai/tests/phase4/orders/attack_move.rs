@@ -44,8 +44,7 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     let (initial, (unit, enemy)) = encounter(UnitKind::Warrior, 7);
     let mut state = initial.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
     let mut sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,
@@ -80,8 +79,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     let (sim, (unit, enemy)) = encounter(UnitKind::Warrior, 10);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
     let mut game = Simulator::from_snapshot(state);
     let destination = plot(10);
     let v = view(&game);
@@ -114,7 +112,7 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
         let guard = spawn(w, A, UnitKind::Warrior, 5);
         let builder = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, builder);
-        w.edit_unit(builder, |u| u.standing_order = StandingOrder::Sleep);
+        w.set_unit_standing_order(builder, StandingOrder::Sleep);
         w.set_terrain(plot(6), Terrain::Mountain, false);
         (guard, builder)
     });
@@ -153,7 +151,7 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
             });
             let other = spawn(w, B, kind, 6);
             let unit = spawn(w, A, UnitKind::Horseman, 5);
-            w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(unit, MovementPoints::ZERO);
             (unit, other)
         });
         issue(
@@ -190,8 +188,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let (mut sim, (unit, enemy)) = encounter(UnitKind::Warrior, 6);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
     sim = Simulator::from_snapshot(state);
     issue(
         &mut sim,

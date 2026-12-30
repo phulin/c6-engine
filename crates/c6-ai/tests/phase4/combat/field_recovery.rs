@@ -47,8 +47,8 @@ fn fractional_wounds_drive_damage_but_never_weapon_ratio_xp() {
             duel(w);
             let a = spawn(w, A, kind, 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(a, |u| u.hp = 82);
-            w.edit_unit(b, |u| u.hp = 96);
+            w.set_unit_hp(a, 82);
+            w.set_unit_hp(b, 96);
             (a, b)
         });
         rolls(&mut sim, &[6, 6]);
@@ -87,12 +87,12 @@ fn lethal_fractional_hit_reaches_promotion_and_advance_takes_destination_defense
             w.set_improvement_pillaged(plot(8), pillaged);
             let a = spawn(w, A, UnitKind::Warrior, 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(a, |u| {
-                u.hp = 90;
-                u.xp = 10;
-                u.fortified_turns = 1;
-            });
-            w.edit_unit(b, |u| u.hp = hp);
+            {
+                w.set_unit_hp(a, 90);
+                w.set_unit_xp(a, 10);
+                w.set_unit_fortified_turns(a, 1);
+            };
+            w.set_unit_hp(b, hp);
             (a, b)
         });
         // 19.0234 vs 13.6328 at roll 5 deals 36. Rounding first deals 35.
@@ -114,10 +114,10 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         let (mut sim, a) = scenario(&[Major, Major], |w| {
             duel(w);
             let a = spawn(w, A, UnitKind::Warrior, 6);
-            w.edit_unit(a, |u| {
-                u.hp = start_hp;
-                u.xp = 15;
-            });
+            {
+                w.set_unit_hp(a, start_hp);
+                w.set_unit_xp(a, 15);
+            };
             a
         });
         if moved {
@@ -165,20 +165,20 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
         };
         let a = spawn(w, A, UnitKind::Warrior, 7);
         let b = spawn(w, A, UnitKind::Warrior, 8);
-        w.edit_unit(a, |u| {
-            u.fortified_turns = 2;
-            u.hp = 40;
-            u.xp = 14;
-        });
-        w.edit_unit(b, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-            u.eligible_to_heal = false;
-            u.hp = 61;
-            u.xp = 45;
-            u.level = 1;
-            u.promotions.insert(PromotionKind::Tortoise.index());
-        });
+        {
+            w.set_unit_fortified_turns(a, 2);
+            w.set_unit_hp(a, 40);
+            w.set_unit_xp(a, 14);
+        };
+        {
+            w.set_unit_movement(b, MovementPoints::ZERO);
+            w.set_unit_acted(b, true);
+            w.set_unit_eligible_to_heal(b, false);
+            w.set_unit_hp(b, 61);
+            w.set_unit_xp(b, 45);
+            w.set_unit_level(b, 1);
+            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
+        };
         (a, b)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -216,13 +216,13 @@ fn promoted_minor_defends_against_barbarians_at_soft_cap_then_locks_xp() {
         w.set_war(A, B, true);
         let archers = [7, 9, 10].map(|x| spawn(w, A, UnitKind::Archer, x));
         let b = spawn(w, B, UnitKind::Warrior, 8);
-        w.edit_unit(b, |u| {
-            u.level = 1;
-            u.xp = 43;
-            u.promotions.insert(PromotionKind::Tortoise.index());
-            u.fortified_turns = 2;
-        });
-        w.edit_unit_grants(b, |g| g.experience_percent = 100);
+        {
+            w.set_unit_level(b, 1);
+            w.set_unit_xp(b, 43);
+            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
+            w.set_unit_fortified_turns(b, 2);
+        };
+        w.set_unit_experience_percent(b, 100);
         (archers, b)
     });
     for (a, expected) in archers.into_iter().zip([44, 45, 45]) {
@@ -244,7 +244,7 @@ fn embarked_warrior_cannot_retaliate_and_only_the_attack_roll_is_drawn() {
         }
         let a = spawn(w, A, UnitKind::Galley, 7);
         let b = spawn(w, B, UnitKind::Warrior, 8);
-        w.edit_unit(b, |u| u.embarked = true);
+        w.set_unit_embarked(b, true);
         (a, b)
     });
     let mut stream = sim.state().rng().gameplay;
@@ -261,10 +261,10 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
         duel(w);
         let a = spawn(w, A, UnitKind::Warrior, 7);
         land_promotions::learn(w, a, "elite_guard");
-        w.edit_unit(a, |u| {
-            u.attacks_remaining = 2;
-            u.fortified_turns = 2;
-        });
+        {
+            w.set_unit_attacks_remaining(a, 2);
+            w.set_unit_fortified_turns(a, 2);
+        };
         spawn(w, B, UnitKind::Warrior, 8);
         a
     });

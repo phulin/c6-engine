@@ -33,7 +33,7 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
             let k = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
             w.complete_wonder(k, city, plot(7));
             let guard = spawn(w, A, UnitKind::Warrior, 6);
-            w.edit_unit(guard, |u| u.fortified_turns = 1);
+            w.set_unit_fortified_turns(guard, 1);
             let knight = spawn(w, B, UnitKind::Knight, 8);
             learn(w, knight, "charge");
             (guard, knight)
@@ -118,7 +118,7 @@ fn crowded_escort_must_clear_the_firing_plot_even_for_expert_marksman() {
         duel(w);
         let a = spawn(w, A, UnitKind::Archer, 7);
         learn(w, a, "expert_marksman");
-        w.edit_unit(a, |u| u.attacks_remaining = 2);
+        w.set_unit_attacks_remaining(a, 2);
         let builder = spawn(w, A, UnitKind::Builder, 7);
         w.link_escort(a, builder);
         let extra = spawn(w, A, UnitKind::Builder, 7);
@@ -164,7 +164,7 @@ fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery()
             learn(w, horse, "depredation");
             w.set_improvement(plot(7), ImprovementKind::Mine);
             w.set_route(plot(7), c6_core::RouteTier::Ancient);
-            w.edit_unit(horse, |u| u.hp = 60);
+            w.set_unit_hp(horse, 60);
             let resource = stock_rules()
                 .unit(UnitKind::Horseman)
                 .prereq_resource
@@ -212,13 +212,13 @@ fn escort_neither_discounts_pillage_nor_keeps_next_turn_threat_exhausted() {
         let horse = spawn(w, A, UnitKind::Horseman, 7);
         let builder = spawn(w, A, UnitKind::Builder, 7);
         w.link_escort(horse, builder);
-        w.edit_unit(horse, |u| u.movement = MovementPoints::from_whole(2));
+        w.set_unit_movement(horse, MovementPoints::from_whole(2));
         w.set_improvement(plot(7), ImprovementKind::Mine);
         let archer = spawn(w, B, UnitKind::Archer, 10);
         let escort = spawn(w, B, UnitKind::Builder, 10);
         w.link_escort(archer, escort);
         for unit in [archer, escort] {
-            w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(unit, MovementPoints::ZERO);
         }
         spawn(w, A, UnitKind::Scout, 11);
         horse
@@ -248,7 +248,7 @@ fn a_stalled_district_attack_costs_escort_recovery_but_a_unit_attack_does_not() 
             }
             let guard = spawn(w, A, UnitKind::Warrior, 5);
             let builder = spawn(w, A, UnitKind::Builder, 5);
-            w.edit_unit(builder, |u| u.hp = 70);
+            w.set_unit_hp(builder, 70);
             w.link_escort(guard, builder);
             (guard, builder)
         });
@@ -273,10 +273,10 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
         spawn(w, B, UnitKind::Warrior, 6);
         let scout = spawn(w, A, UnitKind::Scout, 4);
         learn(w, scout, "alpine");
-        w.edit_unit(scout, |u| {
-            u.level = 1;
-            u.xp = 45;
-        });
+        {
+            w.set_unit_level(scout, 1);
+            w.set_unit_xp(scout, 45);
+        };
         scout
     });
     let options = view(&sim).iter_legal_promotions(unit).collect::<Vec<_>>();

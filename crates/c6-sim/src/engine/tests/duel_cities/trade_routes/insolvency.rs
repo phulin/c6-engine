@@ -135,7 +135,7 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
     let mut w = state.world_mut(&mut context);
     for (j, &plot) in plots.iter().take(2).enumerate() {
         let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plot, None);
-        w.edit_unit_grants(id, |g| g.ignore_resource_maintenance = j == 0);
+        w.set_unit_ignore_resource_maintenance(id, j == 0);
         w.delay_unit_death(id);
     }
     let id = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[2], None);

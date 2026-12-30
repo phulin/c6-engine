@@ -93,7 +93,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
             let kind = r.units.iter().find(|u| u.key == name).unwrap().kind;
             world::spawn_unit(&mut w, owner, kind, PlotId::new(plot), None)
         });
-        w.edit_unit(troops[0], |u| u.formation = MilitaryFormation::Army);
+        w.set_unit_formation(troops[0], MilitaryFormation::Army);
         economy::stockpile::collect_strategic_resources(&mut w, owner);
         for (remaining, penalty, paid) in [(1, 0, 5), (0, 10, 6)] {
             economy::power::military_upkeep(&mut w, owner);

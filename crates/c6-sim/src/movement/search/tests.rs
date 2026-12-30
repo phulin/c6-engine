@@ -43,11 +43,11 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             };
         let mut nav = Navigation::default();
         for mp in [256, 257, 512, 768, 1024] {
-            w.edit_unit(id, |u| {
-                u.kind = c6_core::UnitKind::Scout;
-                u.movement = Mp::from_q8(mp);
-                u.movement_start = Mp::from_q8(768);
-            });
+            {
+                w.replace_unit_kind(id, c6_core::UnitKind::Scout);
+                w.set_unit_movement(id, Mp::from_q8(mp));
+                w.set_unit_movement_start(id, Mp::from_q8(768));
+            };
             let s = w.state();
             let rt = SimRuntime::rebuild(s);
             let unit = s.units().get(id).unwrap();
@@ -97,14 +97,14 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
         let start = state.units().get(id).unwrap().plot;
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_unit(id, |u| {
-            u.kind = if seed % 4 == 0 {
+        {
+            w.replace_unit_kind(id, if seed % 4 == 0 {
                 c6_core::UnitKind::Galley
             } else {
                 c6_core::UnitKind::Scout
-            };
-            u.movement = Mp::from_whole(seed % 4);
-        });
+            });
+            w.set_unit_movement(id, Mp::from_whole(seed % 4));
+        };
         if seed % 3 == 0 {
             {
                 w.grant_tech(actor, rules.embark_tech.unwrap())

@@ -71,7 +71,7 @@ impl WorldMut<'_> {
             return previous;
         }
         let remaining = i32::from(previous).saturating_add(amount).clamp(0, 255) as u8;
-        self.edit_unit(unit, |u| u.charges = remaining);
+        self.set_unit_charges(unit, remaining);
         remaining
     }
 

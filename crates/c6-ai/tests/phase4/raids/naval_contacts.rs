@@ -22,7 +22,7 @@ fn pursuit(age: usize, last: u32) -> (Simulator, UnitId, CityId) {
             )
             .unwrap();
         let ship = spawn(w, C, UnitKind::Galley, 9);
-        w.edit_unit(ship, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(ship, Some(tribe));
         w.edit_tribe(tribe, |t| t.scout = ship);
         w.set_raid_cooldown(A, 20);
         (ship, guard, city)

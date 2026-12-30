@@ -90,7 +90,7 @@ pub(crate) fn creation_effects(w: &mut WorldMut<'_>, id: c6_core::UnitId, levied
             .and_then(|city| w.state().cities().get(city))
             .is_some_and(|c| c.owner == owner)
     {
-        w.edit_unit_grants(id, |g| g.training.insert(t));
+        w.add_unit_training(id, t);
     }
     if r.unit(kind).flags.can_found_city
         && w.state()

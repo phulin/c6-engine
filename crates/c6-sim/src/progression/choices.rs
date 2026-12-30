@@ -81,10 +81,10 @@ pub(crate) fn offer(w: &mut WorldMut<'_>, id: UnitId) {
         return;
     }
     let choices = draw(w, u.owner, u.kind);
-    w.edit_unit(id, |u| {
-        u.promotion_choices = choices;
-        u.xp = u.xp_for_next_level();
-    });
+    {
+        w.set_unit_promotion_choices(id, choices);
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+    };
 }
 
 pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: PromotionKind) {
@@ -107,9 +107,9 @@ pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: Promoti
 /// grant and each promotion restored after upgrading. Only Promote spends
 /// movement, heals and advances the level.
 pub(crate) fn set(w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
-    w.edit_unit(id, |u| {
-        u.promotions.insert(p.index());
-    });
+    {
+        w.grant_unit_promotion(id, p.index());
+    };
     crate::diplomacy::intelligence::gossip::promoted(w, id, p);
 }
 

@@ -204,7 +204,7 @@ pub(crate) fn grant_at_origin(
         }
     }
     if training != Default::default() {
-        world.edit_unit_grants(unit, |g| g.training.merge(training));
+        world.merge_unit_training(unit, training);
     }
     crate::progression::unit_created(world, unit);
     crate::combat::formations::set_rank(world, unit, rank);
@@ -220,9 +220,9 @@ pub(crate) fn grant_at_origin(
         && let extra = religious_promotions(world.state(), owner, city_id)
         && extra > 0
     {
-        world.edit_unit_grants(unit, |g| {
-            g.stored_promotions = g.stored_promotions.saturating_add(extra)
-        });
+        {
+            world.set_unit_stored_promotions(unit, world.state().unit_grants(unit).stored_promotions.saturating_add(extra))
+        };
     }
     if matches!(
         def.promotion_class,
@@ -304,7 +304,7 @@ pub(crate) fn grant_meteor_unit(world: &mut WorldMut<'_>, city_id: CityId) {
         def.kind,
         c6_rules::MilitaryFormation::Single,
     ) {
-        world.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
+        world.set_unit_ignore_resource_maintenance(unit, true);
     }
 }
 

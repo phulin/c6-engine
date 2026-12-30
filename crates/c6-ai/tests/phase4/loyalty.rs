@@ -570,7 +570,7 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                     };
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
-                w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);
+                w.set_unit_standing_order(guard, StandingOrder::Sleep);
                 (city, guard)
             },
         );

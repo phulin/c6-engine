@@ -498,7 +498,7 @@ mod tests {
         crate::lifecycle::create_city(&mut w, actor, None, center, String::new());
         assert_eq!(w.state().board().owner(edge), Some(actor));
         let guard = crate::world::spawn_unit(&mut w, BARB, UnitKind::Warrior, edge, None);
-        w.edit_unit(guard, |u| u.tribe = Some(id));
+        w.set_unit_tribe(guard, Some(id));
         w.set_treasury(actor, 10000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()

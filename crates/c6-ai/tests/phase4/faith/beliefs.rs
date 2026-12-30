@@ -64,8 +64,7 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 let mut state = sim.snapshot();
                 let mut context = c6_sim::SimRuntime::setup();
                 state
-                    .world_mut(&mut context)
-                    .edit_unit(apostle, |u| u.religion = Some(id));
+                    .world_mut(&mut context).set_unit_religion(apostle, Some(id));
                 sim = Simulator::from_snapshot(state);
                 assert!(
                     !sim.rules()
@@ -146,7 +145,7 @@ fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_fai
             religion::can_evangelize(r, w.state(), A, apostle, belief("scripture"))
         };
         assert!(religion::can_spread_religion(r, w.state(), A, apostle).is_err());
-        w.edit_unit(apostle, |u| u.religion = Some(other));
+        w.set_unit_religion(apostle, Some(other));
         assert_eq!(
             religion::can_spread_religion(r, w.state(), A, apostle),
             Ok((city, other))
@@ -154,9 +153,9 @@ fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_fai
         w.move_unit(apostle, plot(10));
         assert!(valid(w).is_err());
         w.move_unit(apostle, plot(3));
-        w.edit_unit(apostle, |u| u.charges -= 1);
+        w.spend_unit_charge(apostle);
         assert!(valid(w).is_err());
-        w.edit_unit(apostle, |u| u.charges += 1);
+        w.set_unit_charges(apostle, w.unit(apostle).charges + (1));
         assert_eq!(valid(w), Ok(own));
         (own, other, apostle)
     });

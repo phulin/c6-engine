@@ -362,10 +362,10 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
         let foreign = spawn(w, B, UnitKind::Missionary, 5);
         let civilian = spawn(w, A, UnitKind::Builder, 6);
         for id in [guru, other, foreign, civilian] {
-            w.edit_unit(id, |u| {
-                u.hp = if id == guru { 90 } else { 10 };
-                u.religion = Some(if id == other { them } else { us });
-            });
+            {
+                w.set_unit_hp(id, if id == guru { 90 } else { 10 });
+                w.set_unit_religion(id, Some(if id == other { them } else { us }));
+            };
         }
         (guru, other, foreign, civilian)
     });
@@ -390,16 +390,15 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
     assert!(sim.validate(A, &heal(guru)).is_err());
     let mut s = sim.snapshot();
     let ready = |w: &mut WorldMut<'_>| {
-        w.edit_unit(guru, |u| {
-            u.movement = MovementPoints::ONE;
-            u.charges = 1;
-        })
+        {
+            w.set_unit_movement(guru, MovementPoints::ONE);
+            w.set_unit_charges(guru, 1);
+        }
     };
     ready(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     let mut healthy = s.clone();
     healthy
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(foreign, |u| u.hp = 100);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(foreign, 100);
     assert!(
         Simulator::from_snapshot(healthy)
             .validate(A, &heal(guru))
@@ -452,7 +451,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
             w.move_unit(id, plot(x));
         }
         let missionary = spawn(w, A, UnitKind::Missionary, 7);
-        w.edit_unit(missionary, |u| u.religion = Some(rel));
+        w.set_unit_religion(missionary, Some(rel));
         (home, missionary, rel)
     });
     let s = sim.state();
@@ -656,7 +655,7 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
                 [enemy, spent].map(|id| w.state().units().get(id).unwrap().charges),
                 [4, 4]
             );
-            w.edit_unit(spent, |u| u.charges = 1);
+            w.set_unit_charges(spent, 1);
             w.set_war(A, B, true);
             w.edit_city(city, |c| c.hp = 1);
             (
@@ -840,7 +839,7 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
         }
         build(w, home, "great_lighthouse", 4);
         let worker = spawn(w, A, UnitKind::Builder, 5);
-        w.edit_unit(worker, |u| u.embarked = true);
+        w.set_unit_embarked(worker, true);
         (
             spawn(w, A, UnitKind::Galley, 6),
             worker,
@@ -858,7 +857,7 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
                 let x = 8 + i as u32;
                 w.set_terrain(plot(x), Terrain::Coast, false);
                 let id = spawn(w, A, unit_kind(k), x);
-                w.edit_unit(id, |u| u.embarked = true);
+                w.set_unit_embarked(id, true);
                 id
             })
             .collect::<Vec<_>>(),

@@ -245,7 +245,7 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
         let unit = spawn(w, A, UnitKind::Archer, 4);
-        w.edit_unit(unit, |u| u.formation = MilitaryFormation::Corps);
+        w.set_unit_formation(unit, MilitaryFormation::Corps);
         let city = w.state().players().get(A).unwrap().capital;
         w.edit_city(city, |c| c.siphoned_gold = 1);
     });
@@ -295,7 +295,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
         }
         spawn(w, A, UnitKind::Infantry, 4);
         let free = spawn(w, A, UnitKind::Infantry, 2);
-        w.edit_unit_grants(free, |g| g.ignore_resource_maintenance = true);
+        w.set_unit_ignore_resource_maintenance(free, true);
         w.set_active_player(A);
     });
     sim.execute(

@@ -176,7 +176,7 @@ fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
         }
         let u = spawn(w, A, UnitKind::Warrior, 1);
         w.set_feature(plot(1), Feature::Marsh);
-        w.edit_unit(u, |v| v.movement = MovementPoints::ZERO);
+        w.set_unit_movement(u, MovementPoints::ZERO);
         u
     });
     for view in [NavView::Actual, NavView::Observed(A)] {

@@ -90,7 +90,7 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
         None,
     );
     // Stage the last retirement charge.
-    w.edit_unit(unit, |u| u.charges = 1);
+    w.set_unit_charges(unit, 1);
     let turn = w.state().turn();
     w.great_people_mut().past.push(Past {
         cost: 0,

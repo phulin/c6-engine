@@ -90,7 +90,7 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     for i in 0..count {
         let id = w.state().players().get(actor).unwrap().units[i];
         if w.state().unit_grants(id).concealment_forfeited {
-            w.edit_unit_grants(id, |g| g.concealment_forfeited = false);
+            w.set_unit_concealment_forfeited(id, false);
         }
     }
     economy::power::military_upkeep(w, actor);

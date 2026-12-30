@@ -3,20 +3,16 @@ use super::{MoveError, infrastructure};
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use crate::{economy, visibility};
-use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
 
 /// Capture retreats preserve formations. An ordered transfer splits the escort first.
 pub(crate) fn place(world: &mut WorldMut<'_>, unit: UnitId, to: PlotId) {
     world.move_one(unit, to);
     super::orders::clear(world, unit, true);
-    world.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ZERO;
-        u.has_moved = true;
-        u.acted_this_turn = true;
-        u.fortified_turns = 0;
-        u.embarked = false;
-    });
+    {
+        world.finish_city_transfer(unit);
+    };
 }
 
 struct Origin<'a> {

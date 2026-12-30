@@ -178,7 +178,7 @@ fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignm
         let sea = spawn(w, A, UnitKind::Builder, 4);
         let remote = spawn(w, A, UnitKind::Builder, 9);
         w.set_terrain(plot(4), Terrain::Coast, false);
-        w.edit_unit(sea, |u| u.embarked = true);
+        w.set_unit_embarked(sea, true);
         w.set_terrain(plot(5), Terrain::Coast, false);
         w.set_resource(plot(5), ResourceKind::Fish);
         w.set_river(plot(2), Direction::West);
@@ -248,7 +248,7 @@ fn seasteads_and_fishing_boats_gain_mutual_production_and_reefs_supply_immediate
         w.set_terrain(plot(5), Terrain::Coast, false);
         w.claim_plot_for_city(home, plot(5));
         let u = spawn(w, A, UnitKind::Builder, 4);
-        w.edit_unit(u, |u| u.embarked = true);
+        w.set_unit_embarked(u, true);
         assert!(!legal(w, u, sea));
         grant_tech(w, "seasteads");
         assert!(legal(w, u, sea));
@@ -321,7 +321,7 @@ fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() 
             let city = found(w, A, 3);
             found(w, B, 18);
             let u = spawn(w, A, UnitKind::Builder, 2);
-            w.edit_unit(u, |u| u.embarked = terrain.is_water());
+            w.set_unit_embarked(u, terrain.is_water());
             w.set_terrain(p, terrain, hills);
             assert!(!legal(w, u, k));
             grant_tech(w, tech);
@@ -366,7 +366,7 @@ fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() 
         w.set_improvement_pillaged(p, true);
         assert_eq!(power(w.state()), 0);
         assert_eq!(tile(w.state(), p), base);
-        w.edit_unit(u, |u| u.movement = u.movement_start);
+        w.set_unit_movement(u, w.unit(u).movement_start);
         let charges = w.state().units().get(u).unwrap().charges;
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, action(u, RepairImprovement)).unwrap();

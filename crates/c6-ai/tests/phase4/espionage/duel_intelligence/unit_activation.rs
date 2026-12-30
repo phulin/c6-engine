@@ -168,13 +168,13 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         espionage::settle(&mut w, actor);
         let late = spawn_at(&mut w, actor, UnitKind::Warrior, positions[1]);
         for id in [early, late] {
-            w.edit_unit(id, |u| {
-                u.xp = u.xp_for_next_level();
+            {
+                w.set_unit_xp(id, w.unit(id).xp_for_next_level());
                 if held {
-                    u.movement = MovementPoints::ZERO;
+                    w.set_unit_movement(id, MovementPoints::ZERO);
                 }
-                u.attacks_remaining = 0;
-            });
+                w.set_unit_attacks_remaining(id, 0);
+            };
         }
         refresh(&mut w);
         let mut sim = restore(w.state());

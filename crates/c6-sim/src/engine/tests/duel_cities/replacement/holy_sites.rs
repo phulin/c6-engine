@@ -190,7 +190,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.pressure_q8(roman), c.pressure_q8(qin)), (100 * 256, 0));
     let missionary = spawn_unit(&mut w, CHINA, UnitKind::Missionary, ring[3], None);
-    w.edit_unit(missionary, |u| u.religion = Some(qin));
+    w.set_unit_religion(missionary, Some(qin));
     w.set_active_player(CHINA);
     let mut sim = ready(s);
     let quote = religion::forecast_spread(r, sim.state(), CHINA, missionary).unwrap();
@@ -220,7 +220,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
         .find(|&p| w.state().board().is_passable_land(p))
         .unwrap();
     let apostle = spawn_unit(&mut w, CHINA, UnitKind::Apostle, from, None);
-    w.edit_unit(apostle, |u| u.religion = Some(qin));
+    w.set_unit_religion(apostle, Some(qin));
     let mut sim = ready(s);
     assert_eq!(
         religion::forecast_spread(r, sim.state(), CHINA, apostle)
@@ -316,21 +316,21 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let defender = spawn_unit(&mut w, ROME, UnitKind::Missionary, ring[0], None);
-        w.edit_unit(defender, |u| {
-            u.religion = Some(qin);
-            u.eligible_to_heal = true;
-            u.hp = 1;
-        });
+        {
+            w.set_unit_religion(defender, Some(qin));
+            w.set_unit_eligible_to_heal(defender, true);
+            w.set_unit_hp(defender, 1);
+        };
         let approach = ring
             .iter()
             .copied()
             .find(|&plot| w.state().board().geometry().distance(plot, ring[0]) == 1)
             .unwrap();
         let attacker = spawn_unit(&mut w, CHINA, UnitKind::Apostle, approach, None);
-        w.edit_unit(attacker, |u| {
-            u.religion = Some(roman);
-            u.attacks_remaining = 1;
-        });
+        {
+            w.set_unit_religion(attacker, Some(roman));
+            w.set_unit_attacks_remaining(attacker, 1);
+        };
         w.set_active_player(CHINA);
         let mut sim = ready(s);
         let s = sim.state();

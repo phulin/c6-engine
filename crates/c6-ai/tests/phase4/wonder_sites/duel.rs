@@ -194,7 +194,7 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
                 c.production_overflow = 700;
             });
             let id = spawn_at(w, QIN, UnitKind::Builder, rival[n]);
-            w.edit_unit(id, |u| u.charges = 1);
+            w.set_unit_charges(id, 1);
             id
         });
         let old = sim.state().cities().get(china).unwrap().territory.len();

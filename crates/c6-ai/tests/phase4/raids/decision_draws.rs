@@ -9,12 +9,12 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
         found(w, B, 22);
         w.set_active_player(C);
         let (tribe, scout) = camp(w, 11, 15);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let guard = spawn(w, C, UnitKind::Warrior, 11);
-        w.edit_unit(guard, |u| {
-            u.tribe = Some(tribe);
-            u.movement = MovementPoints::ZERO
-        });
+        {
+            w.set_unit_tribe(guard, Some(tribe));
+            w.set_unit_movement(guard, MovementPoints::ZERO)
+        };
         let roster = [8, 14].map(|x| {
             // The tactical planner budgets a fresh turn even after movement.
             // Limit the terrain itself to a single accessible ring.
@@ -27,10 +27,10 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
                 w.set_terrain(p, Terrain::Mountain, false);
             }
             let id = spawn(w, C, UnitKind::Warrior, x);
-            w.edit_unit(id, |u| {
-                u.tribe = Some(tribe);
-                u.movement = MovementPoints::ONE
-            });
+            {
+                w.set_unit_tribe(id, Some(tribe));
+                w.set_unit_movement(id, MovementPoints::ONE)
+            };
             id
         });
 

@@ -33,7 +33,7 @@ fn adjacent_tunnel_checks_its_origin_and_installs_the_best_unit_route_for_free()
                 w.set_fallout(plot(6), 4);
             }
             let unit = spawn(w, A, UnitKind::MilitaryEngineer, 6);
-            w.edit_unit(unit, |u| u.embarked = water);
+            w.set_unit_embarked(unit, water);
             unit
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -255,7 +255,7 @@ fn route_pillage_uses_war_and_movement_rules_but_has_no_plunder_and_preserves_th
                 w.set_improvement(plot(x), ImprovementKind::Mine);
             }
             let unit = spawn(w, A, UnitKind::Warrior, x);
-            w.edit_unit(unit, |u| u.movement = MovementPoints::from_q8(q8));
+            w.set_unit_movement(unit, MovementPoints::from_q8(q8));
             (unit, spawn(w, A, UnitKind::MilitaryEngineer, x))
         });
         assert_eq!(
@@ -300,9 +300,9 @@ fn religious_charges_do_not_repair_and_advanced_route_pillage_costs_one_move() {
             .find(|p| p.key == "depredation")
             .unwrap()
             .kind;
-        w.edit_unit(unit, |u| {
-            u.promotions.insert(promotion.index());
-        });
+        {
+            w.grant_unit_promotion(unit, promotion.index());
+        };
         (unit, spawn(w, A, UnitKind::Missionary, 8))
     });
     let moves = sim.state().units().get(raider).unwrap().movement;

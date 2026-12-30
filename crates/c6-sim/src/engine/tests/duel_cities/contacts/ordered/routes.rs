@@ -42,10 +42,10 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
             w.claim_plot_for_city(capital(w.state(), ROME), ne);
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ONE;
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ONE);
+            w.set_unit_has_moved(unit, true);
+        };
         // Equal 1009 scores put the newer east node ahead of NE.
         // An owned end-turn tile costs 1006 and takes precedence.
         let expected = if own { ne } else { east };
@@ -140,10 +140,10 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
     let guard = spawn_unit(&mut w, ROME, UnitKind::Builder, start, None);
     w.link_escort(guard, unit);
     for id in [unit, guard] {
-        w.edit_unit(id, |u| {
-            u.movement = MovementPoints::ONE;
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(id, MovementPoints::ONE);
+            w.set_unit_has_moved(id, true);
+        };
     }
     let order = MovementOrder::MoveVia {
         unit,
@@ -349,10 +349,10 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
     });
     w.claim_plot_for_city(capital(w.state(), CHINA), ne);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ONE;
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_has_moved(unit, true);
+    };
     assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
     assert_eq!(
@@ -412,10 +412,10 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
         w.set_terrain(hill, Terrain::Grassland, true);
         w.set_met(ROME, CHINA);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, transit, None);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ONE;
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ONE);
+            w.set_unit_has_moved(unit, true);
+        };
         if stacked {
             spawn_unit(&mut w, CHINA, UnitKind::Archer, transit, None);
         }
@@ -544,9 +544,9 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
             .find(|p| p.key == "camouflage")
             .unwrap()
             .kind;
-        w.edit_unit(blocker, |u| {
-            u.promotions.insert(camo.index());
-        });
+        {
+            w.grant_unit_promotion(blocker, camo.index());
+        };
         assert!(!visible(&sim, blocker));
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
@@ -695,7 +695,7 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
     let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, jungle, None);
-    w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
+    w.set_unit_standing_order(second, StandingOrder::Skip);
     let balance = sim.state.units().get(second).unwrap().movement;
     assert_eq!(
         leg(
@@ -739,10 +739,10 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
     w.set_terrain(destination, Terrain::Grassland, true);
     w.place_village(village);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ONE;
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_has_moved(unit, true);
+    };
     sim.runtime.changes = Default::default();
     let order = Command::Movement(MovementOrder::MoveTo { unit, destination });
     assert!(leg(&mut sim, order).is_empty());
@@ -778,10 +778,10 @@ fn a_road_only_reprices_orders_that_use_its_plot() {
     let mut w = sim.world_mut();
     w.set_feature(next, Feature::Rainforest);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ONE;
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_has_moved(unit, true);
+    };
     sim.runtime.changes = Default::default();
     let order = Command::Movement(MovementOrder::MoveTo {
         unit,
@@ -954,15 +954,15 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     }
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     let settler = spawn_unit(&mut w, MOHENJO, UnitKind::Settler, next, None);
-    w.edit_unit(builder, |u| {
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_standing_order(builder, StandingOrder::MoveTo {
             destination,
             allow_attack: false,
-        };
-        u.avoid_capture = true;
-        u.has_moved = true;
-        u.movement = MovementPoints::ONE;
-    });
+        });
+        w.set_unit_avoid_capture(builder, true);
+        w.set_unit_has_moved(builder, true);
+        w.set_unit_movement(builder, MovementPoints::ONE);
+    };
     sim.runtime.changes = Default::default();
     let mut w = sim.world_mut();
     w.set_waypoints(
@@ -1003,15 +1003,15 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
             shift(start, 3)
         };
         let guard = spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, source, None);
-        w.edit_unit(builder, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(builder, StandingOrder::MoveTo {
                 destination,
                 allow_attack: false,
-            };
-            u.avoid_capture = true;
-            u.has_moved = true;
-            u.movement = MovementPoints::ONE;
-        });
+            });
+            w.set_unit_avoid_capture(builder, true);
+            w.set_unit_has_moved(builder, true);
+            w.set_unit_movement(builder, MovementPoints::ONE);
+        };
         sim.runtime.changes = Default::default();
         let mut w = sim.world_mut();
         w.set_waypoints(
@@ -1072,15 +1072,15 @@ fn rejoin_civilian_route(rough: bool) {
         UnitKind::GreatProphet
     };
     let civilian = spawn_unit(&mut w, MOHENJO, kind, start, None);
-    w.edit_unit(civilian, |u| {
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_standing_order(civilian, StandingOrder::MoveTo {
             destination,
             allow_attack: false,
-        };
-        u.avoid_capture = true;
-        u.has_moved = true;
-        u.movement = MovementPoints::ONE;
-    });
+        });
+        w.set_unit_avoid_capture(civilian, true);
+        w.set_unit_has_moved(civilian, true);
+        w.set_unit_movement(civilian, MovementPoints::ONE);
+    };
     sim.runtime.changes = Default::default();
     sim.world_mut().set_waypoints(
         civilian,
@@ -1108,15 +1108,15 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
     w.set_route(next, RouteTier::None);
     w.set_terrain(next, Terrain::Grassland, true);
     let id = spawn_unit(&mut w, MOHENJO, UnitKind::GreatProphet, start, None);
-    w.edit_unit(id, |u| {
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_standing_order(id, StandingOrder::MoveTo {
             destination,
             allow_attack: false,
-        };
-        u.avoid_capture = true;
-        u.has_moved = true;
-        u.movement = MovementPoints::ONE;
-    });
+        });
+        w.set_unit_avoid_capture(id, true);
+        w.set_unit_has_moved(id, true);
+        w.set_unit_movement(id, MovementPoints::ONE);
+    };
     sim.runtime.changes = Default::default();
     let tomorrow = sim.state.turn() + 1;
     sim.world_mut().set_waypoints(
@@ -1177,15 +1177,15 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             w.set_terrain(next, Terrain::Grassland, true);
         }
         let id = spawn_unit(&mut w, MOHENJO, kind, start, None);
-        w.edit_unit(id, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(id, StandingOrder::MoveTo {
                 destination,
                 allow_attack: false,
-            };
-            u.avoid_capture = civilian;
-            u.has_moved = true;
-            u.movement = MovementPoints::ONE;
-        });
+            });
+            w.set_unit_avoid_capture(id, civilian);
+            w.set_unit_has_moved(id, true);
+            w.set_unit_movement(id, MovementPoints::ONE);
+        };
         sim.runtime.changes = Default::default();
         if cached {
             let turn = sim.state.turn() + 1;
@@ -1231,15 +1231,15 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         w.set_feature(next, Feature::Woods);
         let waiting = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
         let other = spawn_unit(&mut w, MOHENJO, incoming, east, None);
-        w.edit_unit(waiting, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(waiting, StandingOrder::MoveTo {
                 destination,
                 allow_attack: false,
-            };
-            u.avoid_capture = true;
-            u.has_moved = true;
-            u.movement = MovementPoints::ONE;
-        });
+            });
+            w.set_unit_avoid_capture(waiting, true);
+            w.set_unit_has_moved(waiting, true);
+            w.set_unit_movement(waiting, MovementPoints::ONE);
+        };
         sim.runtime.changes = Default::default();
         sim.world_mut().set_waypoints(
             waiting,
@@ -1277,12 +1277,12 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     w.set_feature(marsh, Feature::Marsh);
     let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
     let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, marsh, None);
-    w.edit_unit(first, |u| {
-        u.movement = MovementPoints::ONE;
-        u.has_moved = true;
-        u.standing_order = StandingOrder::Skip;
-    });
-    w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
+    {
+        w.set_unit_movement(first, MovementPoints::ONE);
+        w.set_unit_has_moved(first, true);
+        w.set_unit_standing_order(first, StandingOrder::Skip);
+    };
+    w.set_unit_standing_order(second, StandingOrder::Skip);
     let full = sim.state.units().get(second).unwrap().movement;
     assert!(
         leg(
@@ -1312,16 +1312,16 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
     let second = spawn_unit(&mut w, ROME, UnitKind::Settler, hill, None);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, hill, None);
     w.link_escort(second, guard);
-    w.edit_unit(guard, |u| {
-        u.movement = MovementPoints::ZERO;
-        u.standing_order = StandingOrder::Fortify;
-    });
-    w.edit_unit(second, |u| {
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_movement(guard, MovementPoints::ZERO);
+        w.set_unit_standing_order(guard, StandingOrder::Fortify);
+    };
+    {
+        w.set_unit_standing_order(second, StandingOrder::MoveTo {
             destination: shift(start, 2),
             allow_attack: false,
-        }
-    });
+        })
+    };
     let balance = sim.state.units().get(second).unwrap().movement;
     assert!(crate::movement::prepare_swap(sim.world(), ROME, first, second).is_err());
     assert_eq!(
@@ -1360,13 +1360,13 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             w.set_route(blocked, RouteTier::None);
             w.set_terrain(blocked, Terrain::Grassland, true);
         }
-        w.edit_unit(id, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(id, StandingOrder::MoveTo {
                 destination,
                 allow_attack: false,
-            };
-            u.has_moved = true;
-        });
+            });
+            w.set_unit_has_moved(id, true);
+        };
         sim.runtime.changes = Default::default();
         let turn = sim.state.turn();
         sim.world_mut().set_waypoints(
@@ -1396,14 +1396,14 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     let (stop, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
     let unit = spawn_unit(&mut w, ROME, UnitKind::Missionary, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ONE;
-        u.has_moved = true;
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_has_moved(unit, true);
+        w.set_unit_standing_order(unit, StandingOrder::MoveTo {
             destination,
             allow_attack: false,
-        };
-    });
+        });
+    };
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
     let advance = |s: &mut Simulator, order| {
@@ -1508,15 +1508,15 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     w.set_feature(destination, Feature::Rainforest);
     spawn_unit(&mut w, MOHENJO, UnitKind::Settler, stack, None);
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
-    w.edit_unit(builder, |u| {
-        u.standing_order = StandingOrder::MoveTo {
+    {
+        w.set_unit_standing_order(builder, StandingOrder::MoveTo {
             destination,
             allow_attack: false,
-        };
-        u.avoid_capture = true;
-        u.has_moved = true;
-        u.movement = MovementPoints::ONE;
-    });
+        });
+        w.set_unit_avoid_capture(builder, true);
+        w.set_unit_has_moved(builder, true);
+        w.set_unit_movement(builder, MovementPoints::ONE);
+    };
     sim.runtime.changes = Default::default();
     let tomorrow = sim.state.turn() + 1;
     sim.world_mut().set_waypoints(

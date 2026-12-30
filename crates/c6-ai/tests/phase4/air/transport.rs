@@ -50,10 +50,10 @@ fn explicit_airport_center_and_picker_differ_and_every_passenger_finishes() {
         let guard = spawn(w, A, UnitKind::Horseman, 2);
         let builder = spawn(w, A, UnitKind::Builder, 2);
         w.link_escort(guard, builder);
-        w.edit_unit(builder, |u| {
-            u.movement = MovementPoints::from_whole(1);
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(builder, MovementPoints::from_whole(1));
+            w.set_unit_has_moved(builder, true);
+        };
         (guard, builder)
     });
     assert!(c6_sim::movement::airlift::Flight::Airlift.can_land(sim.world(), A, builder, plot(13)));
@@ -130,7 +130,7 @@ fn paradrop_rechecks_full_movement_control_visibility_and_friendly_range() {
                 spawn(w, A, UnitKind::Warrior, 12);
             }
             if case == 2 {
-                w.edit_unit(unit, |u| u.movement = MovementPoints::from_whole(2));
+                w.set_unit_movement(unit, MovementPoints::from_whole(2));
             }
             if case == 3 {
                 w.set_war(A, B, true);
@@ -191,10 +191,10 @@ fn bypass_hits_support_not_the_escort_without_a_damage_draw_and_ends_movement() 
             found(w, B, 21);
             w.set_war(A, B, true);
             let attacker = spawn(w, A, spec_ops(), 6);
-            w.edit_unit(attacker, |u| u.attacks_remaining = 2);
+            w.set_unit_attacks_remaining(attacker, 2);
             let guard = spawn(w, B, UnitKind::Warrior, 8);
             let ram = spawn(w, B, UnitKind::BatteringRam, 8);
-            w.edit_unit(ram, |u| u.hp = hp);
+            w.set_unit_hp(ram, hp);
             w.link_escort(guard, ram);
             (attacker, guard, ram)
         });
@@ -257,7 +257,7 @@ fn no_priority_attack_on_regular_civilian_combat_unit_district_or_unseen_site() 
                 if case == 4 { 4 } else { 6 },
             );
             if case == 5 {
-                w.edit_unit(id, |u| u.attacks_remaining = 0);
+                w.set_unit_attacks_remaining(id, 0);
             }
             id
         });
@@ -329,15 +329,15 @@ fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
         let recon = spawn(w, A, spec_ops(), 3);
         spawn(w, A, UnitKind::Scout, 7);
         for id in [guard, builder, recon] {
-            w.edit_unit(id, |u| {
-                u.hp = 55;
+            {
+                w.set_unit_hp(id, 55);
                 if id == builder {
-                    u.movement = MovementPoints::ONE;
-                    u.has_moved = true;
-                    u.acted_this_turn = true;
-                    u.eligible_to_heal = false;
+                    w.set_unit_movement(id, MovementPoints::ONE);
+                    w.set_unit_has_moved(id, true);
+                    w.set_unit_acted(id, true);
+                    w.set_unit_eligible_to_heal(id, false);
                 }
-            });
+            };
         }
         (guard, builder, recon)
     });

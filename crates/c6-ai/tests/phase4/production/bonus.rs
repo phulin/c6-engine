@@ -249,7 +249,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
         w.set_terrain(q, Terrain::Coast, false);
         w.set_resource(q, ResourceKind::Oil);
         let builder = spawn(w, A, UnitKind::Builder, 1);
-        w.edit_unit(builder, |u| u.embarked = true);
+        w.set_unit_embarked(builder, true);
         let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
         {
             w.grant_tech(A, r.resource(ResourceKind::Oil).reveal_tech.unwrap())

@@ -60,7 +60,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
         let carrier = spawn_at(w, B, UnitKind::AircraftCarrier, deck);
         let ace = plane(w, B, UnitKind::Fighter, Base::Carrier(carrier));
         w.patrol(ace, Some(reef));
-        w.edit_unit(ace, |u| u.hp = 1);
+        w.set_unit_hp(ace, 1);
         let bomber = plane(w, A, UnitKind::Bomber, Base::Center(city));
         (city, reef, ship, ace, bomber)
     });
@@ -127,13 +127,13 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
             if transport {
                 let drone = spawn_at(w, B, kind("drone"), reef);
                 w.link_escort(target, drone);
-                w.edit_unit(drone, |u| u.embarked = true);
-                w.edit_unit(target, |u| {
-                    u.embarked = true;
-                    u.formation = MilitaryFormation::Corps;
-                    u.fuel_penalty = 5;
-                    u.hp = 50;
-                });
+                w.set_unit_embarked(drone, true);
+                {
+                    w.set_unit_embarked(target, true);
+                    w.set_unit_formation(target, MilitaryFormation::Corps);
+                    w.set_unit_fuel_penalty(target, 5);
+                    w.set_unit_hp(target, 50);
+                };
             }
             (city, reef, target)
         });

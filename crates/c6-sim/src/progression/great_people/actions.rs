@@ -266,7 +266,7 @@ impl Activation {
                 // An engineer who finishes a wonder with the last activation
                 // is already expended before the wonder's modifiers take effect.
                 let expended = w.state().units().get(unit).unwrap().charges == 1;
-                w.edit_unit(unit, |u| u.charges -= 1);
+                w.spend_unit_charge(unit);
                 // ScaleByGameSpeed applies to each modifier argument before effect-specific counts.
                 let speed = w.state().game_speed();
                 for &effect in action.effects {
@@ -501,7 +501,7 @@ impl Activation {
                         TrainingAbility(ability) => {
                             let id = target.unwrap();
                             if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
-                                w.edit_unit_grants(id, |g| g.training.insert(ability));
+                                w.add_unit_training(id, ability);
                             }
                         }
                         Spawn(kind, promote) => {

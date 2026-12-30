@@ -179,7 +179,7 @@ impl Dispatch<'_> {
                     let u = w.state().units().get(unit).unwrap();
                     let plot = u.plot;
                     if u.standing_order == StandingOrder::Fortify && !u.has_pending_operation() {
-                        w.edit_unit(unit, |u| u.standing_order = StandingOrder::Sentry);
+                        w.set_unit_standing_order(unit, StandingOrder::Sentry);
                     }
                     w.move_formation(unit, plot);
                     movement::placement::finish_placement(w, unit);
@@ -220,7 +220,7 @@ impl Dispatch<'_> {
                     StandingOrder::HeldMoveToUnit { target: target }
                 };
                 return self.edit(|w| {
-                    w.edit_unit(unit, |u| u.standing_order = order);
+                    w.set_unit_standing_order(unit, order);
                 });
             }
             MovementOrder::AttackMove { unit, destination }
@@ -283,9 +283,9 @@ impl Dispatch<'_> {
                         .contains(destination.index());
                 return self.apply(|sim| {
                     let mut world = sim.world_mut();
-                    world.edit_unit(unit, |u| {
-                        u.avoid_capture = projection.is_some_and(MovementPolicy::avoids_capture);
-                        u.standing_order = if u.movement.is_zero() {
+                    {
+                        world.set_unit_avoid_capture(unit, projection.is_some_and(MovementPolicy::avoids_capture));
+                        world.set_unit_standing_order(unit, if world.unit(unit).movement.is_zero() {
                             StandingOrder::HeldMoveTo {
                                 destination,
                                 allow_attack,
@@ -295,8 +295,8 @@ impl Dispatch<'_> {
                                 destination,
                                 allow_attack,
                             }
-                        };
-                    });
+                        });
+                    };
                     world.set_waypoints(unit, steps);
                     sim.advance_unit_move_to(actor, unit, false, projection);
                 });
@@ -322,13 +322,12 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 return self.apply(|sim| {
-                    sim.world_mut().edit_unit(unit, |u| {
-                        u.standing_order = if u.movement.is_zero() {
-                            StandingOrder::HeldExplore
-                        } else {
-                            StandingOrder::AutomateExploration
-                        };
-                    });
+                    let order = if sim.state().units().get(unit).unwrap().movement.is_zero() {
+                        StandingOrder::HeldExplore
+                    } else {
+                        StandingOrder::AutomateExploration
+                    };
+                    sim.world_mut().set_unit_standing_order(unit, order);
                     sim.advance_exploration(actor, unit);
                 });
             }
@@ -337,8 +336,7 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w| {
-                    let r = w.rules();
-                    w.edit_unit(unit, |u| movement::orders::alert(r, u));
+                    w.set_unit_alert(unit);
                 });
             }
             MovementOrder::FortifyUnit { unit } => {
@@ -354,10 +352,10 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w| {
-                    w.edit_unit(unit, |u| {
-                        u.standing_order = StandingOrder::Skip;
+                    {
+                        w.set_unit_standing_order(unit, StandingOrder::Skip);
                         // Waiting preserves whether this unit already acted.
-                    });
+                    };
                 });
             }
             MovementOrder::Sleep { unit } => {
@@ -365,7 +363,7 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w| {
-                    w.edit_unit(unit, |u| u.standing_order = StandingOrder::Sleep);
+                    w.set_unit_standing_order(unit, StandingOrder::Sleep);
                 });
             }
             MovementOrder::RestRepair { unit } => {
@@ -373,7 +371,7 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 return self.edit(|w| {
-                    w.edit_unit(unit, movement::orders::rest_repair);
+                    w.rest_repair_unit(unit);
                 });
             }
             MovementOrder::FortifyUntilHealed { unit } => {
@@ -426,7 +424,7 @@ impl Dispatch<'_> {
                     movement::orders::clear(&mut world, id, true);
                 }
             } else {
-                world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+                world.set_unit_standing_order(step.unit, StandingOrder::None);
             }
             movement::resolve_step(&mut world, step, !flight);
             if ordinary {

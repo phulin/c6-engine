@@ -48,7 +48,7 @@ pub(crate) fn heal(w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
     let healer = w.state().units().get(id).unwrap();
     let amount = w.rules().unit(healer.kind).religious_heal;
     for t in targets {
-        w.edit_unit(t, |u| u.change_damage(-amount));
+        w.heal_unit(t, amount);
     }
     super::spend_charges(w, id, 1);
 }

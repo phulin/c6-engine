@@ -38,7 +38,7 @@ fn enforced_borders_move_a_peaceful_formation_but_leave_other_layers_and_bellige
                 let builder = spawn(w, B, UnitKind::Builder, 4);
                 w.link_escort(guard, builder);
                 for id in [guard, builder] {
-                    w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+                    w.set_unit_standing_order(id, StandingOrder::Sleep);
                 }
                 (city, guard, builder, spawn(w, B, UnitKind::Missionary, 4))
             });
@@ -80,7 +80,7 @@ fn isolated_ship_survives_failed_expulsion_without_losing_orders() {
         let city = frontier(w);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let ship = spawn(w, B, UnitKind::Galley, 4);
-        w.edit_unit(ship, |u| u.standing_order = StandingOrder::Sleep);
+        w.set_unit_standing_order(ship, StandingOrder::Sleep);
         (city, ship)
     });
     buy(&mut sim, city);
@@ -105,7 +105,7 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
             }
         }
         let guard = spawn(w, B, UnitKind::Warrior, 4);
-        w.edit_unit(guard, |u| u.embarked = true);
+        w.set_unit_embarked(guard, true);
         let ship = spawn(w, B, UnitKind::Galley, 4);
         w.link_escort(guard, ship);
         (city, guard, ship)

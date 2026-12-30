@@ -87,8 +87,8 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
             } else {
                 first
             };
-            w.edit_unit(first, |u| u.standing_order = StandingOrder::Skip);
-            w.edit_unit(second, |u| u.standing_order = StandingOrder::Fortify);
+            w.set_unit_standing_order(first, StandingOrder::Skip);
+            w.set_unit_standing_order(second, StandingOrder::Fortify);
             (first, second)
         });
         let mut restored = restore(&s);

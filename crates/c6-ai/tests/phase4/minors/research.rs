@@ -84,8 +84,7 @@ fn observer_ages_each_type_once_per_activation_and_keeps_an_empty_location() {
     npc_order(&sim, &mut ai);
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    s.world_mut(&mut context)
-        .edit_unit(unit, |u| u.kind = UnitKind::Swordsman);
+    s.world_mut(&mut context).replace_unit_kind(unit, UnitKind::Swordsman);
     for i in 1..=23 {
         let mut w = s.world_mut(&mut context);
         w.set_turn(1 + 3 * i);
@@ -183,7 +182,7 @@ fn deactivation_observes_a_new_unit_without_aging_the_opening_report() {
         found(w, C, 10);
         w.set_active_player(C);
         let guard = spawn(w, C, UnitKind::Archer, 10);
-        w.edit_unit(guard, |u| u.hp = 90);
+        w.set_unit_hp(guard, 90);
         spawn(w, A, UnitKind::Warrior, 9)
     });
     let mut ai = NpcDriver::new();

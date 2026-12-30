@@ -193,15 +193,15 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
             let friend = spawn(w, B, UnitKind::Apostle, 6);
-            w.edit_unit(attacker, |u| {
-                u.religion = Some(first);
-                u.promotions.insert(debater.index());
-            });
-            w.edit_unit(defender, |u| {
-                u.religion = Some(second);
-                u.hp = 5;
-            });
-            w.edit_unit(friend, |u| u.religion = Some(first));
+            {
+                w.set_unit_religion(attacker, Some(first));
+                w.grant_unit_promotion(attacker, debater.index());
+            };
+            {
+                w.set_unit_religion(defender, Some(second));
+                w.set_unit_hp(defender, 5);
+            };
+            w.set_unit_religion(friend, Some(first));
             (attacker, defender, near, far, first, second)
         });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -341,7 +341,7 @@ fn initiation_rites_apply_on_direct_and_queued_camp_entry() {
             w.claim_pantheon(A, belief("initiation_rites"));
             w.place_camp(plot(6), 1);
             let unit = spawn(w, A, UnitKind::Warrior, 5);
-            w.edit_unit(unit, |u| u.hp = 27);
+            w.set_unit_hp(unit, 27);
             unit
         });
         let faith = sim.state().players().get(A).unwrap().faith;
@@ -387,7 +387,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
             let first = spawn(w, A, UnitKind::Missionary, 20);
             let second = spawn(w, A, UnitKind::Missionary, 18);
             for unit in [first, second] {
-                w.edit_unit(unit, |u| u.religion = Some(religion));
+                w.set_unit_religion(unit, Some(religion));
             }
             (first, second, minor)
         },
@@ -449,18 +449,18 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         let second = religion(w, B, capital, belief("pilgrimage"), belief("reliquaries"));
         let attacker = spawn(w, A, UnitKind::Apostle, 7);
         let defender = spawn(w, B, UnitKind::Apostle, 8);
-        w.edit_unit(attacker, |u| u.religion = Some(first));
+        w.set_unit_religion(attacker, Some(first));
         let martyr = r
             .promotions
             .iter()
             .find(|p| p.key == "martyr")
             .unwrap()
             .kind;
-        w.edit_unit(defender, |u| {
-            u.religion = Some(second);
-            u.hp = 1;
-            u.promotions.insert(martyr.index());
-        });
+        {
+            w.set_unit_religion(defender, Some(second));
+            w.set_unit_hp(defender, 1);
+            w.grant_unit_promotion(defender, martyr.index());
+        };
         w.add_city_building(capital, BuildingKind::Temple);
         (attacker, defender, capital)
     });

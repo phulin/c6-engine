@@ -54,7 +54,7 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
         w.edit_religion(other, |r| r.enhancer = Some(belief("holy_order")));
         w.set_active_player(B);
         let u = spawn(w, B, UnitKind::Apostle, 17);
-        w.edit_unit(u, |u| u.religion = Some(other));
+        w.set_unit_religion(u, Some(other));
         u
     });
     sim.execute(
@@ -82,7 +82,7 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
         // religion at peace, then returns to its original faith.
         w.edit_city(target, |c| c.add_religion_pressure(faith, 190));
         let unit = spawn(w, C, UnitKind::Missionary, 11);
-        w.edit_unit(unit, |u| u.religion = Some(faith));
+        w.set_unit_religion(unit, Some(faith));
         religion::apply_spread_religion(w, unit, target, faith);
         assert_eq!([score(w, A), score(w, C)], [6, 0]);
         w.edit_city(target, |c| c.add_religion_pressure(rival, 400));

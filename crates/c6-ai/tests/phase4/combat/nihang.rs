@@ -193,9 +193,9 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
         cities(w);
         let unit = spawn(w, A, kind(), 7);
         spawn(w, B, UnitKind::Warrior, 8);
-        w.edit_unit(unit, |u| {
-            u.xp = 15;
-        });
+        {
+            w.set_unit_xp(unit, 15);
+        };
         unit
     });
     let flanked = promotion("nihang_flanked_bonus");
@@ -208,17 +208,17 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(id, |u| {
+    {
         for p in [
             flanked,
             promotion("nihang_movement_bonus"),
             promotion("nihang_no_wounded_penalty"),
             promotion("nihang_suzerain_combat_bonus"),
         ] {
-            u.promotions.insert(p.index());
+            w.grant_unit_promotion(id, p.index());
         }
-        u.hp = 20;
-    });
+        w.set_unit_hp(id, 20);
+    };
     assert_eq!(
         c6_sim::movement::max_movement(r, w.state(), id),
         MovementPoints::from_whole(3)
@@ -243,11 +243,10 @@ fn victory_faith_uses_half_of_defeated_base_strength_rounded_down() {
         cities(w);
         let unit = spawn(w, A, kind(), 7);
         let victim = spawn(w, B, UnitKind::Spearman, 8);
-        w.edit_unit(victim, |u| u.hp = 1);
-        w.edit_unit(unit, |u| {
-            u.promotions
-                .insert(promotion("nihang_faith_for_victories").index());
-        });
+        w.set_unit_hp(victim, 1);
+        {
+            w.grant_unit_promotion(unit, promotion("nihang_faith_for_victories").index());
+        };
         unit
     });
     attack(&mut sim, id, 8);

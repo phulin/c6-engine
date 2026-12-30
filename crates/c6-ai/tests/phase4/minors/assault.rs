@@ -69,7 +69,7 @@ fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_si
                 spawn(w, C, UnitKind::Warrior, 9);
             }
             let attacker = spawn(w, C, UnitKind::Catapult, 10);
-            w.edit_unit(attacker, |u| u.hp = 1);
+            w.set_unit_hp(attacker, 1);
             (city, attacker)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -187,7 +187,7 @@ fn river_or_water_breaks_exposed_flank_coverage() {
                 w.set_river(plot(9), Direction::NorthWest);
             }
             let attacker = spawn(w, C, UnitKind::Catapult, 10);
-            w.edit_unit(attacker, |u| u.hp = 1);
+            w.set_unit_hp(attacker, 1);
             (city, attacker)
         });
         let mut ai = assault(&mut sim, city, vec![attacker]);

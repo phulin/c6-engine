@@ -115,7 +115,7 @@ fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let land = spawn(w, A, UnitKind::Warrior, 6);
-        w.edit_unit(land, |u| u.embarked = true);
+        w.set_unit_embarked(land, true);
         (
             spawn(w, A, UnitKind::Galley, 5),
             land,
@@ -156,10 +156,10 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
             spawn(w, A, UnitKind::Settler, 1);
             spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, UnitKind::Warrior, 5);
-            w.edit_unit(id, |u| {
-                u.fortified_turns = 2;
-                u.standing_order = prior;
-            });
+            {
+                w.set_unit_fortified_turns(id, 2);
+                w.set_unit_standing_order(id, prior);
+            };
             (id, spawn(w, B, UnitKind::Archer, 7))
         });
         game.execute(

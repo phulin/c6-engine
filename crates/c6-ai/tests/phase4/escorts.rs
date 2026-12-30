@@ -144,8 +144,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         u.movement
     });
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(soldier, |u| u.xp = 15);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(soldier, 15);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
@@ -166,7 +165,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(soldier, |u| u.movement = u.movement_start);
+    w.set_unit_movement(soldier, w.unit(soldier).movement_start);
     {
         w.edit_player(A, |p| {
             p.set_gold(50000);
@@ -246,7 +245,7 @@ fn landing() -> (Simulator, [UnitId; 4]) {
         ]
         .map(|k| spawn(w, A, k, 3));
         for &id in &members[1..] {
-            w.edit_unit(id, |u| u.embarked = true);
+            w.set_unit_embarked(id, true);
             w.link_escort(members[0], id);
         }
         members
@@ -316,10 +315,10 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
         if blocked {
             spawn(&mut w, A, UnitKind::Builder, 4);
         } else {
-            w.edit_unit(members[2], |u| {
-                u.movement = MovementPoints::ONE;
-                u.has_moved = true;
-            });
+            {
+                w.set_unit_movement(members[2], MovementPoints::ONE);
+                w.set_unit_has_moved(members[2], true);
+            };
         }
         let mut game = Simulator::from_snapshot(state.clone());
         for id in members {
@@ -416,12 +415,12 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
             );
             w.link_escort(charge, guard);
             let captive = spawn(w, B, UnitKind::Builder, 8);
-            w.edit_unit(captive, |u| {
-                u.hp = 66;
-                u.charges = 1;
-                u.xp = 17;
-            });
-            w.edit_unit_grants(captive, |g| g.experience_percent = 50);
+            {
+                w.set_unit_hp(captive, 66);
+                w.set_unit_charges(captive, 1);
+                w.set_unit_xp(captive, 17);
+            };
+            w.set_unit_experience_percent(captive, 50);
             (guard, charge, captive)
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -478,7 +477,7 @@ fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() 
                 let charge = spawn(w, A, UnitKind::BatteringRam, 7);
                 w.link_escort(charge, guard);
                 let target = spawn(w, B, UnitKind::Warrior, 8);
-                w.edit_unit(target, |u| u.hp = 1);
+                w.set_unit_hp(target, 1);
                 w.add_levy(c6_sim::state::diplomacy::Levy {
                     counter_active: true,
                     city_state: C,
@@ -517,7 +516,7 @@ fn a_solo_melee_victor_can_capture_a_second_occupant_but_civilians_do_not_spend_
             w.set_war(A, B, true);
             if defended {
                 let target = spawn(w, B, UnitKind::Warrior, 8);
-                w.edit_unit(target, |u| u.hp = 1);
+                w.set_unit_hp(target, 1);
             }
             (
                 spawn(w, A, UnitKind::Warrior, 7),
@@ -552,8 +551,8 @@ fn remaining_attacks_preserve_independent_pools_until_the_last_shot() {
         w.set_war(A, B, true);
         let guard = spawn(w, A, UnitKind::Archer, 7);
         let charge = spawn(w, A, UnitKind::Builder, 7);
-        w.edit_unit(guard, |u| u.attacks_remaining = 2);
-        w.edit_unit(charge, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_attacks_remaining(guard, 2);
+        w.set_unit_movement(charge, MovementPoints::ONE);
         w.link_escort(charge, guard);
         spawn(w, B, UnitKind::Infantry, 9);
         (guard, charge)
@@ -643,14 +642,14 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
             let builder = spawn(w, A, UnitKind::Builder, 4);
             w.set_terrain(plot(5), Terrain::Grassland, true);
             if shares {
-                w.edit_unit(horse, |u| {
-                    u.promotions.insert(promotion.index());
-                });
+                {
+                    w.grant_unit_promotion(horse, promotion.index());
+                };
             }
             if alpine {
-                w.edit_unit_grants(horse, |g| {
-                    g.training.insert(Training::Alpine);
-                });
+                {
+                    w.add_unit_training(horse, Training::Alpine);
+                };
             }
             (horse, builder)
         });
@@ -701,9 +700,9 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
             w.set_terrain(plot(5), Terrain::Coast, false);
             w.set_cliff(plot(4), c6_core::Direction::East);
             if promoted {
-                w.edit_unit(id, |u| {
-                    u.promotions.insert(commando.index());
-                });
+                {
+                    w.grant_unit_promotion(id, commando.index());
+                };
             }
             id
         });
@@ -720,13 +719,13 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
 fn promotion_requires_no_queued_movement_operation() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         let id = spawn(w, A, UnitKind::Warrior, 4);
-        w.edit_unit(id, |u| {
-            u.xp = 15;
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_xp(id, 15);
+            w.set_unit_standing_order(id, StandingOrder::MoveTo {
                 destination: plot(11),
                 allow_attack: false,
-            };
-        });
+            });
+        };
         id
     });
     assert!(
@@ -777,11 +776,11 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
     };
     assert!(probe.execute(A, order()).is_err());
     for id in w.state().escort_group(ship).members() {
-        w.edit_unit(id, |u| {
-            u.has_moved = true;
-            u.movement = MovementPoints::from_whole(3);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_has_moved(id, true);
+            w.set_unit_movement(id, MovementPoints::from_whole(3));
+            w.set_unit_movement_start(id, w.unit(id).movement);
+        };
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, order()).unwrap();

@@ -221,7 +221,7 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
             w.set_open_borders(B, A, true);
             w.set_resource(plot(13), ResourceKind::Fish);
             let ship = spawn(w, A, unique(Leader::Joao), 14);
-            w.edit_unit(ship, |u| u.charges = charges);
+            w.set_unit_charges(ship, charges);
             (origin, dest, trader, ship)
         });
         assert!(trade::allowed(&sim, trader, dest));

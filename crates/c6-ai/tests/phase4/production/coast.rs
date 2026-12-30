@@ -243,10 +243,10 @@ fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_lay
         let builder = spawn(w, A, UnitKind::Builder, 3);
         w.link_escort(escort, builder);
         for id in [escort, builder] {
-            w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+            w.set_unit_standing_order(id, StandingOrder::Sleep);
         }
         let trader = spawn(w, A, UnitKind::Trader, 3);
-        w.edit_unit(trader, |u| u.standing_order = StandingOrder::Sleep);
+        w.set_unit_standing_order(trader, StandingOrder::Sleep);
         (escort, builder, trader)
     });
     round(&mut sim, 4);
@@ -372,7 +372,7 @@ fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
         );
         w.set_lowland(plot(3), Lowland::OneMeter);
         let id = spawn(w, A, UnitKind::Galley, 3);
-        w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+        w.set_unit_standing_order(id, StandingOrder::Sleep);
         id
     });
     round(&mut sim, 4);

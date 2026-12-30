@@ -344,7 +344,7 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         [6, 11, 16].map(|x| {
             found(w, A, x);
             let u = spawn(w, B, UnitKind::Missionary, x - 1);
-            w.edit_unit(u, |u| u.religion = Some(foreign));
+            w.set_unit_religion(u, Some(foreign));
             u
         })
     });

@@ -249,7 +249,7 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
     // have to detour. MoveTo places the unit directly on the old path.
     let mut restored = checkpoint(w.state()).snapshot();
     let mut w = restored.world_mut(&mut context);
-    w.edit_unit(out, |u| u.movement = u.movement_start);
+    w.set_unit_movement(out, w.unit(out).movement_start);
     let mut sim = checkpoint(w.state());
     send(&mut sim, out, colony);
     let s = sim.state();

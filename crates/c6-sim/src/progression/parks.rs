@@ -281,7 +281,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, par
         crate::movement::change_escort(world, unit, None);
         world.delay_unit_death(unit);
     } else {
-        world.edit_unit(unit, |u| u.charges -= 1);
+        world.spend_unit_charge(unit);
         crate::movement::finish_unit_moves(world, unit);
     }
 }

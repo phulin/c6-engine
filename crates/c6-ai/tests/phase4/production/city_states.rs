@@ -18,7 +18,7 @@ fn military_gate_rechecks_current_combat_headcount_and_city_owner() {
         let foreign = found(w, B, 16);
         let free = found(w, C, 21);
         let first = spawn(w, A, UnitKind::Warrior, 3);
-        w.edit_unit(first, |u| u.formation = MilitaryFormation::Army);
+        w.set_unit_formation(first, MilitaryFormation::Army);
         for x in 4..12 {
             spawn(w, A, UnitKind::Warrior, x);
         }

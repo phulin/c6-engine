@@ -5,7 +5,7 @@ use c6_sim::state::air::Base;
 
 fn hurt(w: &mut WorldMut<'_>, kind: UnitKind, x: u32) -> UnitId {
     let id = spawn(w, A, kind, x);
-    w.edit_unit(id, |u| u.hp = 70);
+    w.set_unit_hp(id, 70);
     id
 }
 
@@ -74,11 +74,11 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
         let unit = hurt(w, UnitKind::Builder, 8);
         let guard = hurt(w, UnitKind::Warrior, 8);
         w.link_escort(guard, unit);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-            u.eligible_to_heal = false;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ZERO);
+            w.set_unit_acted(unit, true);
+            w.set_unit_eligible_to_heal(unit, false);
+        };
         (unit, guard)
     });
     assert!(!c6_sim::movement::orders::can_rest_repair(
@@ -123,7 +123,7 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
         let home = hurt(w, UnitKind::Warrior, 3);
         let away = hurt(w, UnitKind::Warrior, 5);
         for unit in [home, away] {
-            w.edit_unit(unit, |u| u.embarked = true);
+            w.set_unit_embarked(unit, true);
         }
         let ship = hurt(w, UnitKind::Galley, 7);
         let supplied = hurt(w, UnitKind::Galley, 8);
@@ -133,9 +133,9 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
             .find(|p| p.key == "auxiliary_ships")
             .unwrap()
             .kind;
-        w.edit_unit(supplied, |u| {
-            u.promotions.insert(promotion.index());
-        });
+        {
+            w.grant_unit_promotion(supplied, promotion.index());
+        };
         let great = hurt(w, r.units.iter().find(|d| d.great_person).unwrap().kind, 12);
         [
             (religious, true, 85),

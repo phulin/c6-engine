@@ -210,7 +210,7 @@ fn unpaired_bomber_can_deliver_to_revealed_fog_and_faces_the_hidden_patrol() {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 7, 10);
         let bomber = spawn_at(w, A, UnitKind::Bomber, from);
-        w.edit_unit(bomber, |u| u.hp = 50);
+        w.set_unit_hp(bomber, 50);
         let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
         w.edit_arsenal(A, |a| a.weapons = [1, 0]);
@@ -255,7 +255,7 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
         let (deck, target, hidden) = fleet::offshore(w.state(), rome);
         let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
         let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(carrier));
-        w.edit_unit(bomber, |u| u.hp = 42);
+        w.set_unit_hp(bomber, 42);
         let battleship = r.units.iter().find(|d| d.key == "battleship").unwrap().kind;
         let battery = spawn_at(w, B, battleship, hidden);
         let site = strip_site(w.state(), target, 3, 8);
@@ -301,7 +301,7 @@ fn destroying_the_screen_changes_the_next_bombers_target_and_forces_a_landing() 
         let base = strip(w, B, target);
         let parked = plane(w, B, UnitKind::Fighter, base);
         let screen = spawn_at(w, B, UnitKind::Infantry, target);
-        w.edit_unit(screen, |u| u.hp = 1);
+        w.set_unit_hp(screen, 1);
         let staging = strip_site(w.state(), target, 3, 4);
         let rear = strip(w, A, staging);
         let [first, second] = std::array::from_fn(|_| plane(w, A, UnitKind::Bomber, rear));
@@ -394,11 +394,11 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
         let carrier = spawn_at(w, A, UnitKind::AircraftCarrier, deck);
         let fighter = plane(w, A, UnitKind::Fighter, Base::Carrier(carrier));
         promote(w, fighter, "interceptor");
-        w.edit_unit(fighter, |u| {
-            u.hp = 10;
-            u.level = 2;
-            u.xp = u.xp_for_next_level();
-        });
+        {
+            w.set_unit_hp(fighter, 10);
+            w.set_unit_level(fighter, 2);
+            w.set_unit_xp(fighter, w.unit(fighter).xp_for_next_level());
+        };
         (fighter, sector)
     });
     issue(
@@ -464,15 +464,15 @@ fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
         for key in ["dogfighting", "interceptor", "ground_crews"] {
             promote(w, old, key);
         }
-        w.edit_unit(old, |u| {
-            u.level = 3;
-            u.xp = 150;
-            u.hp = 37;
-        });
-        w.edit_unit_grants(old, |g| {
-            g.training.insert(Training::Hangar);
-            g.training.insert(Training::Airport);
-        });
+        {
+            w.set_unit_level(old, 3);
+            w.set_unit_xp(old, 150);
+            w.set_unit_hp(old, 37);
+        };
+        {
+            w.add_unit_training(old, Training::Hangar);
+            w.add_unit_training(old, Training::Airport);
+        };
         (old, home, plot)
     });
     issue(
@@ -546,11 +546,11 @@ fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
         ] {
             promote(w, unit, key);
         }
-        w.edit_unit(unit, |u| {
-            u.hp = 30;
-            u.level = 4;
-            u.xp = 150;
-        });
+        {
+            w.set_unit_hp(unit, 30);
+            w.set_unit_level(unit, 4);
+            w.set_unit_xp(unit, 150);
+        };
         (unit, target)
     });
     let v = view(&sim);
@@ -590,7 +590,7 @@ fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
         let from = strip_site(w.state(), target, 4, 6);
         let base = strip(w, A, from);
         let bomber = plane(w, A, UnitKind::Bomber, base);
-        w.edit_unit(bomber, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(bomber, MovementPoints::ZERO);
         let scout = w
             .state()
             .board()
@@ -639,7 +639,7 @@ fn held_strike_drops_if_another_launcher_has_spent_the_only_device() {
         let base = strip(w, A, from);
         let unit = plane(w, A, UnitKind::Bomber, base);
         let second = plane(w, A, UnitKind::Bomber, base);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
         nuclear::arm(w, target);
         w.edit_arsenal(A, |a| a.weapons = [1, 0]);
         (unit, second, target)

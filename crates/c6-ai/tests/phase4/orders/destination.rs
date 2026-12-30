@@ -100,8 +100,8 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
             let b = crate::layers::religion(w, B, away);
             let unit = spawn(w, A, UnitKind::Apostle, 5);
             let enemy = spawn(w, B, UnitKind::Apostle, 7);
-            w.edit_unit(unit, |u| u.religion = Some(a));
-            w.edit_unit(enemy, |u| u.religion = Some(if same { a } else { b }));
+            w.set_unit_religion(unit, Some(a));
+            w.set_unit_religion(enemy, Some(if same { a } else { b }));
             (unit, enemy)
         });
         let v = view(&sim);
@@ -139,9 +139,9 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
             if escort {
                 let other = spawn(w, A, UnitKind::Builder, 5);
                 w.link_escort(unit, other);
-                w.edit_unit(other, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(other, MovementPoints::ZERO);
             }
-            w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(unit, MovementPoints::ZERO);
             spawn(w, A, UnitKind::Scout, 10);
             spawn(w, B, UnitKind::Warrior, 9);
             for kind in [EmergencyKind::Military, EmergencyKind::Nuclear] {

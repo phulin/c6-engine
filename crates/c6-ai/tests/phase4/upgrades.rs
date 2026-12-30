@@ -41,27 +41,25 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 let old = spawn(w, A, UnitKind::Warrior, x);
                 let builder = spawn(w, A, UnitKind::Builder, x);
                 w.link_escort(old, builder);
-                w.edit_unit(old, |u| {
-                    u.hp = 74;
-                    u.xp = 21;
-                    u.level = 1;
-                    u.promotions.insert(
-                        r.promotions
+                {
+                    w.set_unit_hp(old, 74);
+                    w.set_unit_xp(old, 21);
+                    w.set_unit_level(old, 1);
+                    w.grant_unit_promotion(old, r.promotions
                             .iter()
                             .find(|d| d.unit_class == r.unit(UnitKind::Warrior).class)
                             .unwrap()
                             .kind
-                            .index(),
-                    );
-                    u.has_moved = true;
-                    u.acted_this_turn = true;
-                    u.eligible_to_heal = false;
-                    u.movement = MovementPoints::ONE;
-                    u.standing_order = StandingOrder::MoveTo {
+                            .index());
+                    w.set_unit_has_moved(old, true);
+                    w.set_unit_acted(old, true);
+                    w.set_unit_eligible_to_heal(old, false);
+                    w.set_unit_movement(old, MovementPoints::ONE);
+                    w.set_unit_standing_order(old, StandingOrder::MoveTo {
                         destination: plot(5),
                         allow_attack: false,
-                    };
-                });
+                    });
+                };
                 w.set_waypoints(
                     old,
                     vec![Waypoint {
@@ -181,10 +179,10 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
                 player.strategic_stock[ResourceKind::Iron.index()] = 20;
             });
             let unit = spawn(w, A, UnitKind::Warrior, 3);
-            w.edit_unit(unit, |u| {
-                u.standing_order = order;
-                u.fortified_turns = turns;
-            });
+            {
+                w.set_unit_standing_order(unit, order);
+                w.set_unit_fortified_turns(unit, turns);
+            };
             unit
         });
         let bytes = bincode::serialize(game.state()).unwrap();

@@ -54,7 +54,7 @@ fn weapon_ratio_kills_and_formation_strength_feed_both_awards() {
             let a = spawn(w, A, unit, 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
             if damage {
-                w.edit_unit(b, |u| u.hp = 1);
+                w.set_unit_hp(b, 1);
             }
             (a, b)
         });
@@ -68,7 +68,7 @@ fn weapon_ratio_kills_and_formation_strength_feed_both_awards() {
         rivals(w);
         let a = spawn(w, A, UnitKind::Archer, 7);
         let b = spawn(w, B, UnitKind::Warrior, 8);
-        w.edit_unit(b, |u| u.formation = c6_rules::MilitaryFormation::Corps);
+        w.set_unit_formation(b, c6_rules::MilitaryFormation::Corps);
         (a, b)
     });
     shoot(&mut sim, a, AttackMode::Ranged);
@@ -85,7 +85,7 @@ fn kabul_only_changes_offense_and_combines_additively_with_commander_grants() {
                 w.add_envoys(B, C, 3);
             }
             let a = spawn(w, A, UnitKind::Archer, 7);
-            w.edit_unit_grants(a, |g| g.experience_percent = 50);
+            w.set_unit_experience_percent(a, 50);
             (a, spawn(w, B, UnitKind::Warrior, 8))
         });
         shoot(&mut sim, a, AttackMode::Ranged);
@@ -106,11 +106,11 @@ fn combat_caps_at_eight_then_at_promotion_and_never_gives_barbarians_xp() {
             rivals(w);
             patron(w, CityState::Kabul, A);
             let a = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(a, |u| {
-                u.level = level;
-                u.xp = start;
-            });
-            w.edit_unit_grants(a, |g| g.experience_percent = 50);
+            {
+                w.set_unit_level(a, level);
+                w.set_unit_xp(a, start);
+            };
+            w.set_unit_experience_percent(a, 50);
             (a, spawn(w, B, UnitKind::Warrior, 8))
         });
         attack(&mut sim, a, 8);
@@ -131,10 +131,10 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         rivals(w);
         patron(w, CityState::Kabul, A);
         let a = spawn(w, A, UnitKind::Warrior, 7);
-        w.edit_unit(a, |u| {
-            u.level = 1;
-            u.xp = 15;
-        });
+        {
+            w.set_unit_level(a, 1);
+            w.set_unit_xp(a, 15);
+        };
         a
     });
     attack(&mut sim, a, 8);
@@ -148,7 +148,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         });
         rivals(w);
         let target = spawn(w, B, UnitKind::Warrior, 8);
-        w.edit_unit_grants(target, |g| g.experience_percent = 100);
+        w.set_unit_experience_percent(target, 100);
         (city, target)
     });
     sim.execute(
@@ -184,7 +184,7 @@ fn wolin_awards_direct_points_for_military_kills_on_either_side() {
             };
             let a = spawn(w, A, unit, 7);
             let b = spawn(w, B, unit, 8);
-            w.edit_unit(if killer == A { b } else { a }, |u| u.hp = 1);
+            w.set_unit_hp(if killer == A { b } else { a }, 1);
             a
         });
         attack(&mut sim, a, 8);
@@ -230,7 +230,7 @@ fn gilgamesh_shares_with_one_closest_eligible_ally_inside_five_tiles() {
             let a = spawn(w, A, UnitKind::Warrior, 7);
             spawn(w, B, UnitKind::Warrior, 8);
             let locked = spawn(w, C, UnitKind::Warrior, 10);
-            w.edit_unit(locked, |u| u.xp = 15);
+            w.set_unit_xp(locked, 15);
             spawn(w, C, UnitKind::Builder, 11);
             let left = spawn(w, C, UnitKind::Warrior, 8 - range);
             let right = spawn(w, C, UnitKind::Warrior, 8 + range);
@@ -262,9 +262,9 @@ fn training_and_economic_alliance_share_kabul_only_at_level_three() {
             });
             w.set_alliance_points(A, partner, points);
             let a = spawn(w, A, UnitKind::Archer, 7);
-            w.edit_unit_grants(a, |g| {
-                g.training.insert(c6_rules::training::Training::Timur)
-            });
+            {
+                w.add_unit_training(a, c6_rules::training::Training::Timur)
+            };
             spawn(w, B, UnitKind::Warrior, 8);
             a
         });
@@ -297,7 +297,7 @@ fn gilgamesh_receives_unclipped_award_from_ally_but_only_for_ranged_city_attacks
                 },
             });
             let a = spawn(w, A, unit, 7);
-            w.edit_unit(a, |u| u.xp = 14);
+            w.set_unit_xp(a, 14);
             (a, spawn(w, C, UnitKind::Warrior, 12))
         });
         shoot(&mut sim, a, mode);
@@ -319,10 +319,10 @@ fn post_combat_grants_truncate_formation_strength_before_speed_scaling() {
             patron(w, CityState::Wolin, A);
             w.set_leader(A, Some(Leader::Gorgo));
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(b, |u| {
-                u.hp = 1;
-                u.formation = c6_rules::MilitaryFormation::Army;
-            });
+            {
+                w.set_unit_hp(b, 1);
+                w.set_unit_formation(b, c6_rules::MilitaryFormation::Army);
+            };
             spawn(w, A, UnitKind::Musketman, 7)
         });
         attack(&mut sim, a, 8);

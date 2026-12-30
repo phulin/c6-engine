@@ -44,10 +44,10 @@ fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, plots[0], None);
-    w.edit_unit(guard, |u| {
-        u.level = 2;
-        u.hp = 1;
-    });
+    {
+        w.set_unit_level(guard, 2);
+        w.set_unit_hp(guard, 1);
+    };
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plots[0], None);
     w.link_escort(guard, builder);
     let attacker = spawn_unit(&mut w, CHINA, UnitKind::Warrior, home, None);
@@ -194,14 +194,14 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
         .find(|&&id| s.units().get(id).unwrap().kind == UnitKind::Archer)
         .unwrap();
     let mut w = s.world_mut(&mut context);
-    w.edit_unit(archer, |u| u.hp = 51);
+    w.set_unit_hp(archer, 51);
     let other = spawn_unit(&mut w, ROME, UnitKind::Archer, plots[1], None);
     // Place an already activated resting unit beside the fresh upgrade.
     // Only the resting unit heals on the wrap before Stats reads its HP.
-    w.edit_unit(other, |u| {
-        u.hp = 51;
-        u.eligible_to_heal = true;
-    });
+    {
+        w.set_unit_hp(other, 51);
+        w.set_unit_eligible_to_heal(other, true);
+    };
     let water = (0..w.state().board().plot_count())
         .map(|i| PlotId::new(i as u32))
         .find(|&p| w.state().board().is_navigable_water(p))
@@ -246,7 +246,7 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     // Aircraft contribute to power without setting any trained peak.
     let bomber = r.units.iter().find(|d| d.key == "bomber").unwrap();
     let id = spawn_unit(&mut w, ROME, bomber.kind, plots[0], None);
-    w.edit_unit(id, |u| u.hp = 51);
+    w.set_unit_hp(id, 51);
     history::trained(&mut w, id);
     assert_eq!(
         w.state().players().get(ROME).unwrap().air_military_strength,
@@ -271,7 +271,7 @@ fn dead_attacker_takes_precedence_over_city_damage_and_battery_credits_its_owner
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let attacker = spawn_unit(&mut w, CHINA, UnitKind::Warrior, plots[0], None);
-    w.edit_unit(attacker, |u| u.hp = 1);
+    w.set_unit_hp(attacker, 1);
     economy::complete_item(
         &mut w,
         city,
@@ -327,10 +327,10 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
         .unwrap()
         .land_military_strength;
     let corps = spawn_unit(&mut w, ROME, UnitKind::Infantry, plots[0], None);
-    w.edit_unit(corps, |u| {
-        u.formation = MilitaryFormation::Corps;
-        u.hp = 51;
-    });
+    {
+        w.set_unit_formation(corps, MilitaryFormation::Corps);
+        w.set_unit_hp(corps, 51);
+    };
     let water = w
         .state()
         .board()
@@ -339,7 +339,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
         .find(|&p| w.state().board().is_navigable_water(p))
         .unwrap();
     let ship = spawn_unit(&mut w, ROME, UnitKind::Infantry, water, None);
-    w.edit_unit(ship, |u| u.embarked = true);
+    w.set_unit_embarked(ship, true);
     history::snapshot(&mut w, ROME);
     let before = w
         .state()

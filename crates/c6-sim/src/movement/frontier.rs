@@ -356,19 +356,19 @@ mod tests {
                     w.remember_plot(actor, p, m);
                 }
                 for &unit in &units {
-                    w.edit_unit(unit, |u| {
-                        u.kind = if seed % 4 == 0 {
+                    {
+                        w.replace_unit_kind(unit, if seed % 4 == 0 {
                             c6_core::UnitKind::Galley
                         } else {
                             c6_core::UnitKind::Scout
-                        };
+                        });
                         if seed > 12 {
                             // A fractional fresh pool can still enter an
                             // expensive first hex. Test below one quarter too.
-                            u.movement = Mp::from_q8(13 + 71 * (seed as u32 % 7));
-                            u.movement_start = u.movement;
+                            w.set_unit_movement(unit, Mp::from_q8(13 + 71 * (seed as u32 % 7)));
+                            w.set_unit_movement_start(unit, w.unit(unit).movement);
                         }
-                    });
+                    };
                 }
                 let rt = SimRuntime::rebuild(&state);
                 let mut q = SpatialQueries::new(rules, &state, &rt, actor);

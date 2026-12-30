@@ -290,7 +290,7 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
         let target = strip_site(w.state(), c.plot, 4, 8);
         let field = strip_site(w.state(), target, 3, 6);
         let bomber = plane(w, A, UnitKind::Bomber, Base::Center(rome));
-        w.edit_unit(bomber, |u| u.hp = 50);
+        w.set_unit_hp(bomber, 50);
         let base = strip(w, B, field);
         let patrol = plane(w, B, UnitKind::Fighter, base);
         w.patrol(patrol, Some(target));

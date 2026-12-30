@@ -117,7 +117,7 @@ fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_p
                     w.set_war(A, B, true);
                     spawn(w, B, UnitKind::Warrior, 11);
                 }
-                5 => w.edit_unit(id, |u| u.xp = u.xp_for_next_level()),
+                5 => w.set_unit_xp(id, w.unit(id).xp_for_next_level()),
                 _ => {}
             }
             id
@@ -149,13 +149,13 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
                 spawn(w, B, UnitKind::Warrior, 11);
             }
             let id = spawn(w, A, UnitKind::Scout, 10);
-            w.edit_unit(id, |u| {
-                u.standing_order = StandingOrder::AutomateExploration;
-                u.movement = MovementPoints::ZERO;
+            {
+                w.set_unit_standing_order(id, StandingOrder::AutomateExploration);
+                w.set_unit_movement(id, MovementPoints::ZERO);
                 if !hostile {
-                    u.xp = u.xp_for_next_level();
+                    w.set_unit_xp(id, w.unit(id).xp_for_next_level());
                 }
-            });
+            };
             id
         });
         next(&mut sim);

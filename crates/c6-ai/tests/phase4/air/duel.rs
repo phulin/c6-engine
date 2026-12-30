@@ -71,9 +71,9 @@ fn promote(w: &mut WorldMut<'_>, unit: UnitId, key: &str) {
         .iter()
         .position(|p| p.key == key)
         .unwrap();
-    w.edit_unit(unit, |u| {
-        u.promotions.insert(n);
-    });
+    {
+        w.grant_unit_promotion(unit, n);
+    };
 }
 fn view(sim: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, A).unwrap()

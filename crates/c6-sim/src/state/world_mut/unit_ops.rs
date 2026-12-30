@@ -1,0 +1,509 @@
+use super::*;
+use crate::state::StandingOrder;
+use crate::state::Unit;
+use crate::state::world_mut::UnitGrants;
+use c6_core::UnitKind;
+use c6_core::{MovementPoints, PromotionKind};
+use c6_rules::MilitaryFormation;
+impl WorldMut<'_> {
+    fn unit_stats_changed(&mut self, id: UnitId) {
+        if let Some(p) = self
+            .state
+            .units
+            .get(id)
+            .map(|u| u.plot)
+            .filter(|p| p.is_some())
+        {
+            self.state.touch_plot(p);
+        }
+    }
+
+    pub fn set_unit_hp(&mut self, id: UnitId, hp: i16) {
+        let Some((old, plot, order)) = self
+            .state
+            .units
+            .get(id)
+            .map(|u| (u.hp, u.plot, u.standing_order))
+        else {
+            return;
+        };
+        self.state.units.get_mut(id).unwrap().hp = hp;
+        if old != hp && plot.is_some() {
+            self.state.touch_plot(plot);
+        }
+        if hp >= Unit::MAX_HP
+            && matches!(
+                order,
+                StandingOrder::FortifyUntilHealed | StandingOrder::HeldHeal
+            )
+        {
+            self.set_unit_standing_order(id, StandingOrder::None);
+            if !self.state.waypoints.is_empty() {
+                for other in self.state.escort_group(id).others(id) {
+                    self.take_waypoints(other);
+                }
+            }
+        }
+    }
+    pub fn damage_unit(&mut self, id: UnitId, amount: i16) -> i16 {
+        let Some(hp) = self
+            .state
+            .units
+            .get(id)
+            .map(|u| u.hp.saturating_sub(amount).min(Unit::MAX_HP))
+        else {
+            return 0;
+        };
+        self.set_unit_hp(id, hp);
+        hp
+    }
+    pub fn heal_unit(&mut self, id: UnitId, amount: i16) {
+        self.damage_unit(id, -amount);
+    }
+
+    pub fn set_unit_movement(&mut self, id: UnitId, value: MovementPoints) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = value;
+        }
+    }
+    pub fn spend_unit_movement(&mut self, id: UnitId, cost: MovementPoints) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = u.movement.spend(cost);
+        }
+    }
+    pub fn begin_unit_turn(
+        &mut self,
+        id: UnitId,
+        movement: MovementPoints,
+        attacks: u8,
+        eligible_to_heal: bool,
+    ) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = movement;
+            u.movement_start = movement;
+            u.has_moved = false;
+            u.moved_into_zoc = false;
+            u.acted_this_turn = false;
+            u.attacks_remaining = attacks;
+            u.eligible_to_heal = eligible_to_heal;
+        }
+    }
+    pub fn finish_unit_air_action(&mut self, id: UnitId, eligible_to_heal: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.eligible_to_heal = eligible_to_heal;
+            u.acted_this_turn = true;
+            u.movement = MovementPoints::ZERO;
+            u.has_moved = true;
+        }
+        self.set_unit_standing_order(id, StandingOrder::None);
+    }
+    pub fn finish_unit_approach(
+        &mut self,
+        id: UnitId,
+        cost: MovementPoints,
+        eligible_to_heal: bool,
+    ) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.eligible_to_heal = eligible_to_heal;
+            u.acted_this_turn = true;
+            u.movement = u.movement.spend(cost);
+            u.has_moved |= u.movement < u.movement_start;
+        }
+    }
+    pub fn finish_city_transfer(&mut self, id: UnitId) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = MovementPoints::ZERO;
+            u.has_moved = true;
+            u.acted_this_turn = true;
+            u.fortified_turns = 0;
+        }
+        self.set_unit_embarked(id, false);
+    }
+    pub fn finish_trade_route_step(&mut self, id: UnitId, fortification: u8, embarked: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = MovementPoints::ZERO;
+            u.has_moved = true;
+            u.fortified_turns = fortification;
+            u.acted_this_turn = true;
+        }
+        self.set_unit_embarked(id, embarked);
+        self.set_unit_standing_order(id, StandingOrder::None);
+    }
+    pub fn finish_unit_step(
+        &mut self,
+        id: UnitId,
+        cost: MovementPoints,
+        fortification: u8,
+        triggers_zoc: bool,
+        charge_formation: bool,
+        exhaust: bool,
+    ) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.moved_into_zoc = triggers_zoc && charge_formation;
+            if exhaust || cost >= u.movement {
+                u.movement = MovementPoints::ZERO;
+            } else {
+                u.movement = u.movement.spend(cost);
+            }
+            u.has_moved = true;
+            u.acted_this_turn = true;
+            u.fortified_turns = fortification;
+        }
+    }
+    pub fn set_unit_movement_start(&mut self, id: UnitId, value: MovementPoints) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement_start = value;
+        }
+    }
+    pub fn reset_unit_movement(&mut self, id: UnitId) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.movement = u.movement_start;
+        }
+    }
+    pub fn set_unit_has_moved(&mut self, id: UnitId, value: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.has_moved = value;
+        }
+    }
+    pub fn set_unit_acted(&mut self, id: UnitId, value: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.acted_this_turn = value;
+        }
+    }
+    pub fn set_unit_attacks_remaining(&mut self, id: UnitId, value: u8) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.attacks_remaining = value;
+        }
+    }
+    pub fn set_unit_eligible_to_heal(&mut self, id: UnitId, value: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.eligible_to_heal = value;
+        }
+    }
+    pub fn set_unit_moved_into_zoc(&mut self, id: UnitId, value: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.moved_into_zoc = value;
+        }
+    }
+    pub fn set_unit_fortified_turns(&mut self, id: UnitId, value: u8) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.fortified_turns = value;
+        }
+    }
+
+    pub fn set_unit_standing_order(&mut self, id: UnitId, order: StandingOrder) {
+        let Some(old) = self.state.units.get(id).map(|u| u.standing_order) else {
+            return;
+        };
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.standing_order = order;
+            if u.avoid_capture
+                && !matches!(
+                    order,
+                    StandingOrder::MoveTo { .. }
+                        | StandingOrder::QueuedMoveTo { .. }
+                        | StandingOrder::HeldMoveTo { .. }
+                )
+            {
+                u.avoid_capture = false;
+            }
+        }
+        if old != order {
+            self.unit_stats_changed(id);
+        }
+        if old != order && !self.state.teleports.is_empty() {
+            use StandingOrder::*;
+            if !matches!(
+                (old, order),
+                (_, Teleport | HeldTeleport)
+                    | (HeldExplore, AutomateExploration)
+                    | (HeldMoveTo { .. }, QueuedMoveTo { .. })
+                    | (HeldMoveTo { .. } | QueuedMoveTo { .. }, MoveTo { .. })
+                    | (HeldHeal, FortifyUntilHealed)
+                    | (Alert, AlertSentry)
+            ) {
+                self.discard_teleports(id);
+            }
+        }
+        if old != order
+            && !self.state.waypoints.is_empty()
+            && !matches!((old,order),
+            (StandingOrder::HeldMoveTo{destination:a,..}|StandingOrder::QueuedMoveTo{destination:a,..},StandingOrder::MoveTo{destination:b,..}|StandingOrder::QueuedMoveTo{destination:b,..}) if a==b)
+        {
+            self.take_waypoints(id);
+        }
+    }
+    pub fn set_unit_avoid_capture(&mut self, id: UnitId, value: bool) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.avoid_capture = value;
+        }
+    }
+    pub fn rest_repair_unit(&mut self, id: UnitId) {
+        let Some(movement) = self.state.units.get(id).map(|u| u.movement) else {
+            return;
+        };
+        if movement.is_zero() {
+            self.set_unit_standing_order(id, StandingOrder::HeldRestRepair)
+        } else {
+            self.set_unit_movement(id, MovementPoints::ZERO);
+            self.set_unit_standing_order(id, StandingOrder::RestRepair);
+        }
+    }
+    pub fn set_unit_alert(&mut self, id: UnitId) {
+        let Some(u) = self.state.units.get(id).copied() else {
+            return;
+        };
+        let order = if u.movement.is_zero() {
+            StandingOrder::HeldAlert
+        } else if !crate::movement::orders::defensible(self.rules, &u) {
+            StandingOrder::Alert
+        } else if u.fortified_turns < Unit::MAX_FORTIFY_TURNS {
+            self.set_unit_fortified_turns(id, u.fortified_turns + 1);
+            StandingOrder::Alert
+        } else {
+            StandingOrder::AlertSentry
+        };
+        self.set_unit_standing_order(id, order);
+    }
+    pub fn continue_unit_alert(&mut self, id: UnitId, wake: bool) {
+        if !wake
+            || self
+                .state
+                .units
+                .get(id)
+                .is_some_and(|u| u.standing_order == StandingOrder::Alert)
+        {
+            self.set_unit_alert(id);
+        }
+        if wake {
+            self.set_unit_standing_order(id, StandingOrder::None);
+        }
+    }
+
+    pub fn set_unit_charges(&mut self, id: UnitId, value: u8) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.charges = value;
+        }
+    }
+    pub fn spend_unit_charge(&mut self, id: UnitId) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.charges = u.charges.saturating_sub(1);
+        }
+    }
+    pub fn set_unit_xp(&mut self, id: UnitId, value: u16) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.xp = value;
+        }
+    }
+    pub fn award_unit_xp(&mut self, id: UnitId, amount: u16) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.xp = u.xp.saturating_add(amount);
+        }
+    }
+    pub fn set_unit_xp_to_next_level(&mut self, id: UnitId) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.xp = u.xp_for_next_level();
+        }
+    }
+    pub fn set_unit_level(&mut self, id: UnitId, value: u8) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.level = value;
+        }
+    }
+    pub fn set_unit_formation(&mut self, id: UnitId, value: MilitaryFormation) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.formation == value {
+            return;
+        }
+        u.formation = value;
+        self.unit_stats_changed(id);
+    }
+    pub fn set_unit_embarked(&mut self, id: UnitId, value: bool) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.embarked == value {
+            return;
+        }
+        u.embarked = value;
+        let owner = u.owner;
+        self.unit_stats_changed(id);
+        self.refresh_sight(owner);
+    }
+    pub fn replace_unit_kind(&mut self, id: UnitId, value: UnitKind) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.kind == value {
+            return;
+        }
+        u.kind = value;
+        let owner = u.owner;
+        self.unit_stats_changed(id);
+        self.state.register_kind(id);
+        self.include_movement_class(id);
+        self.refresh_sight(owner);
+    }
+    pub fn set_unit_religion(&mut self, id: UnitId, value: Option<c6_core::ReligionId>) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.religion == value {
+            return;
+        }
+        u.religion = value;
+        self.unit_stats_changed(id);
+    }
+    pub fn set_unit_tribe(&mut self, id: UnitId, value: Option<c6_core::TribeId>) {
+        let old = self.state.units.get(id).and_then(|u| u.tribe);
+        if old == value {
+            return;
+        }
+        if let Some(old) = old {
+            self.leave_tribe(old, id);
+        }
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.tribe = value;
+        }
+    }
+    pub fn grant_unit_promotion(&mut self, id: UnitId, index: usize) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.promotions.insert(index) {
+            let owner = u.owner;
+            self.unit_stats_changed(id);
+            self.include_movement_class(id);
+            self.refresh_sight(owner);
+        }
+    }
+    pub fn clear_unit_promotions(&mut self, id: UnitId) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.promotions.count() > 0 {
+            u.promotions = Default::default();
+            let owner = u.owner;
+            self.unit_stats_changed(id);
+            self.include_movement_class(id);
+            self.refresh_sight(owner);
+        }
+    }
+    pub fn set_unit_promotion_choices(&mut self, id: UnitId, value: Option<[PromotionKind; 3]>) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.promotion_choices = value;
+        }
+    }
+    pub fn set_unit_fuel_penalty(&mut self, id: UnitId, value: i32) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            u.fuel_penalty = value;
+        }
+    }
+    pub fn set_unit_escort(&mut self, id: UnitId, value: Option<c6_core::EscortId>) {
+        let Some(u) = self.state.units.get_mut(id) else {
+            return;
+        };
+        if u.escort == value {
+            return;
+        }
+        u.escort = value;
+        self.unit_stats_changed(id);
+    }
+
+    pub fn set_unit_training(&mut self, id: UnitId, value: c6_rules::training::TrainingFlags) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.training = value;
+        self.include_movement_class(id);
+    }
+    pub fn add_unit_training(&mut self, id: UnitId, value: c6_rules::training::Training) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.training.insert(value);
+        self.include_movement_class(id);
+    }
+    pub fn train_unit(&mut self, id: UnitId, value: c6_rules::training::Training, kind: UnitKind) {
+        let rules = self.rules;
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.training.train(value, rules.unit(kind));
+        self.include_movement_class(id);
+    }
+    pub fn merge_unit_training(&mut self, id: UnitId, value: c6_rules::training::TrainingFlags) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.training.merge(value);
+        self.include_movement_class(id);
+    }
+    pub fn set_unit_sea_movement(&mut self, id: UnitId, value: i32) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.sea_movement = value;
+    }
+    pub fn add_unit_sea_movement(&mut self, id: UnitId, value: i32) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.sea_movement += value;
+    }
+    pub fn set_unit_experience_percent(&mut self, id: UnitId, value: i32) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.experience_percent = value;
+    }
+    pub fn set_unit_ignore_resource_maintenance(&mut self, id: UnitId, value: bool) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.ignore_resource_maintenance = value;
+    }
+    pub fn set_unit_concealment_forfeited(&mut self, id: UnitId, value: bool) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        if g.concealment_forfeited != value {
+            g.concealment_forfeited = value;
+            self.refresh_sight(self.unit(id).owner);
+        }
+    }
+    pub fn set_unit_stored_promotions(&mut self, id: UnitId, value: u8) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.stored_promotions = value;
+    }
+    pub fn spend_stored_unit_promotion(&mut self, id: UnitId) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.stored_promotions = g.stored_promotions.saturating_sub(1);
+    }
+    pub fn set_unit_deferred_charges(&mut self, id: UnitId, value: u8) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.deferred_charges = value;
+    }
+    pub fn add_unit_deferred_charges(&mut self, id: UnitId, value: u8) {
+        let Some(g) = self.grants(id) else {
+            return;
+        };
+        g.deferred_charges = g.deferred_charges.saturating_add(value);
+    }
+    fn grants(&mut self, id: UnitId) -> Option<&mut UnitGrants> {
+        self.state.units.get(id)?;
+        let table = &mut self.state.unit_grants;
+        if table.len() <= id.index() {
+            table.resize(id.index() + 1, UnitGrants::default());
+        }
+        Some(&mut table[id.index()])
+    }
+}

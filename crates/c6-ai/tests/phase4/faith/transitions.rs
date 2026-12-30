@@ -116,11 +116,11 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
             }
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
-            w.edit_unit(attacker, |u| u.religion = Some(faith));
-            w.edit_unit(defender, |u| {
-                u.religion = Some(other);
-                u.hp = 1;
-            });
+            w.set_unit_religion(attacker, Some(faith));
+            {
+                w.set_unit_religion(defender, Some(other));
+                w.set_unit_hp(defender, 1);
+            };
             (attacker, city, faith)
         });
         let mut saved = reload(&sim);
@@ -226,7 +226,7 @@ fn follower_only_change_rechecks_six_cities_without_another_initiation() {
             c.initiate_majority();
         });
         let unit = spawn(w, A, UnitKind::Missionary, 20);
-        w.edit_unit(unit, |u| u.religion = Some(faith));
+        w.set_unit_religion(unit, Some(faith));
         (unit, faith, city)
     });
     let boosted = |s: &GameState| {

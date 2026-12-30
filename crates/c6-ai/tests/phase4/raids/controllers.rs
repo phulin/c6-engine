@@ -22,7 +22,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
         let guard = spawn(w, C, UnitKind::Warrior, 8);
         let ally = spawn(w, C, UnitKind::Archer, 7);
         for id in [guard, ally] {
-            w.edit_unit(id, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(id, Some(tribe));
         }
         spawn(w, A, UnitKind::Builder, 9);
         w.edit_tribe(tribe, |t| {
@@ -110,7 +110,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     let mut w = state.world_mut(&mut context);
     w.remove_unit(ally);
     w.set_turn(2);
-    w.edit_unit(guard, |u| u.acted_this_turn = false);
+    w.set_unit_acted(guard, false);
     let mut sim = resume(state);
     assert!(
         sim.validate(
@@ -231,9 +231,9 @@ fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threaten
         [false, true].map(|assault| {
             let x = if assault { 17 } else { 9 };
             let (id, scout) = camp(w, x + 2, x + 3);
-            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(scout, MovementPoints::ZERO);
             let archer = spawn(w, C, UnitKind::Archer, x);
-            w.edit_unit(archer, |u| u.tribe = Some(id));
+            w.set_unit_tribe(archer, Some(id));
             spawn(w, A, UnitKind::Warrior, x + 1);
             w.edit_tribe(id, |t| {
                 t.expedition = Some(Expedition {
@@ -275,7 +275,7 @@ fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart(
         let guard = spawn(w, C, UnitKind::Warrior, 11);
         let charge = spawn(w, C, UnitKind::Builder, 12);
         for id in [guard, charge] {
-            w.edit_unit(id, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(id, Some(tribe));
         }
         w.record_barbarian_capture(charge, guard);
         (guard, charge)
@@ -321,7 +321,7 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
                 recruits.push(spawn(w, C, bow, 15));
             }
             for &uid in &recruits {
-                w.edit_unit(uid, |u| u.tribe = Some(tribe));
+                w.set_unit_tribe(uid, Some(tribe));
             }
             w.record_capture(civilian, A);
             w.record_barbarian_capture(civilian, guard);
@@ -386,9 +386,9 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         let horseman = spawn(w, C, horse, 10);
         let archer = spawn(w, C, bow, 14);
         for uid in [guard, horseman, archer] {
-            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(uid, Some(tribe));
         }
-        w.edit_unit(guard, |u| u.hp = 22);
+        w.set_unit_hp(guard, 22);
         w.record_capture(civilian, A);
         w.record_barbarian_capture(civilian, guard);
         w.link_escort(guard, civilian);
@@ -405,14 +405,13 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     // either side of the pair keeps the escort committed to its march.
     for leader in [guard, civilian] {
         let mut state = sim.snapshot();
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(leader, |u| {
-                u.standing_order = c6_sim::state::StandingOrder::MoveTo {
+        {
+                state
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_standing_order(leader, c6_sim::state::StandingOrder::MoveTo {
                     destination: plot(12),
                     allow_attack: false,
-                };
-            });
+                });
+            };
         let mut marching = resume(state);
         marching.execute(C, order(vec![horseman, archer])).unwrap();
         let camp = &marching.state().tribes()[tribe.index()];
@@ -465,7 +464,7 @@ fn an_assault_cannot_recapture_a_newly_assigned_guard() {
             spawn(w, C, UnitKind::Archer, 15),
         ];
         for &uid in available.iter().chain([&guard]) {
-            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(uid, Some(tribe));
         }
         w.edit_tribe(tribe, |t| {
             t.name.kind = TribeKind::Melee;

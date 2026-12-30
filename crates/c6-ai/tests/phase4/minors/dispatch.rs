@@ -114,13 +114,13 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
         found(w, d, 16);
         w.set_war(C, A, true);
         let enemy = spawn(w, A, UnitKind::Warrior, 6);
-        w.edit_unit(enemy, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 1);
         w.set_active_player(C);
         // A garrison joins a volley only if a field unit also has a shot.
         // The healthy guard fires first and finishes the wounded target.
         let attacker = spawn(w, C, UnitKind::Archer, 8);
         let support = spawn(w, C, UnitKind::Archer, 7);
-        w.edit_unit(support, |u| u.hp = 95);
+        w.set_unit_hp(support, 95);
         (attacker, spawn(w, d, UnitKind::Archer, 16))
     });
     let mut other = sim.snapshot();

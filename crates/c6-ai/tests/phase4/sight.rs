@@ -144,9 +144,9 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
         found(w, B, 18);
         w.set_war(A, B, true);
         let scout = spawn(w, B, UnitKind::Scout, 6);
-        w.edit_unit(scout, |u| {
-            u.promotions.insert(camo.index());
-        });
+        {
+            w.grant_unit_promotion(scout, camo.index());
+        };
         (spawn(w, A, UnitKind::Horseman, 4), scout)
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -204,7 +204,7 @@ fn a_spotter_does_not_enable_fire_through_a_mountain() {
                 w.set_terrain(plot(5), Terrain::Mountain, false);
             }
             let archer = spawn(w, B, UnitKind::Archer, 4);
-            w.edit_unit(archer, |u| u.movement = MovementPoints::from_whole(1));
+            w.set_unit_movement(archer, MovementPoints::from_whole(1));
             spawn(w, B, UnitKind::Builder, 7);
             spawn(w, A, UnitKind::Builder, 3);
             spawn(w, A, UnitKind::Warrior, 6);
@@ -329,9 +329,9 @@ fn sentry_ignores_woods_and_rainforest_but_not_hills() {
                 w.set_feature(plot(5), feature);
                 let scout = spawn(w, A, UnitKind::Scout, 4);
                 if promoted {
-                    w.edit_unit(scout, |u| {
-                        u.promotions.insert(sentry.index());
-                    });
+                    {
+                        w.grant_unit_promotion(scout, sentry.index());
+                    };
                 }
             });
             let viewer = PlayerView::from_simulator(&sim, A).unwrap();
@@ -376,9 +376,9 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
                     spawn(w, B, naval("submarine"), 6)
                 } else {
                     let id = spawn(w, B, UnitKind::Scout, 6);
-                    w.edit_unit(id, |u| {
-                        u.promotions.insert(camo.index());
-                    });
+                    {
+                        w.grant_unit_promotion(id, camo.index());
+                    };
                     id
                 };
                 (detector, hidden)

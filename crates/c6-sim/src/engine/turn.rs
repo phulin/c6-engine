@@ -290,7 +290,7 @@ impl Simulator {
                 _ => None,
             };
             if let Some(order) = next {
-                w.edit_unit(uid, |u| u.standing_order = order);
+                w.set_unit_standing_order(uid, order);
             }
             let Some(u) = w.state().units().get(uid) else {
                 continue;
@@ -302,9 +302,9 @@ impl Simulator {
             }
             let heal = super::healing::recovery(w.as_world(), u);
             if heal > 0 {
-                w.edit_unit(uid, |u| {
-                    u.change_damage(-heal);
-                });
+                {
+                    w.heal_unit(uid, heal);
+                };
             }
         }
 

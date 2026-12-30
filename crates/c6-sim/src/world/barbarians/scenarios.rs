@@ -429,11 +429,11 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
         let (&last, previous) = recruits.split_last().unwrap();
         let mut w = s.world_mut(&mut log);
         for &id in previous {
-            w.edit_unit(id, |u| u.acted_this_turn = false);
+            w.set_unit_acted(id, false);
         }
         assert!(muster(r, w.state(), BARB, ID, previous).is_some());
         assert!(muster(r, w.state(), BARB, ID, &recruits).is_none());
-        w.edit_unit(last, |u| u.acted_this_turn = false);
+        w.set_unit_acted(last, false);
         let (needed, members) = muster(r, &s, BARB, ID, &recruits).unwrap();
         assert_eq!(needed, [0; 4]);
         recruit(&mut s.world_mut(&mut log), ID, needed, members);

@@ -222,8 +222,8 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
             3 => {
                 spawn(&mut w, A, w_kind(), 3);
             }
-            4 => w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO),
-            _ => w.edit_unit(unit, |u| u.charges = 0),
+            4 => w.set_unit_movement(unit, MovementPoints::ZERO),
+            _ => w.set_unit_charges(unit, 0),
         }
         let mut sim = Simulator::from_snapshot(state);
         assert!(
@@ -403,7 +403,7 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
         let (mut sim, city, unit) = setup("abu_al_qasim_al_zahrawi", None, |w, _| {
             for x in [2, 6] {
                 let warrior = spawn(w, A, UnitKind::Warrior, x);
-                w.edit_unit(warrior, |u| u.hp = 20);
+                w.set_unit_hp(warrior, 20);
             }
         });
         if retire {
@@ -552,11 +552,11 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
             w.break_escort(u);
         }
         w.move_unit(u, plot(x));
-        w.edit_unit(u, |u| {
-            u.movement = MovementPoints::ONE;
-            u.has_moved = false;
-            u.acted_this_turn = false;
-        });
+        {
+            w.set_unit_movement(u, MovementPoints::ONE);
+            w.set_unit_has_moved(u, false);
+            w.set_unit_acted(u, false);
+        };
         let guard = spawn(&mut w, A, UnitKind::Warrior, x);
         w.link_escort(guard, u);
         let balance = w.state().units().get(guard).unwrap().movement;

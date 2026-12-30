@@ -29,7 +29,7 @@ fn battle(
         }
         let a = spawn(w, A, attacker, 5);
         let b = spawn(w, B, victim, 7);
-        w.edit_unit(b, |u| u.hp = 1);
+        w.set_unit_hp(b, 1);
         setup(w, a, b);
         (a, b)
     })
@@ -71,17 +71,17 @@ fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll
             frigate,
             PlayerKind::Major,
             |w, a, b| {
-                w.edit_unit(a, |u| {
-                    u.formation = attacker;
-                    u.hp = 80;
-                });
-                w.edit_unit(b, |u| {
-                    u.formation = defender;
-                    u.xp = 35;
-                    u.level = 1;
-                });
+                {
+                    w.set_unit_formation(a, attacker);
+                    w.set_unit_hp(a, 80);
+                };
+                {
+                    w.set_unit_formation(b, defender);
+                    w.set_unit_xp(b, 35);
+                    w.set_unit_level(b, 1);
+                };
                 super::land_promotions::learn(w, b, "preparatory_fire");
-                w.edit_unit_grants(b, |g| g.experience_percent = 50);
+                w.set_unit_experience_percent(b, 50);
             },
         );
         let mut state = sim.snapshot();
@@ -129,7 +129,7 @@ fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll
 fn surviving_nau_charges_transfer_to_the_new_prize_without_its_owner_unlock() {
     let nau = kind("portuguese_nau");
     let (sim, (a, b)) = battle(kind("english_seadog"), nau, PlayerKind::Major, |w, _, b| {
-        w.edit_unit(b, |u| u.charges = 1)
+        w.set_unit_charges(b, 1)
     });
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -173,11 +173,11 @@ fn no_prize_draw_for_other_raiders_barbarians_land_targets_escorts_or_survivors(
                     w.grant_tech(A, TechKind::Shipbuilding)
                 };
                 let builder = spawn(w, A, UnitKind::Builder, 5);
-                w.edit_unit(builder, |u| u.embarked = true);
+                w.set_unit_embarked(builder, true);
                 w.link_escort(a, builder);
             }
             if healthy {
-                w.edit_unit(b, |u| u.hp = 100);
+                w.set_unit_hp(b, 100);
             }
         });
         // The preview precedes CanAddUnit. An escort cannot take a distant prize.

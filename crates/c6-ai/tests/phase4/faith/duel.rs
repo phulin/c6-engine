@@ -206,7 +206,7 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
     sim.execute(A, founding).unwrap();
     assert_eq!(score(&sim), start + 10);
     let faith = sim.state().players().get(A).unwrap().religion.unwrap();
-    sim = resume(&sim, |w| w.edit_unit(apostle, |u| u.religion = Some(faith)));
+    sim = resume(&sim, |w| w.set_unit_religion(apostle, Some(faith)));
     sim.execute(
         A,
         Command::Religion(ReligionOrder::EvangelizeBelief {

@@ -42,7 +42,7 @@ fn recruited_galley_returns_to_the_raid_after_a_blocked_report() {
     let (mut sim, (t, scout)) = scenario(PLAYERS, |w| {
         let (t, city) = naval(w);
         let scout = spawn(w, C, UnitKind::Galley, 15);
-        w.edit_unit(scout, |u| u.tribe = Some(t));
+        w.set_unit_tribe(scout, Some(t));
         w.edit_tribe(t, |t| {
             t.scout = scout;
             t.report = Some(report(city));
@@ -108,7 +108,7 @@ fn overlapping_naval_ranged_and_siege_tags_do_not_recruit_the_same_class_twice()
         .enumerate()
         {
             let u = spawn(w, C, kind, 8 + i as u32);
-            w.edit_unit(u, |u| u.tribe = Some(t));
+            w.set_unit_tribe(u, Some(t));
             members.push(u);
         }
         let reserve = members.pop().unwrap();
@@ -246,7 +246,7 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         let other = w.state().board().city_owner(plot(22)).unwrap();
         w.claim_plot_for_city(other, plot(16));
         let scout = spawn(w, C, UnitKind::Galley, 12);
-        w.edit_unit(scout, |u| u.tribe = Some(from));
+        w.set_unit_tribe(scout, Some(from));
         w.edit_tribe(from, |t| {
             t.scout = scout;
             t.report = Some(report(city))
@@ -286,7 +286,7 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         t.scout = scout;
         t.report = Some(report(city))
     });
-    w.edit_unit(scout, |u| u.tribe = Some(to));
+    w.set_unit_tribe(scout, Some(to));
     let mut sim = resume(s);
     let cmd = choose(&sim, &mut restored);
     assert_eq!(
@@ -304,7 +304,7 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
     let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
         let (tribe, city) = naval(w);
         let unit = spawn(w, C, UnitKind::Galley, 6);
-        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(unit, Some(tribe));
         let turn = w.state().turn();
         w.edit_tribe(tribe, |t| {
             t.last_recruit = Some(turn);
@@ -374,13 +374,13 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
             let city = found(w, A, 2);
             found(w, B, 22);
             let (tribe, scout) = camp(w, 18, 16);
-            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(scout, MovementPoints::ZERO);
             let unit = spawn(w, C, UnitKind::Archer, 9);
-            w.edit_unit(unit, |u| {
-                u.tribe = Some(tribe);
-                u.movement = MovementPoints::from_whole(steps);
-                u.movement_start = u.movement;
-            });
+            {
+                w.set_unit_tribe(unit, Some(tribe));
+                w.set_unit_movement(unit, MovementPoints::from_whole(steps));
+                w.set_unit_movement_start(unit, w.unit(unit).movement);
+            };
             let turn = w.state().turn();
             w.edit_tribe(tribe, |t| {
                 t.last_recruit = fresh.then_some(turn);
@@ -399,11 +399,11 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
                 // A spent team member can spot an opponent even though only the
                 // archer can make an attack from the original team's rear.
                 let other = spawn(w, C, UnitKind::Warrior, 13);
-                w.edit_unit(other, |u| {
-                    u.tribe = Some(tribe);
-                    u.movement = MovementPoints::ZERO;
-                    u.attacks_remaining = 0;
-                });
+                {
+                    w.set_unit_tribe(other, Some(tribe));
+                    w.set_unit_movement(other, MovementPoints::ZERO);
+                    w.set_unit_attacks_remaining(other, 0);
+                };
                 w.edit_tribe(tribe, |t| {
                     t.expedition.as_mut().unwrap().members.push(other)
                 });
@@ -447,9 +447,9 @@ fn first_contact_on_the_march_is_not_a_war_declaration() {
         let city = found(w, A, 3);
         found(w, B, 22);
         let (tribe, scout) = camp(w, 16, 17);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, UnitKind::Archer, 10);
-        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(unit, Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.expedition = Some(Expedition {
                 target: report(city),
@@ -527,9 +527,9 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, scout) = camp(w, 16, 17);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, UnitKind::Warrior, 9);
-        w.edit_unit(unit, |u| u.tribe = Some(t));
+        w.set_unit_tribe(unit, Some(t));
         w.edit_tribe(t, |t| {
             t.expedition = Some(Expedition {
                 target: report(city),
@@ -603,9 +603,9 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
         let city = found(w, A, 3);
         found(w, B, 22);
         let (t, scout) = camp(w, 16, 17);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, archer, 11);
-        w.edit_unit(unit, |u| u.tribe = Some(t));
+        w.set_unit_tribe(unit, Some(t));
         spawn(w, A, UnitKind::Builder, 4);
         w.edit_tribe(t, |t| {
             t.expedition = Some(Expedition {
@@ -738,7 +738,7 @@ fn projected_arrival_executes_the_march_before_pillage_even_after_reload() {
     let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
         let (tribe, city) = naval(w);
         let unit = spawn(w, C, UnitKind::Galley, 6);
-        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(unit, Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.expedition = Some(Expedition {
                 target: report(city),

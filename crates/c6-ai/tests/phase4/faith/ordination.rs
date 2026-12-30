@@ -218,14 +218,14 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
             w.edit_city(city, |c| c.add_pressure_q8(theirs, 101 * 256 + 1));
             let plot = if purge { SITE } else { PlotId::new(495) };
             let id = religious(w, A, kind, plot, ours, 51);
-            w.edit_unit(id, |u| {
-                u.charges = 1;
+            {
+                w.set_unit_charges(id, 1);
                 if r.unit(kind).promotion_class == UnitClass::Apostle {
                     for key in ["translator", "proselytizer"] {
-                        u.promotions.insert(promotion(key).index());
+                        w.grant_unit_promotion(id, promotion(key).index());
                     }
                 }
-            });
+            };
             (id, city, ours, theirs)
         });
         let q = c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, id)
@@ -276,9 +276,9 @@ fn barbarian_condemnation_removes_the_carried_faith_without_martyrdom_or_winning
                 .unwrap()
                 .0;
             let victim = religious(w, A, UnitKind::Apostle, SITE, theirs, 100);
-            w.edit_unit(victim, |u| {
-                u.promotions.insert(promotion("martyr").index());
-            });
+            {
+                w.grant_unit_promotion(victim, promotion("martyr").index());
+            };
             let unit = spawn_at(w, barb, UnitKind::Warrior, SITE);
             w.edit_religion(if isolated { theirs } else { ours }, |f| {
                 f.enhancer = Some(belief("monastic_isolation"))

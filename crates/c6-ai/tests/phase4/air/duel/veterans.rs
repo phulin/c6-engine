@@ -41,10 +41,10 @@ fn veteran(w: &mut WorldMut<'_>, unit: UnitId, promotions: [&str; 2]) {
     for key in promotions {
         promote(w, unit, key);
     }
-    w.edit_unit(unit, |u| {
-        u.level = 2;
-        u.xp = 45;
-    });
+    {
+        w.set_unit_level(unit, 2);
+        w.set_unit_xp(unit, 45);
+    };
 }
 
 fn unlock(w: &mut WorldMut<'_>) {
@@ -128,10 +128,10 @@ fn names_depend_on_earned_levels_and_current_visibility() {
         let plot = w.state().cities().get(rome).unwrap().plot;
         let unit = spawn_at(w, A, UnitKind::Warrior, plot);
         veteran(w, unit, ["battlecry", "tortoise"]);
-        w.edit_unit(unit, |u| {
-            u.level = 1;
-            u.xp = 45;
-        });
+        {
+            w.set_unit_level(unit, 1);
+            w.set_unit_xp(unit, 45);
+        };
         let kind = r
             .units
             .iter()
@@ -246,15 +246,15 @@ fn garrison_inherits_reinforcement_identity_then_a_named_army_keeps_its_own() {
         w.link_escort(b, ram);
         veteran(w, b, ["battlecry", "commando"]);
         veteran(w, c, ["tortoise", "amphibious"]);
-        w.edit_unit(b, |u| {
-            u.hp = 43;
-            u.movement = MovementPoints::ZERO;
-        });
-        w.edit_unit_grants(a, |g| g.training.insert(Training::Barracks));
-        w.edit_unit_grants(b, |g| {
-            g.training.insert(Training::Armory);
-            g.experience_percent = 50;
-        });
+        {
+            w.set_unit_hp(b, 43);
+            w.set_unit_movement(b, MovementPoints::ZERO);
+        };
+        w.add_unit_training(a, Training::Barracks);
+        {
+            w.add_unit_training(b, Training::Armory);
+            w.set_unit_experience_percent(b, 50);
+        };
         (a, b, c, builder, ram)
     });
     assert!(view(&sim).can_merge_units(a, b));
@@ -297,7 +297,7 @@ fn named_fleet_reinforcement_passes_its_name_to_an_armada() {
         let a = spawn_at(w, A, UnitKind::Caravel, p);
         let b = spawn_at(w, A, UnitKind::Caravel, q);
         veteran(w, b, ["helmsman", "rutter"]);
-        w.edit_unit(b, |u| u.formation = Corps);
+        w.set_unit_formation(b, Corps);
         (a, b)
     });
     replay(&mut sim, merge(a, b));
@@ -313,11 +313,11 @@ fn veteran_upgrade_keeps_name_and_rank_but_releases_escort() {
         let builder = spawn_at(w, A, UnitKind::Builder, plot);
         w.link_escort(unit, builder);
         veteran(w, unit, ["volley", "arrow_storm"]);
-        w.edit_unit(unit, |u| {
-            u.formation = Corps;
-            u.hp = 60;
-        });
-        w.edit_unit_grants(unit, |g| g.training.insert(Training::Barracks));
+        {
+            w.set_unit_formation(unit, Corps);
+            w.set_unit_hp(unit, 60);
+        };
+        w.add_unit_training(unit, Training::Barracks);
         (unit, builder)
     });
     let old = *view(&sim).own_unit(unit).unwrap();
@@ -346,7 +346,7 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
         }
         let old = spawn_at(w, C, UnitKind::Warrior, plot);
         veteran(w, old, ["battlecry", "commando"]);
-        w.edit_unit_grants(old, |g| g.training.insert(Training::Barracks));
+        w.add_unit_training(old, Training::Barracks);
         old
     });
     let saved = sim.state().units().get(old).unwrap().promotions;

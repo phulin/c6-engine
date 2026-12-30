@@ -108,7 +108,7 @@ fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 4, 8);
         let bomber = spawn_at(w, A, UnitKind::Bomber, from);
-        w.edit_unit(bomber, |u| u.hp = 50);
+        w.set_unit_hp(bomber, 50);
         let patrol = plane(w, B, UnitKind::Fighter, Base::Center(qin));
         w.patrol(patrol, Some(target));
         let guard = spawn_at(w, A, UnitKind::Scout, target);

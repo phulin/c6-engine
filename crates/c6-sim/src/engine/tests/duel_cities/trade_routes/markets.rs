@@ -140,7 +140,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     let mut s = checkpoint(&s).snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(start + 34);
-    w.edit_unit(trader, |u| u.movement = u.movement_start);
+    w.set_unit_movement(trader, w.unit(trader).movement_start);
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);

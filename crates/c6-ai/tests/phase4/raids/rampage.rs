@@ -25,9 +25,9 @@ fn a_scout_attacks_the_disperser_even_at_lethal_odds() {
         found(w, A, 2);
         found(w, B, 21);
         let (_, scout) = camp(w, 10, 11);
-        w.edit_unit(scout, |u| u.hp = 1);
+        w.set_unit_hp(scout, 1);
         let other = spawn(w, B, UnitKind::Scout, 12);
-        w.edit_unit(other, |u| u.hp = 1);
+        w.set_unit_hp(other, 1);
         (spawn(w, A, UnitKind::Warrior, 9), scout)
     });
     let mut sim = clear(&mut sim, unit);
@@ -50,9 +50,9 @@ fn a_former_guard_advances_and_resumes_fire_across_a_save() {
         found(w, A, 2);
         found(w, B, 21);
         let (t, scout) = camp(w, 10, 11);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let archer = spawn(w, C, UnitKind::Archer, 13);
-        w.edit_unit(archer, |u| u.tribe = Some(t));
+        w.set_unit_tribe(archer, Some(t));
         w.edit_tribe(t, |t| t.defender = archer);
         spawn(w, B, UnitKind::Warrior, 15);
         (spawn(w, A, UnitKind::Warrior, 9), archer)
@@ -136,7 +136,7 @@ fn equal_distance_uses_plot_order_even_when_a_later_target_is_an_easier_kill() {
         found(w, B, 21);
         let (_, scout) = camp(w, 10, 11);
         let other = spawn(w, A, UnitKind::Scout, 12);
-        w.edit_unit(other, |u| u.hp = 1);
+        w.set_unit_hp(other, 1);
         (spawn(w, A, UnitKind::Warrior, 9), scout)
     });
     let mut sim = clear(&mut sim, unit);
@@ -208,7 +208,7 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
                 });
             } else {
                 let faith = crate::layers::religion(w, A, home);
-                w.edit_unit(target, |u| u.religion = Some(faith));
+                w.set_unit_religion(target, Some(faith));
             }
             (spawn(w, A, UnitKind::Warrior, 9), scout, target)
         });
@@ -249,7 +249,7 @@ fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
         found(w, B, 21);
         let (tribe, scout) = camp(w, 10, 11);
         let archer = spawn(w, C, UnitKind::Archer, 12);
-        w.edit_unit(archer, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(archer, Some(tribe));
         (spawn(w, A, UnitKind::Warrior, 9), scout, archer)
     });
     let mut sim = clear(&mut sim, victim);

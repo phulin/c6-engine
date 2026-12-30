@@ -79,7 +79,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         w.grant_civic(owner, r.flanking_civic.unwrap())
     };
     for (rank, bonus) in [(Single, 0), (Corps, 15), (Army, 22)] {
-        w.edit_unit(unit, |u| u.formation = rank);
+        w.set_unit_formation(unit, rank);
         let u = w.state().units().get(unit).unwrap();
         assert_eq!(
             weapon_strength(r, w.state(), u, AttackMode::Melee),

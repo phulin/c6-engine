@@ -17,7 +17,7 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
             found(w, B, 22);
             let (id, _) = camp(w, 13, 14);
             let unit = spawn(w, C, UnitKind::Warrior, 11);
-            w.edit_unit(unit, |u| u.tribe = Some(id));
+            w.set_unit_tribe(unit, Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = 25;
                 let target = ScoutReport {
@@ -65,7 +65,7 @@ fn slow_raid_can_complete_move_child_after_minimum_except_during_city_attack() {
             found(w, B, 22);
             let (id, _) = camp(w, 13, 14);
             let unit = spawn(w, C, UnitKind::Warrior, 6);
-            w.edit_unit(unit, |u| u.tribe = Some(id));
+            w.set_unit_tribe(unit, Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = 25;
                 t.expedition = Some(Expedition {
@@ -172,10 +172,10 @@ fn threatened_reporter_waits_at_damage_threshold_even_with_no_movement() {
                     difficulty: Difficulty::Prince,
                 })
             });
-            w.edit_unit(scout, |u| {
-                u.hp = hp;
-                u.movement = MovementPoints::ZERO;
-            });
+            {
+                w.set_unit_hp(scout, hp);
+                w.set_unit_movement(scout, MovementPoints::ZERO);
+            };
             spawn(w, A, UnitKind::Warrior, 6);
             scout
         });
@@ -195,7 +195,7 @@ fn designated_enemy_only_applies_to_assault_even_with_objective_in_fog() {
             let (id, _) = camp(w, 15, 16);
             let unit = spawn(w, C, UnitKind::Archer, 9);
             spawn(w, B, UnitKind::Warrior, 11);
-            w.edit_unit(unit, |u| u.tribe = Some(id));
+            w.set_unit_tribe(unit, Some(id));
             w.edit_tribe(id, |t| {
                 t.expedition = Some(Expedition {
                     target: ScoutReport {

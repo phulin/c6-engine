@@ -23,7 +23,7 @@ fn duel_drone_moves_into_position_before_a_veteran_shot_and_replay() {
     let (mut sim, (gun, drone, enemy, middle, to)) = duel(|w, [from, middle, to]| {
         let gun = spawn_at(w, A, kind("artillery"), from);
         veteran(w, gun, &["grape_shot", "shrapnel", "expert_crew"]);
-        w.edit_unit(gun, |u| u.xp = 149);
+        w.set_unit_xp(gun, 149);
         let g = w.state().board().geometry();
         let start = g
             .in_radius(middle, 1)
@@ -116,7 +116,7 @@ fn observer_tags_apply_once_per_eligible_weapon() {
                     strength(w, gun, other, false, AttackMode::Melee),
                 )
             };
-            w.edit_unit(gun, |u| u.kind = k);
+            w.replace_unit_kind(gun, k);
             let (range, attack, defense) = stats(w);
             let balloon = spawn(w, A, kind("observation_balloon"), 5);
             let supported = range + u32::from(siege);
@@ -124,7 +124,7 @@ fn observer_tags_apply_once_per_eligible_weapon() {
             let drone = spawn(w, A, kind("drone"), 4);
             let expected = (supported, attack + bonus, defense + bonus);
             assert_eq!(stats(w), expected, "{key}");
-            w.edit_unit(balloon, |u| u.kind = kind("drone"));
+            w.replace_unit_kind(balloon, kind("drone"));
             assert_eq!(stats(w), expected, "{key}");
             w.delay_unit_death(drone);
             w.delay_unit_death(balloon);

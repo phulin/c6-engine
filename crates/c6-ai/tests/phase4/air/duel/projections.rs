@@ -9,9 +9,9 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
         let deck = spawn_at(w, A, UnitKind::AircraftCarrier, start);
         let bomber = plane(w, A, UnitKind::Bomber, Base::Carrier(deck));
         let ship = spawn_at(w, B, UnitKind::AircraftCarrier, target);
-        w.edit_unit(ship, |u| u.hp = 1);
+        w.set_unit_hp(ship, 1);
         let escort = spawn_at(w, B, UnitKind::Builder, target);
-        w.edit_unit(escort, |u| u.embarked = true);
+        w.set_unit_embarked(escort, true);
         w.link_escort(ship, escort);
         let cargo = plane(w, B, UnitKind::Bomber, Base::Carrier(ship));
         let ace = plane(w, B, UnitKind::Fighter, Base::Carrier(ship));

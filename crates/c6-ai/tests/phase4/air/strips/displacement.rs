@@ -76,8 +76,8 @@ fn embark_clamps_the_horseman_but_does_not_refresh_his_escort() {
         let builder = spawn(w, A, UnitKind::Builder, 14);
         w.link_escort(horse, ram);
         w.link_escort(horse, builder);
-        w.edit_unit(ram, |u| u.movement = MovementPoints::from_whole(1));
-        w.edit_unit(builder, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(ram, MovementPoints::from_whole(1));
+        w.set_unit_movement(builder, MovementPoints::ZERO);
         (horse, ram, builder)
     });
     declare(&mut sim);
@@ -236,7 +236,7 @@ fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_l
             let ship = spawn(w, A, UnitKind::Galley, 6);
             let guard = spawn(w, A, UnitKind::Warrior, 6);
             w.link_escort(ship, guard);
-            w.edit_unit(ship, |u| u.fortified_turns = 2);
+            w.set_unit_fortified_turns(ship, 2);
             (city, ship, guard)
         });
         sim.execute(

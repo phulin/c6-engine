@@ -301,7 +301,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
         player.strategic_stock[ResourceKind::Iron.index()] = 1;
         player.strategic_stock[ResourceKind::Coal.index()] = 1;
     });
-    w.edit_unit(other, |u| u.movement = c6_core::MovementPoints::ONE);
+    w.set_unit_movement(other, c6_core::MovementPoints::ONE);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,

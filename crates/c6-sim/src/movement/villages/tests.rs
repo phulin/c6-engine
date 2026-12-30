@@ -147,12 +147,12 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
         w.set_turn(turn);
         assert_eq!(weights(w.state(), id), expected, "turn {turn}");
     }
-    w.edit_unit(id, |u| u.hp = 76);
+    w.set_unit_hp(id, 76);
     assert_eq!(weights(w.state(), id)[3], 55);
-    w.edit_unit(id, |u| {
-        u.hp = 75;
-        u.xp = u.xp_for_next_level();
-    });
+    {
+        w.set_unit_hp(id, 75);
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+    };
     assert_eq!(weights(w.state(), id)[3], 60);
     w.set_met(ACTOR, MINOR);
     assert_eq!(weights(w.state(), id)[6], 100);
@@ -234,7 +234,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     let mut context = crate::SimRuntime::setup();
     let mut w = original.world_mut(&mut context);
     w.move_unit(id, HUT);
-    w.edit_unit(id, |u| u.hp = 75);
+    w.set_unit_hp(id, 75);
     w.set_turn(60);
     w.set_world_era(Era::Classical);
     w.set_met(ACTOR, MINOR);
@@ -392,7 +392,7 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
         let mut w = s.world_mut(&mut context);
         w.set_war(ACTOR, MINOR, true);
         let enemy = spawn_unit(&mut w, MINOR, victim, HUT, None);
-        w.edit_unit(enemy, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 1);
         crate::visibility::refresh_all(&mut w);
         let mut sim = Simulator::from_snapshot(s);
         sim.execute(
@@ -649,7 +649,7 @@ fn village_checks_promotion_immediately_for_human_recon() {
     w.edit_player(ACTOR, |player| {
         player.set_human_difficulty(Some(Difficulty::Prince))
     });
-    w.edit_unit(id, |u| u.xp = 14);
+    w.set_unit_xp(id, 14);
     w.move_unit(id, HUT);
     assert!(enter(&mut w, HUT, id));
 }
@@ -717,7 +717,7 @@ fn village_reward_precedes_discovery_by_a_later_escort_member() {
     w.set_turn(51);
     let settler = spawn_unit(&mut w, ACTOR, UnitKind::Settler, START, None);
     w.link_escort(warrior, settler);
-    w.edit_unit(warrior, |u| u.hp = 72);
+    w.set_unit_hp(warrior, 72);
     w.edit_player(ACTOR, |player| {
         player.village_history.record(Category::Culture)
     });

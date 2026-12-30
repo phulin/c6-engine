@@ -20,7 +20,7 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
                 [UnitKind::BatteringRam, UnitKind::Warrior].map(|kind| spawn_at(w, A, kind, plot));
             w.link_escort(pair[0], pair[1]);
             for id in pair {
-                w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+                w.set_unit_standing_order(id, StandingOrder::Sleep);
             }
             pair
         };
@@ -104,7 +104,7 @@ fn split_target_uses_first_members_placement_and_keeps_its_lock_and_location() {
         found(w, B, 18);
         let guard = spawn(w, A, UnitKind::Warrior, 5);
         let civilian = spawn(w, A, UnitKind::Builder, 5);
-        w.edit_unit(guard, |u| u.moved_into_zoc = true);
+        w.set_unit_moved_into_zoc(guard, true);
         w.link_escort(guard, civilian);
         w.move_one(civilian, plot(7));
         let ram = spawn(w, A, UnitKind::BatteringRam, 5);
@@ -269,12 +269,12 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
             w.link_escort(guard, ram);
             for id in [guard, builder] {
                 if id == guard || pending {
-                    w.edit_unit(id, |u| {
-                        u.standing_order = StandingOrder::MoveTo {
+                    {
+                        w.set_unit_standing_order(id, StandingOrder::MoveTo {
                             destination: plot(6),
                             allow_attack: false,
-                        }
-                    });
+                        })
+                    };
                 }
             }
             w.set_waypoints(
@@ -312,7 +312,7 @@ fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
             w.set_feature(plot(4), Feature::Woods);
             let guard = spawn(w, A, UnitKind::Warrior, 3);
             let builder = spawn(w, A, UnitKind::Builder, 3);
-            w.edit_unit(builder, |u| u.charges = charges);
+            w.set_unit_charges(builder, charges);
             (guard, builder)
         });
         link(&mut sim, guard, builder);
@@ -358,7 +358,7 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         found(w, B, 18);
         let guard = spawn(w, A, UnitKind::Warrior, 3);
         let builder = spawn(w, A, UnitKind::Builder, 3);
-        w.edit_unit(builder, |u| u.charges = 1);
+        w.set_unit_charges(builder, 1);
         w.link_escort(guard, builder);
         w.edit_player(A, |player| {
             player.set_policy_slots(&[PolicyPlacement {

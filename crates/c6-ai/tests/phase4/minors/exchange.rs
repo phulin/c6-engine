@@ -25,7 +25,7 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
                 });
             } else {
                 let faith = crate::layers::religion(w, A, home);
-                w.edit_unit(target, |u| u.religion = Some(faith));
+                w.set_unit_religion(target, Some(faith));
             }
             w.set_active_player(C);
             (spawn(w, C, UnitKind::Warrior, 10), target)
@@ -218,7 +218,7 @@ fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
             let target = spawn(w, A, UnitKind::Missionary, 9);
-            w.edit_unit(target, |u| u.religion = Some(faith));
+            w.set_unit_religion(target, Some(faith));
             if let Some(player) = owner {
                 spawn(w, player, UnitKind::Trader, 9);
             }
@@ -257,13 +257,13 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
             // The camp is occupied, so its designated guard cannot return
             // during Defend Camps. It remains eligible for this later pass.
             let blocker = spawn(w, C, UnitKind::Warrior, 11);
-            w.edit_unit(blocker, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(blocker, MovementPoints::ZERO);
             let guard = spawn(w, C, UnitKind::Warrior, 10);
-            w.edit_unit(guard, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(guard, Some(tribe));
             w.edit_tribe(tribe, |t| t.defender = guard);
             for x in [9, 13] {
                 let missionary = spawn(w, A, UnitKind::Missionary, x);
-                w.edit_unit(missionary, |u| u.religion = Some(faith));
+                w.set_unit_religion(missionary, Some(faith));
             }
             let field = partner.then(|| spawn(w, C, UnitKind::Archer, 12));
             w.set_active_player(C);
@@ -323,16 +323,16 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             found(w, B, 21);
             let faith = crate::layers::religion(w, A, city);
             let target = spawn(w, A, UnitKind::Missionary, 8);
-            w.edit_unit(target, |u| u.religion = Some(faith));
+            w.set_unit_religion(target, Some(faith));
             w.set_active_player(C);
             let unit = spawn(w, C, UnitKind::Horseman, 10);
             let friend = spawn(w, C, UnitKind::Archer, 9);
-            w.edit_unit(friend, |u| {
-                u.has_moved = true;
+            {
+                w.set_unit_has_moved(friend, true);
                 if !movable {
-                    u.movement = c6_core::MovementPoints::ZERO;
+                    w.set_unit_movement(friend, c6_core::MovementPoints::ZERO);
                 }
-            });
+            };
             (unit, friend, target)
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -408,7 +408,7 @@ fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
                 UnitKind::Missionary,
                 if religious_first { 9 } else { 11 },
             );
-            w.edit_unit(missionary, |u| u.religion = Some(faith));
+            w.set_unit_religion(missionary, Some(faith));
             let ram = spawn(
                 w,
                 A,
@@ -549,7 +549,7 @@ fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_targe
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
             let target = spawn(w, A, UnitKind::Missionary, 9);
-            w.edit_unit(target, |u| u.religion = Some(faith));
+            w.set_unit_religion(target, Some(faith));
             if neutral {
                 spawn(w, B, UnitKind::Builder, 9);
             }
@@ -586,7 +586,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
                 });
             } else {
                 let faith = crate::layers::religion(w, A, home);
-                w.edit_unit(target, |u| u.religion = Some(faith));
+                w.set_unit_religion(target, Some(faith));
             }
             // A melee pair can reserve distinct parents for condemnation.
             // Ranged responders contend for the target itself.
@@ -650,7 +650,7 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
             let target = spawn(w, A, kind, 13);
             if kind == UnitKind::Missionary {
                 let faith = crate::layers::religion(w, A, home);
-                w.edit_unit(target, |u| u.religion = Some(faith));
+                w.set_unit_religion(target, Some(faith));
             }
             w.set_active_player(C);
             (captor, unit, target)
@@ -679,7 +679,7 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
             if let Some(old) = replace {
                 let u = w.remove_unit(old).unwrap();
                 let new = spawn(&mut w, u.owner, u.kind, if old == unit { 14 } else { 13 });
-                w.edit_unit(new, |n| n.religion = u.religion);
+                w.set_unit_religion(new, u.religion);
                 if old == unit {
                     actor = new;
                 }

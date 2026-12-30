@@ -565,7 +565,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
                 worship: None,
                 enhancer: None,
             });
-            w.edit_unit(id, |u| u.religion = Some(religion));
+            w.set_unit_religion(id, Some(religion));
             id
         };
         let attacker = unit(A, UnitKind::Apostle, 7, home);

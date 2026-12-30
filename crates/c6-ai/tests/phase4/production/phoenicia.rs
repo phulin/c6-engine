@@ -226,7 +226,7 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
                 port(w, city, x + 1, x == 9)
             }
             let unit = spawn(w, A, UnitKind::Galley, x - 1);
-            w.edit_unit(unit, |u| u.hp = 10);
+            w.set_unit_hp(unit, 10);
             unit
         })
     });

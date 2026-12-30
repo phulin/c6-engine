@@ -14,7 +14,7 @@ fn guard(w: &mut WorldMut<'_>, camp: u32, x: u32, kind: UnitKind) -> UnitId {
         )
         .unwrap();
     let unit = spawn(w, C, kind, x);
-    w.edit_unit(unit, |u| u.tribe = Some(tribe));
+    w.set_unit_tribe(unit, Some(tribe));
     w.edit_tribe(tribe, |t| t.defender = unit);
     unit
 }
@@ -97,7 +97,7 @@ fn ranged_guard_stays_against_multiple_threats_but_can_move_to_finish_the_last()
             found(w, B, 21);
             let g = guard(w, 10, 10, UnitKind::Archer);
             let enemy = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(enemy, |u| u.hp = 1);
+            w.set_unit_hp(enemy, 1);
             spawn(w, C, UnitKind::Builder, 8);
             if extra {
                 spawn(w, A, UnitKind::Warrior, 13);
@@ -150,7 +150,7 @@ fn camp_damage_order_uses_sight_then_plot_index_and_rejects_lethal_return_fire()
             found(w, A, 2);
             found(w, B, 21);
             let g = guard(w, 10, 10, UnitKind::Archer);
-            w.edit_unit(g, |u| u.hp = hp);
+            w.set_unit_hp(g, hp);
             spawn(w, A, UnitKind::Warrior, 12);
             let first = spawn(w, A, UnitKind::Warrior, 8);
             w.set_active_player(C);

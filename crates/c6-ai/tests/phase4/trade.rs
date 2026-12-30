@@ -763,8 +763,7 @@ fn spent_trader_can_reach_the_minimum_one_circuit_earlier() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut context)
-        .edit_unit(trader, |u| u.movement = MovementPoints::ZERO);
+        .world_mut(&mut context).set_unit_movement(trader, MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(state);
     for day in 1..=20u32 {
         sim.execute(A, Command::EndTurn).unwrap();

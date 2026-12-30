@@ -34,7 +34,7 @@ fn protection_requires_a_continuing_team_five_hexes_and_thirty_three_damage() {
             w.set_active_player(C);
             spawn(w, A, UnitKind::Catapult, 8);
             let id = spawn(w, C, UnitKind::Warrior, x);
-            w.edit_unit(id, |u| u.hp = hp);
+            w.set_unit_hp(id, hp);
             id
         });
         let mut driver = if prior {
@@ -71,10 +71,10 @@ fn lethal_exposure_reserves_a_move_but_finishes_on_arrival_after_saved_retreat()
         spawn(w, A, UnitKind::Catapult, 8);
         spawn(w, A, UnitKind::Warrior, 18);
         let id = spawn(w, C, UnitKind::Warrior, 17);
-        w.edit_unit(id, |u| {
-            u.hp = 10;
-            u.xp = 15;
-        });
+        {
+            w.set_unit_hp(id, 10);
+            w.set_unit_xp(id, 15);
+        };
         id
     });
     let mut driver = continuing(unit);
@@ -111,7 +111,7 @@ fn safe_reserve_heals_before_another_unit_wanders() {
         spawn(w, C, UnitKind::Archer, 10);
         spawn(w, C, UnitKind::Warrior, 11);
         let id = spawn(w, C, UnitKind::Warrior, 13);
-        w.edit_unit(id, |u| u.hp = 99);
+        w.set_unit_hp(id, 99);
         id
     });
     let mut ai = NpcDriver::new();
@@ -137,7 +137,7 @@ fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let ship = spawn(w, C, UnitKind::Galley, 15);
-        w.edit_unit(ship, |u| u.hp = 67);
+        w.set_unit_hp(ship, 67);
         ship
     });
     let mut ai = continuing(ship);
@@ -377,11 +377,11 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         let mut w = next.state.world_mut(&mut context);
         w.set_turn(turn + age);
         for unit in [guard, slinger] {
-            w.edit_unit(unit, |u| {
-                u.movement = u.movement_start;
-                u.acted_this_turn = false;
-                u.has_moved = false;
-            });
+            {
+                w.set_unit_movement(unit, w.unit(unit).movement_start);
+                w.set_unit_acted(unit, false);
+                w.set_unit_has_moved(unit, false);
+            };
         }
         if age == 3 {
             w.grant_tech(C, TechKind::Irrigation);

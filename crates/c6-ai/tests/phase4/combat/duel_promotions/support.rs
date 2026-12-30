@@ -36,7 +36,7 @@ fn linked_convoy_keeps_siege_mobile_while_a_stationary_source_falls_behind() {
                 if linked {
                     w.link_escort(unit, convoy);
                 }
-                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(unit, MovementPoints::ZERO);
                 (unit, convoy, mid, to, target)
             },
             |b, [from, mid, to]| {
@@ -99,10 +99,10 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
         w.edit_player(A, |player| {
             player.strategic_stock[c6_core::ResourceKind::Iron.index()] = 1
         });
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.hp = 30;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ZERO);
+            w.set_unit_hp(unit, 30);
+        };
         let general = spawn(w, A, kind("great_general"), 4);
         let person = c6_rules::great_people::individuals()
             .find(|(_, d)| d.key == "sun_tzu")
@@ -121,7 +121,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
         }
         w.set_terrain(plot(6), Terrain::Coast, false);
         let worker = spawn(w, A, kind("builder"), 6);
-        w.edit_unit(worker, |u| u.embarked = true);
+        w.set_unit_embarked(worker, true);
         let ship = spawn(w, A, kind("galley"), 6);
         let enemy = spawn(w, B, kind("warrior"), 2);
         (unit, worker, ship, enemy)
@@ -201,7 +201,7 @@ fn landing_discards_destroyer_convoy_before_its_supporting_shot() {
     let (mut sim, (unit, ship, plane, to)) = duel(|w, [from, to, enemy]| {
         w.set_terrain(from, Terrain::Coast, false);
         let unit = spawn_at(w, A, kind("infantry"), from);
-        w.edit_unit(unit, |u| u.embarked = true);
+        w.set_unit_embarked(unit, true);
         let ship = spawn_at(w, A, kind("destroyer"), from);
         veteran(w, ship, &["embolon", "reinforced_hull", "convoy"]);
         w.link_escort(unit, ship);
@@ -287,9 +287,9 @@ fn district_strike_counts_both_naval_promotions_and_stops_at_the_next_level() {
         w.set_terrain(plot(8), Terrain::Coast, false);
         let target = spawn(w, B, kind("destroyer"), 8);
         veteran(w, target, &["embolon", "reinforced_hull", "convoy"]);
-        w.edit_unit(target, |u| u.xp = 149);
+        w.set_unit_xp(target, 149);
         let worker = spawn(w, B, kind("builder"), 8);
-        w.edit_unit(worker, |u| u.embarked = true);
+        w.set_unit_embarked(worker, true);
         w.link_escort(target, worker);
         (city, target, worker)
     });

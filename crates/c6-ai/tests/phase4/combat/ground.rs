@@ -387,7 +387,7 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
         });
         w.set_terrain(plot(5), Terrain::Coast, false);
         let boat = spawn(w, B, UnitKind::Galley, 5);
-        w.edit_unit(boat, |u| u.hp = 1);
+        w.set_unit_hp(boat, 1);
         let enemy_center = w.state().board().district(plot(14)).unwrap();
         let template = *w.state().districts().get(enemy_center).unwrap();
         w.insert_district(District {
@@ -466,9 +466,9 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
                     .find(|p| p.key == "expert_crew")
                     .unwrap()
                     .kind;
-                w.edit_unit(unit, |u| {
-                    u.promotions.insert(promotion.index());
-                });
+                {
+                    w.grant_unit_promotion(unit, promotion.index());
+                };
             }
             unit
         });

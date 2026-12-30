@@ -285,11 +285,10 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
         assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)));
         let mp = view.movement_allowance(robot).unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(robot, |u| {
-                u.movement = mp;
-                u.movement_start = mp;
-            });
+        {
+                s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(robot, mp);
+                s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement_start(robot, mp);
+            };
         let sim = Simulator::from_snapshot(s);
         assert_eq!(
             c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)),
@@ -310,7 +309,7 @@ fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
                 w.set_terrain(plot(7), Terrain::Coast, false);
             }
             let attacker = spawn(w, A, kind(), 7);
-            w.edit_unit(attacker, |u| u.embarked = water);
+            w.set_unit_embarked(attacker, water);
             w.set_war(A, B, true);
             (attacker, city)
         });
@@ -351,16 +350,14 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
         research(w, A, "cybernetics");
         let robot = train(w, home, kind());
         let guard = spawn(w, B, UnitKind::Scout, 7);
-        w.edit_unit(guard, |u| {
-            u.promotions.insert(
-                r.promotions
+        {
+            w.grant_unit_promotion(guard, r.promotions
                     .iter()
                     .find(|p| p.key == "camouflage")
                     .unwrap()
                     .kind
-                    .index(),
-            );
-        });
+                    .index());
+        };
         w.set_war(A, B, true);
         robot
     });
@@ -369,12 +366,12 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
         .unwrap()
         .movement_allowance(robot)
         .unwrap();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(robot, |u| {
-            u.movement = mp;
-            u.movement_start = mp;
-        });
+    {
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(robot, mp);
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement_start(robot, mp);
+        };
     let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(7)));

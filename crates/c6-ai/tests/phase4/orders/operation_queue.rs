@@ -172,13 +172,13 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
         w.link_escort(other, unit);
         w.set_improvement_by(plot(4), c6_core::ImprovementKind::Farm, Some(A));
         w.set_improvement_pillaged(plot(4), true);
-        w.edit_unit(unit, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(unit, StandingOrder::MoveTo {
                 destination: plot(6),
                 allow_attack: false,
-            }
-        });
-        w.edit_unit(other, |u| u.standing_order = StandingOrder::Sleep);
+            })
+        };
+        w.set_unit_standing_order(other, StandingOrder::Sleep);
         (unit, other)
     });
     let mut replay = restore(&game);
@@ -243,7 +243,7 @@ fn held_move_to_a_removed_target_expires_without_using_a_replacement_id() {
         spawn(w, B, UnitKind::Settler, 20);
         let target = spawn(w, A, UnitKind::Scout, 7);
         let unit = spawn(w, A, UnitKind::Warrior, 5);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
         (unit, target)
     });
     issue(&mut game, MoveToUnit { unit, target });

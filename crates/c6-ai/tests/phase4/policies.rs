@@ -295,7 +295,7 @@ fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
             w.set_war(A, B, true);
             slot(w, &["native_conquest"]);
             let target = spawn(w, B, enemy, 6);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             spawn(w, A, UnitKind::Swordsman, 5)
         });
         let gold = sim.state().players().get(A).unwrap().gold;
@@ -403,10 +403,10 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             }
             w.edit_player(A, |player| player.set_faith(100000));
             let apostle = spawn(w, A, UnitKind::Apostle, 3);
-            w.edit_unit(apostle, |u| {
-                u.charges = charges;
-                u.religion = Some(rel);
-            });
+            {
+                w.set_unit_charges(apostle, charges);
+                w.set_unit_religion(apostle, Some(rel));
+            };
             (city, apostle, rel, other)
         });
         let buy = Command::City(CityOrder::Purchase {
@@ -444,9 +444,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         let purge = Command::Religion(ReligionOrder::RemoveHeresy { inquisitor });
         assert!(sim.validate(A, &purge).is_err());
         let mut state = sim.snapshot();
-        state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(inquisitor, |u| u.movement = u.movement_start);
+        state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(inquisitor);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, purge).unwrap();
         let c = sim.state().cities().get(city).unwrap();

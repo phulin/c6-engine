@@ -24,9 +24,9 @@ fn loot(w: &mut WorldMut<'_>, unit: UnitId) {
         .find(|p| p.key == "loot")
         .unwrap()
         .kind;
-    w.edit_unit(unit, |u| {
-        u.promotions.insert(gold.index());
-    });
+    {
+        w.grant_unit_promotion(unit, gold.index());
+    };
 }
 
 fn raid(unit: UnitId, x: u32) -> Command {
@@ -89,7 +89,7 @@ fn loot_adds_gold_to_a_camp_and_an_advanced_raider_can_also_visit_the_hut() {
         w.place_village(plot(9));
         let unit = ship(w, "ottoman_barbary_corsair");
         loot(w, unit);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::from_q8(33));
+        w.set_unit_movement(unit, MovementPoints::from_q8(33));
         unit
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -139,7 +139,7 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             }
             w.set_improvement(plot(9), ImprovementKind::Mine);
             let unit = ship(w, key);
-            w.edit_unit(unit, |u| u.movement = MovementPoints::from_q8(moves));
+            w.set_unit_movement(unit, MovementPoints::from_q8(moves));
             unit
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -175,12 +175,12 @@ fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
             let unit = ship(w, "privateer");
             loot(w, unit);
             let civilian = spawn(w, B, kind(key), 9);
-            w.edit_unit(civilian, |u| {
-                u.hp = 72;
+            {
+                w.set_unit_hp(civilian, 72);
                 if key == "builder" {
-                    u.charges = 1;
+                    w.set_unit_charges(civilian, 1);
                 }
-            });
+            };
             (unit, civilian)
         });
         sim.execute(A, raid(unit, 9)).unwrap();
@@ -296,7 +296,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
         });
         let trader = spawn(w, A, UnitKind::Trader, 9);
         let unit = ship(w, "ottoman_barbary_corsair");
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
         (unit, city, district, trader)
     });
     for (i, building) in [
@@ -352,7 +352,7 @@ fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
             w.set_war(A, B, true);
             w.place_camp(plot(9), 1);
             let target = spawn(w, B, victim, 9);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             spawn(w, A, UnitKind::Warrior, 8)
         });
         sim.execute(
@@ -501,7 +501,7 @@ fn a_linked_raider_cannot_add_a_builder_from_a_different_location() {
         w.set_war(A, B, true);
         let unit = ship(w, "ottoman_barbary_corsair");
         let guard = spawn(w, A, UnitKind::Warrior, 8);
-        w.edit_unit(guard, |u| u.embarked = true);
+        w.set_unit_embarked(guard, true);
         w.link_escort(unit, guard);
         let builder = spawn(w, B, UnitKind::Builder, 9);
         (unit, builder, guard)

@@ -65,12 +65,12 @@ fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders(
         let partner = spawn_at(w, actor, UnitKind::Builder, from);
         w.link_escort(guard, partner);
         for uid in [older, guard, partner] {
-            w.edit_unit(uid, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(uid, MovementPoints::ZERO);
         }
-        w.edit_unit(guard, |u| {
-            u.standing_order = StandingOrder::Fortify;
-            u.fortified_turns = 2;
-        });
+        {
+            w.set_unit_standing_order(guard, StandingOrder::Fortify);
+            w.set_unit_fortified_turns(guard, 2);
+        };
         (actor, from, guard, partner, older)
     });
     let orders = replay_activation(&mut sim);
@@ -96,7 +96,7 @@ fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cl
         let carrier = spawn(w, C, UnitKind::AircraftCarrier, 12);
         let plane = spawn(w, C, UnitKind::Fighter, 12);
         w.base_aircraft(plane, Base::Carrier(carrier));
-        w.edit_unit(carrier, |u| u.hp = 60);
+        w.set_unit_hp(carrier, 60);
         let ship = spawn(w, C, UnitKind::Galley, 12);
         let last = spawn(w, C, UnitKind::Builder, 15);
         (carrier, plane, ship, last)
@@ -328,7 +328,7 @@ fn a_wounded_barbarian_ship_uses_its_only_safe_exit_then_finishes_after_reload()
         }
         spawn(w, A, UnitKind::Archer, 8);
         let unit = spawn(w, C, UnitKind::Galley, 10);
-        w.edit_unit(unit, |u| u.hp = 90);
+        w.set_unit_hp(unit, 90);
         unit
     });
     let orders = replay_activation(&mut sim);

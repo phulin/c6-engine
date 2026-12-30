@@ -176,7 +176,7 @@ pub(super) fn participants(
                 // resolved starting type just like a later trained copy.
                 crate::progression::ages::military::created(w, owner, kind);
                 if w.state().board().terrain(start).is_water() {
-                    w.edit_unit(id, |u| u.embarked = true);
+                    w.set_unit_embarked(id, true);
                 }
                 reveal(r, w.state(), id, &mut seen, &mut discoveries);
                 let conflict = !first
@@ -211,10 +211,10 @@ pub(super) fn participants(
                     }
                 }
                 let mp = movement::max_movement(r, w.state(), id);
-                w.edit_unit(id, |u| {
-                    u.movement = mp;
-                    u.movement_start = mp;
-                });
+                {
+                    w.set_unit_movement(id, mp);
+                    w.set_unit_movement_start(id, mp);
+                };
             }
         }
     }

@@ -49,9 +49,6 @@ impl Unit {
     pub const MAX_HP: i16 = 100;
 
     /// Negative damage heals. The caller resolves a lethal hit and removal.
-    pub(crate) fn change_damage(&mut self, amount: i16) {
-        self.hp = self.hp.saturating_sub(amount).min(Self::MAX_HP);
-    }
 
     /// A Great Person has a separate build allowance. Repair preserves it
     /// and spending it retires the individual, so it stays at its initial

@@ -142,7 +142,7 @@ fn expiry_does_not_refresh_a_returning_traders_path_until_next_opening() {
             .turns_remaining,
         1
     );
-    w.edit_unit(trader, |u| u.movement = u.movement_start);
+    w.set_unit_movement(trader, w.unit(trader).movement_start);
     let mut sim = reload(w.state());
     sim.execute(A, Command::EndTurn).unwrap();
     assert!(sim.state().trade_routes().is_empty());

@@ -364,7 +364,7 @@ fn units(
             // DamageUnit clears the operation and wakes the survivor.
             // No placement occurs, so accumulated fortification survives.
             crate::movement::orders::clear(w, id, true);
-            w.edit_unit(id, |u| u.change_damage(damage));
+            w.damage_unit(id, damage);
         }
     }
     if let Some(owner) = affected.filter(|_| killed > 0) {
@@ -445,7 +445,7 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     let p = PlotId::new(429);
     let support = spawn_unit(&mut w, b, UnitKind::BatteringRam, p, None);
     let warrior = spawn_unit(&mut w, a, UnitKind::Warrior, p, None);
-    w.edit_unit(warrior, |u| u.hp = 1);
+    w.set_unit_hp(warrior, 1);
     w.move_unit(support, PlotId::new(385));
     w.move_unit(support, p);
     let mut stream = w.state().rng().gameplay;

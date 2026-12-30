@@ -777,9 +777,9 @@ fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
             let guard = spawn(w, A, UnitKind::Archer, 4);
             let partner = spawn(w, A, UnitKind::Builder, 4);
             w.link_escort(guard, partner);
-            w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(guard, MovementPoints::ZERO);
             let wounded = spawn(w, A, UnitKind::Warrior, 6);
-            w.edit_unit(wounded, |u| u.hp = 99);
+            w.set_unit_hp(wounded, 99);
             let prophet = spawn(w, A, UnitKind::GreatProphet, 7);
             let foreign = spawn(w, B, UnitKind::Scout, 19);
             let levy = spawn(w, A, UnitKind::Scout, 12);
@@ -819,7 +819,7 @@ fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
                 guards.push(spawn(w, C, UnitKind::Archer, x));
             }
             if wounded {
-                w.edit_unit(guards[1], |u| u.hp = 99);
+                w.set_unit_hp(guards[1], 99);
             }
         });
         let mut driver = NpcDriver::new();
@@ -950,7 +950,7 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
     let (mut sim, _) = minor(|w, _| {
         let spent = spawn(w, C, UnitKind::Slinger, 11);
         ready = spawn(w, C, UnitKind::Slinger, 12);
-        w.edit_unit(spent, |u| u.movement = c6_core::MovementPoints::ZERO);
+        w.set_unit_movement(spent, c6_core::MovementPoints::ZERO);
         {
             w.grant_tech(C, TechKind::Archery);
         };

@@ -30,12 +30,12 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         let charge = spawn(w, A, UnitKind::Builder, 5);
         for (unit, partner) in [(first, worker), (second, charge)] {
             w.link_escort(unit, partner);
-            w.edit_unit(partner, |u| {
-                u.standing_order = StandingOrder::MoveTo {
+            {
+                w.set_unit_standing_order(partner, StandingOrder::MoveTo {
                     destination: plot(9),
                     allow_attack: false,
-                }
-            });
+                })
+            };
             w.set_waypoints(
                 partner,
                 vec![Waypoint {
@@ -175,7 +175,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
                 );
             }
             let unit = spawn(w, A, UnitKind::Warrior, if landing { 5 } else { 4 });
-            w.edit_unit(unit, |u| u.embarked = landing);
+            w.set_unit_embarked(unit, landing);
             unit
         });
         let to = plot(if landing { 4 } else { 5 });
@@ -203,11 +203,11 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
         };
         w.set_terrain(plot(4), Terrain::Coast, false);
         let unit = spawn(w, A, UnitKind::Warrior, 4);
-        w.edit_unit(unit, |u| {
-            u.embarked = true;
-            u.movement = Mp::from_whole(4);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_embarked(unit, true);
+            w.set_unit_movement(unit, Mp::from_whole(4));
+            w.set_unit_movement_start(unit, w.unit(unit).movement);
+        };
         unit
     });
     let mut q = view(&sim).spatial_queries(Default::default());

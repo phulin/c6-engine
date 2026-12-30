@@ -47,7 +47,7 @@ fn camp(w: &mut WorldMut<'_>, x: u32, scout_x: u32) -> (TribeId, UnitId) {
         )
         .unwrap();
     let u = spawn(w, C, UnitKind::Scout, scout_x);
-    w.edit_unit(u, |u| u.tribe = Some(t));
+    w.set_unit_tribe(u, Some(t));
     w.edit_tribe(t, |t| t.scout = u);
     (t, u)
 }
@@ -186,10 +186,10 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
         ]
         .map(|(kind, hp)| {
             let u = spawn(w, C, kind, 11);
-            w.edit_unit(u, |u| {
-                u.hp = hp;
-                u.tribe = Some(t);
-            });
+            {
+                w.set_unit_hp(u, hp);
+                w.set_unit_tribe(u, Some(t));
+            };
             u
         });
         (t, units)
@@ -304,7 +304,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
         ]
         .map(|(kind, x)| {
             let u = spawn(w, C, kind, x);
-            w.edit_unit(u, |u| u.tribe = Some(id));
+            w.set_unit_tribe(u, Some(id));
             u
         });
         w.edit_tribe(id, |t| {
@@ -389,7 +389,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     w.set_turn(3);
     w.edit_tribe(id, |t| t.boldness = 25);
     for uid in members {
-        w.edit_unit(uid, |u| u.acted_this_turn = false);
+        w.set_unit_acted(uid, false);
     }
     sim = resume(s);
     let cmd = choose(&sim, &mut driver);
@@ -414,7 +414,7 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
         found(w, B, 21);
         let (id, _) = camp(w, 11, 12);
         let u = spawn(w, C, UnitKind::Warrior, 6);
-        w.edit_unit(u, |u| u.tribe = Some(id));
+        w.set_unit_tribe(u, Some(id));
         w.edit_tribe(id, |t| {
             let target = ScoutReport {
                 owner: A,
@@ -453,7 +453,7 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
         found(w, B, 21);
         let (id, _) = camp(w, 13, 14);
         let u = spawn(w, C, UnitKind::Warrior, 12);
-        w.edit_unit(u, |u| u.tribe = Some(id));
+        w.set_unit_tribe(u, Some(id));
         w.edit_tribe(id, |t| {
             t.boldness = 25;
             t.delivered.push(ScoutReport {
@@ -493,18 +493,17 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     w.edit_tribe(id, |t| t.raid_score = 0);
     w.move_unit(u, plot(7));
     // Reaching the ring with zero movement is not an early arrival.
-    w.edit_unit(u, |u| u.movement = u.movement_start);
+    w.set_unit_movement(u, w.unit(u).movement_start);
     sim = resume(s);
     assert!(sim.validate(C, &arrival).is_err());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.move_unit(u, plot(6));
-    w.edit_unit(u, |u| u.movement = MovementPoints::ONE);
+    w.set_unit_movement(u, MovementPoints::ONE);
     sim = resume(s);
     assert!(sim.validate(C, &arrival).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut context)
-        .edit_unit(u, |u| u.movement = u.movement_start);
+    s.world_mut(&mut context).reset_unit_movement(u);
     sim = resume(s);
     // One step to the second ring now leaves one movement point.
     assert_eq!(choose(&sim, &mut NpcDriver::new()), arrival);
@@ -557,7 +556,7 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
         ]
         .map(|(kind, x)| {
             let u = spawn(w, C, kind, x);
-            w.edit_unit(u, |u| u.tribe = Some(id));
+            w.set_unit_tribe(u, Some(id));
             u
         });
         w.edit_tribe(id, |t| {
@@ -686,7 +685,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         // Annex the site so the messenger stays reserved in fog.
         w.claim_plot_for_city(other, plot(13));
         let scout = spawn(w, C, UnitKind::Galley, 10);
-        w.edit_unit(scout, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(scout, Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
             t.boldness = 40;

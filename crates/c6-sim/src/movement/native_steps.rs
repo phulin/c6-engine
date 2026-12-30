@@ -71,13 +71,13 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     // Model the recorded +1 all-domain allowance as a direct movement
     // modifier, without importing the rest of Gran Colombia's trait.
     if bonus != 0 {
-        w.edit_unit_grants(id, |g| g.sea_movement = bonus);
+        w.set_unit_sea_movement(id, bonus);
     }
-    w.edit_unit(id, |u| {
-        u.embarked = a.0.is_water();
-        u.movement = Mp::from_whole(start);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_embarked(id, a.0.is_water());
+        w.set_unit_movement(id, Mp::from_whole(start));
+        w.set_unit_movement_start(id, w.unit(id).movement);
+    };
     assert_eq!(max_movement(r, w.state(), id), Mp::from_whole(start));
     crate::visibility::refresh_all(&mut w);
     let at = tactical_reach(r, &s, &mut SimRuntime::rebuild(&s), id, NavView::Actual, 1)
@@ -315,10 +315,10 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     w.set_feature(reef, Feature::Reef);
     let first = spawn_unit(&mut w, actor, UnitKind::Galley, reef, None);
     let second = spawn_unit(&mut w, actor, UnitKind::Galley, PlotId::new(19), None);
-    w.edit_unit(second, |u| {
-        u.movement = Mp::ONE;
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_movement(second, Mp::ONE);
+        w.set_unit_has_moved(second, true);
+    };
     let steps = prepare_swap(
         crate::World::from_parts(r, &s, &SimRuntime::rebuild(&s)),
         actor,
@@ -377,10 +377,10 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
     let destination = PlotId::new(53);
     let enemy = PlotId::new(54);
     let unit = spawn_unit(&mut world, actor, UnitKind::Warrior, start, None);
-    world.edit_unit(unit, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-    });
+    {
+        world.set_unit_movement(unit, Mp::from_whole(2));
+        world.set_unit_movement_start(unit, world.unit(unit).movement);
+    };
     spawn_unit(&mut world, barb, UnitKind::Warrior, enemy, None);
     crate::visibility::refresh_all(&mut world);
     let mut sim = Simulator::from_snapshot(state);
@@ -581,10 +581,10 @@ fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
     let occupied = PlotId::new(53);
     let goal = PlotId::new(55);
     let warrior = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(49), None);
-    w.edit_unit(warrior, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(warrior, Mp::from_whole(2));
+        w.set_unit_movement_start(warrior, w.unit(warrior).movement);
+    };
     spawn_unit(&mut w, PlayerId::new(2), UnitKind::Warrior, occupied, None);
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
@@ -674,16 +674,16 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     let archer = spawn_unit(&mut w, actor, UnitKind::Archer, PlotId::new(50), None);
     w.link_escort(archer, builder);
     for id in [archer, builder] {
-        w.edit_unit(id, |u| {
-            u.movement = Mp::from_whole(2);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(id, Mp::from_whole(2));
+            w.set_unit_movement_start(id, w.unit(id).movement);
+        };
     }
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     crate::visibility::survey_world(&mut w, actor);
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -751,10 +751,10 @@ fn projected_enemy_goal(visible: bool, known_only: bool) {
     let destination = PlotId::new(53);
     w.set_terrain(PlotId::new(52), Terrain::Grassland, true);
     let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(unit, Mp::from_whole(2));
+        w.set_unit_movement_start(unit, w.unit(unit).movement);
+    };
     if visible {
         spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     }
@@ -807,10 +807,10 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
     }
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(52), None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -848,10 +848,10 @@ fn projected_builder_checks_capture_risk_without_known_only() {
         None,
     );
     let unit = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
-    w.edit_unit(unit, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(unit, Mp::from_whole(2));
+        w.set_unit_movement_start(unit, w.unit(unit).movement);
+    };
     spawn_unit(
         &mut w,
         PlayerId::new(1),
@@ -913,10 +913,10 @@ fn known_naval_move_can_approach_threatened_water() {
         None,
     );
     let unit = spawn_unit(&mut w, actor, UnitKind::Galley, PlotId::new(49), None);
-    w.edit_unit(unit, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(unit, Mp::from_whole(3));
+        w.set_unit_movement_start(unit, w.unit(unit).movement);
+    };
     let destination = PlotId::new(54);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::survey_world(&mut w, actor);
@@ -1038,10 +1038,10 @@ fn exploration_prices_woods_cleared_in_fog() {
     let goal = PlotId::new(52);
     w.set_feature(goal, Feature::Woods);
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     w.set_plot_visible(actor, goal, false);
@@ -1067,10 +1067,10 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
     w.set_feature(middle, Feature::Woods);
     w.set_terrain(goal, Terrain::Grassland, true);
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     for p in [middle, goal] {
@@ -1120,10 +1120,10 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
             w.set_river(middle, Direction::East);
         }
         let scout = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
-        w.edit_unit(scout, |u| {
-            u.movement = Mp::from_whole(3);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(scout, Mp::from_whole(3));
+            w.set_unit_movement_start(scout, w.unit(scout).movement);
+        };
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
@@ -1157,10 +1157,10 @@ fn barbarian_exploration_prices_hidden_city_control() {
     let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
     crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     w.set_plot_discovered(actor, city, false);
@@ -1239,10 +1239,10 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
             }
         }
         let scout = spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(51), None);
-        w.edit_unit(scout, |u| {
-            u.movement = Mp::from_whole(3);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(scout, Mp::from_whole(3));
+            w.set_unit_movement_start(scout, w.unit(scout).movement);
+        };
         spawn_unit(&mut w, PlayerId::new(1), UnitKind::Spearman, enemy, None);
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::survey_world(&mut w, actor);
@@ -1285,10 +1285,10 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
         w.set_feature(goal, Feature::Rainforest);
         spawn_unit(&mut w, actor, UnitKind::Settler, goal, None);
         let unit = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(start), None);
-        w.edit_unit(unit, |u| {
-            u.movement = Mp::from_whole(2);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(unit, Mp::from_whole(2));
+            w.set_unit_movement_start(unit, w.unit(unit).movement);
+        };
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
@@ -1324,10 +1324,10 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
         spawn_unit(&mut w, actor, UnitKind::Warrior, stack, None);
         spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, defender, None);
         let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(start), None);
-        w.edit_unit(unit, |u| {
-            u.movement = Mp::from_whole(2);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(unit, Mp::from_whole(2));
+            w.set_unit_movement_start(unit, w.unit(unit).movement);
+        };
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
@@ -1413,13 +1413,13 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 
     // Standard seed 42, 81086. A nearly defeated guard cannot
     // protect the settler when the forecast attack would kill it.
-    w.edit_unit(guard, |u| u.hp = 3);
+    w.set_unit_hp(guard, 3);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     assert!(q.capture_risk()[guarded.index()] > 0);
 
     // Standard 46, 193554. A healthy third-party warrior can be
     // attacked by the scout, but cannot cover our builder.
-    w.edit_unit(guard, |u| u.hp = crate::state::Unit::MAX_HP);
+    w.set_unit_hp(guard, crate::state::Unit::MAX_HP);
     w.transfer_unit(guard, PlayerId::new(2));
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -1607,11 +1607,11 @@ fn ranged_attack_move_approaches_without_spending_the_shot() {
         None,
     );
     let unit = spawn_unit(&mut w, actor, UnitKind::Slinger, PlotId::new(51), None);
-    w.edit_unit(unit, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-        u.attacks_remaining = 1;
-    });
+    {
+        w.set_unit_movement(unit, Mp::from_whole(2));
+        w.set_unit_movement_start(unit, w.unit(unit).movement);
+        w.set_unit_attacks_remaining(unit, 1);
+    };
     let enemy = spawn_unit(
         &mut w,
         PlayerId::new(1),
@@ -1872,10 +1872,10 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         w.set_terrain(hill, Terrain::Grassland, true);
         w.set_feature(PlotId::new(53), Feature::Woods);
         let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(51), None);
-        w.edit_unit(builder, |u| {
-            u.movement = Mp::from_whole(2);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(builder, Mp::from_whole(2));
+            w.set_unit_movement_start(builder, w.unit(builder).movement);
+        };
         if guarded {
             spawn_unit(&mut w, actor, UnitKind::Warrior, hill, None);
         }
@@ -1946,10 +1946,10 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
         (31, order(false), true),
         (42, order(false), true),
     ] {
-        w.edit_unit(enemy, |u| {
-            u.hp = hp;
-            u.standing_order = activity;
-        });
+        {
+            w.set_unit_hp(enemy, hp);
+            w.set_unit_standing_order(enemy, activity);
+        };
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         assert!(q.observed_influence()[stop.index()] > 0);
         assert_eq!(q.capture_risk()[stop.index()] > 0, threatens);
@@ -1975,13 +1975,13 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
         PlotId::new(53),
         None,
     );
-    w.edit_unit(scout, |u| {
-        u.hp = 13;
-        u.standing_order = crate::state::StandingOrder::MoveTo {
+    {
+        w.set_unit_hp(scout, 13);
+        w.set_unit_standing_order(scout, crate::state::StandingOrder::MoveTo {
             destination: PlotId::new(56),
             allow_attack: false,
-        };
-    });
+        });
+    };
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -2020,10 +2020,10 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
     w.set_river(start, Direction::East);
     w.set_river(city, Direction::East);
     let scout = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
-    w.edit_unit(scout, |u| {
-        u.movement = Mp::from_whole(3);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(scout, Mp::from_whole(3));
+        w.set_unit_movement_start(scout, w.unit(scout).movement);
+    };
     crate::visibility::survey_world(&mut w, actor);
     let owner = PlayerId::new(2);
     let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
@@ -2054,10 +2054,10 @@ fn routes_price_roads_built_in_fog() {
     let goal = PlotId::new(53);
     w.set_feature(goal, Feature::Marsh);
     let warrior = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(51), None);
-    w.edit_unit(warrior, |u| {
-        u.movement = Mp::from_whole(2);
-        u.movement_start = u.movement;
-    });
+    {
+        w.set_unit_movement(warrior, Mp::from_whole(2));
+        w.set_unit_movement_start(warrior, w.unit(warrior).movement);
+    };
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
     for p in [middle, goal] {
@@ -2096,10 +2096,10 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
     let chariot = spawn_unit(&mut w, actor, UnitKind::HeavyChariot, PlotId::new(49), None);
     let refreshed = individual_movement(r, w.state(), w.state().units().get(chariot).unwrap());
     assert_eq!(refreshed, Mp::from_whole(3));
-    w.edit_unit(chariot, |u| {
-        u.movement = refreshed;
-        u.movement_start = refreshed;
-    });
+    {
+        w.set_unit_movement(chariot, refreshed);
+        w.set_unit_movement_start(chariot, refreshed);
+    };
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -2149,10 +2149,10 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         w.set_feature(goal, Feature::Rainforest);
         w.set_feature(marsh, Feature::Marsh);
         let builder = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
-        w.edit_unit(builder, |u| {
-            u.movement = Mp::from_whole(2);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(builder, Mp::from_whole(2));
+            w.set_unit_movement_start(builder, w.unit(builder).movement);
+        };
         spawn_unit(&mut w, actor, UnitKind::Scout, marsh, None);
         let archer = spawn_unit(&mut w, PlayerId::new(1), kind, enemy, None);
         if escort {
@@ -2214,7 +2214,7 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         }
         w.grant_tech(actor, TechKind::Sailing);
         let unit = spawn_unit(&mut w, actor, UnitKind::Builder, start, None);
-        w.edit_unit(unit, |u| u.embarked = true);
+        w.set_unit_embarked(unit, true);
         crate::visibility::refresh_all(&mut w);
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(

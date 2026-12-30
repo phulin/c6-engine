@@ -175,19 +175,17 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     let guard = spawn_unit(&mut w, ROME, UnitKind::Musketman, ring[3], None);
     let charge = spawn_unit(&mut w, ROME, UnitKind::SiegeTower, ring[3], None);
     let defender = spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
-    w.edit_unit(guard, |u| {
+    {
         for key in ["battlecry", "commando", "urban_warfare", "elite_guard"] {
-            u.promotions.insert(
-                r.promotions
+            w.grant_unit_promotion(guard, r.promotions
                     .iter()
                     .find(|p| p.key == key)
                     .unwrap()
                     .kind
-                    .index(),
-            );
+                    .index());
         }
-        u.attacks_remaining = 2;
-    });
+        w.set_unit_attacks_remaining(guard, 2);
+    };
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -240,7 +238,7 @@ fn a_fatal_assault_leaves_the_tower_in_place_with_its_movement() {
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, ring[2], None);
     let charge = spawn_unit(&mut w, ROME, UnitKind::SiegeTower, ring[2], None);
     let defender = spawn_unit(&mut w, CHINA, UnitKind::Musketman, center, None);
-    w.edit_unit(guard, |u| u.hp = 1);
+    w.set_unit_hp(guard, 1);
     let mut sim = ready(s);
     replay(
         &mut sim,

@@ -38,10 +38,10 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     let mut w = s.world_mut(&mut log);
     w.set_war(A, B, true);
     let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
-    w.edit_unit(u, |u| {
-        u.movement = Mp::ONE;
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_movement(u, Mp::ONE);
+        w.set_unit_has_moved(u, true);
+    };
     w.set_terrain(plot(5), Terrain::Grassland, false);
     w.set_feature(plot(5), Feature::None);
     rt = c6_sim::SimRuntime::rebuild(&s);
@@ -111,11 +111,9 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
     check(&s, &mut log, Mp::ONE);
     s.world_mut(&mut log).set_war(A, B, true);
     check(&s, &mut log, Mp::ZERO);
-    s.world_mut(&mut log)
-        .edit_unit(enemy, |e| e.embarked = true);
+    s.world_mut(&mut log).set_unit_embarked(enemy, true);
     check(&s, &mut log, Mp::ONE);
-    s.world_mut(&mut log)
-        .edit_unit(enemy, |e| e.embarked = false);
+    s.world_mut(&mut log).set_unit_embarked(enemy, false);
     check(&s, &mut log, Mp::ZERO);
     s.world_mut(&mut log).set_river(plot(4), Direction::East);
     check(&s, &mut log, Mp::ONE);
@@ -527,9 +525,9 @@ fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
         found(w, A, 1);
         found(w, B, 18);
         let observer = spawn(w, B, UnitKind::Scout, 8);
-        w.edit_unit(observer, |u| {
-            u.promotions.insert(spyglass.index());
-        });
+        {
+            w.grant_unit_promotion(observer, spyglass.index());
+        };
         spawn(w, A, UnitKind::Scout, 3)
     });
     sim.execute(
@@ -599,10 +597,10 @@ fn escort_transit_is_atomic_when_only_the_lead_can_pay_the_second_edge() {
             let charge = spawn(w, A, UnitKind::Builder, 3);
             w.link_escort(guard, charge);
             // Simulate an asymmetric remaining allowance after a restore.
-            w.edit_unit(guard, |u| {
-                u.movement = Mp::from_whole(4);
-                u.movement_start = u.movement;
-            });
+            {
+                w.set_unit_movement(guard, Mp::from_whole(4));
+                w.set_unit_movement_start(guard, w.unit(guard).movement);
+            };
             (guard, charge)
         });
         sim.execute(

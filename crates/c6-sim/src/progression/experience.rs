@@ -39,7 +39,7 @@ pub(crate) fn change(w: &mut WorldMut<'_>, id: UnitId, xp: u16) {
     if let Some(u) = w.state().units().get(id) {
         let credit = credited(w.state(), u, xp);
         if credit > 0 {
-            w.edit_unit(id, |u| u.xp += credit);
+            w.award_unit_xp(id, credit);
         }
     }
 }

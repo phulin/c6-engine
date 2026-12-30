@@ -102,7 +102,7 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
         allow_attack: false,
     };
     for id in [soldier, builder] {
-        w.edit_unit(id, |u| u.standing_order = order);
+        w.set_unit_standing_order(id, order);
         w.set_waypoints(
             id,
             vec![Waypoint {
@@ -165,8 +165,8 @@ fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() 
     let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, sea, None);
     let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, sea, None);
     w.link_escort(ship, soldier);
-    w.edit_unit(soldier, |u| u.embarked = true);
-    w.edit_unit(ship, |u| u.hp = 60);
+    w.set_unit_embarked(soldier, true);
+    w.set_unit_hp(ship, 60);
     let event = c6_rules::weather::STORMS
         .into_iter()
         .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)

@@ -52,7 +52,7 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
             w.edit_city(city, |c| c.hp = 1);
             w.set_war(A, B, true);
             let guard = spawn(w, A, UnitKind::Warrior, 3);
-            w.edit_unit(guard, |u| u.hp = 31);
+            w.set_unit_hp(guard, 31);
             (spawn(w, A, army().0, 7), guard, city)
         });
         let count = |s: &GameState| {
@@ -135,7 +135,7 @@ fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
             w.set_war(A, B, true);
             spawn(w, general, UnitKind::GreatGeneral, x);
             let victim = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(victim, |u| u.hp = 1);
+            w.set_unit_hp(victim, 1);
             spawn(w, A, army().1, 7)
         });
         assert_eq!(

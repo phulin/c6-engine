@@ -77,18 +77,12 @@ impl Simulator {
         if continuing {
             world.take_waypoints(id);
         }
-        world.edit_unit(id, |u| {
-            u.movement = max_mp;
-            u.movement_start = max_mp;
-            u.has_moved = false;
-            u.moved_into_zoc = false;
-            u.acted_this_turn = false;
-            u.attacks_remaining = attacks;
-            u.eligible_to_heal = eligible;
+        {
+            world.begin_unit_turn(id, max_mp, attacks, eligible);
             if !wake {
-                match u.standing_order {
+                match world.unit(id).standing_order {
                     StandingOrder::HeldExplore => {
-                        u.standing_order = StandingOrder::AutomateExploration
+                        world.set_unit_standing_order(id, StandingOrder::AutomateExploration)
                     }
                     StandingOrder::QueuedMoveTo {
                         destination,
@@ -98,15 +92,15 @@ impl Simulator {
                         destination,
                         allow_attack,
                     } if !defer_start => {
-                        u.standing_order = StandingOrder::MoveTo {
+                        world.set_unit_standing_order(id, StandingOrder::MoveTo {
                             destination,
                             allow_attack,
-                        };
+                        });
                     }
                     _ => {}
                 }
             }
-        });
+        };
         if wake {
             world.complete_operation(id);
         }
@@ -291,16 +285,7 @@ impl Simulator {
         } else {
             !movement::orders::can_alert(self.world(), u.owner, id)
         };
-        let rules = self.rules;
-        self.world_mut().edit_unit(id, |u| {
-            // Update adds defense before CheckComplete sees a new enemy.
-            if !wake || u.standing_order == StandingOrder::Alert {
-                movement::orders::alert(rules, u);
-            }
-            if wake {
-                u.standing_order = StandingOrder::None;
-            }
-        });
+        self.world_mut().continue_unit_alert(id, wake);
     }
 
     fn automation_after_orders(&self, actor: PlayerId) -> bool {
@@ -359,12 +344,12 @@ impl Simulator {
             allow_attack,
         } = self.state.units().get(id).unwrap().standing_order
         {
-            self.world_mut().edit_unit(id, |u| {
-                u.standing_order = StandingOrder::MoveTo {
+            {
+                self.world_mut().set_unit_standing_order(id, StandingOrder::MoveTo {
                     destination,
                     allow_attack,
-                };
-            });
+                });
+            };
         }
         self.advance_unit_move_to(actor, id, true, projection);
         // An attack can finish the route without taking a normal step.
@@ -437,8 +422,7 @@ impl Simulator {
                     | StandingOrder::HeldHeal
                     | StandingOrder::HeldRestRepair
             ) {
-                self.world_mut()
-                    .edit_unit(id, |u| u.standing_order = StandingOrder::None);
+                self.world_mut().set_unit_standing_order(id, StandingOrder::None);
                 let can_start = match order {
                     StandingOrder::HeldFortify | StandingOrder::QueuedFortify => {
                         movement::orders::can_fortify
@@ -505,15 +489,14 @@ impl Simulator {
                     self.continue_alert(id);
                 }
                 StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
-                    self.world_mut()
-                        .edit_unit(id, movement::orders::rest_repair);
+                    self.world_mut().rest_repair_unit(id);
                 }
                 StandingOrder::HeldHeal => {
                     // The prior hold has expired. Keep the operation
                     // interruptible through this seat's decisions.
-                    self.world_mut().edit_unit(id, |u| {
-                        u.standing_order = StandingOrder::FortifyUntilHealed;
-                    });
+                    {
+                        self.world_mut().set_unit_standing_order(id, StandingOrder::FortifyUntilHealed);
+                    };
                 }
                 StandingOrder::HeldFortify
                 | StandingOrder::QueuedFortify
@@ -598,7 +581,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     .unwrap();
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
-    sim.world_mut().edit_unit(id, |u| u.attacks_remaining = 0);
+    sim.world_mut().set_unit_attacks_remaining(id, 0);
     sim.activate_units(owner);
     let u = sim.state.units().get(id).unwrap();
     assert_eq!(u.kind, UnitKind::Settler);
@@ -666,10 +649,10 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
         w.set_feature(plot, c6_rules::Feature::None);
     }
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Builder, origin, None);
-    w.edit_unit(unit, |u| {
-        u.fortified_turns = 2;
-        u.movement = c6_core::MovementPoints::ZERO;
-    });
+    {
+        w.set_unit_fortified_turns(unit, 2);
+        w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
+    };
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
         actor,
@@ -719,7 +702,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         w.set_feature(plot, c6_rules::Feature::None);
     }
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
-    w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(unit, MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
         actor,
@@ -768,11 +751,11 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         destination,
         allow_attack: true,
     };
-    w.edit_unit(scout, |u| {
-        u.standing_order = order;
-        u.movement = c6_core::MovementPoints::from_whole(2);
-        u.has_moved = true;
-    });
+    {
+        w.set_unit_standing_order(scout, order);
+        w.set_unit_movement(scout, c6_core::MovementPoints::from_whole(2));
+        w.set_unit_has_moved(scout, true);
+    };
 
     for hill in [false, true] {
         let mut state = sim.snapshot();
@@ -814,7 +797,7 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
     }
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Slinger, start, None);
     let target = crate::world::spawn_unit(&mut w, enemy, UnitKind::Warrior, plot, None);
-    w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(unit, MovementPoints::ZERO);
 
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     let fire = Command::Combat(CombatOrder::RangeAttack {

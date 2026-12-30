@@ -90,9 +90,9 @@ fn boarding_rewards_only_sea_kills_and_silent_running_keeps_the_raider_mobile() 
             learn(w, u, "boarding");
             learn(w, u, "silent_running");
             learn(w, u, "wolfpack");
-            w.edit_unit(u, |x| x.attacks_remaining = 2);
+            w.set_unit_attacks_remaining(u, 2);
             let v = spawn(w, B, victim, 7);
-            w.edit_unit(v, |x| x.hp = 1);
+            w.set_unit_hp(v, 1);
             u
         });
         let before = sim.state().players().get(A).unwrap().gold;
@@ -137,7 +137,7 @@ fn moving_before_an_extra_shot_is_legal_but_moving_between_shots_is_not() {
                 ),
                 2
             );
-            w.edit_unit(u, |x| x.attacks_remaining = 2);
+            w.set_unit_attacks_remaining(u, 2);
             spawn(w, B, enemy, 7);
             u
         });
@@ -221,11 +221,11 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             if x == 8 {
                 learn(w, u, "super_carrier");
             }
-            w.edit_unit(u, |u| {
-                u.hp = 50;
-                u.acted_this_turn = acted;
-                u.eligible_to_heal = !acted || matches!(key, "deck_crews" | "ground_crews");
-            });
+            {
+                w.set_unit_hp(u, 50);
+                w.set_unit_acted(u, acted);
+                w.set_unit_eligible_to_heal(u, !acted || matches!(key, "deck_crews" | "ground_crews"));
+            };
             units.push((u, key, hp));
         }
         units
@@ -259,9 +259,9 @@ fn disciples_spreads_the_founders_religion_around_the_victor_before_advancing() 
                 learn(w, monk, "monk_disciples");
             }
             learn(w, monk, "monk_sweeping_wind");
-            w.edit_unit(monk, |u| u.attacks_remaining = 2);
+            w.set_unit_attacks_remaining(monk, 2);
             let target = spawn(w, B, UnitKind::Warrior, 12);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             (monk, near, far, faith)
         });
         sim.execute(A, attack(monk, AttackMode::Melee, 12)).unwrap();

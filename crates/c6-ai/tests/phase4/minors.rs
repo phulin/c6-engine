@@ -103,7 +103,7 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
             t.boldness = 10;
         });
         for uid in [guard, scout, extra, ranged] {
-            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(uid, Some(tribe));
         }
         w.set_active_player(C);
         (tribe, guard, scout, city, extra, ranged)
@@ -257,7 +257,7 @@ fn guard_survives_instead_of_taking_a_lethal_exchange() {
         spawn(w, A, UnitKind::Warrior, 9);
         w.set_active_player(C);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(guard, |u| u.hp = 5);
+        w.set_unit_hp(guard, 5);
         guard
     });
     let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::new());
@@ -290,7 +290,7 @@ fn attach_expedition(
         )
         .unwrap();
     for &id in &units {
-        w.edit_unit(id, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(id, Some(tribe));
     }
     w.edit_tribe(tribe, |t| {
         t.expedition = Some(c6_sim::state::Expedition {
@@ -359,11 +359,11 @@ fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() 
     let (sim, enemy) = scenario(BARBS, |w| {
         spawn(w, C, UnitKind::Builder, 10);
         let enemy = spawn(w, A, UnitKind::Warrior, 8);
-        w.edit_unit(enemy, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.attacks_remaining = 0;
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(enemy, MovementPoints::ZERO);
+            w.set_unit_attacks_remaining(enemy, 0);
+            w.set_unit_has_moved(enemy, true);
+        };
         enemy
     });
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -696,7 +696,7 @@ fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
         w.set_active_player(C);
         w.place_camp(plot(11), 1);
         let guard = spawn(w, C, UnitKind::Archer, 11);
-        w.edit_unit(guard, |u| u.standing_order = StandingOrder::Fortify);
+        w.set_unit_standing_order(guard, StandingOrder::Fortify);
         spawn(w, C, UnitKind::Warrior, 15);
         guard
     });

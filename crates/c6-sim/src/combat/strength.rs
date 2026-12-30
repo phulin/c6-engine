@@ -908,8 +908,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
     };
     let attack = strength(&s, true);
     let defense = strength(&s, false);
-    s.world_mut(&mut crate::SimRuntime::setup())
-        .edit_unit(enemy, |u| u.hp = 76);
+    s.world_mut(&mut crate::SimRuntime::setup()).set_unit_hp(enemy, 76);
     assert_eq!(strength(&s, true), attack + 5);
     assert_eq!(strength(&s, false), defense);
 }

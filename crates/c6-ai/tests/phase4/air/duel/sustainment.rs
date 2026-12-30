@@ -292,7 +292,7 @@ fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consu
         let patrol = plane(w, A, UnitKind::Fighter, Base::Carrier(ship));
         w.patrol(patrol, Some(sector));
         let survivor = plane(w, A, UnitKind::Fighter, Base::Center(rome));
-        w.edit_unit(ship, |u| u.hp = 50);
+        w.set_unit_hp(ship, 50);
         w.set_fallout(port, 3);
         w.edit_player(A, |player| {
             player.strategic_stock[ResourceKind::Aluminum.index()] = 1

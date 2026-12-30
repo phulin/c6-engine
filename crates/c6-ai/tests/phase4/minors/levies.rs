@@ -36,7 +36,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
         w.add_city_building(home, ministry);
         w.set_leader(A, Some(Leader::Gilgamesh));
         let veteran = spawn(w, C, UnitKind::Warrior, 12);
-        w.edit_unit(veteran, |u| u.formation = MilitaryFormation::Army);
+        w.set_unit_formation(veteran, MilitaryFormation::Army);
         spawn(w, C, UnitKind::BatteringRam, 11);
         let import = spawn(w, C, UnitKind::Archer, 10);
         w.record_capture(import, B);
@@ -78,24 +78,22 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
         let old = spawn(w, C, UnitKind::Warrior, 12);
         let builder = spawn(w, C, UnitKind::Builder, 12);
         w.link_escort(old, builder);
-        w.edit_unit(old, |u| {
-            u.hp = 48;
-            u.level = 1;
-            u.xp = u.xp_for_next_level();
-            u.promotions.insert(
-                r.promotions
+        {
+            w.set_unit_hp(old, 48);
+            w.set_unit_level(old, 1);
+            w.set_unit_xp(old, w.unit(old).xp_for_next_level());
+            w.grant_unit_promotion(old, r.promotions
                     .iter()
                     .find(|p| p.unit_class == r.unit(UnitKind::Warrior).class)
                     .unwrap()
                     .kind
-                    .index(),
-            );
-            u.fortified_turns = 2;
-            u.standing_order = StandingOrder::MoveTo {
+                    .index());
+            w.set_unit_fortified_turns(old, 2);
+            w.set_unit_standing_order(old, StandingOrder::MoveTo {
                 destination: plot(9),
                 allow_attack: false,
-            };
-        });
+            });
+        };
         w.set_waypoints(
             old,
             vec![Waypoint {
@@ -105,11 +103,11 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
                 tunnel: false,
             }],
         );
-        w.edit_unit_grants(old, |g| {
-            g.training.insert(Training::Barracks);
-            g.experience_percent = 75;
-            g.stored_promotions = 2;
-        });
+        {
+            w.add_unit_training(old, Training::Barracks);
+            w.set_unit_experience_percent(old, 75);
+            w.set_unit_stored_promotions(old, 2);
+        };
         (old, builder)
     });
     let saved = sim.state().units().get(old).unwrap().promotions;
@@ -203,12 +201,11 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
     let new = state.diplomacy().levies()[0].units[0];
     assert!(state.units().get(plane).is_none() && state.flight(new).is_none());
     assert_eq!(state.units().get(new).unwrap().plot, plot(10));
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(new, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+    {
+            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(new);
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(new, false);
+        };
     let mut sim = Simulator::from_snapshot(state);
     let order = Order::Rebase {
         unit: new,
@@ -224,7 +221,7 @@ fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
     let (mut sim, old) = setup(|w, _, _| {
         w.set_terrain(plot(4), Terrain::Coast, false);
         let old = spawn(w, C, UnitKind::Warrior, 4);
-        w.edit_unit(old, |u| u.embarked = true);
+        w.set_unit_embarked(old, true);
         old
     });
     sim.execute(A, borrow()).unwrap();
@@ -281,15 +278,15 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
     w.set_active_player(C);
     w.set_war(A, C, true);
     let target = spawn(&mut w, A, UnitKind::Warrior, 7);
-    w.edit_unit(target, |u| u.hp = 1);
+    w.set_unit_hp(target, 1);
     // Isolate ownership from the normal post-levy exhaustion.
-    w.edit_unit(returned, |u| {
-        u.movement = MovementPoints::from_whole(2);
-        u.movement_start = u.movement;
-        u.acted_this_turn = false;
-        u.has_moved = false;
-        u.attacks_remaining = 1;
-    });
+    {
+        w.set_unit_movement(returned, MovementPoints::from_whole(2));
+        w.set_unit_movement_start(returned, w.unit(returned).movement);
+        w.set_unit_acted(returned, false);
+        w.set_unit_has_moved(returned, false);
+        w.set_unit_attacks_remaining(returned, 1);
+    };
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     let attack = Command::Combat(CombatOrder::Attack {
@@ -317,12 +314,11 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
             p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
         });
         let old = spawn(w, C, UnitKind::Warrior, 13);
-        w.edit_unit(old, |u| {
-            u.hp = 72;
-            u.level = 1;
-            u.xp = 24;
-            u.promotions.insert(
-                r.promotions
+        {
+            w.set_unit_hp(old, 72);
+            w.set_unit_level(old, 1);
+            w.set_unit_xp(old, 24);
+            w.grant_unit_promotion(old, r.promotions
                     .iter()
                     .find(|p| {
                         p.unit_class == r.unit(UnitKind::Warrior).promotion_class
@@ -330,19 +326,17 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
                     })
                     .unwrap()
                     .kind
-                    .index(),
-            );
-        });
+                    .index());
+        };
     });
     sim.execute(A, borrow()).unwrap();
     let unit = sim.state().diplomacy().levies()[0].units[0];
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+    {
+            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(unit);
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(unit, false);
+        };
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();

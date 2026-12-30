@@ -195,7 +195,7 @@ fn contamination_clearing_spends_build_charges_on_foreign_centers_and_unowned_la
             for x in [6, 7, 8, 12] {
                 w.set_fallout(plot(x), 10);
             }
-            w.edit_unit(builder, |u| u.charges = 1);
+            w.set_unit_charges(builder, 1);
             (builder, engineer, legion, missionary)
         });
     let clean = |builder| {
@@ -240,7 +240,7 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         let robot = spawn(w, A, kind("giant_death_robot"), 5);
         let doomed = spawn(w, A, UnitKind::Builder, 6);
         for (unit, x, hp) in [(soldier, 4, 70), (robot, 5, 40), (doomed, 6, 50)] {
-            w.edit_unit(unit, |u| u.hp = hp);
+            w.set_unit_hp(unit, hp);
             w.set_fallout(plot(x), 10);
         }
         (soldier, robot, doomed)

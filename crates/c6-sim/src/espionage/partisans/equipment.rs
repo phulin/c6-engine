@@ -164,7 +164,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     for q in [52, 53, 54] {
         let unit = world::spawn_unit(&mut w, a, tank, PlotId::new(q), None);
         if q == 54 {
-            w.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
+            w.set_unit_ignore_resource_maintenance(unit, true);
         }
     }
     stockpile::collect(&mut w, a);

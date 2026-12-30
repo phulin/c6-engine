@@ -150,9 +150,9 @@ impl BuildRoute {
         // BuildRoute resolves in Start. With no movement the operation
         // is deleted immediately, leaving the issuer's HOLD activity.
         if w.state().units().get(self.unit).unwrap().movement.is_zero() {
-            w.edit_unit(self.unit, |u| {
-                u.standing_order = crate::state::StandingOrder::Skip
-            });
+            {
+                w.set_unit_standing_order(self.unit, crate::state::StandingOrder::Skip)
+            };
         }
         install(w, actor, self.plot, self.tier);
         if self.tier != RouteTier::Railroad {

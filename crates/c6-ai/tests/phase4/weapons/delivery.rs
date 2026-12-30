@@ -13,7 +13,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
         let city = found(w, B, 10);
         w.set_met(A, B);
         let battery = spawn(w, B, kind("mobile_sam"), 11);
-        w.edit_unit(battery, |u| u.embarked = true);
+        w.set_unit_embarked(battery, true);
         (strike, city, battery)
     });
     assert!(
@@ -115,7 +115,7 @@ fn submarine_ignores_patrol_and_loses_only_payload_to_air_defense() {
             w.set_met(A, B);
             w.set_terrain(plot(4), Terrain::Coast, false);
             let sub = spawn(w, A, kind("nuclear_submarine"), 4);
-            w.edit_unit(sub, |u| u.hp = 50);
+            w.set_unit_hp(sub, 50);
             let patrol = spawn(w, B, kind("jet_fighter"), 14);
             w.base_aircraft(patrol, Base::Center(enemy));
             w.patrol(patrol, Some(plot(10)));
@@ -170,20 +170,18 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             });
             let plane = spawn(w, A, UnitKind::Bomber, 3);
             w.base_aircraft(plane, Base::Center(home));
-            w.edit_unit(plane, |u| {
-                u.hp = 1;
-                u.attacks_remaining = 0;
-                u.movement = MovementPoints::ZERO;
+            {
+                w.set_unit_hp(plane, 1);
+                w.set_unit_attacks_remaining(plane, 0);
+                w.set_unit_movement(plane, MovementPoints::ZERO);
                 if advanced {
-                    u.promotions.insert(
-                        rules
+                    w.grant_unit_promotion(plane, rules
                             .promotions
                             .iter()
                             .position(|p| p.key == "superfortress")
-                            .unwrap(),
-                    );
+                            .unwrap());
                 }
-            });
+            };
             spawn(w, B, UnitKind::Warrior, 11);
             Strike {
                 device: Device::Thermonuclear,

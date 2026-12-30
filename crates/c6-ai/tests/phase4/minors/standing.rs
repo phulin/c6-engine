@@ -38,7 +38,7 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
     let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.edit_city(city, |c| c.population = 1);
-    w.edit_unit(reserve, |u| u.formation = MilitaryFormation::Corps);
+    w.set_unit_formation(reserve, MilitaryFormation::Corps);
     npc_order(&Simulator::from_snapshot(s.clone()), &mut ai);
     assert_eq!(defenders(&ai), [second, reserve]);
     let mut ai = NpcDriver::from_state(
@@ -46,7 +46,7 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
     );
     let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 2);
-    w.edit_unit(archer, |u| u.formation = MilitaryFormation::Army);
+    w.set_unit_formation(archer, MilitaryFormation::Army);
     npc_order(&Simulator::from_snapshot(s), &mut ai);
     assert_eq!(defenders(&ai), [reserve, archer]);
 }
@@ -98,7 +98,7 @@ fn field_attack_beyond_home_ring_follows_suzerain_and_stops_on_allegiance_change
             let defender = spawn(w, C, UnitKind::Warrior, 15);
             let archer = spawn(w, C, UnitKind::Archer, 9);
             let target = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             (defender, archer, target, visitor)
         });
         sim.execute(
@@ -152,10 +152,10 @@ fn a_reachable_responder_releases_the_archer_even_without_a_profitable_attack() 
             let archer = spawn(w, C, UnitKind::Archer, 9);
             if responder {
                 let spent = spawn(w, C, UnitKind::Slinger, 8);
-                w.edit_unit(spent, |u| u.attacks_remaining = 0);
+                w.set_unit_attacks_remaining(spent, 0);
             }
             let target = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             (archer, target)
         });
         let mut ai = NpcDriver::new();
@@ -195,7 +195,7 @@ fn two_waiting_archers_release_only_the_second_at_the_same_anchor() {
         let first = spawn(w, C, UnitKind::Archer, 5);
         let last = spawn(w, C, UnitKind::Archer, 9);
         let spent = spawn(w, C, UnitKind::Slinger, 8);
-        w.edit_unit(spent, |u| u.attacks_remaining = 0);
+        w.set_unit_attacks_remaining(spent, 0);
         spawn(w, A, UnitKind::Warrior, 7);
         (first, last)
     });

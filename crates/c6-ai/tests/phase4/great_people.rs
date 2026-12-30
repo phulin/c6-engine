@@ -522,7 +522,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         let turn = sim.state().turn();
         let person = sim.state().great_people().individual(creator).unwrap();
         let refresh = |w: &mut WorldMut<'_>| {
-            w.edit_unit(creator, |u| u.movement = u.movement_start);
+            w.set_unit_movement(creator, w.unit(creator).movement_start);
         };
         let check_works = |sim: &Simulator, count: usize| {
             assert_eq!(sim.state().units().get(creator).unwrap().charges, 0);

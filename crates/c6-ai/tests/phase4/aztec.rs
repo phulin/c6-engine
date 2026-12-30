@@ -162,10 +162,10 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_unit(unit, |u| {
-        u.movement = MovementPoints::ONE;
-        u.charges = 1;
-    });
+    {
+        w.set_unit_movement(unit, MovementPoints::ONE);
+        w.set_unit_charges(unit, 1);
+    };
     w.edit_city(city, |c| {
         c.queue[0].progress = cost - 100;
         c.production_overflow = 100;
@@ -236,11 +236,11 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(b, |u| {
-                u.hp = 1;
-                u.xp = 35;
-            });
-            w.edit_unit_grants(b, |g| g.experience_percent = 35);
+            {
+                w.set_unit_hp(b, 1);
+                w.set_unit_xp(b, 35);
+            };
+            w.set_unit_experience_percent(b, 35);
             (a, b)
         });
         // Let the research and recruitment shuffles finish before selecting the combat draw.
@@ -287,7 +287,7 @@ fn barbarians_and_attacker_escorts_do_not_draw_for_combat_capture() {
                 w.link_escort(a, escort);
             }
             let b = spawn(w, B, UnitKind::Warrior, 8);
-            w.edit_unit(b, |u| u.hp = 1);
+            w.set_unit_hp(b, 1);
             a
         });
         let mut rng = sim.state().rng().gameplay;
@@ -503,10 +503,10 @@ fn eagle_conversion_copies_only_positive_build_charges() {
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
             let b = spawn(w, B, kind, 8);
-            w.edit_unit(b, |u| {
-                u.hp = 1;
-                u.charges = left;
-            });
+            {
+                w.set_unit_hp(b, 1);
+                w.set_unit_charges(b, left);
+            };
             a
         });
         let mut s = sim.snapshot();

@@ -471,8 +471,7 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
         let (sim, (_, _, warrior)) = iron(amount);
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
-        s.world_mut(&mut context)
-            .edit_unit(warrior, |u| u.formation = formation);
+        s.world_mut(&mut context).set_unit_formation(warrior, formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ResourceKind::Iron, amount)));
         s.world_mut(&mut context).edit_player(A, |player| {

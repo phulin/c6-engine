@@ -33,15 +33,15 @@ fn on_arrival(w: &mut crate::WorldMut, id: UnitId, plot: PlotId) {
         }
     }
     if pilgrim {
-        w.edit_unit_grants(id, |g| g.deferred_charges = 0);
-        w.edit_unit(id, |u| {
-            u.charges = u.charges.saturating_add(grants.deferred_charges)
-        });
+        w.set_unit_deferred_charges(id, 0);
+        {
+            w.set_unit_charges(id, w.unit(id).charges.saturating_add(grants.deferred_charges))
+        };
     }
     if next != current {
         use c6_rules::training::Training::Lysefjord;
 
-        w.edit_unit_grants(id, |g| g.training = next);
+        w.set_unit_training(id, next);
         if next.has(Lysefjord) && !current.has(Lysefjord) {
             crate::progression::experience::promote(w, id);
         }
@@ -125,7 +125,7 @@ impl Simulator {
                 crate::combat::air::carrier_moved(&mut w, id, to);
             }
             if u.movement.is_zero() {
-                w.edit_unit(id, |u| u.standing_order = StandingOrder::HeldTeleport);
+                w.set_unit_standing_order(id, StandingOrder::HeldTeleport);
                 break;
             }
             w.complete_operation(id);
@@ -246,7 +246,7 @@ mod tests {
         assert!(sim.state.units().get(id).unwrap().can_promote());
         {
             let mut w = sim.world_mut();
-            w.edit_unit(id, |u| u.xp = 0);
+            w.set_unit_xp(id, 0);
             w.transfer_unit(id, A);
         }
 
@@ -315,9 +315,9 @@ mod tests {
         crate::world::spawn_unit(&mut w, B, c6_core::UnitKind::Settler, PlotId::new(0), None);
         crate::world::spawn_unit(&mut w, A, c6_core::UnitKind::Settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
-        sim.world_mut().edit_unit(ship, |u| {
-            u.movement = c6_core::MovementPoints::from_whole(1)
-        });
+        {
+            sim.world_mut().set_unit_movement(ship, c6_core::MovementPoints::from_whole(1))
+        };
 
         assert!(!sim.state.diplomacy().has_met(A, B));
         let mut restored = Simulator::from_snapshot(sim.snapshot());

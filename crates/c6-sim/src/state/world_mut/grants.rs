@@ -42,27 +42,6 @@ impl GameState {
     }
 }
 impl WorldMut<'_> {
-    pub fn edit_unit_grants(&mut self, id: UnitId, change: impl FnOnce(&mut UnitGrants)) {
-        let Some(unit) = self.state.units().get(id) else {
-            return;
-        };
-        let owner = unit.owner;
-        let before = self.state.unit_grants(id);
-        let mut next = before;
-        change(&mut next);
-        if before == next {
-            return;
-        }
-        let grants = &mut self.state.unit_grants;
-        if grants.len() <= id.index() {
-            grants.resize(id.index() + 1, UnitGrants::default());
-        }
-        grants[id.index()] = next;
-        if before.concealment_forfeited != next.concealment_forfeited {
-            // A stationary observer may now see this unit on a known tile.
-            self.refresh_sight(owner);
-        }
-    }
     pub(super) fn clear_unit_grants(&mut self, id: UnitId) {
         if let Some(grants) = self.state.unit_grants.get_mut(id.index()) {
             *grants = UnitGrants::default();

@@ -254,7 +254,7 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
     sim = checkpoint(&sim, |w| {
         for x in [1, 2, 3] {
             let unit = spawn(w, A, UnitKind::Apostle, x);
-            w.edit_unit(unit, |u| u.religion = Some(id));
+            w.set_unit_religion(unit, Some(id));
             apostles.push(unit);
         }
     });
@@ -339,7 +339,7 @@ fn missionary_zeal_grants_founders_existing_foreign_faith_units_both_movement_ex
         w.set_river(plot(4), c6_core::Direction::East);
         w.set_terrain(plot(5), Terrain::Grassland, true);
         unit = spawn(w, A, UnitKind::Missionary, 4);
-        w.edit_unit(unit, |u| u.religion = Some(foreign));
+        w.set_unit_religion(unit, Some(foreign));
     });
     sim.execute(
         A,
@@ -467,9 +467,9 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
     let sim = checkpoint(&base, |w| {
         guard = spawn(w, A, UnitKind::Warrior, 3);
         w.link_escort(guard, prophet);
-        w.edit_unit(guard, |u| {
-            u.movement_start = c6_core::MovementPoints::from_whole(1)
-        });
+        {
+            w.set_unit_movement_start(guard, c6_core::MovementPoints::from_whole(1))
+        };
         w.great_people_mut()
             .past
             .push(c6_sim::state::great_people::Past {

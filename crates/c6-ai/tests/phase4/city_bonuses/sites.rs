@@ -306,7 +306,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
                 w.set_improvement_pillaged(plot(x), true);
             }
             let unit = spawn(w, A, UnitKind::Missionary, x);
-            w.edit_unit(unit, |u| u.hp = 40);
+            w.set_unit_hp(unit, 40);
             unit
         });
         for d in [

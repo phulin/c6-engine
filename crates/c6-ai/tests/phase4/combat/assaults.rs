@@ -126,7 +126,7 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
             let fort = w.state().board().district(plot(6)).unwrap();
             let weak = spawn(w, B, UnitKind::Scout, 7);
             let strong = spawn(w, B, UnitKind::Warrior, 7);
-            w.edit_unit(strong, |u| u.hp = 5);
+            w.set_unit_hp(strong, 5);
             (
                 city,
                 fort,

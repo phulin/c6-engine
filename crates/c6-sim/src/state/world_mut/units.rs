@@ -16,7 +16,7 @@ impl WorldMut<'_> {
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
         // emits a promotion-earned signal.
         if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
-            self.edit_unit(id, |u| u.level = u.level.saturating_add(2));
+            self.set_unit_level(id, self.unit(id).level.saturating_add(2));
         }
         id
     }
@@ -111,94 +111,6 @@ impl WorldMut<'_> {
 
     /// Mutate transient unit fields (HP, movement, attacks, orders) without changing plot/owner.
     #[inline]
-    pub fn edit_unit(&mut self, id: UnitId, f: impl FnOnce(&mut Unit)) {
-        if let Some(u) = self.state.units.get_mut(id) {
-            let old_plot = u.plot;
-            let old_owner = u.owner;
-            let old_kind = u.kind;
-            let old_hp = u.hp;
-            let embarked = u.embarked;
-            let old_order = u.standing_order;
-            let old_promotions = u.promotions;
-            let religion = u.religion;
-            let formation = (u.formation, u.escort);
-
-            f(u);
-            if u.avoid_capture
-                && !matches!(
-                    u.standing_order,
-                    crate::state::StandingOrder::MoveTo { .. }
-                        | crate::state::StandingOrder::QueuedMoveTo { .. }
-                        | crate::state::StandingOrder::HeldMoveTo { .. }
-                )
-            {
-                u.avoid_capture = false;
-            }
-            let cleared_heal = u.hp >= Unit::MAX_HP
-                && matches!(
-                    u.standing_order,
-                    crate::state::StandingOrder::FortifyUntilHealed
-                        | crate::state::StandingOrder::HeldHeal
-                );
-            if cleared_heal {
-                u.standing_order = crate::state::StandingOrder::None;
-            }
-            let sight_changed =
-                embarked != u.embarked || old_kind != u.kind || old_promotions != u.promotions;
-            debug_assert_eq!(u.plot, old_plot, "use WorldMut::move_unit to change plot");
-            debug_assert_eq!(
-                u.owner, old_owner,
-                "use WorldMut::transfer_unit to change owner"
-            );
-            let kind_changed = u.kind != old_kind;
-            let new_order = u.standing_order;
-            if old_plot.is_some()
-                && (sight_changed
-                    || formation != (u.formation, u.escort)
-                    || religion != u.religion
-                    || u.hp != old_hp
-                    || old_order != new_order)
-            {
-                self.state.touch_plot(old_plot);
-            }
-
-            if kind_changed {
-                self.state.register_kind(id);
-            }
-            if sight_changed {
-                self.refresh_sight(old_owner);
-            }
-            // SetDamage clears the entire Heal queue and the shared path.
-            // Linked units keep their destinations, but must replan.
-            if cleared_heal && !self.state.waypoints.is_empty() {
-                for other in self.state.escort_group(id).others(id) {
-                    self.take_waypoints(other);
-                }
-            }
-            if old_order != new_order && !self.state.teleports.is_empty() {
-                use crate::state::StandingOrder::*;
-                if !matches!(
-                    (old_order, new_order),
-                    (_, Teleport | HeldTeleport)
-                        | (HeldExplore, AutomateExploration)
-                        | (HeldMoveTo { .. }, QueuedMoveTo { .. })
-                        | (HeldMoveTo { .. } | QueuedMoveTo { .. }, MoveTo { .. })
-                        | (HeldHeal, FortifyUntilHealed)
-                        | (Alert, AlertSentry)
-                ) {
-                    self.discard_teleports(id);
-                }
-            }
-            if old_order != new_order
-                && !self.state.waypoints.is_empty()
-                && !matches!((old_order,new_order),
-                    (crate::state::StandingOrder::HeldMoveTo{destination:a,..} | crate::state::StandingOrder::QueuedMoveTo{destination:a,..},
-                     crate::state::StandingOrder::MoveTo{destination:b,..} | crate::state::StandingOrder::QueuedMoveTo{destination:b,..}) if a==b)
-            {
-                self.take_waypoints(id);
-            }
-        }
-    }
 
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
         self.break_escort(id);

@@ -449,7 +449,7 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
             ProductionItem::Building(BuildingKind::AncientWalls),
         );
         let guard = spawn_unit(&mut w, CHINA, UnitKind::Swordsman, plot, None);
-        w.edit_unit(guard, |u| u.hp = 50);
+        w.set_unit_hp(guard, 50);
         let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
         let equipment = spawn_unit(&mut w, ROME, support, from, None);
         let rt = SimRuntime::rebuild(w.state());

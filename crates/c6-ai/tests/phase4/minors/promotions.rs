@@ -15,13 +15,13 @@ fn promotion(name: &str) -> c6_core::PromotionKind {
 }
 
 fn ready(w: &mut WorldMut<'_>, id: UnitId, earned: &[&str]) {
-    w.edit_unit(id, |u| {
+    {
         for key in earned {
-            u.promotions.insert(promotion(key).index());
+            w.grant_unit_promotion(id, promotion(key).index());
         }
-        u.level = earned.len() as u8;
-        u.xp = u.xp_for_next_level();
-    });
+        w.set_unit_level(id, earned.len() as u8);
+        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+    };
 }
 
 fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
@@ -47,7 +47,7 @@ fn recon(length: u32, water: bool, memory: Option<u16>) -> (Simulator, UnitId) {
             w.set_plot_discovered(C, plot(18), true);
         }
         let scout = spawn(w, C, UnitKind::Scout, 5);
-        w.edit_unit(scout, |u| u.embarked = water);
+        w.set_unit_embarked(scout, water);
         ready(w, scout, &["ranger"]);
         scout
     })
@@ -133,10 +133,10 @@ fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
             let id = spawn(w, C, bombard, 5);
             ready(w, id, &["grape_shot", "shrapnel"]);
             if has_crew {
-                w.edit_unit(id, |u| {
-                    u.promotions.insert(promotion("expert_crew").index());
-                    u.level = 3;
-                });
+                {
+                    w.grant_unit_promotion(id, promotion("expert_crew").index());
+                    w.set_unit_level(id, 3);
+                };
             }
             id
         });
@@ -176,7 +176,7 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
             w.set_active_player(C);
             let id = spawn(w, C, UnitKind::Spearman, 5);
             ready(w, id, &[]);
-            w.edit_unit(id, |u| u.formation = formation);
+            w.set_unit_formation(id, formation);
             spawn(w, A, UnitKind::Warrior, if settled { 12 } else { 7 });
             w.set_met(A, C);
             w.set_war(A, C, war);
@@ -209,7 +209,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
             w.set_active_player(C);
             let unit = spawn(w, C, UnitKind::Warrior, 10);
             ready(w, unit, &[]);
-            w.edit_unit(unit, |u| u.standing_order = order);
+            w.set_unit_standing_order(unit, order);
             unit
         });
         let mut ai = NpcDriver::new();
@@ -227,8 +227,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         sim.execute(C, cmd).unwrap();
         let mut stale = sim.snapshot();
         stale
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(unit, |u| u.xp = 0);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(unit, 0);
         assert_ne!(
             npc_order(&Simulator::from_snapshot(stale), &mut saved.clone()),
             promote
@@ -254,12 +253,12 @@ fn homeland_promotions_do_not_issue_a_tactical_cancel() {
         w.set_active_player(C);
         let id = spawn(w, C, UnitKind::Scout, 10);
         ready(w, id, &[]);
-        w.edit_unit(id, |u| {
-            u.standing_order = StandingOrder::MoveTo {
+        {
+            w.set_unit_standing_order(id, StandingOrder::MoveTo {
                 destination: plot(15),
                 allow_attack: false,
-            }
-        });
+            })
+        };
         id
     });
     let mut ai = NpcDriver::new();

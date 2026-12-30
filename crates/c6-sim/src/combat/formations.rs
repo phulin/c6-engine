@@ -78,7 +78,7 @@ pub(crate) fn set_rank(w: &mut WorldMut<'_>, id: UnitId, rank: MilitaryFormation
         return;
     }
     let owner = u.owner;
-    w.edit_unit(id, |u| u.formation = rank);
+    w.set_unit_formation(id, rank);
     if rank == MilitaryFormation::Single {
         return;
     }
@@ -138,15 +138,15 @@ pub(crate) fn begin_merge(world: &mut WorldMut<'_>, plan: Merge) -> c6_core::Bit
         .get(plan.reinforcement)
         .expect("validated reinforcement");
     set_rank(world, plan.primary, plan.formation);
-    world.edit_unit(plan.primary, |a| {
-        let def = rules.unit(a.kind);
+    {
+        let def = rules.unit(world.unit(plan.primary).kind);
         if def.build_charges || def.flags.can_create_park {
-            a.charges = a.charges.max(b.charges);
+            world.set_unit_charges(plan.primary, world.unit(plan.primary).charges.max(b.charges));
         }
-        a.level = a.level.max(b.level);
-        a.xp = a.xp.max(b.xp);
-        a.hp = (a.hp + b.hp + 1) / 2;
-    });
+        world.set_unit_level(plan.primary, world.unit(plan.primary).level.max(b.level));
+        world.set_unit_xp(plan.primary, world.unit(plan.primary).xp.max(b.xp));
+        world.set_unit_hp(plan.primary, (world.unit(plan.primary).hp + b.hp + 1) / 2);
+    };
     b.promotions
 }
 
@@ -154,7 +154,7 @@ pub(crate) fn begin_merge(world: &mut WorldMut<'_>, plan: Merge) -> c6_core::Bit
 /// the second unit still supplies sight. FinishMoves preserves activity.
 pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
     let other = world.state().unit_grants(plan.reinforcement);
-    world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
+    world.merge_unit_training(plan.primary, other.training);
     // DelayedDestroy refreshes any survivors before removing the
     // reinforcement from the map. Its own movement is never spent.
     crate::movement::change_escort(world, plan.reinforcement, None);

@@ -74,10 +74,10 @@ fn leaving_logistics_with_two_points_preserves_setup_even_on_fractional_roads() 
             });
             let gun = spawn(w, A, UnitKind::Catapult, 4);
             if full {
-                w.edit_unit(gun, |u| {
-                    u.movement = MovementPoints::from_whole(3);
-                    u.movement_start = u.movement;
-                });
+                {
+                    w.set_unit_movement(gun, MovementPoints::from_whole(3));
+                    w.set_unit_movement_start(gun, w.unit(gun).movement);
+                };
             }
             spawn(w, A, UnitKind::Scout, 8);
             gun
@@ -109,10 +109,10 @@ fn duel_action_budget_and_crew_use_personal_balance_even_with_a_spent_escort() {
                 veteran(w, gun, &["crew_weapons", "shells", "expert_crew"]);
             }
             if short {
-                w.edit_unit(gun, |u| u.movement = MovementPoints::ONE);
+                w.set_unit_movement(gun, MovementPoints::ONE);
             }
             let builder = spawn_at(w, A, kind("builder"), from);
-            w.edit_unit(builder, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(builder, MovementPoints::ZERO);
             w.link_escort(gun, builder);
             spawn_at(w, B, kind("crossbowman"), to);
             (gun, to)
@@ -138,7 +138,7 @@ fn duel_expert_marksman_cannot_move_between_shots_by_changing_escorts() {
             a,
             &["volley", "arrow_storm", "suppression", "expert_marksman"],
         );
-        w.edit_unit(a, |u| u.attacks_remaining = 2);
+        w.set_unit_attacks_remaining(a, 2);
         let b = spawn_at(w, A, kind("builder"), from);
         spawn_at(w, B, kind("infantry"), to);
         (a, b, from, to)
@@ -174,13 +174,13 @@ fn expert_marksman_can_switch_from_encampment_to_city_with_one_point() {
         ground::fort(w, city);
         w.set_war(A, B, true);
         let a = spawn(w, A, UnitKind::Archer, 5);
-        w.edit_unit(a, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(a, MovementPoints::ONE);
         veteran(
             w,
             a,
             &["volley", "arrow_storm", "suppression", "expert_marksman"],
         );
-        w.edit_unit(a, |u| u.attacks_remaining = 2);
+        w.set_unit_attacks_remaining(a, 2);
         a
     });
     ready(&sim, a, Ranged, plot(6), true);
@@ -337,11 +337,11 @@ fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
             };
             w.set_terrain(plot(4), Terrain::Coast, false);
             let gun = spawn(w, A, UnitKind::Catapult, 4);
-            w.edit_unit(gun, |u| {
-                u.embarked = true;
-                u.movement = MovementPoints::from_whole(moves);
-                u.movement_start = u.movement;
-            });
+            {
+                w.set_unit_embarked(gun, true);
+                w.set_unit_movement(gun, MovementPoints::from_whole(moves));
+                w.set_unit_movement_start(gun, w.unit(gun).movement);
+            };
             if expert {
                 veteran(w, gun, &["crew_weapons", "shells", "expert_crew"]);
             }
@@ -419,7 +419,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
             gun,
             &["volley", "arrow_storm", "suppression", "expert_marksman"],
         );
-        w.edit_unit(gun, |u| u.attacks_remaining = 2);
+        w.set_unit_attacks_remaining(gun, 2);
         spawn_at(w, B, kind("infantry"), to);
         (gun, worker, to)
     });

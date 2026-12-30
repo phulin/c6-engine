@@ -249,7 +249,7 @@ pub(crate) fn change_existing(
             && let Some((wonder, t)) = def.wonder_training
             && wonder == kind
         {
-            w.edit_unit_grants(id, |g| g.training.insert(t));
+            w.add_unit_training(id, t);
             continue;
         }
         let Some(m) = charge else {
@@ -269,7 +269,7 @@ pub(crate) fn change_existing(
                 w.change_build_charges(id, delta)
             } else {
                 let n = (i32::from(u.charges) + delta).clamp(0, 255) as u8;
-                w.edit_unit(id, |u| u.charges = n);
+                w.set_unit_charges(id, n);
                 n
             };
             if n == 0 && def.melee == 0 {

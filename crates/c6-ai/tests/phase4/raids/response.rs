@@ -72,7 +72,7 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
         w.edit_tribe(first, |t| t.report = Some(report(A, city, 2)));
         let (id, _) = camp(w, 13, 14);
         let unit = spawn(w, C, UnitKind::Archer, 10);
-        w.edit_unit(unit, |u| u.tribe = Some(id));
+        w.set_unit_tribe(unit, Some(id));
         w.edit_tribe(id, |t| {
             t.expedition = Some(Expedition {
                 target: report(A, city, 2),
@@ -291,7 +291,7 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
         found(w, B, 22);
         let (tribe, _) = camp(w, 12, 13);
         let unit = spawn(w, C, UnitKind::Warrior, 4);
-        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(unit, Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.boldness = 35;
             t.expedition = Some(Expedition {
@@ -354,7 +354,7 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let target = spawn(&mut w, A, UnitKind::Warrior, 7);
-        w.edit_unit(target, |u| u.hp = 1);
+        w.set_unit_hp(target, 1);
         let unit = if replace {
             w.remove_unit(archer);
             spawn(&mut w, C, UnitKind::Archer, 9)

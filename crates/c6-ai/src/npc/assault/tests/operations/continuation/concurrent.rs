@@ -35,15 +35,15 @@ fn concurrent(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, Unit
         w.set_turn(next.state().turn() + 1);
         for f in forces {
             for &id in &f.units {
-                w.edit_unit(id, |u| {
-                    u.movement = MovementPoints::from_whole(2);
-                    u.has_moved = false;
-                    u.attacks_remaining = 1;
+                {
+                    w.set_unit_movement(id, MovementPoints::from_whole(2));
+                    w.set_unit_has_moved(id, false);
+                    w.set_unit_attacks_remaining(id, 1);
                     if id == veteran {
-                        u.hp = 34;
-                        u.xp = 150;
+                        w.set_unit_hp(id, 34);
+                        w.set_unit_xp(id, 150);
                     }
-                })
+                }
             }
         }
     });
@@ -59,7 +59,7 @@ fn awaiting_recovery(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulato
     let sim = edit(&sim, |w| {
         for &id in &second.units {
             if id != veteran {
-                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(id, MovementPoints::ZERO);
             }
         }
     });
@@ -235,12 +235,12 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
         let mut sim = edit(&returned, |w| {
             w.set_turn(returned.state().turn() + 1);
             for &id in units {
-                w.edit_unit(id, |u| {
-                    u.movement = MovementPoints::from_whole(2);
-                    u.acted_this_turn = false;
-                    u.has_moved = false;
-                    u.attacks_remaining = 1;
-                });
+                {
+                    w.set_unit_movement(id, MovementPoints::from_whole(2));
+                    w.set_unit_acted(id, false);
+                    w.set_unit_has_moved(id, false);
+                    w.set_unit_attacks_remaining(id, 1);
+                };
             }
         });
         let mut moved = false;

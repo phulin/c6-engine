@@ -89,8 +89,7 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
         let (sim, city, unit) = actions::setup("gustave_eiffel", None, harbor);
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(unit, |u| u.charges = charges);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_charges(unit, charges);
         let mut sim = Simulator::from_snapshot(state);
         let item = ProductionItem::Wonder {
             kind: mausoleum(),
@@ -126,8 +125,8 @@ fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_the
         w.edit_city(city, |c| c.hp = 1);
         let a = spawn(w, A, engineer, 2);
         let b = spawn(w, B, engineer, 15);
-        w.edit_unit(a, |u| u.charges = 1);
-        w.edit_unit(b, |u| u.charges = 1);
+        w.set_unit_charges(a, 1);
+        w.set_unit_charges(b, 1);
         w.set_war(A, B, true);
         (a, b, city, spawn(w, A, c6_core::UnitKind::Warrior, 7))
     });
@@ -173,8 +172,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
         let mut sim = Simulator::from_snapshot(s);
         actions::activate(&mut sim, unit);
         let item = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
@@ -265,8 +263,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                         500
                     );
                 }
-                s.world_mut(&mut c6_sim::SimRuntime::setup())
-                    .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+                s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
                 sim = Simulator::from_snapshot(s);
             }
         }

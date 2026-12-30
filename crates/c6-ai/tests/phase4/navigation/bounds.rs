@@ -53,10 +53,10 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
             let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
                 corridor(w);
                 let id = spawn(w, A, UnitKind::Warrior, 2);
-                w.edit_unit(id, |u| {
-                    u.movement = Mp::from_q8(mp);
-                    u.has_moved = mp != 512;
-                });
+                {
+                    w.set_unit_movement(id, Mp::from_q8(mp));
+                    w.set_unit_has_moved(id, mp != 512);
+                };
                 for x in 1..=20 {
                     w.set_route(plot(x), tier);
                     let seen =
@@ -81,7 +81,7 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
             let id = spawn(w, A, UnitKind::Warrior, 3);
-            w.edit_unit(id, |u| u.embarked = true);
+            w.set_unit_embarked(id, true);
             if escort {
                 let ship = spawn(w, A, UnitKind::Galley, 3);
                 w.link_escort(ship, id);
@@ -101,10 +101,10 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
     let (sim, (id, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         let id = spawn(w, A, UnitKind::Warrior, 3);
-        w.edit_unit(id, |u| {
-            u.movement = Mp::from_q8(64);
-            u.has_moved = true;
-        });
+        {
+            w.set_unit_movement(id, Mp::from_q8(64));
+            w.set_unit_has_moved(id, true);
+        };
         (id, spawn(w, B, UnitKind::Warrior, 12))
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -162,10 +162,10 @@ fn full_fractional_pool_still_allows_one_ordinary_step() {
     let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         let id = spawn(w, A, UnitKind::Warrior, 3);
-        w.edit_unit(id, |u| {
-            u.movement = Mp::QUARTER;
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(id, Mp::QUARTER);
+            w.set_unit_movement_start(id, w.unit(id).movement);
+        };
         id
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();

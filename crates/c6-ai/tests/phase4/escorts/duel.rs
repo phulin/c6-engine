@@ -113,7 +113,7 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
                 UnitKind::Warrior,
                 if landing { p.sea } else { p.beach },
             );
-            w.edit_unit(warrior, |u| u.embarked = landing);
+            w.set_unit_embarked(warrior, landing);
             let enemy = spawn_at(w, B, UnitKind::Galley, p.bay);
             (warrior, enemy)
         });
@@ -157,11 +157,11 @@ fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
     let (mut sim, p, (ship, guard)) = duel(|w, p| {
         let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
         let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
-        w.edit_unit(ship, |u| {
-            u.movement = Mp::ONE;
-            u.has_moved = true;
-        });
-        w.edit_unit(guard, |u| u.embarked = true);
+        {
+            w.set_unit_movement(ship, Mp::ONE);
+            w.set_unit_has_moved(ship, true);
+        };
+        w.set_unit_embarked(guard, true);
         w.link_escort(ship, guard);
         (ship, guard)
     });
@@ -207,7 +207,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
             }
             let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
             let guard = spawn_at(w, A, UnitKind::Warrior, p.sea);
-            w.edit_unit(guard, |u| u.embarked = true);
+            w.set_unit_embarked(guard, true);
             w.link_escort(ship, guard);
             spawn_at(w, B, UnitKind::Galley, p.bay);
             [ship, guard]
@@ -264,11 +264,11 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
         let archer = spawn_at(w, A, landing_archer(), p.sea);
         let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
         for (id, moves) in [(archer, 4), (builder, 3)] {
-            w.edit_unit(id, |u| {
-                u.embarked = true;
-                u.movement = Mp::from_whole(moves);
-                u.movement_start = u.movement;
-            });
+            {
+                w.set_unit_embarked(id, true);
+                w.set_unit_movement(id, Mp::from_whole(moves));
+                w.set_unit_movement_start(id, w.unit(id).movement);
+            };
             w.link_escort(ship, id);
         }
         spawn_at(w, B, UnitKind::Archer, p.inland);
@@ -303,11 +303,11 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
             let archer = spawn_at(w, A, landing_archer(), p.sea);
             let builder = spawn_at(w, A, UnitKind::Builder, p.sea);
             for (id, moves) in [(archer, balance), (builder, 3)] {
-                w.edit_unit(id, |u| {
-                    u.embarked = true;
-                    u.movement = Mp::from_whole(moves);
-                    u.movement_start = u.movement;
-                });
+                {
+                    w.set_unit_embarked(id, true);
+                    w.set_unit_movement(id, Mp::from_whole(moves));
+                    w.set_unit_movement_start(id, w.unit(id).movement);
+                };
             }
             w.link_escort(archer, builder);
             spawn_at(w, B, UnitKind::Archer, p.inland);
@@ -343,7 +343,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
         let admiral = spawn_at(w, A, UnitKind::GreatAdmiral, p.beach);
         w.link_escort(ship, guard);
         w.link_escort(ship, admiral);
-        w.edit_unit(guard, |u| u.movement = Mp::ZERO);
+        w.set_unit_movement(guard, Mp::ZERO);
         (admiral, guard, ship)
     });
     let transfer = |to| Command::Movement(MovementOrder::TransferToCity { unit: admiral, to });
@@ -356,8 +356,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     assert_group(&sim, &[ship, guard]);
     assert_group(&sim, &[admiral]);
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(admiral, |u| u.movement = u.movement_start);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(admiral);
     let sim = Simulator::from_snapshot(s);
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
     assert_eq!(
@@ -383,7 +382,7 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
             }
             let ship = spawn_at(w, A, UnitKind::Galley, p.sea);
             let unit = spawn_at(w, A, UnitKind::Warrior, p.sea);
-            w.edit_unit(unit, |u| u.embarked = true);
+            w.set_unit_embarked(unit, true);
             w.link_escort(ship, unit);
             let enemy = spawn_at(w, B, UnitKind::Warrior, p.inland);
             (unit, enemy)
@@ -408,11 +407,11 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
             let unit = spawn_at(w, A, UnitKind::Horseman, p.sea);
             let worker = spawn_at(w, A, UnitKind::Naturalist, p.sea);
             for (id, budget) in [(unit, 4), (worker, moves)] {
-                w.edit_unit(id, |u| {
-                    u.embarked = true;
-                    u.movement = Mp::from_whole(budget);
-                    u.movement_start = u.movement;
-                });
+                {
+                    w.set_unit_embarked(id, true);
+                    w.set_unit_movement(id, Mp::from_whole(budget));
+                    w.set_unit_movement_start(id, w.unit(id).movement);
+                };
                 w.link_escort(ship, id);
             }
             w.set_feature(p.inland, Feature::None);

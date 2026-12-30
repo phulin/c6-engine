@@ -63,13 +63,13 @@ impl Site {
             .neighbor(self.plot, Direction::East)
             .unwrap();
         let unit = world::spawn_unit(&mut w, owner, UnitKind::Warrior, from, None);
-        w.edit_unit(unit, |u| u.formation = rank);
+        w.set_unit_formation(unit, rank);
         assert_eq!(super::take_city(&mut w, unit, city), Some(city));
         let formed = w.state().units().get(unit).unwrap().formation;
         w.move_unit(unit, self.plot);
         let rt = SimRuntime::rebuild(w.state());
         let loyalty = loyalty_per_turn(crate::World::from_parts(r, w.state(), &rt), city);
-        w.edit_unit(unit, |u| u.formation = Single);
+        w.set_unit_formation(unit, Single);
         let single = loyalty_per_turn(crate::World::from_parts(r, w.state(), &rt), city);
         (
             formed,

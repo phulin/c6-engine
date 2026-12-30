@@ -195,7 +195,7 @@ pub(crate) fn release_after_removal(
                 && r.unit(u.kind).layer_mask() == layer
                 && !super::is_in_enemy_zoc(w.as_world(), other, p, u.embarked)
             {
-                w.edit_unit(other, |u| u.moved_into_zoc = false);
+                w.set_unit_moved_into_zoc(other, false);
             }
         }
     }

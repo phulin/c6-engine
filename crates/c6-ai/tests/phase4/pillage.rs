@@ -34,12 +34,12 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
             spawn(w, A, UnitKind::Settler, 1);
             spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, kind, 7);
-            w.edit_unit(id, |u| {
-                u.movement = MovementPoints::from_q8(q8);
+            {
+                w.set_unit_movement(id, MovementPoints::from_q8(q8));
                 if promoted {
-                    u.promotions.insert(depredation.index());
+                    w.grant_unit_promotion(id, depredation.index());
                 }
-            });
+            };
             w.set_improvement(plot(7), ImprovementKind::Mine);
             id
         });
@@ -71,7 +71,7 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 spawn(w, A, UnitKind::Settler, 1);
                 spawn(w, B, UnitKind::Settler, 20);
                 let id = spawn(w, A, UnitKind::Warrior, 7);
-                w.edit_unit(id, |u| u.hp = 10);
+                w.set_unit_hp(id, 10);
                 w.set_improvement(plot(7), kind);
                 {
                     w.grant_tech(A, TechKind::Mining);
@@ -125,7 +125,7 @@ fn embarked_pillaging_requires_the_unit_ability() {
     for (kind, allowed) in [(UnitKind::Warrior, false), (robot, true)] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             let id = spawn(w, A, kind, 7);
-            w.edit_unit(id, |u| u.embarked = true);
+            w.set_unit_embarked(id, true);
             w.set_terrain(plot(7), Terrain::Coast, false);
             w.set_improvement(plot(7), ImprovementKind::FishingBoats);
             id
@@ -207,7 +207,7 @@ fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
             spawn(w, B, UnitKind::Settler, 20);
             let raider = spawn(w, A, UnitKind::Warrior, 7);
             let guard = spawn(w, A, UnitKind::Warrior, 12);
-            w.edit_unit(guard, |u| u.hp = 10);
+            w.set_unit_hp(guard, 10);
             w.set_improvement(plot(7), ImprovementKind::Mine);
             w.set_improvement(plot(12), ImprovementKind::Farm);
             {

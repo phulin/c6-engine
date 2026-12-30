@@ -56,11 +56,11 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
                 p.set_gold(0);
             });
 
-            w.edit_unit(unit, |u| {
-                u.kind = UnitKind::Slinger;
-                u.hp = 90;
-                u.movement = MovementPoints::from_whole(2);
-            });
+            {
+                w.replace_unit_kind(unit, UnitKind::Slinger);
+                w.set_unit_hp(unit, 90);
+                w.set_unit_movement(unit, MovementPoints::from_whole(2));
+            };
             c6_sim::visibility::refresh_all(w);
         });
         open(&mut npc, &sim);
@@ -78,7 +78,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             {
                 w.grant_civic(actor, c6_core::CivicKind::Craftsmanship)
             };
-            w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(unit, MovementPoints::ZERO);
         });
         open(&mut npc, &sim);
         assert_eq!(npc.state.seat_mut(actor).controllers.refits.len(), 2);

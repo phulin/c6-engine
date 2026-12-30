@@ -13,11 +13,11 @@ fn war(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, CityId) {
         w.set_war(actor, ROME, true);
         w.change_war_score_q8(actor, ROME, 500 * 256);
         for &unit in &peace.state().players().get(actor).unwrap().units {
-            w.edit_unit(unit, |u| {
-                u.movement = MovementPoints::from_whole(2);
-                u.has_moved = false;
-                u.attacks_remaining = 1;
-            });
+            {
+                w.set_unit_movement(unit, MovementPoints::from_whole(2));
+                w.set_unit_has_moved(unit, false);
+                w.set_unit_attacks_remaining(unit, 1);
+            };
         }
     });
     assert_eq!(observe(&mut driver, &war).proposal().unwrap().target, id);
@@ -294,7 +294,7 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     assert!(force(&early, actor).is_none_or(|f| !f.locked()));
     let id = siege.state().players().get(actor).unwrap().units[0];
     let siege = edit(&siege, |w| {
-        w.edit_unit(id, |u| u.kind = UnitKind::Catapult);
+        w.replace_unit_kind(id, UnitKind::Catapult);
         // The synthetic army was inserted outside the normal reveal pass.
         // Learn the frontier's foreign borders before projecting a rally.
         c6_sim::visibility::refresh_all(w);
@@ -347,7 +347,7 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
             });
             for (&unit, to) in team.units.iter().zip(stations) {
                 w.move_unit(unit, to);
-                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(unit, MovementPoints::ZERO);
             }
         });
         let mut delayed = npc.clone();
@@ -379,7 +379,7 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
                 c.outer_max_hp = 100;
                 c.outer_hp = 100;
             });
-            w.edit_unit(units[0], |u| u.kind = UnitKind::Archer);
+            w.replace_unit_kind(units[0], UnitKind::Archer);
         });
         assert!(
             observe(&mut npc, &sim)

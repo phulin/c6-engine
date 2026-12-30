@@ -173,10 +173,10 @@ impl Plan {
                 p.gold += 100 * i64::from(bonus);
             });
         }
-        w.edit_unit(unit, |u| {
-            u.standing_order = StandingOrder::None;
-            u.acted_this_turn = true;
-        });
+        {
+            w.set_unit_standing_order(unit, StandingOrder::None);
+            w.set_unit_acted(unit, true);
+        };
         if !advanced {
             movement::finish_unit_moves(w, unit);
         }

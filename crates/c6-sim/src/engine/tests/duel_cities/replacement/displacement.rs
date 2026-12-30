@@ -41,7 +41,7 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
     }
     let charge = spawn_unit(&mut w, ROME, UnitKind::Builder, center, None);
     w.link_escort(guard, charge);
-    w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
+    w.set_unit_standing_order(guard, StandingOrder::Skip);
     for open in [true, false] {
         let mut state = s.clone();
         state
@@ -81,7 +81,7 @@ fn free_guards_skip_wonder_districts_and_a_linked_garrison_leaves_the_restored_e
     let guard = spawn_unit(&mut w, CHINA, UnitKind::Warrior, ring[2], None);
     let charge = spawn_unit(&mut w, CHINA, UnitKind::Builder, ring[2], None);
     w.link_escort(guard, charge);
-    w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
+    w.set_unit_standing_order(guard, StandingOrder::Skip);
     visibility::survey_world(&mut w, CHINA);
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     let c = w.state().cities().get(city).unwrap();
@@ -119,7 +119,7 @@ fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_pat
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, ring[0], None);
     let charge = spawn_unit(&mut w, ROME, UnitKind::Builder, ring[0], None);
     for id in [guard, charge] {
-        w.edit_unit(id, |u| u.embarked = true);
+        w.set_unit_embarked(id, true);
     }
     w.link_escort(guard, charge);
     w.set_improvement(ring[1], ImprovementKind::Airstrip);

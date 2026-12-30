@@ -81,7 +81,7 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
                 }
                 let primary = spawn(w, owner, kind, x + 1);
                 if army {
-                    w.edit_unit(primary, |u| u.formation = Corps);
+                    w.set_unit_formation(primary, Corps);
                 }
                 (owner, primary, spawn(w, owner, kind, x + 2))
             })
@@ -118,10 +118,10 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
             .enumerate()
             .map(|(i, level)| {
                 let unit = spawn(w, A, UnitKind::Warrior, 4 + i as u32);
-                w.edit_unit(unit, |u| {
-                    u.level = level;
-                    u.xp = u.xp_for_next_level();
-                });
+                {
+                    w.set_unit_level(unit, level);
+                    w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
+                };
                 unit
             })
             .collect::<Vec<_>>()
@@ -221,11 +221,11 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                 },
                 6,
             );
-            w.edit_unit(victim, |u| {
-                u.hp = 1;
-                u.level = 2;
-                u.formation = Corps;
-            });
+            {
+                w.set_unit_hp(victim, 1);
+                w.set_unit_level(victim, 2);
+                w.set_unit_formation(victim, Corps);
+            };
             spawn(w, A, kind, 5)
         });
         let original = sim.snapshot();
@@ -237,7 +237,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
             for &id in people.iter().rev().take(used) {
                 w.remember_moment(A, MomentKey::CommanderVictory(id));
             }
-            w.edit_unit(victim, |u| u.level = level);
+            w.set_unit_level(victim, level);
             // Melee advances to 6 before history runs, putting the second
             // general at 3 out of range. A ranged attacker remains at 5.
             let points = if !naval && used == 1 { 3 } else { points };

@@ -474,7 +474,7 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
                 UnitKind::Warrior
             };
             let unit = spawn_unit(&mut w, ROME, kind, p, None);
-            w.edit_unit(unit, |u| u.embarked = !blocked);
+            w.set_unit_embarked(unit, !blocked);
         }
         let mut branch = ready(s);
         replay(&mut branch, decide(city, CaptureDisposition::Raze));

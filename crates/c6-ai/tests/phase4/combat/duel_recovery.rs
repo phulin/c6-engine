@@ -16,7 +16,7 @@ fn resume(game: &Simulator) -> Simulator {
 fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote() {
     let (mut game, (archer, target)) = duel(|w, [p, _, q]| {
         let archer = spawn_at(w, A, UnitKind::Archer, p);
-        w.edit_unit(archer, |u| u.xp = 14);
+        w.set_unit_xp(archer, 14);
         spawn_at(w, B, UnitKind::Warrior, q);
         (archer, q)
     });
@@ -85,10 +85,10 @@ fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multipl
             w.set_war(A, B, true);
             let a = spawn(w, A, UnitKind::Archer, 6);
             veteran(w, a, &["volley"]);
-            w.edit_unit_grants(a, |g| {
-                g.training.insert(Training::Barracks);
-                g.training.insert(Training::Armory);
-            });
+            {
+                w.add_unit_training(a, Training::Barracks);
+                w.add_unit_training(a, Training::Armory);
+            };
             a
         });
         let cmd = Command::Combat(CombatOrder::Attack {
@@ -139,7 +139,7 @@ fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligi
             found(w, A, 2);
             found(w, B, 19);
             let unit = spawn(w, A, legion, if moved { 2 } else { 3 });
-            w.edit_unit(unit, |u| u.hp = 55);
+            w.set_unit_hp(unit, 55);
             unit
         });
         if moved {
@@ -182,7 +182,7 @@ fn live_movement_allowance_gates_fortification_separately_from_the_heal_order() 
         spawn(w, B, UnitKind::Settler, 20);
         let id = spawn(w, A, UnitKind::Warrior, 7);
         veteran(w, id, &["battlecry", "commando"]);
-        w.edit_unit(id, |u| u.hp = 55);
+        w.set_unit_hp(id, 55);
         id
     });
     assert_eq!(

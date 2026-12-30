@@ -2,8 +2,8 @@
 //! The era minimum is checked on returning home, even if the era changed en route.
 use super::path::Search;
 use crate::WorldMut;
-use crate::state::{StandingOrder, TradeRoute};
-use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
+use crate::state::TradeRoute;
+use c6_core::{CityId, PlayerId, PlotId, TradeRouteId};
 use c6_rules::Era;
 
 fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
@@ -296,14 +296,9 @@ pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move
                 .is_some_and(|p| super::path::water_allowed(rules, state, p)));
     let fortification = crate::movement::placement::fortification(rules, state, to);
     world.move_unit(trader, to);
-    world.edit_unit(trader, |u| {
-        u.movement = MovementPoints::ZERO;
-        u.has_moved = true;
-        u.fortified_turns = fortification;
-        u.acted_this_turn = true;
-        u.embarked = embarked;
-        u.standing_order = StandingOrder::None;
-    });
+    {
+        world.finish_trade_route_step(trader, fortification, embarked);
+    };
     crate::economy::routes::automatic(world, actor, to);
     if world.state().board().owner(to).is_none() {
         crate::traits::trader_moved(world, actor, trader, to);

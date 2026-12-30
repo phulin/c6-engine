@@ -4,7 +4,7 @@ use c6_sim::state::{District, Expedition, ExpeditionProgress};
 
 fn operation(w: &mut WorldMut<'_>, unit: UnitId, city: CityId, assault: bool) -> TribeId {
     let (id, _) = camp(w, 14, 15);
-    w.edit_unit(unit, |u| u.tribe = Some(id));
+    w.set_unit_tribe(unit, Some(id));
     w.edit_tribe(id, |t| {
         t.expedition = Some(Expedition {
             members: vec![unit],
@@ -34,7 +34,7 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
         };
         w.set_terrain(plot(7), Terrain::Coast, false);
         let u = spawn(w, C, UnitKind::Galley, 7);
-        w.edit_unit(u, |u| u.hp = hp);
+        w.set_unit_hp(u, hp);
         let id = operation(w, u, city, assault);
         w.edit_tribe(id, |t| t.name.kind = TribeKind::Naval);
         camp(w, 18, 17);
@@ -83,7 +83,7 @@ fn returning_approaching_exhausted_and_unassigned_ships_cannot_be_released() {
             1 => w.edit_tribe(tribe, |t| {
                 t.expedition.as_mut().unwrap().progress = ExpeditionProgress::Recruited
             }),
-            2 => w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO),
+            2 => w.set_unit_movement(unit, MovementPoints::ZERO),
             _ => w.edit_tribe(tribe, |t| t.expedition = None),
         }
         let sim = resume(s);
@@ -105,7 +105,7 @@ fn protection_can_plunder_a_different_city_during_assembly_but_never_releases_la
             found(w, B, 9);
             w.set_improvement(plot(10), ImprovementKind::Farm);
             let unit = spawn(w, C, UnitKind::Warrior, 10);
-            w.edit_unit(unit, |u| u.hp = hp);
+            w.set_unit_hp(unit, hp);
             (operation(w, unit, city, true), unit)
         });
         assert!(
@@ -216,7 +216,7 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
             w.edit_player(B, |player| player.highest_ranged_strength = 20);
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(unit, |u| u.hp = hp);
+        w.set_unit_hp(unit, hp);
         operation(w, unit, city, true);
         spawn(w, A, UnitKind::Warrior, 11);
         let ally = support.then(|| spawn(w, C, UnitKind::Builder, 10 + 24));
@@ -266,7 +266,7 @@ fn support_is_measured_when_battle_lines_are_drawn_and_survives_restore() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.move_unit(ally.unwrap(), plot(10 + 48));
-    w.edit_unit(ally.unwrap(), |u| u.has_moved = true);
+    w.set_unit_has_moved(ally.unwrap(), true);
     let sim = resume(s);
     assert!(
         !PlayerView::from_simulator(&sim, C)
@@ -313,7 +313,7 @@ fn pillaging_raid_takes_its_assigned_target_before_operation_defense() {
         found(w, B, 21);
         w.set_improvement(plot(4), ImprovementKind::Farm);
         let unit = spawn(w, C, UnitKind::Warrior, 4);
-        w.edit_unit(unit, |u| u.hp = 10);
+        w.set_unit_hp(unit, 10);
         operation(w, unit, city, false);
         spawn(w, A, UnitKind::Warrior, 5);
         unit
@@ -343,7 +343,7 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(unit, MovementPoints::ONE);
         w.edit_tribe(tribe, |t| {
             if let Some(p) = phase {
                 t.expedition.as_mut().unwrap().progress = p;
@@ -371,10 +371,10 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
     let mut w = state.world_mut(&mut context);
     w.set_improvement(plot(8), ImprovementKind::Farm);
     let wounded = spawn(&mut w, C, UnitKind::Warrior, 8);
-    w.edit_unit(wounded, |u| {
-        u.hp = 34;
-        u.tribe = Some(tribe)
-    });
+    {
+        w.set_unit_hp(wounded, 34);
+        w.set_unit_tribe(wounded, Some(tribe))
+    };
     w.edit_tribe(tribe, |t| {
         t.expedition.as_mut().unwrap().members.insert(0, wounded)
     });
@@ -399,7 +399,7 @@ fn fast_raider_finishes_on_plunder_but_a_recovery_pillage_keeps_the_balance() {
             found(w, B, 21);
             w.set_improvement(plot(4), ImprovementKind::Farm);
             let unit = spawn(w, C, UnitKind::Horseman, 4);
-            w.edit_unit(unit, |u| u.hp = 34);
+            w.set_unit_hp(unit, 34);
             operation(w, unit, city, assault);
             unit
         });

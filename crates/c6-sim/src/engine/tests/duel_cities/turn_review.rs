@@ -77,7 +77,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
             });
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
-        w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
+        w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
         economy::queue::place_request(
             &mut w,
             city,

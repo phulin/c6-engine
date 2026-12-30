@@ -209,7 +209,7 @@ fn holy_city_conversion_has_no_war_and_counts_nonconsecutive_turns() {
         spawn(w, D, UnitKind::Settler, 21);
         setup(w);
         let u = spawn(w, A, UnitKind::Missionary, 8);
-        w.edit_unit(u, |u| u.religion = Some(faith));
+        w.set_unit_religion(u, Some(faith));
         (u, city, faith)
     });
     sim.execute(A, Command::Religion(ReligionOrder::SpreadReligion { unit }))

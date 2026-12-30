@@ -79,16 +79,16 @@ impl WorldMut<'_> {
         self.take_waypoints(id);
         // The departing member gets a new formation. The old formation
         // retains its zone-of-control lock, even when reduced to one unit.
-        self.edit_unit(id, |u| {
-            u.escort = None;
-            u.moved_into_zoc = false;
-        });
+        {
+            self.set_unit_escort(id, None);
+            self.set_unit_moved_into_zoc(id, false);
+        };
         if remaining.0[1].is_none() {
-            self.edit_unit(remaining.first(), |u| u.escort = None);
+            self.set_unit_escort(remaining.first(), None);
             self.state.escorts.swap_remove(slot);
             if let Some(&moved) = self.state.escorts.get(slot) {
                 for uid in moved.members() {
-                    self.edit_unit(uid, |u| u.escort = Some(key));
+                    self.set_unit_escort(uid, Some(key));
                 }
             }
         }
@@ -147,13 +147,13 @@ impl WorldMut<'_> {
             if clear_path {
                 self.take_waypoints(id);
             }
-            self.edit_unit(id, |u| {
-                u.escort = Some(key);
-                u.moved_into_zoc = locked;
+            {
+                self.set_unit_escort(id, Some(key));
+                self.set_unit_moved_into_zoc(id, locked);
                 if id == first || id == second {
-                    u.standing_order = crate::state::StandingOrder::None;
+                    self.set_unit_standing_order(id, crate::state::StandingOrder::None);
                 }
-            });
+            };
         }
     }
     pub fn move_formation(&mut self, id: UnitId, to: c6_core::PlotId) {

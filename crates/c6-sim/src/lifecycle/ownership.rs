@@ -541,7 +541,7 @@ pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
             Some(to) if movement::placement::valid_at(rules, s, ship, to) => {
                 let turns = movement::placement::fortification(rules, s, to);
                 world.move_one(id, to);
-                world.edit_unit(id, |u| u.fortified_turns = turns);
+                world.set_unit_fortified_turns(id, turns);
             }
             Some(_) => (),
             None => {

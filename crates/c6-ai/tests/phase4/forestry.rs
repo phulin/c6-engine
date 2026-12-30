@@ -16,12 +16,11 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     assert_eq!(&state, sim.state());
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(builder, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+    {
+            state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(builder);
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(builder, false);
+        };
     Simulator::from_snapshot(state)
 }
 

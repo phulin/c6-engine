@@ -47,21 +47,21 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    w.edit_unit(guard, |u| {
-        u.promotions.insert(camo.index());
-    });
+    {
+        w.grant_unit_promotion(guard, camo.index());
+    };
     let initial = sim.state.players().get(ROME).unwrap().visible.clone();
     assert!(initial.contains(target.index()) && !exposed(&sim, guard));
     let mut cold = replay(&sim);
     for detector in [true, false, true] {
         for game in [&mut sim, &mut cold] {
-            game.world_mut().edit_unit(donor, |u| {
-                u.kind = if detector {
+            {
+                game.world_mut().replace_unit_kind(donor, if detector {
                     UnitKind::Scout
                 } else {
                     UnitKind::Warrior
-                }
-            });
+                })
+            };
             oracle(game);
             assert_eq!(game.state.players().get(ROME).unwrap().visible, initial);
             assert_eq!(exposed(game, guard), detector);
@@ -112,9 +112,9 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    w.edit_unit(guard, |u| {
-        u.promotions.insert(camo.index());
-    });
+    {
+        w.grant_unit_promotion(guard, camo.index());
+    };
     for travel in [true, false, true] {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
@@ -156,7 +156,7 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
             target,
             None,
         );
-        w.edit_unit_grants(ship, |grants| grants.concealment_forfeited = true);
+        w.set_unit_concealment_forfeited(ship, true);
         assert!(exposed(&sim, ship));
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {

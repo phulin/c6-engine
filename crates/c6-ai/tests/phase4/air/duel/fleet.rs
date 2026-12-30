@@ -52,7 +52,7 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
         let p = strip_site(w.state(), start, 3, 10);
         let strip = strip(w, A, p);
         let incoming = plane(w, A, UnitKind::Bomber, strip);
-        w.edit_unit(ship, |u| u.xp = 15);
+        w.set_unit_xp(ship, 15);
         (ship, fighter, incoming, sector)
     });
     let deck = Base::Carrier(ship);
@@ -313,7 +313,7 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
     let (mut sim, (id, target, ship)) = duel(|w, rome, _| {
         let (start, target, _) = offshore(w.state(), rome);
         let id = spawn_at(w, A, UnitKind::Fighter, start);
-        w.edit_unit(id, |u| u.attacks_remaining = 2);
+        w.set_unit_attacks_remaining(id, 2);
         let ship = spawn_at(w, B, kind("battleship"), target);
         promote(w, ship, "proximity_fuses");
         (id, target, ship)

@@ -192,8 +192,8 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
         w.set_war(A, B, true);
         let warrior = spawn(w, A, UnitKind::Warrior, 8);
         let victim = spawn(w, B, UnitKind::Warrior, 9);
-        w.edit_unit(warrior, |u| u.hp = 50);
-        w.edit_unit(victim, |u| u.hp = 1);
+        w.set_unit_hp(warrior, 50);
+        w.set_unit_hp(victim, 1);
         (warrior, victim)
     });
     let mut state = sim.snapshot();
@@ -261,7 +261,7 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
             found(w, A, 2);
             found(w, B, 16);
             let unit = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(unit, |u| u.hp = 17);
+            w.set_unit_hp(unit, 17);
             w.set_pantheon(A, enabled.then_some(rites));
             w.place_camp(plot(8), 1);
             unit

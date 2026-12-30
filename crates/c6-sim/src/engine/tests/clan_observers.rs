@@ -81,9 +81,9 @@ fn frontier() -> Frontier {
         .find(|p| p.key == "spyglass")
         .unwrap()
         .kind;
-    w.edit_unit(scout, |u| {
-        u.promotions.insert(spyglass.index());
-    });
+    {
+        w.grant_unit_promotion(scout, spyglass.index());
+    };
     w.edit_tribe(one, |t| {
         t.scout = scout;
         t.bribes.push((payer, 20));
@@ -313,10 +313,10 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
             Some(two),
         );
         let scout = w.spawn_recruit(unit, assigned);
-        w.edit_unit(scout, |u| {
-            u.acted_this_turn = true;
-            u.movement = c6_core::MovementPoints::ZERO;
-        });
+        {
+            w.set_unit_acted(scout, true);
+            w.set_unit_movement(scout, c6_core::MovementPoints::ZERO);
+        };
         if assigned {
             w.edit_tribe(two, |t| t.scout = scout);
         }

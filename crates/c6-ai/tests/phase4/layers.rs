@@ -120,11 +120,11 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
             }
             let mover = spawn(w, A, UnitKind::Missionary, 9);
             let source = spawn(w, B, kind, 11);
-            w.edit_unit(mover, |u| u.religion = Some(first));
+            w.set_unit_religion(mover, Some(first));
             if kind != UnitKind::Warrior {
-                w.edit_unit(source, |u| {
-                    u.religion = Some(if same { first } else { second })
-                });
+                {
+                    w.set_unit_religion(source, Some(if same { first } else { second }))
+                };
             }
             mover
         });
@@ -180,7 +180,7 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                 }
                 w.set_war(A, B, true);
                 let victim = spawn(w, B, UnitKind::Missionary, 10);
-                w.edit_unit(victim, |u| u.religion = Some(faith));
+                w.set_unit_religion(victim, Some(faith));
                 (
                     spawn(w, A, UnitKind::Warrior, 9),
                     victim,
@@ -228,8 +228,8 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         let faith = religion(w, B, away);
         let own = spawn(w, B, UnitKind::Apostle, 9);
         let foreign = spawn(w, B, UnitKind::Missionary, 9);
-        w.edit_unit(own, |u| u.religion = Some(mine));
-        w.edit_unit(foreign, |u| u.religion = Some(faith));
+        w.set_unit_religion(own, Some(mine));
+        w.set_unit_religion(foreign, Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
         w.edit_congress(|edit_congress| {
             edit_congress
@@ -267,8 +267,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     let mut context = c6_sim::SimRuntime::setup();
     state.world_mut(&mut context).set_war(A, B, true);
     state
-        .world_mut(&mut context)
-        .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        .world_mut(&mut context).set_unit_movement(unit, MovementPoints::ONE);
     let sim = Simulator::from_snapshot(state);
     assert!(
         sim.validate(
@@ -386,8 +385,8 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         let second = religion(w, B, away);
         let attacker = spawn(w, A, UnitKind::Apostle, 8);
         let defender = spawn(w, B, UnitKind::Missionary, 9);
-        w.edit_unit(attacker, |u| u.religion = Some(second));
-        w.edit_unit(defender, |u| u.religion = Some(first));
+        w.set_unit_religion(attacker, Some(second));
+        w.set_unit_religion(defender, Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
         w.edit_congress(|edit_congress| {
             edit_congress
@@ -449,7 +448,7 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let trader = spawn(w, B, UnitKind::Trader, 10);
-        w.edit_unit(trader, |u| u.embarked = true);
+        w.set_unit_embarked(trader, true);
         w.add_trade_route(c6_sim::state::TradeRoute {
             owner: B,
             origin,

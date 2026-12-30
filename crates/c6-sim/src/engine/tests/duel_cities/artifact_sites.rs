@@ -56,7 +56,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         let attacker = spawn_unit(&mut w, ROME, kind, from, None);
         let target = spawn_unit(&mut w, CHINA, kind, plot, None);
         if water {
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
         }
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);

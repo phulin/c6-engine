@@ -501,12 +501,12 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
         c6_rules::RuleFlag::MoveAfterAttack,
     );
     let eligible = crate::engine::healing::after_action(rules, world.state(), unit);
-    world.edit_unit(attacker, |u| {
-        u.eligible_to_heal = eligible;
-        u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
-        u.acted_this_turn = true;
-        u.standing_order = StandingOrder::None;
-    });
+    {
+        world.set_unit_eligible_to_heal(attacker, eligible);
+        world.set_unit_attacks_remaining(attacker, world.unit(attacker).attacks_remaining.saturating_sub(1));
+        world.set_unit_acted(attacker, true);
+        world.set_unit_standing_order(attacker, StandingOrder::None);
+    };
     if !move_after
         && world
             .state()
@@ -519,10 +519,10 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
         for id in world.state().escort_group(attacker).members() {
             // Formation::FinishMoves marks the group moved without
             // spending the other members' attacks or healing eligibility.
-            world.edit_unit(id, |u| {
-                u.movement = MovementPoints::ZERO;
-                u.has_moved = true;
-            });
+            {
+                world.set_unit_movement(id, MovementPoints::ZERO);
+                world.set_unit_has_moved(id, true);
+            };
         }
     }
 }
@@ -550,7 +550,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             || def.promotion_class == UnitClass::Recon
             || modifiers::has_ability(rules, world.state(), u, c6_rules::RuleFlag::Concealed)
         {
-            world.edit_unit_grants(plan.attacker, |g| g.concealment_forfeited = true);
+            world.set_unit_concealment_forfeited(plan.attacker, true);
         }
     }
     exchange.apply_support(
@@ -605,28 +605,11 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                 // Blocked retreat can turn a surviving hit into a capture.
                 nums.capture = capture::preview(rules, s, attacker, defender);
             }
-            let def_remaining_hp = {
-                let mut rem = 0i16;
-
-                world.edit_unit(def_id, |u| {
-                    u.hp = u.hp.saturating_sub(nums.defender_damage as i16);
-
-                    rem = u.hp;
-                });
-                rem
-            };
-            let atk_remaining_hp = {
-                let mut rem = 0i16;
-                world.edit_unit(plan.attacker, |u| {
-                    // Clear the source defense before any winning advance
-                    // applies the destination improvement's fortification.
-                    u.fortified_turns = 0;
-                    u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
-
-                    rem = u.hp;
-                });
-                rem
-            };
+            let def_remaining_hp = world.damage_unit(def_id, nums.defender_damage as i16);
+            // Clear the source defense before any winning advance applies
+            // the destination improvement's fortification.
+            world.set_unit_fortified_turns(plan.attacker, 0);
+            let atk_remaining_hp = world.damage_unit(plan.attacker, nums.attacker_damage as i16);
             experience::award(
                 world,
                 def_id,
@@ -750,13 +733,8 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                 }
                 _ => {}
             }
-            let mut atk_hp_after = 0i16;
-            world.edit_unit(plan.attacker, |u| {
-                u.fortified_turns = 0;
-                u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
-
-                atk_hp_after = u.hp;
-            });
+            world.set_unit_fortified_turns(plan.attacker, 0);
+            let atk_hp_after = world.damage_unit(plan.attacker, nums.attacker_damage as i16);
             // XP2 melee district resolution shares only the district's zero award.
             // A successful location pillage shares XP only with a plot owner.
             // An airstrip outside borders can have a builder but no owner.
@@ -849,7 +827,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         // ResolveAirUnitVsUnitCombat finishes movement even with a
         // spare attack. District and location missions use normal spending.
         if plan.priority || is_air && matches!(plan.target, CombatTarget::Unit(_)) {
-            world.edit_unit(plan.attacker, |u| u.movement = MovementPoints::ZERO);
+            world.set_unit_movement(plan.attacker, MovementPoints::ZERO);
         }
         if let Some((defender, to)) = retreat {
             retreat::resolve(world, plan, defender, to);

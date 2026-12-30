@@ -221,10 +221,10 @@ mod tests {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let unit = crate::world::spawn_unit(&mut w, BARB, c6_core::UnitKind::Warrior, CAMP, None);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.has_moved = false;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ZERO);
+            w.set_unit_has_moved(unit, false);
+        };
         w.set_resource(PlotId::new(1), c6_core::ResourceKind::Iron);
         w.set_resource(PlotId::new(2), c6_core::ResourceKind::Horses);
         w.set_resource(PlotId::new(3), c6_core::ResourceKind::Iron);
@@ -242,7 +242,7 @@ mod tests {
         assert!(u.has_moved && u.movement.is_zero());
 
         let major = PlayerId::new(1);
-        w.edit_unit(unit, |u| u.has_moved = false);
+        w.set_unit_has_moved(unit, false);
         {
             w.grant_civic(major, c6_core::CivicKind::ForeignTrade)
         };

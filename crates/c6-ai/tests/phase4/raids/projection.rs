@@ -19,7 +19,7 @@ fn reveal(w: &mut WorldMut<'_>) {
 }
 fn watcher(w: &mut WorldMut<'_>, x: u32) {
     let observer = spawn(w, C, UnitKind::Scout, x);
-    w.edit_unit(observer, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(observer, MovementPoints::ZERO);
 }
 
 #[test]
@@ -168,9 +168,9 @@ fn expedition_issues_only_the_live_prefix_of_a_projected_route() {
         let target = found(w, A, 3);
         found(w, B, 21);
         let (t, scout) = camp(w, 16, 17);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let u = spawn(w, C, UnitKind::Warrior, 9);
-        w.edit_unit(u, |u| u.tribe = Some(t));
+        w.set_unit_tribe(u, Some(t));
         spawn(w, A, UnitKind::Warrior, 6);
         watcher(w, 5);
         w.edit_tribe(t, |t| {
@@ -239,9 +239,9 @@ fn embarked_duel_remains_blocked_while_a_ship_can_project_through_a_defender() {
                     },
                     11,
                 );
-                w.edit_unit(u, |u| u.embarked = !ship);
+                w.set_unit_embarked(u, !ship);
                 let defender = spawn(w, A, UnitKind::Warrior, 6);
-                w.edit_unit(defender, |u| u.embarked = true);
+                w.set_unit_embarked(defender, true);
                 spawn(w, C, UnitKind::Galley, 4);
                 reveal(w);
                 u
@@ -263,10 +263,10 @@ fn defender_on_expensive_first_edge_needs_a_real_refill_not_a_voluntary_wait() {
             w.set_terrain(plot(8), Terrain::Grassland, true);
             let u = spawn(w, C, UnitKind::Warrior, 9);
             if partial {
-                w.edit_unit(u, |unit| {
-                    unit.movement = MovementPoints::from_whole(1);
-                    unit.has_moved = true;
-                });
+                {
+                    w.set_unit_movement(u, MovementPoints::from_whole(1));
+                    w.set_unit_has_moved(u, true);
+                };
             }
             spawn(w, A, UnitKind::Warrior, 8);
             reveal(w);

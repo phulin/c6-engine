@@ -97,8 +97,7 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     ]));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ONE);
     assert!(
         Simulator::from_snapshot(state)
             .validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))

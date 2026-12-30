@@ -219,14 +219,14 @@ pub(crate) fn extract(
         super::ages::Moment::Artifact { first, world_first },
     );
     super::boost_tech(w, actor, def.combustion);
-    w.edit_unit(unit, |u| {
+    {
         // ExtractArtifact completes in Start even when issued in HOLD.
-        u.standing_order = if u.movement.is_zero() {
+        w.set_unit_standing_order(unit, if w.unit(unit).movement.is_zero() {
             StandingOrder::Skip
         } else {
             StandingOrder::None
-        };
-    });
+        });
+    };
     // FinishMoves synchronizes the formation only for a nonzero debit.
     crate::movement::finish_unit_moves(w, unit);
     artifact

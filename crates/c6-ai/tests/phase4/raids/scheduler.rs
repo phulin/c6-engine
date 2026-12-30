@@ -71,7 +71,7 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
         let (early, _) = camp(w, 10, 11);
         let (late, _) = camp(w, 17, 18);
         let unit = spawn(w, C, UnitKind::Warrior, 4);
-        w.edit_unit(unit, |u| u.tribe = Some(late));
+        w.set_unit_tribe(unit, Some(late));
         w.set_improvement(plot(4), c6_core::ImprovementKind::Farm);
         w.edit_tribe(late, |t| {
             t.boldness = 24;
@@ -94,7 +94,7 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
     });
     for (x, kind) in [(7, UnitKind::Warrior), (8, UnitKind::Archer)] {
         let id = spawn(&mut w, C, kind, x);
-        w.edit_unit(id, |u| u.tribe = Some(late));
+        w.set_unit_tribe(id, Some(late));
     }
     let mut sim = resume(state);
     for i in 0..4 {
@@ -137,7 +137,7 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
         let (attack, _) = camp(w, 17, 18);
         let archers = [10, 14].map(|x| {
             let id = spawn(w, C, UnitKind::Archer, x);
-            w.edit_unit(id, |u| u.tribe = Some(attack));
+            w.set_unit_tribe(id, Some(attack));
             id
         });
         for x in [8, 16] {

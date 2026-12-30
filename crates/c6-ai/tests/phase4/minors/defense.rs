@@ -56,7 +56,7 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         let turn = s.turn();
         let mut w = s.world_mut(&mut context);
         w.set_turn(turn + 1);
-        w.edit_unit(enemy, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 1);
         let upgrade = stock_rules().unit(UnitKind::Warrior).obsolete_tech.unwrap();
         w.grant_tech(C, upgrade);
         let next = Simulator::from_snapshot(s);
@@ -281,8 +281,8 @@ fn defense_replaces_a_casualty_without_replacing_a_surviving_distant_recruit() {
         let enemy = spawn(w, A, UnitKind::Catapult, 8);
         // Half damage subtracts five from the enemy's observed strength.
         // At 99 damage the guard still contributes its full weapon rating.
-        w.edit_unit(enemy, |u| u.hp = 50);
-        w.edit_unit(guard, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 50);
+        w.set_unit_hp(guard, 1);
         spawn(w, C, UnitKind::Warrior, 15);
         (guard, first, second)
     });

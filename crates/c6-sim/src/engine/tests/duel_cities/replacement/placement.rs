@@ -136,13 +136,13 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
         });
     }
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, p, None);
-    w.edit_unit(unit, |u| {
+    {
         for key in ["battlecry", "commando"] {
             let promotion = r.promotions.iter().find(|d| d.key == key).unwrap();
-            u.promotions.insert(promotion.kind.index());
+            w.grant_unit_promotion(unit, promotion.kind.index());
         }
-        u.movement = c6_core::MovementPoints::from_whole(3);
-    });
+        w.set_unit_movement(unit, c6_core::MovementPoints::from_whole(3));
+    };
     let mut sim = ready(s);
     replay(&mut sim, Command::Unit(UnitOrder::UpgradeUnit { unit }));
     let successor = sim

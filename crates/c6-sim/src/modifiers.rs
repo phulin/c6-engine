@@ -597,12 +597,12 @@ mod tests {
         for promotion in
             std::iter::once(None).chain(rules.rules.promotions.iter().map(|p| Some(p.kind)))
         {
-            w.edit_unit(uid, |u| {
-                u.promotions = Default::default();
+            {
+                w.clear_unit_promotions(uid);
                 if let Some(p) = promotion {
-                    u.promotions.insert(p.index());
+                    w.grant_unit_promotion(uid, p.index());
                 }
-            });
+            };
             let s = w.state();
             let u = s.units().get(uid).unwrap();
             let leader = s.players().get(owner).unwrap().leader;

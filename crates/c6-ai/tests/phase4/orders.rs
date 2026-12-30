@@ -205,12 +205,12 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, charge);
         for (unit, x) in [(guard, 10), (charge, 11)] {
-            w.edit_unit(unit, |u| {
-                u.standing_order = StandingOrder::MoveTo {
+            {
+                w.set_unit_standing_order(unit, StandingOrder::MoveTo {
                     destination: plot(x),
                     allow_attack: false,
-                }
-            });
+                })
+            };
             w.set_waypoints(
                 unit,
                 vec![Waypoint {
@@ -221,7 +221,7 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
                 }],
             );
         }
-        w.edit_unit(guard, |u| u.xp = 15);
+        w.set_unit_xp(guard, 15);
         (guard, charge)
     });
     assert!(view(&sim).iter_legal_promotions(guard).next().is_none());
@@ -286,7 +286,7 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_unit(unit, |u| u.hp = 99);
+    w.set_unit_hp(unit, 99);
     let builder = spawn(&mut w, A, UnitKind::Builder, 5);
     let mut sim = Simulator::from_snapshot(state);
     let v = view(&sim);
@@ -318,9 +318,9 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
             player.set_human_difficulty(Some(c6_rules::Difficulty::Prince))
         });
         let scout = spawn(w, A, UnitKind::Scout, 8);
-        w.edit_unit(scout, |u| {
-            u.standing_order = StandingOrder::AutomateExploration
-        });
+        {
+            w.set_unit_standing_order(scout, StandingOrder::AutomateExploration)
+        };
         (spawn(w, A, UnitKind::Builder, 4), scout)
     });
     let v = view(&sim);
@@ -354,12 +354,12 @@ fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 20);
         let unit = spawn(w, A, UnitKind::Scout, 5);
-        w.edit_unit(unit, |u| {
-            u.promotions.insert(key("ranger").index());
-            u.promotions.insert(key("sentry").index());
-            u.level = 2;
-            u.xp = 90;
-        });
+        {
+            w.grant_unit_promotion(unit, key("ranger").index());
+            w.grant_unit_promotion(unit, key("sentry").index());
+            w.set_unit_level(unit, 2);
+            w.set_unit_xp(unit, 90);
+        };
         unit
     });
     issue(&mut sim, FortifyUnit { unit });
@@ -414,12 +414,11 @@ mod operation_queue;
 fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
     let (sim, unit) = fresh();
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| {
-            u.hp = 60;
-            u.movement = MovementPoints::ZERO;
-            u.eligible_to_heal = false;
-        });
+    {
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_hp(unit, 60);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::ZERO);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_eligible_to_heal(unit, false);
+        };
     let mut sim = Simulator::from_snapshot(s);
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(c6_sim::movement::orders::can_wake(

@@ -387,9 +387,9 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
     w.complete_wonder(k, city, plots[0]);
     w.complete_wonder(WonderKind::Pyramids, city, plots[1]);
     let old = spawn_unit(&mut w, ROME, UnitKind::Builder, plots[2], None);
-    w.edit_unit(old, |u| u.charges = 3);
+    w.set_unit_charges(old, 3);
     let new = spawn_unit(&mut w, CHINA, UnitKind::Builder, units[0], None);
-    w.edit_unit(new, |u| u.charges = 3);
+    w.set_unit_charges(new, 3);
     let first = spawn_unit(&mut w, CHINA, archaeologist.kind, units[1], None);
     for &p in &plots[..2] {
         economy::wonders::set_damage(&mut w, p, true);

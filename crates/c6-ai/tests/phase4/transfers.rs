@@ -173,9 +173,7 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
     assert_eq!(targets(&sim, land), [plot(7), plot(13)]);
     sim.execute(A, transfer(admiral, 12)).unwrap();
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(admiral, |u| u.movement = u.movement_start);
+    state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(admiral);
     assert!(targets(&Simulator::from_snapshot(state), admiral).is_empty());
 }
 

@@ -6,7 +6,7 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn embarked(w: &mut WorldMut<'_>, kind: UnitKind) -> UnitId {
     let id = spawn(w, A, kind, 5);
-    w.edit_unit(id, |u| u.embarked = true);
+    w.set_unit_embarked(id, true);
     id
 }
 
@@ -33,7 +33,7 @@ fn landing_uses_the_target_coast_for_both_the_weapon_and_the_penalty() {
             let ram = embarked(w, UnitKind::BatteringRam);
             w.link_escort(unit, ram);
             let defender = spawn(w, B, UnitKind::Warrior, 6);
-            w.edit_unit(defender, |d| d.hp = 1);
+            w.set_unit_hp(defender, 1);
             (unit, ram, defender)
         });
         let v = view(&sim);
@@ -125,10 +125,10 @@ fn queued_reinforcement_follows_a_ranged_kill_but_never_repeats_the_attack() {
         let unit = spawn(w, A, UnitKind::Warrior, 5);
         // Spend the last action on approach. A movement lock alone
         // would still let the warrior attack before the archer fires.
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(unit, MovementPoints::ONE);
         let archer = spawn(w, A, UnitKind::Archer, 8);
         let enemy = spawn(w, B, UnitKind::Warrior, 7);
-        w.edit_unit(enemy, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 1);
         (unit, archer, enemy)
     });
     let destination = plot(7);
@@ -166,7 +166,7 @@ fn coastal_city_admits_the_ship_and_a_saved_reinforcement_cannot_stack_on_the_wi
         let follower = spawn(w, A, UnitKind::Warrior, 8);
         // Reserve the final attack for the ship. The follower must spend
         // its last action on the approach to leave a pending order.
-        w.edit_unit(follower, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(follower, MovementPoints::ONE);
         (ship, unit, follower, city)
     });
     let destination = plot(6);

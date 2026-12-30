@@ -125,7 +125,7 @@ fn killing_the_last_controller_releases_the_formation_even_after_restore() {
         let (mut sim, (unit, [from, mid, to])) = duel(|w, row| {
             let unit = spawn_at(w, A, kind("warrior"), row[0]);
             let target = spawn_at(w, B, kind("warrior"), row[2]);
-            w.edit_unit(target, |u| u.hp = 1);
+            w.set_unit_hp(target, 1);
             if second {
                 let n = w
                     .state()
@@ -208,7 +208,7 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
         let (sim, (scout, guard, [_, _, to])) = duel(|w, row| {
             w.set_terrain(row[0], Terrain::Coast, false);
             let scout = spawn_at(w, A, kind("scout"), row[0]);
-            w.edit_unit(scout, |u| u.embarked = true);
+            w.set_unit_embarked(scout, true);
             if water {
                 w.set_terrain(row[2], Terrain::Coast, false);
             }
@@ -263,10 +263,10 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
             let hidden = escort.then(|| {
                 let id = spawn_at(w, B, kind("scout"), row[2]);
                 veteran(w, id, &["ranger", "guerrilla", "ambush", "camouflage"]);
-                w.edit_unit(id, |u| {
-                    u.embarked = true;
-                    u.movement = MovementPoints::ZERO;
-                });
+                {
+                    w.set_unit_embarked(id, true);
+                    w.set_unit_movement(id, MovementPoints::ZERO);
+                };
                 w.link_escort(enemy, id);
                 id
             });
@@ -315,7 +315,7 @@ fn a_visible_passenger_does_not_reveal_a_stronger_raider_until_contact() {
         }
         let ship = spawn_at(w, A, kind("galley"), row[0]);
         let passenger = spawn_at(w, B, kind("warrior"), row[2]);
-        w.edit_unit(passenger, |u| u.embarked = true);
+        w.set_unit_embarked(passenger, true);
         let hidden = spawn_at(w, B, kind("privateer"), row[2]);
         w.link_escort(hidden, passenger);
         (ship, passenger, hidden, row)

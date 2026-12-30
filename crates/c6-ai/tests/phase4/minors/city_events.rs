@@ -127,7 +127,7 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
                 }
             });
             let unit = spawn(w, A, UnitKind::Warrior, 11);
-            w.edit_unit(unit, |u| u.hp = 1);
+            w.set_unit_hp(unit, 1);
             (city, unit)
         });
         let mut ai = NpcDriver::new();
@@ -197,7 +197,7 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
         w.set_war(C, A, true);
         let victim = spawn(w, A, UnitKind::Warrior, 8);
         let first = spawn(w, A, UnitKind::Warrior, 11);
-        w.edit_unit(first, |u| u.hp = 1);
+        w.set_unit_hp(first, 1);
         w.set_active_player(C);
         (city, fort, victim)
     });

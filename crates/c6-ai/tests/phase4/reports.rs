@@ -187,19 +187,19 @@ fn third_earned_promotion_checks_the_previous_unit_level_and_domain() {
                 found(w, B, 15);
                 contact(w, B, A, 3);
                 let id = spawn(w, A, kind, 5);
-                w.edit_unit(id, |u| {
+                {
                     for _ in 0..level {
-                        u.xp = u.xp_for_next_level();
+                        w.set_unit_xp(id, w.unit(id).xp_for_next_level());
                         let p = r
                             .promotions
                             .iter()
-                            .find(|p| progression::can_promote(r, u, p.kind))
+                            .find(|p| progression::can_promote(r, w.unit(id), p.kind))
                             .unwrap();
-                        u.promotions.insert(p.kind.index());
-                        u.level += 1;
+                        w.grant_unit_promotion(id, p.kind.index());
+                        w.set_unit_level(id, w.unit(id).level + (1));
                     }
-                    u.xp = u.xp_for_next_level();
-                });
+                    w.set_unit_xp(id, w.unit(id).xp_for_next_level());
+                };
                 id
             });
             let u = sim.state().units().get(id).unwrap();

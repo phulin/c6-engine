@@ -118,7 +118,7 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
             .filter(|k| def.resource_upkeep > 0 && requested[k.index()] > 0)
             .map_or(unit.fuel_penalty, |k| penalties[k.index()]);
         if penalty != unit.fuel_penalty {
-            world.edit_unit(unit.id, |u| u.fuel_penalty = penalty);
+            world.set_unit_fuel_penalty(unit.id, penalty);
         }
     }
 }

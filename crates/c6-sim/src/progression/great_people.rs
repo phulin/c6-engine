@@ -646,13 +646,13 @@ pub(crate) fn adjust_charges(w: &mut WorldMut<'_>, owner: PlayerId, class: Class
     };
     for id in w.state().players().get(owner).unwrap().units.clone() {
         if w.state().units().get(id).is_some_and(|u| u.kind == kind) {
-            w.edit_unit(id, |u| {
-                u.charges = if gained {
-                    u.charges.saturating_add(1)
+            {
+                w.set_unit_charges(id, if gained {
+                    w.unit(id).charges.saturating_add(1)
                 } else {
-                    u.charges.saturating_sub(1)
-                }
-            });
+                    w.unit(id).charges.saturating_sub(1)
+                })
+            };
         }
     }
 }

@@ -140,15 +140,15 @@ impl crate::WorldMut<'_> {
         if resume_patrol {
             self.suspend_patrol(unit);
         }
-        self.edit_unit(unit, |u| {
-            u.standing_order = if air {
+        {
+            self.set_unit_standing_order(unit, if air {
                 StandingOrder::HeldAirAttack {
                     plot,
                     resume_patrol,
                 }
             } else {
                 StandingOrder::HeldRangeAttack { plot }
-            }
-        });
+            })
+        };
     }
 }

@@ -123,12 +123,12 @@ pub(super) fn reinforce(
     crate::progression::unit_created(w, new);
     let embarked =
         def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
-    w.edit_unit(new, |u| {
+    {
         if promote {
-            u.xp = u.xp_for_next_level();
+            w.set_unit_xp(new, w.unit(new).xp_for_next_level());
         }
-        u.embarked = embarked;
-    });
+        w.set_unit_embarked(new, embarked);
+    };
     crate::combat::history::trained(w, new);
     economy::construction::record_training(w, owner, def.kind);
 }
@@ -158,7 +158,7 @@ pub(super) fn grant_ship(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId, mo
         Some(plot),
         c6_rules::MilitaryFormation::Single,
     ) {
-        w.edit_unit_grants(id, |g| g.sea_movement += movement);
+        w.add_unit_sea_movement(id, movement);
     }
 }
 

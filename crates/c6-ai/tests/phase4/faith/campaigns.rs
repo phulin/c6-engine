@@ -68,9 +68,9 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let out = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     let back = spawn_at(&mut w, B, UnitKind::Trader, PlotId::new(494));
     let unit = spawn_at(&mut w, A, UnitKind::Missionary, PlotId::new(495));
-    w.edit_unit(unit, |u| u.religion = Some(roman));
+    w.set_unit_religion(unit, Some(roman));
     let other = spawn_at(&mut w, B, UnitKind::Missionary, PlotId::new(496));
-    w.edit_unit(other, |u| u.religion = Some(qin));
+    w.set_unit_religion(other, Some(qin));
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s);
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {

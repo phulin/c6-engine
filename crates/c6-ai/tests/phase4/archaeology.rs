@@ -92,9 +92,7 @@ fn purchase_dig_resume_choose_and_theme() {
     );
     assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| u.movement = u.movement_start);
+    state.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(unit);
     sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
@@ -386,7 +384,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
         }
         w.set_war(A, B, true);
         let enemy = spawn(w, B, UnitKind::Galley, 14);
-        w.edit_unit(enemy, |u| u.hp = 1);
+        w.set_unit_hp(enemy, 1);
         (
             spawn(w, A, UnitKind::Warrior, 5),
             spawn(w, A, UnitKind::Warrior, 9),

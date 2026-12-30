@@ -246,7 +246,7 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     assert!(engineer.movement.is_zero() && sim.validate(A, &cmd(unit)).is_err());
     let mut sim = edit(&sim, |w| {
         w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(unit, MovementPoints::ONE);
     });
     sim.execute(A, cmd(unit)).unwrap();
     assert!(sim.state().units().get(unit).is_none());
@@ -319,7 +319,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
             }),
             false,
         );
-        check(&edit(&sim, |w| w.edit_unit(unit, |u| u.charges = 0)), false);
+        check(&edit(&sim, |w| w.set_unit_charges(unit, 0)), false);
         start(&mut sim, city, Item::Building(BuildingKind::Monument));
         check(&sim, false);
         start(&mut sim, city, item);
@@ -342,7 +342,7 @@ fn finishing_charge_draws_tech_then_civic_from_prerequisite_era_and_keeps_standa
         unreachable!()
     };
     let mut sim = edit(&sim, |w| {
-        w.edit_unit(unit, |u| u.charges = 1);
+        w.set_unit_charges(unit, 1);
         w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
     });
     let mut rng = sim.state().rng().gameplay;
@@ -413,7 +413,7 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
                 };
             }
         }
-        w.edit_unit(unit, |u| u.charges = 1);
+        w.set_unit_charges(unit, 1);
         w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
     });
     let mut rng = sim.state().rng().gameplay;
@@ -465,11 +465,11 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         }
         let archer = spawn(w, A, UnitKind::Archer, 1);
         let unit = spawn(w, A, tiger.kind, 3);
-        w.edit_unit(unit, |u| {
-            u.xp = u.xp_for_next_level();
-            u.level = 1;
-            u.promotions.insert(PromotionKind::Volley.index());
-        });
+        {
+            w.set_unit_xp(unit, w.unit(unit).xp_for_next_level());
+            w.set_unit_level(unit, 1);
+            w.grant_unit_promotion(unit, PromotionKind::Volley.index());
+        };
         (home, rome, archer, unit)
     });
     for city in [home, rome] {

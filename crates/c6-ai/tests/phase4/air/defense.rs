@@ -134,13 +134,13 @@ fn on_tile_priority_adjacent_support_and_lethal_interceptor_counterfire() {
         let plane = train(w, home, UnitKind::Bomber);
         let interceptor = train(w, enemy, kind_for("biplane"));
         let strong = train(w, far, kind_for("jet_fighter"));
-        w.edit_unit(interceptor, |u| u.hp = 1);
+        w.set_unit_hp(interceptor, 1);
         w.patrol(interceptor, Some(plot(6)));
         w.patrol(strong, Some(plot(7)));
         spawn(w, B, UnitKind::Infantry, 6);
         let aa = spawn(w, B, UnitKind::AntiairGun, 6);
         let sam = spawn(w, B, kind_for("mobile_sam"), 7);
-        w.edit_unit(sam, |u| u.hp = 50);
+        w.set_unit_hp(sam, 50);
         w.set_war(A, B, true);
         (plane, interceptor, aa)
     });
@@ -208,7 +208,7 @@ fn primary_aa_returns_fire_after_support_and_does_not_intercept_twice() {
         found(w, B, 13);
         let plane = train(w, home, UnitKind::Bomber);
         let aa = spawn(w, B, UnitKind::AntiairGun, 6);
-        w.edit_unit(aa, |u| u.fortified_turns = 2);
+        w.set_unit_fortified_turns(aa, 2);
         let sam = spawn(w, B, kind_for("mobile_sam"), 7);
         w.set_war(A, B, true);
         (plane, aa, sam)
@@ -231,7 +231,7 @@ fn embarked_batteries_require_combat_at_sea_and_robot_uses_aa_rating() {
         let robot = spawn(w, B, kind_for("giant_death_robot"), 7);
         let sam = spawn(w, B, kind_for("mobile_sam"), 5);
         for id in [robot, sam] {
-            w.edit_unit(id, |u| u.embarked = true);
+            w.set_unit_embarked(id, true);
         }
         w.set_war(A, B, true);
         (plane, robot)
@@ -316,7 +316,7 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
         let base = found(w, A, 2);
         let city = found(w, B, 6);
         let plane = train(w, base, UnitKind::Bomber);
-        w.edit_unit(plane, |u| u.hp = 80);
+        w.set_unit_hp(plane, 80);
         w.edit_city(city, |c| {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
@@ -359,16 +359,16 @@ fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
         let ace = train(w, west, UnitKind::Fighter);
         w.patrol(green, Some(plot(7)));
         w.patrol(ace, Some(plot(5)));
-        w.edit_unit(ace, |u| {
-            u.promotions.insert(promo("interceptor"));
-        });
-        w.edit_unit(plane, |u| {
-            u.promotions.insert(promo("box_formation"));
-            u.promotions.insert(promo("evasive_maneuvers"));
-        });
+        {
+            w.grant_unit_promotion(ace, promo("interceptor"));
+        };
+        {
+            w.grant_unit_promotion(plane, promo("box_formation"));
+            w.grant_unit_promotion(plane, promo("evasive_maneuvers"));
+        };
         w.set_terrain(plot(7), Terrain::Coast, false);
         let ship = spawn(w, B, kind_for("battleship"), 7);
-        w.edit_unit(ship, |u| u.formation = c6_rules::MilitaryFormation::Army);
+        w.set_unit_formation(ship, c6_rules::MilitaryFormation::Army);
         spawn(w, B, UnitKind::Infantry, 6);
         w.set_war(A, B, true);
         (plane, ace, ship)
@@ -391,7 +391,7 @@ fn incoming_projection_uses_only_observed_aircraft_and_keeps_interceptor_xp_cap(
         let base = found(w, B, 10);
         let bomber = train(w, home, UnitKind::Bomber);
         let ace = train(w, base, UnitKind::Fighter);
-        w.edit_unit(ace, |u| u.xp = u.xp_for_next_level() - 1);
+        w.set_unit_xp(ace, w.unit(ace).xp_for_next_level() - 1);
         w.patrol(ace, Some(plot(6)));
         let primary = spawn(w, B, UnitKind::Infantry, 6);
         let aa = spawn(w, B, UnitKind::AntiairGun, 6);
@@ -433,11 +433,11 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
         let base = found(w, B, 10);
         w.set_leader(B, Some(c6_rules::Leader::Tomyris));
         let plane = train(w, home, UnitKind::Fighter);
-        w.edit_unit(plane, |u| u.hp = 1);
+        w.set_unit_hp(plane, 1);
         let ace = train(w, base, UnitKind::Fighter);
         w.patrol(ace, Some(plot(7)));
         let defender = spawn(w, B, UnitKind::Infantry, 6);
-        w.edit_unit(defender, |u| u.hp = 70);
+        w.set_unit_hp(defender, 70);
         w.set_war(A, B, true);
         (plane, ace, defender)
     });
@@ -458,7 +458,7 @@ fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
         w.set_leader(A, Some(c6_rules::Leader::Gorgo));
         let bomber = train(w, home, UnitKind::Bomber);
         let ace = train(w, base, UnitKind::Fighter);
-        w.edit_unit(ace, |u| u.hp = 1);
+        w.set_unit_hp(ace, 1);
         w.patrol(ace, Some(plot(6)));
         w.set_war(A, B, true);
         (bomber, ace)

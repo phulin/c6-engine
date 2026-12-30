@@ -532,12 +532,12 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     let spent = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
     for unit in [ready, spent, sentry] {
-        w.edit_unit(unit, |u| {
-            u.hp = 60;
-            u.acted_this_turn = unit == spent;
-            u.eligible_to_heal = unit != spent;
-            u.fortified_turns = u8::from(unit == sentry);
-        });
+        {
+            w.set_unit_hp(unit, 60);
+            w.set_unit_acted(unit, unit == spent);
+            w.set_unit_eligible_to_heal(unit, unit != spent);
+            w.set_unit_fortified_turns(unit, u8::from(unit == sentry));
+        };
     }
     let mut sim = loaded(w.state());
     for unit in [ready, spent, sentry] {
@@ -594,10 +594,10 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut w = state.world_mut(&mut context);
     w.edit_spies(ROME, |agents| agents[0].as_mut().unwrap().damage = 40);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
-    w.edit_unit(sentry, |u| {
-        u.fortified_turns = 2;
-        u.standing_order = StandingOrder::Fortify;
-    });
+    {
+        w.set_unit_fortified_turns(sentry, 2);
+        w.set_unit_standing_order(sentry, StandingOrder::Fortify);
+    };
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
     {

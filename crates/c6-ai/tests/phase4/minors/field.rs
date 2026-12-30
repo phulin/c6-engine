@@ -36,11 +36,11 @@ fn fortify_and_skip_preserve_activity_and_only_resting_guards_heal() {
                 found(w, C, 10);
                 w.set_active_player(C);
                 let uid = spawn(w, C, UnitKind::Warrior, 10);
-                w.edit_unit(uid, |u| {
-                    u.hp = 60;
-                    u.acted_this_turn = acted;
-                    u.eligible_to_heal = !acted;
-                });
+                {
+                    w.set_unit_hp(uid, 60);
+                    w.set_unit_acted(uid, acted);
+                    w.set_unit_eligible_to_heal(uid, !acted);
+                };
                 uid
             });
             let mut ai = NpcDriver::new();
@@ -100,7 +100,7 @@ fn support_before_promotion_and_formation_after_promotion() {
         found(w, C, 10);
         w.set_active_player(C);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(guard, |u| u.xp = 15);
+        w.set_unit_xp(guard, 15);
         spawn(w, C, UnitKind::Warrior, 11);
         let unlock = r
             .civics
@@ -288,12 +288,12 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
             w.set_active_player(C);
             w.set_war(A, C, true);
             let archer = spawn(w, A, UnitKind::Archer, 16);
-            w.edit_unit(archer, |u| u.formation = formation);
+            w.set_unit_formation(archer, formation);
             let scout = spawn(w, C, UnitKind::Scout, 14);
-            w.edit_unit(scout, |u| {
-                u.hp = hp;
-                u.xp = 15;
-            });
+            {
+                w.set_unit_hp(scout, hp);
+                w.set_unit_xp(scout, 15);
+            };
             scout
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -401,7 +401,7 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
                 w.claim_plot_for_city(city, plot(13));
             }
             let ship = spawn(w, C, UnitKind::Galley, 13);
-            w.edit_unit(ship, |u| u.hp = 79);
+            w.set_unit_hp(ship, 79);
             ship
         });
         let order = tactical(&mut sim, &mut NpcDriver::new());
@@ -440,7 +440,7 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
             found(w, C, 10);
             w.set_active_player(C);
             let occupied = spawn(w, C, UnitKind::Warrior, 10);
-            w.edit_unit(occupied, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(occupied, MovementPoints::ZERO);
             spawn(w, C, UnitKind::Trader, 12);
             spawn(w, C, UnitKind::Warrior, 11)
         });
@@ -507,7 +507,7 @@ fn wounded_defender_keeps_alert_without_fortify_or_skip_reissue() {
         found(w, C, 10);
         w.set_active_player(C);
         let id = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(id, |u| u.hp = 90);
+        w.set_unit_hp(id, 90);
         id
     });
     sim.execute(C, Command::Movement(MovementOrder::Alert { unit }))
@@ -523,7 +523,7 @@ fn queued_repair_finishes_the_worker_activation_without_a_skip_order() {
         found(w, C, 10);
         w.set_active_player(C);
         let id = spawn(w, C, UnitKind::Builder, 10);
-        w.edit_unit(id, |u| u.hp = 50);
+        w.set_unit_hp(id, 50);
         id
     });
     sim.execute(C, Command::Movement(MovementOrder::RestRepair { unit }))
@@ -558,7 +558,7 @@ fn naval_camp_patrol_bids_on_the_first_unknown_coast_only() {
                 }
             }
             let ship = spawn(w, C, UnitKind::Galley, 10);
-            w.edit_unit(ship, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(ship, Some(tribe));
             w.set_active_player(C);
             ship
         });

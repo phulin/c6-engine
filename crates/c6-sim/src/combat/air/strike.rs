@@ -32,9 +32,9 @@ impl Exchange {
         // separate heal or yield, even on location and district missions.
         if let Some(id) = interceptor {
             world.record_interception(id);
-            world.edit_unit(id, |u| {
-                u.hp -= self.interceptor_damage as i16;
-            });
+            {
+                world.set_unit_hp(id, world.unit(id).hp - (self.interceptor_damage as i16));
+            };
             award(
                 world,
                 id,

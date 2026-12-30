@@ -150,9 +150,9 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
         let mut s = sim.snapshot();
         let id = spawn(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A, k, 3);
         let mut locked = s.clone();
-        locked
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(id, |u| u.xp = u.xp_for_next_level());
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = locked.world_mut(&mut context);
+        world.set_unit_xp(id, world.unit(id).xp_for_next_level());
         assert!(
             Simulator::from_snapshot(locked)
                 .validate(
@@ -190,8 +190,7 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
         });
         let id = sim.state().players().get(A).unwrap().units[0];
         let mut s = sim.snapshot();
-        s.world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(id, |u| u.formation = Rank::Corps);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_formation(id, Rank::Corps);
         assert!(
             Simulator::from_snapshot(s)
                 .validate(
@@ -294,13 +293,13 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let mut w = s.world_mut(&mut context);
     add_raiders(&mut w);
     let old = spawn(&mut w, C, UnitKind::Warrior, 4);
-    w.edit_unit(old, |u| {
-        u.hp = 37;
-        u.xp = 8;
-        u.formation = Rank::Corps;
-    });
+    {
+        w.set_unit_hp(old, 37);
+        w.set_unit_xp(old, 8);
+        w.set_unit_formation(old, Rank::Corps);
+    };
     let near = spawn(&mut w, C, UnitKind::Builder, 4);
-    w.edit_unit(near, |u| u.charges = 1);
+    w.set_unit_charges(near, 1);
     w.record_capture(near, B);
     let far = spawn(&mut w, C, UnitKind::Slinger, 5);
     let other = spawn(&mut w, B, UnitKind::Warrior, 2);
@@ -621,7 +620,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         };
         spawn(w, A, kind("indonesian_jong"), 4);
         let knight = spawn(w, A, UnitKind::Knight, 4);
-        w.edit_unit(knight, |u| u.embarked = true);
+        w.set_unit_embarked(knight, true);
     });
     let troops = sim.state().players().get(A).unwrap().units[..2].to_vec();
     let (guard, charge) = (troops[0], troops[1]);
@@ -633,8 +632,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     let mut state = sim.snapshot();
     for id in [guard, charge] {
         state
-            .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+            .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(id, MovementPoints::ZERO);
     }
     let mut sim = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),

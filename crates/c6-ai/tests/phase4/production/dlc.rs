@@ -106,8 +106,7 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
     .unwrap();
     assert!(sim.state().units().get(u).unwrap().can_promote());
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(u, |u| u.xp = 0);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_xp(u, 0);
     sim = Simulator::from_snapshot(s);
     for x in [6, 5] {
         sim.execute(
@@ -157,12 +156,12 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
         spawn(w, A, UnitKind::Galley, 14);
         let guard = spawn(w, A, UnitKind::Galley, 4);
         let charge = spawn(w, A, UnitKind::Builder, 4);
-        w.edit_unit(charge, |u| u.embarked = true);
+        w.set_unit_embarked(charge, true);
         w.link_escort(guard, charge);
         let troop = spawn(w, A, UnitKind::Warrior, 4);
         let ram = spawn(w, A, UnitKind::BatteringRam, 4);
         for member in [troop, ram] {
-            w.edit_unit(member, |u| u.embarked = true);
+            w.set_unit_embarked(member, true);
             w.link_escort(guard, member);
         }
         (guard, charge, troop, ram)
@@ -218,7 +217,7 @@ fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
         }
         w.set_natural_wonder(plot(5), kind("Bermuda Triangle"));
         let ship = spawn(w, A, UnitKind::Galley, 4);
-        w.edit_unit(ship, |u| u.movement = MovementPoints::ONE);
+        w.set_unit_movement(ship, MovementPoints::ONE);
         ship
     });
     let calls = sim.state().rng().gameplay.call_count();

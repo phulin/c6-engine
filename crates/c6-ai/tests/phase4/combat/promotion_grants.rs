@@ -34,8 +34,8 @@ fn only_the_revealing_recon_unit_gets_wonder_xp_once_even_with_shared_sight() {
             w.set_natural_wonder(plot(9), wonder);
             w.set_natural_wonder(plot(10), wonder);
             let unit = spawn(w, A, kind, 6);
-            w.edit_unit(unit, |u| u.xp = initial);
-            w.edit_unit_grants(unit, |g| g.experience_percent = 25);
+            w.set_unit_xp(unit, initial);
+            w.set_unit_experience_percent(unit, 25);
             (unit, spawn(w, B, UnitKind::Scout, 16))
         });
         let step = |x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
@@ -80,10 +80,10 @@ fn full_sight_discovery_has_one_source_and_promotion_sight_precedes_xp_unlock() 
         found(w, B, 20);
         w.set_natural_wonder(plot(9), wonder);
         let unit = spawn(w, A, UnitKind::Scout, 6);
-        w.edit_unit(unit, |u| {
-            u.xp = 15;
-            u.promotions.insert(spyglass.parents[0].index());
-        });
+        {
+            w.set_unit_xp(unit, 15);
+            w.grant_unit_promotion(unit, spyglass.parents[0].index());
+        };
         unit
     });
     sim.execute(
@@ -128,13 +128,14 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
     let mut state = sim.snapshot();
     let unit = state.players().get(A).unwrap().units[0];
     assert_eq!(state.unit_grants(unit).experience_percent, 1);
-    state
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(unit, |u| {
-            u.movement = MovementPoints::from_whole(2);
-            u.attacks_remaining = 1;
-            u.acted_this_turn = false;
-        });
+    {
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_movement(unit, MovementPoints::from_whole(2));
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_attacks_remaining(unit, 1);
+            state
+        .world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(unit, false);
+        };
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,

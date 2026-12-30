@@ -258,7 +258,7 @@ pub fn apply_build_improvement(
             })
             .collect();
         for id in targets {
-            world.edit_unit(id, |u| u.fortified_turns = turns);
+            world.set_unit_fortified_turns(id, turns);
         }
     }
     if let Some(city) = world.state().board().city_owner(plot) {
@@ -309,7 +309,7 @@ pub(in crate::economy) fn spend_charge(
     if remaining == 0 && matches!(last, LastCharge::Retire) {
         retire_builder(world, builder_id);
     } else if remaining == 0 && matches!(last, LastCharge::KeepMoves) {
-        world.edit_unit(builder_id, |u| u.acted_this_turn = true);
+        world.set_unit_acted(builder_id, true);
     } else {
         crate::movement::finish_unit_moves(world, builder_id);
     }

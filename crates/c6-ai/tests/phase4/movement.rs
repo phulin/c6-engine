@@ -16,10 +16,10 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         let id = spawn(w, A, UnitKind::Horseman, 3);
-        w.edit_unit(id, |u| {
-            u.movement = MovementPoints::from_q8(4 * 256 + 1);
-            u.movement_start = u.movement;
-        });
+        {
+            w.set_unit_movement(id, MovementPoints::from_q8(4 * 256 + 1));
+            w.set_unit_movement_start(id, w.unit(id).movement);
+        };
         id
     });
     let mut rt = SimRuntime::rebuild(sim.state());
@@ -318,10 +318,10 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
             w.grant_tech(A, TechKind::Shipbuilding)
         };
         let unit = spawn(w, A, UnitKind::Warrior, 3);
-        w.edit_unit(unit, |u| {
-            u.embarked = true;
-            u.movement = MovementPoints::ZERO;
-        });
+        {
+            w.set_unit_embarked(unit, true);
+            w.set_unit_movement(unit, MovementPoints::ZERO);
+        };
         unit
     });
     let mut state = sim.snapshot();
@@ -372,7 +372,7 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 let district = w.state().board().district(plot(5)).unwrap();
                 w.edit_district(district, |d| d.pillaged = !active);
                 let unit = spawn(w, A, UnitKind::Warrior, if entering { 4 } else { 5 });
-                w.edit_unit(unit, |u| u.embarked = !entering);
+                w.set_unit_embarked(unit, !entering);
                 unit
             });
             let dest = plot(if entering { 5 } else { 4 });
@@ -419,7 +419,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
         w.set_terrain(plot(11), Terrain::Coast, false);
         let guard = spawn(w, A, UnitKind::Warrior, 9);
         let worker = spawn(w, B, UnitKind::Builder, 10);
-        w.edit_unit(worker, |u| u.charges = 1);
+        w.set_unit_charges(worker, 1);
         (guard, worker)
     });
     sim.execute(
@@ -438,12 +438,11 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     assert!(captive.movement.is_zero() && captive.has_moved);
     let mut s = sim.snapshot();
     // Supply a fresh activation, including the formation's first step.
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(id, |u| {
-            u.movement = u.movement_start;
-            u.has_moved = false;
-            u.acted_this_turn = false;
-        });
+    {
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(id);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_has_moved(id, false);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(id, false);
+        };
     let before = Simulator::from_snapshot(s.clone());
     assert!(
         !PlayerView::from_simulator(&before, A)
@@ -510,7 +509,7 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             };
             w.set_terrain(plot(18), Terrain::Coast, false);
             let id = spawn(w, C, UnitKind::Warrior, 18);
-            w.edit_unit(id, |u| u.embarked = true);
+            w.set_unit_embarked(id, true);
             id
         },
     );
@@ -531,11 +530,11 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.move_unit(id, plot(19));
-        w.edit_unit(id, |u| {
-            u.movement = u.movement_start;
-            u.embarked = false;
-            u.acted_this_turn = false;
-        });
+        {
+            w.set_unit_movement(id, w.unit(id).movement_start);
+            w.set_unit_embarked(id, false);
+            w.set_unit_acted(id, false);
+        };
     }
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: id }))
@@ -544,11 +543,10 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     assert_ne!(id, upgraded);
     assert_eq!(sim.state().captured_from(upgraded), Some(C));
     let mut s = sim.snapshot();
-    s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_unit(upgraded, |u| {
-            u.movement = u.movement_start;
-            u.acted_this_turn = false;
-        });
+    {
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).reset_unit_movement(upgraded);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_unit_acted(upgraded, false);
+        };
     let sim = Simulator::from_snapshot(s);
     assert!(prepare_step(sim.world(), A, upgraded, plot(18)).is_ok());
 }
@@ -565,10 +563,10 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
         };
         [UnitKind::GreatAdmiral, UnitKind::Galley, UnitKind::Builder].map(|kind| {
             let id = spawn(w, A, kind, if kind == UnitKind::Builder { 5 } else { 3 });
-            w.edit_unit(id, |u| {
-                u.embarked = kind == UnitKind::Builder;
-                u.movement = MovementPoints::ZERO;
-            });
+            {
+                w.set_unit_embarked(id, kind == UnitKind::Builder);
+                w.set_unit_movement(id, MovementPoints::ZERO);
+            };
             id
         })
     });

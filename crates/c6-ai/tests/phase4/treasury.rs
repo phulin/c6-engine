@@ -8,9 +8,9 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
         found(w, B, 16);
         let free = spawn(w, A, UnitKind::Warrior, 4);
         let veteran = spawn(w, A, UnitKind::Knight, 5);
-        w.edit_unit(veteran, |u| {
-            u.promotions.insert(0);
-        });
+        {
+            w.grant_unit_promotion(veteran, 0);
+        };
         let rookie = spawn(w, A, UnitKind::Swordsman, 6);
         (city, free, veteran, rookie)
     });

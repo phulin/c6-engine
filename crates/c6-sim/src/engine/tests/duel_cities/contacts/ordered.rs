@@ -128,7 +128,7 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
         spawn_unit(&mut w, ROME, UnitKind::Galley, at, None);
         let rival = spawn_unit(&mut w, CHINA, raider, target, None);
         let unit = spawn_unit(&mut w, ROME, raider, start, None);
-        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(unit, MovementPoints::ZERO);
         assert!(!visible(&sim, rival));
         assert!(
             sim.state
@@ -194,7 +194,7 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     let wonder = c6_core::NaturalWonderKind::new(0);
     w.set_natural_wonder(shift(at, 3), wonder);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, at, None);
-    w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
+    w.set_unit_xp(unit, w.unit(unit).xp_for_next_level() - 1);
     execute(
         &mut sim,
         ROME,
@@ -278,7 +278,7 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
     let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, near, None);
     let detector = spawn_unit(&mut w, ROME, raider, start, None);
     let last = spawn_unit(&mut w, ROME, UnitKind::Warrior, far, None);
-    w.edit_unit(detector, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(detector, MovementPoints::ZERO);
     assert!(!visible(&sim, enemy));
     for unit in [first, last] {
         execute(

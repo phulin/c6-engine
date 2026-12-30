@@ -54,7 +54,7 @@ fn recycled_unit_slot_controls_recruitment_and_team_priority() {
         w.remove_unit(lost);
         let replacement = spawn(w, C, UnitKind::Warrior, 7);
         for id in [replacement, old, spare, archer] {
-            w.edit_unit(id, |u| u.tribe = Some(tribe));
+            w.set_unit_tribe(id, Some(tribe));
         }
         w.edit_tribe(tribe, |t| {
             t.boldness = 12;
@@ -102,7 +102,7 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
             )
             .unwrap();
         let scout = spawn(w, C, UnitKind::Galley, 9);
-        w.edit_unit(scout, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(scout, Some(tribe));
         w.edit_tribe(tribe, |t| {
             t.scout = scout;
             t.report = Some(target(city));
@@ -136,9 +136,9 @@ fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
         let origin = found(w, A, 3);
         let destination = found(w, B, 22);
         let (tribe, scout) = camp(w, 16, 17);
-        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(scout, MovementPoints::ZERO);
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(unit, Some(tribe));
         for _ in 0..2 {
             let trader_unit = spawn(w, A, UnitKind::Trader, 9);
             w.add_trade_route(c6_sim::state::TradeRoute {
@@ -376,7 +376,7 @@ fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
         spawn(w, C, UnitKind::Warrior, 15);
         let left = spawn(w, A, UnitKind::Warrior, 8);
         let right = spawn(w, A, UnitKind::Warrior, 12);
-        w.edit_unit(right, |u| u.hp = 40);
+        w.set_unit_hp(right, 40);
         w.record_aggressor(plot(14), A);
         (archer, left, right)
     });
@@ -394,8 +394,8 @@ fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.edit_unit(left, |u| u.hp = 40);
-    w.edit_unit(right, |u| u.hp = 100);
+    w.set_unit_hp(left, 40);
+    w.set_unit_hp(right, 100);
     let mut sim = resume(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let damage = |x| {

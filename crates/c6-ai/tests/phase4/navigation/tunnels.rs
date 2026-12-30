@@ -83,10 +83,10 @@ fn fresh_minimum_does_not_apply_to_partial_movement_and_rail_allows_long_jumps()
                 }
             }
             let u = spawn(w, A, UnitKind::Scout, 2);
-            w.edit_unit(u, |u| {
-                u.has_moved = true;
-                u.movement = Mp::QUARTER;
-            });
+            {
+                w.set_unit_has_moved(u, true);
+                w.set_unit_movement(u, Mp::QUARTER);
+            };
             reveal(w, 16);
             u
         });

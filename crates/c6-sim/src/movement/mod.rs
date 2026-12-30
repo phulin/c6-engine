@@ -637,7 +637,7 @@ pub(crate) fn resolve_step(
                 continue;
             }
             change_escort(world, ship, None);
-            world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
+            world.set_unit_standing_order(ship, StandingOrder::None);
         }
     }
     let mut plan = plan;
@@ -698,20 +698,6 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
     let rules = world.rules();
     let group = world.state().escort_group(plan.unit);
     let turns = placement::fortification(rules, world.state(), plan.to);
-    let spend = |u: &mut crate::state::Unit| {
-        // Combat formations pay the ordinary step cost even when control
-        // prevents another step. Noncombat formations pay the known zone's
-        // hard minimum. A newly detected source cannot change the price.
-        u.moved_into_zoc = plan.triggers_zoc && charge_formation;
-        if exhaust || plan.cost >= u.movement {
-            u.movement = MovementPoints::ZERO;
-        } else {
-            u.movement = u.movement.spend(plan.cost);
-        }
-        u.has_moved = true;
-        u.acted_this_turn = true;
-        u.fortified_turns = turns;
-    };
     for id in group.members() {
         let u = world.state().units().get(id).unwrap();
         let eligible = if charge_formation {
@@ -721,13 +707,13 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
         };
         // MoveTo clears partners only on the issuing turn, before
         // pathfinding. Later updates leave independent orders intact.
-        world.edit_unit(id, |u| {
-            if id != plan.unit && u.standing_order == StandingOrder::Fortify && u.is_waiting() {
-                u.standing_order = StandingOrder::Sentry;
+        {
+            if id != plan.unit && world.unit(id).standing_order == StandingOrder::Fortify && world.unit(id).is_waiting() {
+                world.set_unit_standing_order(id, StandingOrder::Sentry);
             }
-            spend(u);
-            u.eligible_to_heal = eligible;
-        });
+            world.finish_unit_step(id, plan.cost, turns, plan.triggers_zoc, charge_formation, exhaust);
+            world.set_unit_eligible_to_heal(id, eligible);
+        };
     }
 }
 

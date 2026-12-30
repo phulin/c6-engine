@@ -415,11 +415,11 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
                         w.set_terrain(plot(x), Terrain::Coast, false);
                     }
                     let unit = spawn(w, A, kind, x);
-                    w.edit_unit(unit, |u| u.formation = if army { Army } else { Corps });
+                    w.set_unit_formation(unit, if army { Army } else { Corps });
                 }
                 let id = spawn(w, A, UnitKind::Warrior, 3);
                 if army {
-                    w.edit_unit(id, |u| u.formation = Corps);
+                    w.set_unit_formation(id, Corps);
                 }
                 (id, spawn(w, A, UnitKind::Warrior, 4))
             });
@@ -455,7 +455,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 let hero = spawn(w, A, hoplite, 6);
                 let barb = spawn(w, C, UnitKind::Warrior, 7);
                 w.edit_player(A, |player| player.barbarians_killed = 2);
-                w.edit_unit(barb, |u| u.hp = 1);
+                w.set_unit_hp(barb, 1);
                 if defense { barb } else { hero }
             },
         );

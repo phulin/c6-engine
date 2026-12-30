@@ -414,19 +414,19 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
         w.add_city_building(away, BuildingKind::Shrine);
         w.add_city_building(away, BuildingKind::Temple);
         let attacker = spawn(w, A, inq, 8);
-        w.edit_unit(attacker, |u| u.religion = Some(first));
+        w.set_unit_religion(attacker, Some(first));
         let defender = spawn(w, B, inq, 9);
-        w.edit_unit(defender, |u| {
-            u.religion = Some(second);
-            u.hp = 94
-        });
+        {
+            w.set_unit_religion(defender, Some(second));
+            w.set_unit_hp(defender, 94)
+        };
         // This third religious unit belongs to B but flanks for A.
         let flank = spawn(w, B, UnitKind::Missionary, 10);
-        w.edit_unit(flank, |u| u.religion = Some(first));
+        w.set_unit_religion(flank, Some(first));
         let support = spawn(w, A, UnitKind::Missionary, 11);
         let n = w.state().board().geometry().neighbors_raw(plot(9))[0];
         w.move_unit(support, n);
-        w.edit_unit(support, |u| u.religion = Some(second));
+        w.set_unit_religion(support, Some(second));
         attacker
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -468,11 +468,11 @@ fn theological_pressure_uses_the_winners_final_plot_after_checking_military_esco
             );
             let attacker = spawn(w, A, UnitKind::Apostle, 7);
             let defender = spawn(w, B, UnitKind::Missionary, 8);
-            w.edit_unit(attacker, |u| u.religion = Some(faith));
-            w.edit_unit(defender, |u| {
-                u.religion = Some(other);
-                u.hp = 1
-            });
+            w.set_unit_religion(attacker, Some(faith));
+            {
+                w.set_unit_religion(defender, Some(other));
+                w.set_unit_hp(defender, 1)
+            };
             if escorted {
                 spawn(w, B, UnitKind::Warrior, 8);
             }
@@ -537,21 +537,19 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
             w.edit_city(city, |c| c.population = 5);
             w.edit_city(city, |c| c.add_religion_pressure(rival, 400));
             let unit = spawn(w, A, kind, 8);
-            w.edit_unit(unit, |u| {
-                u.religion = Some(faith);
-                u.hp = 73;
-                u.charges = 1;
+            {
+                w.set_unit_religion(unit, Some(faith));
+                w.set_unit_hp(unit, 73);
+                w.set_unit_charges(unit, 1);
                 if let Some(key) = promotion {
-                    u.promotions.insert(
-                        r.promotions
+                    w.grant_unit_promotion(unit, r.promotions
                             .iter()
                             .find(|p| p.key == key)
                             .unwrap()
                             .kind
-                            .index(),
-                    );
+                            .index());
                 }
-            });
+            };
             (unit, city, faith, rival)
         });
         let snapshot = sim.snapshot();

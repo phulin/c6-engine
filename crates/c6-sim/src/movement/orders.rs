@@ -318,14 +318,6 @@ pub fn can_rest_repair(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> 
 
 /// FinishMoves spends the issuer's movement without marking it as having
 /// acted or spent the other members' movement.
-pub(crate) fn rest_repair(u: &mut Unit) {
-    u.standing_order = if u.movement.is_zero() {
-        StandingOrder::HeldRestRepair
-    } else {
-        u.movement = c6_core::MovementPoints::ZERO;
-        StandingOrder::RestRepair
-    }
-}
 
 /// IsReadyToMove uses every formation member, unlike the individual
 /// CanMove test for commands such as promotion. A ZoC lock prevents
@@ -348,13 +340,16 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
             w.take_waypoints(partner);
         }
     }
-    w.edit_unit(id, |u| {
-        u.standing_order = if held && !wake {
-            StandingOrder::Skip
-        } else {
-            StandingOrder::None
-        }
-    });
+    {
+        w.set_unit_standing_order(
+            id,
+            if held && !wake {
+                StandingOrder::Skip
+            } else {
+                StandingOrder::None
+            },
+        )
+    };
 }
 
 /// HasMoved compares the current balance with the live maximum. This
@@ -363,20 +358,25 @@ pub(crate) fn fortify(w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
     let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     let moved = u.movement < super::allowance(r, w.state(), u, u.plot, u.embarked);
-    w.edit_unit(id, |u| {
-        if !moved && !u.movement.is_zero() && defensible(r, u) {
-            u.fortified_turns = u
-                .fortified_turns
-                .saturating_add(1)
-                .min(Unit::MAX_FORTIFY_TURNS);
+    {
+        if !moved && !w.unit(id).movement.is_zero() && defensible(r, w.unit(id)) {
+            w.set_unit_fortified_turns(
+                id,
+                u.fortified_turns
+                    .saturating_add(1)
+                    .min(Unit::MAX_FORTIFY_TURNS),
+            );
         }
-        u.standing_order = match (healing, u.movement.is_zero()) {
-            (true, true) => StandingOrder::HeldHeal,
-            (true, false) => StandingOrder::FortifyUntilHealed,
-            (false, true) => StandingOrder::HeldFortify,
-            (false, false) => StandingOrder::Fortify,
-        };
-    });
+        w.set_unit_standing_order(
+            id,
+            match (healing, w.unit(id).movement.is_zero()) {
+                (true, true) => StandingOrder::HeldHeal,
+                (true, false) => StandingOrder::FortifyUntilHealed,
+                (false, true) => StandingOrder::HeldFortify,
+                (false, false) => StandingOrder::Fortify,
+            },
+        );
+    };
 }
 
 /// ResolveCombat clears the defender's queue. It also wakes a sentry
@@ -437,19 +437,4 @@ pub fn can_alert(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
             && (u.fortified_turns > 0 || !human(s, actor) || !crowded(world, u))
             && !enemy_in_sight(world, u)
     })
-}
-
-/// Alert fortifies even after a move, and only enters sentry if the
-/// defender was at the cap before this update.
-pub(crate) fn alert(r: &CompiledRules, u: &mut Unit) {
-    u.standing_order = if u.movement.is_zero() {
-        StandingOrder::HeldAlert
-    } else if !defensible(r, u) {
-        StandingOrder::Alert
-    } else if u.fortified_turns < Unit::MAX_FORTIFY_TURNS {
-        u.fortified_turns += 1;
-        StandingOrder::Alert
-    } else {
-        StandingOrder::AlertSentry
-    };
 }

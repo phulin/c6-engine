@@ -150,7 +150,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let visitor = spawn(&mut w, A, UnitKind::Warrior, 7);
-    w.edit_unit(visitor, |u| u.standing_order = StandingOrder::Sleep);
+    w.set_unit_standing_order(visitor, StandingOrder::Sleep);
     w.set_active_player(B);
     w.set_turn(3);
     let mut sim = Simulator::from_snapshot(state);

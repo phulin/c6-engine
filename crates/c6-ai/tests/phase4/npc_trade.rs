@@ -612,7 +612,7 @@ fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
     let mut ready = edit(&recalled, 1, |w| {
-        w.edit_unit(trader, |u| u.movement = u.movement_start)
+        w.set_unit_movement(trader, w.unit(trader).movement_start)
     });
     let cmd = choose(&ready, &mut cold);
     assert_eq!(cmd, choose(&ready, &mut ai));

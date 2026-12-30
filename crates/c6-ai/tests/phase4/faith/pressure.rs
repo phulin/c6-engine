@@ -104,9 +104,9 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                 assert!(valid(w).is_err(), "x={x}");
             }
             w.move_unit(prophet, plot(3));
-            w.edit_unit(prophet, |u| u.movement = MovementPoints::ZERO);
+            w.set_unit_movement(prophet, MovementPoints::ZERO);
             assert!(valid(w).is_err());
-            w.edit_unit(prophet, |u| u.movement = u.movement_start);
+            w.set_unit_movement(prophet, w.unit(prophet).movement_start);
             assert_eq!(valid(w), Ok(holy));
             (holy, other, unfinished, foreign, prophet)
         });

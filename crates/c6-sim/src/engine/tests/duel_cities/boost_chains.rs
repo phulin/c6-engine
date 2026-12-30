@@ -482,7 +482,7 @@ fn delayed_ironclad_counts_for_steel_only_until_the_unit_sweep() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let ship = spawn_unit(&mut w, ROME, UnitKind::Ironclad, plot, None);
-    w.edit_unit_grants(ship, |g| g.ignore_resource_maintenance = true);
+    w.set_unit_ignore_resource_maintenance(ship, true);
     w.delay_unit_death(ship).unwrap();
     for swept in [false, true] {
         let mut branch = s.clone();

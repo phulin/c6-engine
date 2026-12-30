@@ -7,9 +7,9 @@ fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
     let city = found(w, A, 2);
     found(w, B, 22);
     let (tribe, scout) = camp(w, 14, 15);
-    w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+    w.set_unit_movement(scout, MovementPoints::ZERO);
     for &id in members {
-        w.edit_unit(id, |u| u.tribe = Some(tribe));
+        w.set_unit_tribe(id, Some(tribe));
     }
     w.edit_tribe(tribe, |t| {
         t.expedition = Some(Expedition {
@@ -123,7 +123,7 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
         }
         let (tribe, scout) = camp(w, 3, 13);
         let watcher = spawn(w, C, UnitKind::Warrior, 6);
-        w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
+        w.set_unit_movement(watcher, MovementPoints::ZERO);
         spawn(w, A, UnitKind::Warrior, 7);
         w.edit_tribe(tribe, |t| {
             t.report = Some(ScoutReport {
@@ -207,7 +207,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             (8, UnitKind::Archer),
         ] {
             let unit = spawn(w, C, kind, x);
-            w.edit_unit(unit, |u| u.tribe = Some(land));
+            w.set_unit_tribe(unit, Some(land));
         }
         w.edit_tribe(land, |t| {
             t.boldness = 24;
@@ -230,7 +230,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
         let scout = spawn(w, C, UnitKind::Galley, 14);
         let guard = spawn(w, C, UnitKind::Spearman, 17);
         for unit in [scout, guard] {
-            w.edit_unit(unit, |u| u.tribe = Some(sea));
+            w.set_unit_tribe(unit, Some(sea));
         }
         w.edit_tribe(sea, |t| {
             t.scout = scout;

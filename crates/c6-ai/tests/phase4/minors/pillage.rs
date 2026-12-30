@@ -101,7 +101,7 @@ fn wounded_corsair_uses_free_raid_then_shelters_outside_the_archers_range() {
         spawn(w, A, UnitKind::Archer, 8);
         w.set_active_player(C);
         let unit = spawn(w, C, ship("ottoman_barbary_corsair"), 10);
-        w.edit_unit(unit, |u| u.hp = 40);
+        w.set_unit_hp(unit, 40);
         unit
     });
     let mut ai = NpcDriver::new();
@@ -213,11 +213,11 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
             // the archer an activation forecast from the captured tile.
             if spotter {
                 let watcher = spawn(w, C, UnitKind::Builder, 6);
-                w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
+                w.set_unit_movement(watcher, MovementPoints::ZERO);
             }
             let target = spawn(w, A, UnitKind::Builder, 9);
             let enemy = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(enemy, |u| u.hp = 1);
+            w.set_unit_hp(enemy, 1);
             w.set_active_player(C);
             (spawn(w, C, kind, 10), target)
         });
@@ -330,10 +330,10 @@ fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex()
         w.set_terrain(plot(9), Terrain::Grassland, true);
         w.set_improvement(plot(9), ImprovementKind::Mine);
         let unit = spawn(w, C, UnitKind::Warrior, 10);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ONE;
-            u.movement_start = MovementPoints::ONE;
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::ONE);
+            w.set_unit_movement_start(unit, MovementPoints::ONE);
+        };
         spawn(w, C, UnitKind::Warrior, 8);
         w.set_active_player(C);
         unit
@@ -355,10 +355,10 @@ fn movement_bound_tracks_discovery_pillage_observer_and_rollback() {
         w.set_improvement(plot(8), ImprovementKind::Mine);
         w.set_active_player(C);
         let unit = spawn(w, C, UnitKind::Horseman, 13);
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::from_whole(10);
-            u.movement_start = u.movement
-        });
+        {
+            w.set_unit_movement(unit, MovementPoints::from_whole(10));
+            w.set_unit_movement_start(unit, w.unit(unit).movement)
+        };
         unit
     });
     let mut scratch = Default::default();

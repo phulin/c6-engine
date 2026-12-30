@@ -458,10 +458,10 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
         UnitKind::Warrior
     ));
     let id = last(w.state(), ROME);
-    w.edit_unit(id, |u| u.hp = 55);
+    w.set_unit_hp(id, 55);
     // 1% carried by Upgrade, 10% Prince, 20% Oligarchy, 25% Barracks.
     // Aggregating the percentages before Q8 conversion gives 399 instead.
-    w.edit_unit_grants(id, |g| g.experience_percent = 1);
+    w.set_unit_experience_percent(id, 1);
     let sim = checkpoint(s);
     let u = sim.state().units().get(id).unwrap();
     assert_eq!(
@@ -677,10 +677,10 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
         w.set_active_player(ROME);
         w.edit_player(ROME, |player| player.set_human_difficulty(None));
         let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
-        w.edit_unit(first, |u| {
-            u.standing_order = StandingOrder::Fortify;
-            u.fortified_turns = turns;
-        });
+        {
+            w.set_unit_standing_order(first, StandingOrder::Fortify);
+            w.set_unit_fortified_turns(first, turns);
+        };
         spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         let mut sim = checkpoint(s);
         sim.execute(ROME, Command::Movement(MovementOrder::DisperseStacks))

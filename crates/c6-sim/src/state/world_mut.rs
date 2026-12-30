@@ -4,6 +4,7 @@ use c6_core::BitMask64;
 use std::sync::Arc;
 
 mod air;
+mod unit_ops;
 mod sight_ops;
 mod facts_ops;
 mod grants;
@@ -1162,16 +1163,15 @@ impl WorldMut<'_> {
         }
     }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
-        let rt = &mut *self.runtime;
         if let Some(p) = from {
             self.state.unlink_unit(id, p);
         }
         self.state.link_unit(id, to);
-        if !rt.is_live() {
+        self.include_movement_class(id);
+        if !self.runtime.is_live() {
             return;
         }
 
-        self.include_movement_class(id);
         let u = *self.unit(id);
         crate::engine::arrivals::arrive(self, Some((id, u.owner)), from, to);
         visibility::units::unit(self, u, from.is_some_and(|p| p.is_some()), true, scout);

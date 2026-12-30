@@ -45,7 +45,7 @@ fn sortie(bomber_hp: i16) -> (Simulator, Sortie) {
         let deck = spawn_at(w, A, UnitKind::AircraftCarrier, origin);
         let foreign = spawn_at(w, B, UnitKind::AircraftCarrier, enemy);
         let bomber = plane(w, B, UnitKind::Bomber, Base::Carrier(foreign));
-        w.edit_unit(bomber, |u| u.hp = bomber_hp);
+        w.set_unit_hp(bomber, bomber_hp);
         w.edit_arsenal(B, |a| a.weapons = [1, 0]);
         Sortie {
             deck,
@@ -288,7 +288,7 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
     let (mut game, (fighter, plot)) = duel(|w, rome, _| {
         let base = Base::Center(rome);
         let unit = plane(w, A, UnitKind::Fighter, base);
-        w.edit_unit(unit, |u| u.hp = 40);
+        w.set_unit_hp(unit, 40);
         (unit, base.plot(w.state()).unwrap())
     });
     let recovery = view(&game)

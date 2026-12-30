@@ -11,12 +11,12 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
         found(w, B, 19);
         let warrior = spawn(w, A, UnitKind::Warrior, 5);
         let rock = spawn(w, A, band, 6);
-        w.edit_unit(warrior, |u| {
-            u.promotions.insert(PromotionKind::Battlecry.index());
-            u.level = 1;
-            u.xp = 45;
-        });
-        w.edit_unit(rock, |u| u.xp = 15);
+        {
+            w.grant_unit_promotion(warrior, PromotionKind::Battlecry.index());
+            w.set_unit_level(warrior, 1);
+            w.set_unit_xp(warrior, 45);
+        };
+        w.set_unit_xp(rock, 15);
         (warrior, rock)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -72,13 +72,13 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             found(w, B, 20);
             let a = spawn(w, A, UnitKind::Warrior, 6);
             let b = spawn(w, A, UnitKind::Warrior, 7);
-            w.edit_unit(a, |u| {
-                u.formation = initial;
-                u.promotions.insert(PromotionKind::Battlecry.index());
-            });
-            w.edit_unit(b, |u| {
-                u.promotions.insert(PromotionKind::Tortoise.index());
-            });
+            {
+                w.set_unit_formation(a, initial);
+                w.grant_unit_promotion(a, PromotionKind::Battlecry.index());
+            };
+            {
+                w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
+            };
             (a, b)
         });
         let cmd = Command::Unit(UnitOrder::MergeUnits {
@@ -260,11 +260,11 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
                 }
                 let a = spawn(w, A, kind, 6);
                 let b = spawn(w, A, kind, 7);
-                w.edit_unit(a, |u| {
-                    u.formation = rank;
-                    u.charges = prior;
-                });
-                w.edit_unit(b, |u| u.charges = other);
+                {
+                    w.set_unit_formation(a, rank);
+                    w.set_unit_charges(a, prior);
+                };
+                w.set_unit_charges(b, other);
                 (a, b)
             });
             sim.execute(
