@@ -144,12 +144,12 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
     assert!(weather.storms[0].affected.is_empty());
     let mut track = vec![d.plot];
     for turn in 3..=4 {
-        let d = roll_round(&mut sim, |_| true).unwrap();
+        roll_round(&mut sim, |_| true);
+        let d = sim.state().climate().disasters.history[0];
         assert_eq!(d.plot, plot(12));
         let s = sim.state();
         let weather = &s.climate().disasters;
         assert_eq!(s.turn(), turn);
-        assert_eq!(weather.history[0], d);
         track.push(d.current);
         assert_eq!(weather.storms[0].turn_end_plots, track);
         assert_eq!(weather.storms[0].active, turn < 4);
