@@ -247,9 +247,15 @@ impl PathScratch {
 /// The search borrows the observer's masks and danger field only for its duration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MovementPolicy<'a> {
+    pub(crate) route: RoutePolicy,
+    pub(crate) danger: Danger<'a>,
+}
+
+/// Decisions used during expansion. Exposure is resolved before search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RoutePolicy {
     knowledge: Knowledge,
     ignore_future: bool,
-    pub(crate) danger: Danger<'a>,
     attack: AttackPermission,
     exploration: Exploration,
 }
@@ -260,9 +266,13 @@ enum Knowledge {
     BeyondFrontier,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Exposure<'a> {
+    pub(super) levels: &'a [u16],
+    pub(super) water_only: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Danger<'a> {
-    Avoid(&'a [u16]),
-    AvoidWater(&'a [u16]),
+    Avoid(Exposure<'a>),
     Ignore,
     Capture,
     Embarked,
@@ -282,47 +292,86 @@ enum Exploration {
     CampPatrol,
 }
 
-impl<'a> MovementPolicy<'a> {
-    /// Ordinary formation movement with the live budget.
-    pub const MOVE: Self = Self {
+impl RoutePolicy {
+    const MOVE: Self = Self {
         knowledge: Knowledge::BeyondFrontier,
         ignore_future: false,
-        danger: Danger::Ignore,
         attack: AttackPermission::None,
         exploration: Exploration::None,
     };
+    pub(super) const PLAN: Self = Self {
+        knowledge: Knowledge::Observed,
+        ..Self::MOVE
+    };
+    pub(super) const PATROL: Self = Self {
+        exploration: Exploration::CampPatrol,
+        ..Self::PLAN
+    };
+    pub(super) const SCOUT: Self = Self {
+        exploration: Exploration::Scout,
+        ..Self::PLAN
+    };
+
+    pub(crate) fn ordinary(self) -> bool {
+        self.knowledge == Knowledge::BeyondFrontier
+            && !self.ignore_future
+            && self.attack == AttackPermission::None
+            && self.exploration == Exploration::None
+    }
+    pub(crate) fn attacking(self) -> bool {
+        self.attack == AttackPermission::Issued
+    }
+    pub(crate) fn automated_exploration(self) -> bool {
+        self.exploration == Exploration::AvoidHostile && self.ignore_future
+    }
+    pub(crate) fn known_only(self) -> bool {
+        self.knowledge == Knowledge::FirstUnknown || self.exploration == Exploration::CampPatrol
+    }
+    pub(crate) fn exploring(self) -> bool {
+        matches!(
+            self.exploration,
+            Exploration::Scout | Exploration::AvoidHostile
+        )
+    }
+    pub(crate) fn tactical(self) -> bool {
+        self.ignore_future && !self.exploring()
+    }
+}
+
+impl<'a> MovementPolicy<'a> {
+    /// Ordinary formation movement with the live budget.
+    pub const MOVE: Self = Self {
+        route: RoutePolicy::MOVE,
+        danger: Danger::Ignore,
+    };
     pub(crate) const ATTACK: Self = Self {
-        attack: AttackPermission::Issued,
+        route: RoutePolicy {
+            attack: AttackPermission::Issued,
+            ..RoutePolicy::MOVE
+        },
         ..Self::MOVE
     };
     /// Preview an attack into a visible destination. The last edge still needs a live attack.
     pub const PREVIEW: Self = Self {
-        attack: AttackPermission::Preview,
+        route: RoutePolicy {
+            attack: AttackPermission::Preview,
+            ..RoutePolicy::MOVE
+        },
         ..Self::MOVE
-    };
-    pub(crate) const PLAN: Self = Self {
-        knowledge: Knowledge::Observed,
-        ..Self::MOVE
-    };
-    pub(crate) const PATROL: Self = Self {
-        exploration: Exploration::CampPatrol,
-        ..Self::PLAN
-    };
-    pub(crate) const SCOUT: Self = Self {
-        exploration: Exploration::Scout,
-        ..Self::PLAN
     };
     pub(crate) const EXPLORE: Self = Self::explore(true, true);
     pub const fn explore(avoid_hostile: bool, ignore_future: bool) -> Self {
         Self {
-            exploration: if avoid_hostile {
-                Exploration::AvoidHostile
-            } else {
-                Exploration::Scout
+            route: RoutePolicy {
+                exploration: if avoid_hostile {
+                    Exploration::AvoidHostile
+                } else {
+                    Exploration::Scout
+                },
+                ignore_future,
+                ..RoutePolicy::MOVE
             },
-            ignore_future,
             danger: Danger::Influence,
-            ..Self::MOVE
         }
     }
     /// Future turns may cross occupied stops and unexplored terrain.
@@ -337,7 +386,10 @@ impl<'a> MovementPolicy<'a> {
     /// Reject exposed plots using the supplied per-plot danger levels.
     pub fn avoiding(self, levels: &'a [u16]) -> Self {
         Self {
-            danger: Danger::Avoid(levels),
+            danger: Danger::Avoid(Exposure {
+                levels,
+                water_only: false,
+            }),
             ..self
         }
     }
@@ -345,19 +397,25 @@ impl<'a> MovementPolicy<'a> {
     /// Check exposure only while crossing water.
     pub fn avoiding_water(self, levels: &'a [u16]) -> Self {
         Self {
-            danger: Danger::AvoidWater(levels),
+            danger: Danger::Avoid(Exposure {
+                levels,
+                water_only: true,
+            }),
             ..self
         }
     }
 
     pub(crate) const fn projected(known: bool, capture: bool) -> Self {
         Self {
-            knowledge: if known {
-                Knowledge::FirstUnknown
-            } else {
-                Knowledge::BeyondFrontier
+            route: RoutePolicy {
+                knowledge: if known {
+                    Knowledge::FirstUnknown
+                } else {
+                    Knowledge::BeyondFrontier
+                },
+                ignore_future: true,
+                ..RoutePolicy::MOVE
             },
-            ignore_future: true,
             danger: if capture {
                 Danger::Capture
             } else if known {
@@ -365,30 +423,18 @@ impl<'a> MovementPolicy<'a> {
             } else {
                 Danger::Ignore
             },
-            ..Self::MOVE
         }
     }
     pub(crate) fn avoids_capture(self) -> bool {
         self.danger == Danger::Capture
-    }
-    pub(crate) fn known_only(self) -> bool {
-        self.knowledge == Knowledge::FirstUnknown || self == Self::PATROL
-    }
-    pub(crate) fn exploring(self) -> bool {
-        matches!(
-            self.exploration,
-            Exploration::Scout | Exploration::AvoidHostile
-        )
-    }
-    pub(crate) fn tactical(self) -> bool {
-        self.ignore_future && !self.exploring()
     }
 }
 
 pub(super) enum Target<'a> {
     Order {
         goal: Option<PlotId>,
-        policy: MovementPolicy<'a>,
+        policy: RoutePolicy,
+        avoid: Option<Exposure<'a>>,
     },
     Reach(u32),
     /// Scout capture danger uses the personal movement budget through control.
@@ -399,7 +445,7 @@ pub(super) enum Target<'a> {
     /// A firing position for influence can be occupied by another unit.
     RangedInfluence,
     Plot(PlotId),
-    Restricted(PlotId, &'a [u16], bool),
+    Restricted(PlotId, Exposure<'a>),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate {
         end: PlotId,
@@ -415,7 +461,7 @@ struct Query<'a> {
     hazard_sight: Option<(&'a c6_core::BitSet, Option<PlotId>)>,
     avoid_hostile: bool,
     projection: Option<Projection<'a>>,
-    avoid: Option<(&'a [u16], bool)>,
+    avoid: Option<Exposure<'a>>,
     field: Option<Bound<'a>>,
     nav: Nav<'a>,
     geom: &'a HexGeometry,
@@ -592,10 +638,21 @@ pub(super) fn run<const SINGLE: bool>(
         Some(p) if p.knowledge != Knowledge::Observed => super::exploration_view(r, state, u),
         _ => view,
     };
-    let automated = policy.is_some_and(MovementPolicy::exploring)
+    let automated = policy.is_some_and(RoutePolicy::exploring)
         || matches!(target, Target::ExplorationReach(_))
         || u.standing_order == crate::state::StandingOrder::AutomateExploration;
-    let mut avoid = None;
+    let avoid = match target {
+        Target::Order { avoid, .. } => avoid,
+        Target::Restricted(_, exposure) => Some(exposure),
+        Target::ExplorationReach(levels) => Some(Exposure {
+            levels,
+            water_only: false,
+        }),
+        _ => None,
+    };
+    if avoid.is_some_and(|e| e.levels.len() != state.board().plot_count()) {
+        return false;
+    }
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let capture_reach = matches!(target, Target::ScoutCaptureReach);
@@ -615,7 +672,7 @@ pub(super) fn run<const SINGLE: bool>(
         current = start;
         &mut current
     };
-    if matches!(policy, Some(MovementPolicy::PLAN | MovementPolicy::PATROL)) {
+    if policy.is_some_and(|p| p.knowledge == Knowledge::Observed && !p.exploring()) {
         let mut cursor = prepared.cursor;
         cursor.has_moved = false;
         cursor.movement = super::formation_allowance(r, state, u, u.embarked, view);
@@ -630,15 +687,7 @@ pub(super) fn run<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Order { goal, policy } => {
-            avoid = match policy.danger {
-                Danger::Avoid(levels) => Some((levels, false)),
-                Danger::AvoidWater(levels) => Some((levels, true)),
-                _ => None,
-            };
-            if avoid.is_some_and(|(levels, _)| levels.len() != state.board().plot_count()) {
-                return false;
-            }
+        Target::Order { goal, policy, .. } => {
             let Some(player) = state.players().get(u.owner) else {
                 return false;
             };
@@ -665,25 +714,19 @@ pub(super) fn run<const SINGLE: bool>(
             (
                 goal,
                 goal.is_none()
-                    .then_some(if policy == MovementPolicy::PLAN { 2 } else { 1 }),
+                    .then_some(if policy.exploration == Exploration::None {
+                        2
+                    } else {
+                        1
+                    }),
                 None,
             )
         }
-        Target::Restricted(p, levels, water_only) => {
-            if levels.len() != state.board().plot_count() {
-                return false;
-            }
-            avoid = Some((levels, water_only));
-            (Some(p), None, None)
-        }
-        Target::Plot(p) => (Some(p), None, None),
+        Target::Restricted(p, _) | Target::Plot(p) => (Some(p), None, None),
         Target::AttackReach | Target::RangedInfluence | Target::ScoutCaptureReach => {
             (None, Some(1), None)
         }
-        Target::ExplorationReach(exposure) => {
-            avoid = Some((exposure, false));
-            (None, Some(1), None)
-        }
+        Target::ExplorationReach(_) => (None, Some(1), None),
         Target::Reach(n) => (None, Some(n), None),
         Target::Frontier(f) => (None, None, Some(f)),
         #[cfg(test)]
@@ -714,12 +757,7 @@ pub(super) fn run<const SINGLE: bool>(
     if let Some(g) = goal
         && landing.is_none()
         && g != start
-        && if policy.is_some_and(|p| {
-            MovementPolicy {
-                danger: Danger::Ignore,
-                ..p
-            } != MovementPolicy::MOVE
-        }) {
+        && if policy.is_some_and(|p| !p.ordinary()) {
             !regions.connected_terrain(geom, &nav, &profile, start, g)
         } else {
             !regions.connected(geom, &nav, &profile, start, g) || nav.conflict(&profile, g)
@@ -1007,7 +1045,8 @@ pub(crate) fn move_to<'a>(
             NavView::Observed(u.owner),
             Target::Order {
                 goal: Some(goal),
-                policy: MovementPolicy::MOVE,
+                policy: RoutePolicy::MOVE,
+                avoid: None,
             },
             usize::MAX,
             None,

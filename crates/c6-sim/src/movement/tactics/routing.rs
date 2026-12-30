@@ -92,7 +92,16 @@ impl<'a> SpatialQueries<'a> {
         exposure: &[u16],
         water_only: bool,
     ) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::Restricted(goal, exposure, water_only))
+        self.route_with_policy(
+            unit,
+            Target::Restricted(
+                goal,
+                search::Exposure {
+                    levels: exposure,
+                    water_only,
+                },
+            ),
+        )
     }
 
     /// Only an active barbarian scout receives Homeland's expected new
@@ -114,7 +123,8 @@ impl<'a> SpatialQueries<'a> {
             u,
             Target::Order {
                 goal: None,
-                policy: MovementPolicy::SCOUT,
+                policy: search::RoutePolicy::SCOUT,
+                avoid: None,
             },
             None,
         ) {
@@ -174,22 +184,29 @@ impl<'a> SpatialQueries<'a> {
         goal: PlotId,
         policy: MovementPolicy<'_>,
     ) -> Option<&[Arrival]> {
-        use search::Danger;
+        use search::{Danger, Exposure};
         let risk;
         let exposure;
         let influence;
-        let policy = match policy.danger {
+        let avoid = match policy.danger {
+            Danger::Avoid(exposure) => Some(exposure),
             Danger::Capture => {
                 risk = self.civilian_danger();
                 exposure = risk.for_goal(goal);
-                policy.avoiding(&exposure)
+                Some(Exposure {
+                    levels: &exposure,
+                    water_only: false,
+                })
             }
             // Standard 46, 248375. A galley may enter threatened coastal water.
             Danger::Embarked
                 if self.rules.unit(self.own(unit)?.kind).domain == c6_rules::Domain::Land =>
             {
                 influence = self.take_observed_influence();
-                policy.avoiding_water(&influence)
+                Some(Exposure {
+                    levels: &influence,
+                    water_only: true,
+                })
             }
             Danger::Influence
                 if self
@@ -200,15 +217,19 @@ impl<'a> SpatialQueries<'a> {
                     .is_some() =>
             {
                 influence = self.observed_influence();
-                policy.avoiding(&influence)
+                Some(Exposure {
+                    levels: &influence,
+                    water_only: false,
+                })
             }
-            _ => policy,
+            Danger::Ignore | Danger::Embarked | Danger::Influence => None,
         };
         self.route_with_policy(
             unit,
             Target::Order {
                 goal: Some(goal),
-                policy,
+                policy: policy.route,
+                avoid,
             },
         )
     }

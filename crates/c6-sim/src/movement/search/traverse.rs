@@ -11,8 +11,8 @@ impl Query<'_> {
         // Formation movement checks the *parent's* turn. This includes
         // the edge out of a first-turn stop that requires a refill.
         if a.turn == 0
-            && self.avoid.is_some_and(|(levels, water_only)| {
-                levels[to.index()] != 0 && (!water_only || edge.to.water())
+            && self.avoid.is_some_and(|risk| {
+                risk.levels[to.index()] != 0 && (!risk.water_only || edge.to.water())
             })
         {
             return;

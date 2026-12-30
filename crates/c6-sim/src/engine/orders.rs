@@ -173,7 +173,7 @@ impl Simulator {
         // Standard 37069). Ordinary AI moves also check unexplored goals,
         // including attack orders downgraded because the target is out of
         // sight (Standard 43386, 144907).
-        let tactical = projection.is_some_and(MovementPolicy::tactical);
+        let tactical = projection.is_some_and(|p| p.route.tactical());
         let ordinary =
             projection.is_none() && !allow_attack && player.human_difficulty.is_none() && !visible;
         // A foreign military unit only blocks orders on its own layer.
@@ -189,7 +189,7 @@ impl Simulator {
                         && self.rules.unit(v.kind).on_primary_layer()
                         && (self.state.is_at_war(actor, v.owner)
                             || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
-                        && (projection.is_some_and(MovementPolicy::known_only)
+                        && (projection.is_some_and(|p| p.route.known_only())
                             || ordinary
                             || in_fog
                             || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
@@ -310,7 +310,7 @@ impl Simulator {
         let actor = cursor.owner;
         let visible = &self.state.players().get(actor).unwrap().visible;
         let mut query;
-        let path = if order == MovementPolicy::MOVE {
+        let path = if order.route.ordinary() && order.danger == Danger::Ignore {
             movement::search::move_to(&self.rules, &self.state, &mut self.runtime, cursor, goal)
         } else {
             query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
@@ -388,7 +388,7 @@ impl Simulator {
         }
         let Route { unit, steps, .. } = route;
         let mut world = self.world_mut();
-        if order == MovementPolicy::EXPLORE
+        if order.route.automated_exploration()
             || world.units().get(unit).is_none_or(|u| u.owner != actor)
         {
             return;
@@ -418,7 +418,7 @@ impl Simulator {
         // with just the leg to that stop. Retain tomorrow's leg during
         // closing automation (Standard 42, 349948). Replacing the order
         // or refreshing movement already invalidates its waypoints.
-        let deferred_stop = order.known_only()
+        let deferred_stop = order.route.known_only()
             && order.avoids_capture()
             && steps.last().is_some_and(|p| p.turn > self.state.turn());
         if !deferred_stop && steps.first().is_some_and(|p| p.plot != destination) {
@@ -432,7 +432,7 @@ impl Simulator {
         // seed 44, 117355). A visible foreign archer at peace blocks the
         // same stop (Standard 43, 181900). Even a civilian replans around
         // a visible foreign unit (Standard 44, 253163 and 253239).
-        if order.known_only()
+        if order.route.known_only()
             && let Some(next) = steps.last()
             && next.turn > self.state.turn()
             && let Some(u) = self.state.units().get(unit)
@@ -458,7 +458,7 @@ impl Simulator {
         // A civilian waits behind its own stack (Standard 46, 98345),
         // but can continue once it moves away (124152, then 124165).
         // Recheck the route with capture avoidance before spending the move.
-        if order.known_only()
+        if order.route.known_only()
             && order.avoids_capture()
             && let Some(next) = steps.last()
             && next.turn > self.state.turn()
@@ -530,7 +530,7 @@ impl Simulator {
             retry,
             ..
         } = *route;
-        let attacking = order == MovementPolicy::ATTACK;
+        let attacking = order.route.attacking();
         if self.state.formation_plot(&cursor) == destination {
             return Transition::Complete;
         }
@@ -626,7 +626,7 @@ impl Simulator {
         // planned stop first (Standard 42, 300831). Recheck the full
         // route on known terrain only for a future waypoint.
         if order.avoids_capture()
-            && !order.known_only()
+            && !order.route.known_only()
             && steps.last().is_some_and(|p| {
                 p.unseen && p.turn > self.state.turn() && visible.contains(p.plot.index())
             })
@@ -657,7 +657,7 @@ impl Simulator {
                 // In transit the search would allow a wait on the
                 // stack. Replan below with live occupancy instead.
                 if steps.is_empty()
-                    && order.tactical()
+                    && order.route.tactical()
                     && order.danger == Danger::Ignore
                     && stop_visible
                     && fallback.is_none()
@@ -710,8 +710,8 @@ impl Simulator {
         } = *route;
         let mut unit = route.unit;
         let steps = &mut route.steps;
-        let attacking = order == MovementPolicy::ATTACK;
-        let exploring = order == MovementPolicy::EXPLORE;
+        let attacking = order.route.attacking();
+        let exploring = order.route.automated_exploration();
         let player = self.state.players().get(actor).unwrap();
         let halt_on_contact = !exploring && player.kind != crate::state::PlayerKind::Barbarian;
         let tactical = player.computer_difficulty().is_some()

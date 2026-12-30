@@ -239,7 +239,7 @@ pub(super) fn walk(
             let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
             // Preserve the observed occupancy and control masks.
-            let tile = if mode.policy == MovementPolicy::PATROL && !known {
+            let tile = if mode.policy.exploration == Exploration::CampPatrol && !known {
                 q.nav.beyond(to)
             } else {
                 q.nav.tile(to)
