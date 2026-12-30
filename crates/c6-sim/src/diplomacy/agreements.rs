@@ -106,13 +106,7 @@ pub(super) fn validate(
     Ok(())
 }
 
-pub(super) fn apply(
-    r: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    d: &Deal,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, d: &Deal, events: &mut Vec<GameEvent>) {
     // Keep war terms independent. Peace with a target ends only that
     // commitment, without canceling payments or renewing border access.
     for (from, to, kind, item) in items(d) {
@@ -130,9 +124,9 @@ pub(super) fn apply(
             terms,
             expires: d.expires,
         });
-        war::declare_agreed(r, ids, w, from, target, cause, events);
+        war::declare_agreed(ids, w, from, target, cause, events);
         if kind == Kind::Joint {
-            war::declare_agreed(r, ids, w, to, target, cause, events);
+            war::declare_agreed(ids, w, to, target, cause, events);
         }
     }
 }

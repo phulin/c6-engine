@@ -222,12 +222,8 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
 
 /// These two ordinary requirement sets reapply only when the equality
 /// test changes or the players meet. Anarchy itself emits no enactment.
-pub(crate) fn governments(
-    r: &c6_rules::CompiledRules,
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-) {
+pub(crate) fn governments(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     if a == b
         || !s.diplomacy().has_met(a, b)

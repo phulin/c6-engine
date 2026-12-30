@@ -26,7 +26,6 @@ pub(super) struct Ledger {
 impl Ledger {
     pub(super) fn enact(
         &mut self,
-        r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
         d: &Deal,
@@ -34,6 +33,7 @@ impl Ledger {
         kind: Exchange,
         item: Item,
     ) {
+        let r = w.rules();
         let to = d.partner(from).unwrap();
         match item {
             Item::Gold(n) => {
@@ -58,7 +58,7 @@ impl Ledger {
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
             {
-                ship(r, w, from, to, kind, i32::from(n));
+                ship(w, from, to, kind, i32::from(n));
             }
             Item::Alliance => {
                 let shared = crate::visibility::allied_sight(r, w.state(), from, to);
@@ -73,13 +73,13 @@ impl Ledger {
                 // Agreements::Enact calls SetHasAllied on the recipient.
                 notify(w, Gossip::Alliance, to, Some(from));
                 if let Some(power) = power {
-                    power.resolve(r, w);
+                    power.resolve(w);
                 }
-                crate::visibility::grant_pair(r, w, to, from, shared);
+                crate::visibility::grant_pair(w, to, from, shared);
                 for owner in [to, from] {
-                    crate::progression::boost_civic(r, w, owner, ids.c_diplomatic_service);
+                    crate::progression::boost_civic(w, owner, ids.c_diplomatic_service);
                 }
-                alliances::check_chemistry(r, ids, w, to, from);
+                alliances::check_chemistry(ids, w, to, from);
             }
             Item::Income(_) | Item::Access | Item::Resource(..) => {
                 let fixed = w.state().turn() + deals::DURATION;
@@ -130,11 +130,11 @@ impl Ledger {
                     });
                 }
                 if matches!(item, Item::Income(_)) {
-                    crate::economy::treasury::agreement_changed(r, w, [from, to]);
+                    crate::economy::treasury::agreement_changed(w, [from, to]);
                 }
                 if matches!(item, Item::Resource(..)) {
                     for id in [from, to] {
-                        crate::economy::allocate_luxuries(r, w, id);
+                        crate::economy::allocate_luxuries(w, id);
                     }
                 }
             }
@@ -143,7 +143,6 @@ impl Ledger {
 }
 
 pub(super) fn ship(
-    r: &c6_rules::CompiledRules,
     w: &mut WorldMut<'_>,
     from: PlayerId,
     to: PlayerId,
@@ -155,6 +154,6 @@ pub(super) fn ship(
     *stock = (*stock - amount).max(0);
     w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
     for owner in [from, to] {
-        crate::economy::allocate_luxuries(r, w, owner);
+        crate::economy::allocate_luxuries(w, owner);
     }
 }

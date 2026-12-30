@@ -58,7 +58,7 @@ pub(crate) fn colonial_religion(
 
 /// Vatican City uses the same range and protection as a theological victory,
 /// with no losing faith. Resolve the faith once, before converting any cities.
-pub(crate) fn activated(rules: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
+pub(crate) fn activated(w: &mut WorldMut<'_>, unit: UnitId) {
     let s = w.state();
     let Some(u) = s.units().get(unit) else {
         return;
@@ -76,14 +76,13 @@ pub(crate) fn activated(rules: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitI
     else {
         return;
     };
-    nearby_pressure(rules, w, plot, Some(faith), None, 400);
+    nearby_pressure(w, plot, Some(faith), None, 400);
 }
 
 /// Combat and Vatican City use the same player and city traversal. The
 /// responsible player applies only to the losing faith. Removal can initiate
 /// another religion or satisfy a victory before any winning pressure arrives.
 pub(crate) fn nearby_pressure(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     plot: c6_core::PlotId,
     gain: Option<ReligionId>,
@@ -108,35 +107,28 @@ pub(crate) fn nearby_pressure(
         let s = w.state();
         let protected = protected_religion(s, s.cities().get(id).unwrap());
         if let Some((faith, actor)) = loss.filter(|&(faith, _)| Some(faith) != protected) {
-            attributed_change(rules, w, id, actor, |c| {
-                c.remove_pressure_q8(faith, amount * 256)
-            });
+            attributed_change(w, id, actor, |c| c.remove_pressure_q8(faith, amount * 256));
         }
         if let Some(faith) = gain.filter(|&faith| Some(faith) == protected || protected.is_none()) {
-            change(rules, w, id, |c| c.add_religion_pressure(faith, amount));
+            change(w, id, |c| c.add_religion_pressure(faith, amount));
         }
     }
 }
 
 pub(crate) fn attributed_change(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     actor: PlayerId,
     edit: impl FnOnce(&mut crate::state::City),
 ) -> Option<ReligionId> {
     let previous = crate::diplomacy::statements::majority(w.state().cities().get(city)?);
-    let converted = change(rules, w, city, edit);
+    let converted = change(w, city, edit);
     crate::diplomacy::statements::active_spread(w, city, actor, previous);
     converted
 }
 
-pub(crate) fn on_envoy(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    minor: PlayerId,
-) {
+pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+    let rules = w.rules();
     let pressure = player_bonus(rules, w.state(), actor, Channel::EnvoyPressure);
     if pressure <= 0 {
         return;
@@ -146,16 +138,13 @@ pub(crate) fn on_envoy(
     };
     let city = w.state().players().get(minor).unwrap().capital;
     if w.state().cities().get(city).is_some() {
-        attributed_change(rules, w, city, actor, |c| {
-            c.add_religion_pressure(rel, pressure)
-        });
+        attributed_change(w, city, actor, |c| c.add_religion_pressure(rel, pressure));
     }
 }
 
 /// Resolve changes in majority and first initiation separately. A takeover
 /// can earn a historic moment even when this faith has led the city before.
 pub(crate) fn change(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     edit: impl FnOnce(&mut crate::state::City),
@@ -165,39 +154,33 @@ pub(crate) fn change(
     let faith = Majority::of(previous);
     w.edit_city(city, edit);
     if w.state().cities().get(city)?.population == old_population {
-        return faith.changed(rules, w, city);
+        return faith.changed(w, city);
     }
-    population_signals(rules, w, city, old_population, faith)
+    population_signals(w, city, old_population, faith)
 }
 
 /// CheckIfUnitFinished invokes ChangePopulation even when the amount is
 /// zero. This can employ idle citizens before the city's food is read.
-pub(crate) fn change_population(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    population: u16,
-) {
+pub(crate) fn change_population(w: &mut WorldMut<'_>, city: CityId, population: u16) {
     let c = w.state().cities().get(city).unwrap();
     let old = c.population;
     let faith = Majority::of(c);
     if old != population {
         w.edit_city(city, |c| c.population = population);
     }
-    population_signals(rules, w, city, old, faith);
+    population_signals(w, city, old, faith);
 }
 
 fn population_signals(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     old: u16,
     faith: Majority,
 ) -> Option<ReligionId> {
-    crate::economy::citizens::population_changed(rules, w, city, old);
-    let initiated = faith.changed(rules, w, city);
-    crate::progression::ages::settlement::growth(rules, w, city, old);
-    crate::progression::boosts::population(rules, w, city);
+    crate::economy::citizens::population_changed(w, city, old);
+    let initiated = faith.changed(w, city);
+    crate::progression::ages::settlement::growth(w, city, old);
+    crate::progression::boosts::population(w, city);
     w.report_city_population(city);
     initiated
 }
@@ -212,14 +195,10 @@ impl Majority {
         Self(faith, city.followers(faith.unwrap_or(ReligionId::NONE)))
     }
 
-    pub(crate) fn changed(
-        self,
-        rules: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        city: CityId,
-    ) -> Option<ReligionId> {
+    pub(crate) fn changed(self, w: &mut WorldMut<'_>, city: CityId) -> Option<ReligionId> {
+        let rules = w.rules();
         let Self(before, old_followers) = self;
-        use crate::progression::ages::{Moment, record_with_rules};
+        use crate::progression::ages::{Moment, record};
         use crate::state::MomentKey;
         let c = w.state().cities().get(city)?;
         let after = c.majority_religion();
@@ -243,7 +222,7 @@ impl Majority {
         {
             let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
             for _ in 0..n {
-                crate::diplomacy::give_free_envoy(rules, w, actor, owner);
+                crate::diplomacy::give_free_envoy(w, actor, owner);
             }
         }
         gossip::majority(w, city);
@@ -260,14 +239,14 @@ impl Majority {
         // Eras, History and Quests listen before Boost. Completing the Inspiration
         // can change policies or award further era score on this same signal.
         if first {
-            record_with_rules(rules, w, actor, Moment::Conversion);
+            record(w, actor, Moment::Conversion);
         }
         if before != Some(religion) {
             if kind != PlayerKind::FreeCities
                 && w.state().is_at_war(actor, owner)
                 && w.remember_moment(actor, MomentKey::WartimeConversion(plot))
             {
-                record_with_rules(rules, w, actor, Moment::WartimeConversion);
+                record(w, actor, Moment::WartimeConversion);
             }
             let history = w.state().history();
             let holy = history.iter().find_map(|&(_, key)| match key {
@@ -282,12 +261,11 @@ impl Majority {
             });
             if let Some(other) = holy {
                 w.remember_moment(actor, MomentKey::HolyCityConversion(other));
-                record_with_rules(rules, w, actor, Moment::HolyCityConversion);
+                record(w, actor, Moment::HolyCityConversion);
             }
         }
         if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
             crate::diplomacy::quests::for_minor(
-                rules,
                 w,
                 actor,
                 owner,
@@ -302,7 +280,7 @@ impl Majority {
                 .nth(5)
                 .is_some()
         {
-            crate::progression::boost_civic(rules, w, actor, b.conversion);
+            crate::progression::boost_civic(w, actor, b.conversion);
         }
         report_followers(w, city, after);
         first.then_some(religion)

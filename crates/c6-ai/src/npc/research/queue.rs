@@ -334,7 +334,6 @@ mod tests {
             ids.chiefdom,
         ));
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             me,

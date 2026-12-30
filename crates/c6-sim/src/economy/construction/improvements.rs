@@ -412,38 +412,38 @@ pub fn projected_improvement_site(
 }
 
 pub fn apply_build_improvement(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     plot: PlotId,
     kind: ImprovementKind,
 ) {
+    let rules = world.rules();
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.build_improvement(plot, kind, owner);
     if let Some(mode) = rules.industry.as_ref().filter(|i| i.corporation == kind) {
-        crate::economy::luxuries::takeover(rules, world, mode, plot);
+        crate::economy::luxuries::takeover(world, mode, plot);
     }
     // SetImprovementType dispatches before the unit's culture bomb,
     // fortification or charge consumption.
-    crate::economy::site_supply_changed(rules, world, plot);
+    crate::economy::site_supply_changed(world, plot);
     if rules.improvement(kind).renewable_power > 0
         && let Some(city) = world.state().board().city_owner(plot)
     {
-        crate::economy::power::free_source_changed(rules, world, city);
+        crate::economy::power::free_source_changed(world, city);
     }
-    crate::progression::constructed_improvement(rules, world, plot);
+    crate::progression::constructed_improvement(world, plot);
     if rules.improvement(kind).tunnel
         && let Some(actor) = owner
     {
-        routes::tunnel(rules, ids, world, actor, plot);
+        routes::tunnel(ids, world, actor, plot);
     }
     // XP2 sends the operation report after annexation, before
     // fortifying units or reallocating the target city's workers.
     if let Some(u) = world.state().units().get(builder_id)
         && let Some(city) = world.state().board().city_owner(u.plot)
     {
-        culture_bomb::improvement(rules, world, u.owner, city, plot, u.plot);
+        culture_bomb::improvement(world, u.owner, city, plot, u.plot);
     }
     world.report_builder(
         builder_id,
@@ -467,7 +467,7 @@ pub fn apply_build_improvement(
         }
     }
     if let Some(city) = world.state().board().city_owner(plot) {
-        reassign_citizens(rules, world, city);
+        reassign_citizens(world, city);
     }
     let unit = world.state().units().get(builder_id).unwrap();
     let def = rules.unit(unit.kind);
@@ -481,7 +481,7 @@ pub fn apply_build_improvement(
                 remaining: 0,
             },
         );
-        retire_builder(rules, world, builder_id);
+        retire_builder(world, builder_id);
         return;
     }
     let last = if unit.embarked || !def.is_combat() {
@@ -491,7 +491,7 @@ pub fn apply_build_improvement(
     } else {
         LastCharge::FinishMoves
     };
-    spend_charge(rules, world, builder_id, last);
+    spend_charge(world, builder_id, last);
 }
 
 pub(in crate::economy) enum LastCharge {
@@ -503,28 +503,23 @@ pub(in crate::economy) enum LastCharge {
 /// DelayedDestroy splits the retiring member before removing placement.
 /// Refresh the survivors against their current allowances without charging
 /// movement or marking them moved on behalf of the departing worker.
-pub(in crate::economy) fn retire_builder(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: UnitId,
-) {
-    crate::movement::change_escort(rules, world, id, None);
+pub(in crate::economy) fn retire_builder(world: &mut WorldMut<'_>, id: UnitId) {
+    crate::movement::change_escort(world, id, None);
     world.delay_unit_death(id);
 }
 
-pub fn consume_builder_charge(rules: &CompiledRules, world: &mut WorldMut<'_>, builder_id: UnitId) {
-    spend_charge(rules, world, builder_id, LastCharge::Retire);
+pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
+    spend_charge(world, builder_id, LastCharge::Retire);
 }
 
 pub(in crate::economy) fn spend_charge(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     last: LastCharge,
 ) {
     let remaining = world.change_build_charges(builder_id, -1);
     if remaining == 0 && matches!(last, LastCharge::Retire) {
-        retire_builder(rules, world, builder_id);
+        retire_builder(world, builder_id);
     } else if remaining == 0 && matches!(last, LastCharge::KeepMoves) {
         world.edit_unit(builder_id, |u| u.acted_this_turn = true);
     } else {

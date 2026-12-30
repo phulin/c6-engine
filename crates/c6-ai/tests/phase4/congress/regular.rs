@@ -294,7 +294,7 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let mut w = state.world_mut(&mut context);
     let first = w.state().cities().get(city).unwrap().queue[0].progress;
     let overflow = w.state().cities().get(city).unwrap().production_overflow;
-    economy::credit_production(rules, &mut w, city, 100);
+    economy::credit_production(&mut w, city, 100);
     assert_eq!(
         w.state().cities().get(city).unwrap().queue[0].progress,
         first + 2 * (100 + overflow)
@@ -532,7 +532,7 @@ fn migration_affects_both_food_and_loyalty_and_the_selected_empire_alone() {
 
 #[test]
 fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.edit_city(home, |c| c.culture_stored = 100_000);
         home
@@ -546,7 +546,6 @@ fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
     let mut w = state.world_mut(&mut context);
     let previous = w.state().cities().get(city).unwrap().territory.len();
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -584,10 +583,9 @@ fn both_military_ballots_pass_but_only_a_attaches_a_combat_modifier() {
 
 #[test]
 fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         economy::complete_item(
-            r,
             w,
             home,
             ProductionItem::District {
@@ -624,7 +622,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let overflow = w.state().cities().get(city).unwrap().production_overflow;
-        economy::credit_production(r, &mut w, city, 100);
+        economy::credit_production(&mut w, city, 100);
         assert_eq!(
             w.state().cities().get(city).unwrap().queue[0].progress,
             (overflow + 100) * pct / 100

@@ -239,26 +239,20 @@ pub(super) fn check_item(
 }
 
 /// Complete an immediate purchase or project outside a production queue.
-pub fn complete_item(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    city_id: CityId,
-    item: ProductionItem,
-) {
-    complete_immediate(rules, world, city_id, item, |_| {});
+pub fn complete_item(world: &mut WorldMut<'_>, city_id: CityId, item: ProductionItem) {
+    complete_immediate(world, city_id, item, |_| {});
 }
 
 /// Only a unit order returns an ID. Units granted by buildings, projects
 /// and wonders are independent of the purchased item.
 pub(super) fn complete_immediate(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     item: ProductionItem,
     pay: impl FnOnce(&mut WorldMut<'_>),
 ) -> Option<UnitId> {
+    let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
     };
@@ -284,38 +278,26 @@ pub(super) fn complete_immediate(
     {
         return None;
     }
-    stockpile::spend(
-        rules,
-        world,
-        owner,
-        city_id,
-        item,
-        stockpile::Funding::Immediate,
-    );
+    stockpile::spend(world, owner, city_id, item, stockpile::Funding::Immediate);
     // XP2 Purchase::Start takes resources and applies the unit creation
     // modifier. XP1 then debits Gold or Faith and applies the ordinary
     // population cost before CreateUnit. Provision only waives that cost.
     if let Some(kind) = item.unit() {
-        super::settlement::unit_creation_population(rules, world, city_id, kind);
+        super::settlement::unit_creation_population(world, city_id, kind);
     }
     pay(world);
     if let ProductionItem::District { kind, plot } = item {
-        queue::start_district(rules, world, city_id, kind, plot);
+        queue::start_district(world, city_id, kind, plot);
     }
     if let Some(kind) = item.unit() {
-        pay_population(rules, world, city_id, kind);
+        pay_population(world, city_id, kind);
     }
-    finish_funded(rules, world, city_id, item)
+    finish_funded(world, city_id, item)
 }
 
 /// Provision suppresses the payment, leaving CanTrain's minimum intact.
-pub(super) fn pay_population(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    kind: UnitKind,
-) {
-    let cost = u16::from(rules.unit(kind).population_cost);
+pub(super) fn pay_population(world: &mut WorldMut<'_>, city: CityId, kind: UnitKind) {
+    let cost = u16::from(world.rules().unit(kind).population_cost);
     if cost == 0 {
         return;
     }
@@ -329,19 +311,14 @@ pub(super) fn pay_population(
         .is_some_and(|p| p.has_established_promotion(city, c6_rules::GovernorPromotion::Provision))
     {
         let population = c.population.saturating_sub(cost).max(1);
-        crate::progression::religion::benefits::change_population(rules, world, city, population);
+        crate::progression::religion::benefits::change_population(world, city, population);
     }
 }
 
 /// GrantFreeBuildingIgnore requests a refund when CreateBuilding
 /// removes a queued order. Suspended work alone does not qualify.
-pub(crate) fn grant_building(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    city: CityId,
-    kind: c6_core::BuildingKind,
-) {
+pub(crate) fn grant_building(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKind) {
+    let rules = w.rules();
     let c = w.state().cities().get(city).unwrap();
     // Ignoring unlocks does not bypass a district construction ban.
     // A pillaged building can pass CanConstruct, but CreateBuilding
@@ -351,19 +328,19 @@ pub(crate) fn grant_building(
     else {
         return;
     };
-    finish_building_grant(rules, w, city, item, true);
+    finish_building_grant(w, city, item, true);
 }
 
 /// Both building grants remove the matching order before creation.
 /// Only GrantFreeBuildingIgnore requests an overflow refund.
 pub(super) fn finish_building_grant(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     city: CityId,
     item: ProductionItem,
     refund_existing: bool,
 ) {
+    let rules = w.rules();
     let c = w.state().cities().get(city).unwrap();
     let queued = c.queue.iter().find(|o| o.item == item).copied();
     // SetPillaged seeds the building account with 75% of its full cost.
@@ -393,24 +370,19 @@ pub(super) fn finish_building_grant(
                 c.full_cost_repairs.insert(kind.index());
             });
         }
-        post_create_building(rules, w, city, kind, true);
+        post_create_building(w, city, kind, true);
     } else {
-        finish_funded(rules, w, city, item);
+        finish_funded(w, city, item);
     }
     if changed {
-        queue::activate_front(rules, w, city);
+        queue::activate_front(w, city);
     }
 }
 
 // BuildQueue::PostCreateBuilding aggregates all active percentages
 // before applying ScaleByPercentage to the speed-adjusted base cost.
-pub(super) fn completion_yields(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    base: i32,
-    wonder: bool,
-) {
+pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i32, wonder: bool) {
+    let rules = world.rules();
     let s = world.state();
     let owner = s.cities().get(city).unwrap().owner;
     let channel = if wonder {
@@ -448,7 +420,6 @@ pub(super) fn completion_yields(
     }
     if percent > 0 {
         crate::progression::instant_culture_q8(
-            rules,
             world,
             owner,
             i64::from(cost) * i64::from(percent) * 256 / 100,
@@ -458,23 +429,18 @@ pub(super) fn completion_yields(
 
 /// The building-completion grant is based on the nominal production cost,
 /// independently of purchase currency, discounts or accumulated progress.
-pub(crate) fn create_building(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    kind: c6_core::BuildingKind,
-) {
-    post_create_building(rules, world, city, kind, false);
+pub(crate) fn create_building(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKind) {
+    post_create_building(world, city, kind, false);
 }
 
 fn post_create_building(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     kind: c6_core::BuildingKind,
     pillaged_grant: bool,
 ) {
-    let changed = buildings::place(rules, world, city, kind);
+    let rules = world.rules();
+    let changed = buildings::place(world, city, kind);
     let c = world.state().cities().get(city).unwrap();
     let owner = c.owner;
     let d = rules.building(kind);
@@ -489,7 +455,7 @@ fn post_create_building(
         );
     }
     if constructed {
-        completion_yields(rules, world, city, d.cost, false);
+        completion_yields(world, city, d.cost, false);
     }
     if pillaged_grant {
         // PostCreateBuilding stamps the era and clears the construction
@@ -503,7 +469,7 @@ fn post_create_building(
             }
         });
     } else {
-        commission(rules, world, city, kind);
+        commission(world, city, kind);
     }
     // PostCreateBuilding also fires for grants, including the new Palace
     // when a capital falls. Ordinary repairs bypass this signal.
@@ -512,8 +478,8 @@ fn post_create_building(
             .player_mut(owner)
             .unwrap()
             .record_building_construction();
-        crate::progression::ages::quests::building(rules, world, owner, d);
-        crate::progression::ages::settlement::building(rules, world, city, kind);
+        crate::progression::ages::quests::building(world, owner, d);
+        crate::progression::ages::settlement::building(world, city, kind);
     }
     // AddGreatWorkSlots includes extra slots registered before placement.
     if new
@@ -524,7 +490,7 @@ fn post_create_building(
         });
     }
     if changed {
-        queue::activate_front(rules, world, city);
+        queue::activate_front(world, city);
     }
     let bdef = rules.building(kind);
     if new
@@ -543,22 +509,18 @@ fn post_create_building(
             let count = crate::combat::strikes::allowance(world.state(), city);
             world.edit_city(city, |c| c.strikes_remaining = count);
         }
-        super::defenses::resize(rules, world, city, capacity);
+        super::defenses::resize(world, city, capacity);
     }
     // OnBuildingConstructed follows defense restoration even for free
     // buildings such as city-state walls. Repairs only recommission.
     if constructed {
-        crate::progression::boosts::building(rules, world, city, kind);
-        crate::diplomacy::agendas::structure(rules, world, city);
+        crate::progression::boosts::building(world, city, kind);
+        crate::diplomacy::agendas::structure(world, city);
     }
 }
 
-fn commission(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    kind: c6_core::BuildingKind,
-) {
+fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKind) {
+    let rules = world.rules();
     let building = rules.building(kind);
     // OnBuildingPillageChanged attaches every non-RunOnce link anew on
     // repair. Hangar and Airport grants are permanent and have no stack
@@ -591,30 +553,29 @@ fn commission(
         .unwrap()
         .pillaged_buildings
         .contains(kind.index());
-    super::power::building_change(rules, world, city, |w| w.add_city_building(city, kind));
+    super::power::building_change(world, city, |w| w.add_city_building(city, kind));
     if repaired {
-        crate::diplomacy::agendas::structure(rules, world, city);
+        crate::diplomacy::agendas::structure(world, city);
     }
 }
 
 pub(super) fn finish_funded(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     item: ProductionItem,
 ) -> Option<UnitId> {
-    finish_order(rules, world, city_id, item, CityTurn::Live)
+    finish_order(world, city_id, item, CityTurn::Live)
 }
 
 pub(super) fn finish_order(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     item: ProductionItem,
     turn: CityTurn,
 ) -> Option<UnitId> {
+    let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
     };
@@ -632,24 +593,24 @@ pub(super) fn finish_order(
                 d.suspended_fraction = 0;
             });
             world.edit_city(city_id, |c| c.zoning.retain(|&site| site != id));
-            super::site_supply_changed(rules, world, plot);
+            super::site_supply_changed(world, plot);
         }
-        ProductionItem::RepairBuilding(kind) => commission(rules, world, city_id, kind),
+        ProductionItem::RepairBuilding(kind) => commission(world, city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
-            return grant_formation(rules, world, city_id, kind, item.rank());
+            return grant_formation(world, city_id, kind, item.rank());
         }
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
             let first_build = !city.has_building(kind);
-            create_building(rules, world, city_id, kind);
+            create_building(world, city_id, kind);
             if first_build && bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
-                projects::register(rules, world, city_id, kind);
+                projects::register(world, city_id, kind);
             }
             if bdef.blocks_coastal_flooding {
                 crate::climate::coast::clear_floods(world, city_id);
             }
             if first_build && let Some(unit) = bdef.free_unit {
-                grant_exact_in_city(rules, world, city_id, unit);
+                grant_exact_in_city(world, city_id, unit);
             }
             if first_build
                 && bdef.government_tier > 0
@@ -663,7 +624,7 @@ pub(super) fn finish_order(
             if rules.district(kind).repeatable {
                 super::zoning::clear(world, city_id, kind);
             }
-            finish_district(rules, world, city_id, kind, plot);
+            finish_district(world, city_id, kind, plot);
         }
         ProductionItem::Wonder { kind, plot } => {
             // Only the first construction can annex tiles, consume draws or
@@ -674,11 +635,11 @@ pub(super) fn finish_order(
                     && plot.index() < world.state().board().plot_count()
                     && world.state().board().wonder(plot) == Some(kind)
                 {
-                    super::wonders::set_damage(rules, world, plot, false);
+                    super::wonders::set_damage(world, plot, false);
                 }
                 return None;
             }
-            super::wonder_construction::finish(rules, world, city_id, kind, plot, turn);
+            super::wonder_construction::finish(world, city_id, kind, plot, turn);
             world
                 .player_mut(owner)
                 .unwrap()
@@ -701,22 +662,21 @@ pub(super) fn finish_order(
             // GameEffects subscribes to OnBuildingConstructed before the
             // player and boost managers. In particular Oxford draws from
             // the technologies available before the wonder boosts Flight.
-            super::wonders::reward(rules, world, city_id, kind, plot);
+            super::wonders::reward(world, city_id, kind, plot);
             match turn {
-                CityTurn::Live => crate::progression::boosts::wonder(rules, world, owner, def.era),
+                CityTurn::Live => crate::progression::boosts::wonder(world, owner, def.era),
                 CityTurn::Forecast { .. } => {
-                    crate::progression::boosts::wonder_triggers(rules, world, owner, def.era)
+                    crate::progression::boosts::wonder_triggers(world, owner, def.era)
                 }
             }
-            crate::progression::ages::record_with_rules(
-                rules,
+            crate::progression::ages::record(
                 world,
                 owner,
                 crate::progression::ages::Moment::Wonder(rules.wonder(kind).era),
             );
         }
         ProductionItem::Project(kind) => {
-            projects::finish(rules, world, city_id, owner, kind, turn);
+            projects::finish(world, city_id, owner, kind, turn);
         }
     }
     None
@@ -726,31 +686,31 @@ pub(super) fn finish_order(
 /// The calling build queue owns any zoning progress, while the plot owner
 /// receives the district, route, historic moment and construction effects.
 pub(super) fn finish_district(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     kind: c6_core::DistrictKind,
     plot: PlotId,
 ) {
+    let rules = world.rules();
     let owner = world.state().cities().get(city_id).unwrap().owner;
-    let id = queue::reserve_district(rules, world, city_id, kind, plot);
+    let id = queue::reserve_district(world, city_id, kind, plot);
     let original = !world.state().districts().get(id).unwrap().completed;
     world.edit_district(id, |d| {
         d.completed = true;
         d.suspended_progress = 0;
         d.suspended_fraction = 0;
     });
-    super::building_policies::refresh(rules, world, city_id);
+    super::building_policies::refresh(world, city_id);
     if original {
-        crate::progression::archaeology::district_completed(rules, world, owner, plot);
-        super::site_supply_changed(rules, world, plot);
-        crate::diplomacy::agendas::districts::changed(rules, world, owner);
-        crate::diplomacy::agendas::structure(rules, world, city_id);
+        crate::progression::archaeology::district_completed(world, owner, plot);
+        super::site_supply_changed(world, plot);
+        crate::diplomacy::agendas::districts::changed(world, owner);
+        crate::diplomacy::agendas::structure(world, city_id);
         if let Some(tech) = rules.district(kind).completion_tech {
-            crate::progression::grant_technology(rules, world, owner, tech);
+            crate::progression::grant_technology(world, owner, tech);
         }
-        crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
+        crate::traits::district_completed(world, owner, city_id, kind, plot);
     }
     let d = rules.district(kind);
     if d.role != c6_rules::DistrictRole::Center
@@ -778,26 +738,25 @@ pub(super) fn finish_district(
     }
     // Instance::SetComplete dispatches OnDistrictConstructed synchronously.
     // Its boosts and rewards resolve before City::Manager installs the road.
-    crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
-    crate::progression::boosts::district(rules, world, owner, kind, plot);
-    crate::traits::first_district(rules, world, owner, city_id, kind);
+    crate::progression::ages::settlement::district(world, owner, kind, plot);
+    crate::progression::boosts::district(world, owner, kind, plot);
+    crate::traits::first_district(world, owner, city_id, kind);
     if d.specialty {
         world.player_mut(owner).unwrap().record_specialty_district();
-        crate::progression::ages::record_with_rules(
-            rules,
+        crate::progression::ages::record(
             world,
             owner,
             crate::progression::ages::Moment::SpecialtyDistrict,
         );
     }
-    super::routes::automatic(rules, world, owner, plot);
+    super::routes::automatic(world, owner, plot);
     // BuildQueue::PostCreateDistrict resumes after City::Manager returns.
     if rules.district(kind).role == c6_rules::DistrictRole::Canal {
         world.mark_adjacent_cities_navigable(plot);
     }
-    super::culture_bomb::district(rules, world, city_id, plot);
-    super::district_cost::refresh_type(rules, world, owner, kind);
-    crate::world::starting_buildings(rules, world, city_id, kind);
+    super::culture_bomb::district(world, city_id, plot);
+    super::district_cost::refresh_type(world, owner, kind);
+    crate::world::starting_buildings(world, city_id, kind);
 }
 
 /// PlayerTrainedUnits also sees free units initialized with a city.
@@ -836,13 +795,8 @@ pub fn default_opening_order(
     }
 }
 
-pub(crate) fn record_training(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    owner: c6_core::PlayerId,
-    kind: UnitKind,
-) {
-    let def = rules.unit(kind);
+pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId, kind: UnitKind) {
+    let def = world.rules().unit(kind);
     // UnitCreated gossip tests Game::Stats == 1 during initialization.
     // Stock training and free grants update only Player::Stats afterward.
     // Those counters drive prices, but cannot qualify a unit for news.
@@ -852,6 +806,6 @@ pub(crate) fn record_training(
     // A purchase or a completed copy raises the live price in every
     // city, including another city's already funded order.
     if def.cost_progression != 0 {
-        cost::refresh_unit_prices(rules, world, owner, |k| k == kind);
+        cost::refresh_unit_prices(world, owner, |k| k == kind);
     }
 }

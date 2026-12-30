@@ -8,7 +8,7 @@ use crate::{
     economy, movement,
 };
 use c6_core::{CityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::Domain;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,33 +132,25 @@ pub fn validate_disposition(
     }
 }
 
-pub(crate) fn transfer(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    recipient: PlayerId,
-    loyalty: i16,
-) {
+pub(crate) fn transfer(world: &mut WorldMut<'_>, city: CityId, recipient: PlayerId, loyalty: i16) {
     let population = world.state().cities().get(city).unwrap().population;
-    transfer_at_population(rules, world, city, recipient, loyalty, population);
+    transfer_at_population(world, city, recipient, loyalty, population);
 }
 
 pub(crate) fn transfer_at_population(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     recipient: PlayerId,
     loyalty: i16,
     population: u16,
 ) {
-    crate::progression::ages::ownership::returned(rules, world, city, recipient);
+    crate::progression::ages::ownership::returned(world, city, recipient);
     super::free_cities::disband(world, city);
     world.edit_city(city, |c| c.identity = Default::default());
-    transfer_with_identity(rules, world, city, recipient, loyalty, population, false);
+    transfer_with_identity(world, city, recipient, loyalty, population, false);
 }
 
 fn transfer_with_identity(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     recipient: PlayerId,
@@ -166,8 +158,9 @@ fn transfer_with_identity(
     population: u16,
     cultural: bool,
 ) {
-    crate::progression::ages::ownership::transferred(rules, world, city, recipient);
-    economy::borders::remove_duplicate_industries(rules, world, city, recipient);
+    let rules = world.rules();
+    crate::progression::ages::ownership::transferred(world, city, recipient);
+    economy::borders::remove_duplicate_industries(world, city, recipient);
     let old = world.state().cities().get(city).unwrap().owner;
     let lost_capital = world
         .state()
@@ -175,39 +168,38 @@ fn transfer_with_identity(
         .get(old)
         .is_some_and(|p| p.capital == city);
     // Placement refreshes prices before the transferred sites are restored.
-    economy::district_cost::refresh_all(rules, world, recipient);
-    economy::wonder_construction::abandon(rules, world, city);
+    economy::district_cost::refresh_all(world, recipient);
+    economy::wonder_construction::abandon(world, city);
     let improvements = economy::borders::take_improvements(world, city);
-    super::losing_city(rules, world, city);
+    super::losing_city(world, city);
     crate::combat::air::evacuate_city(
-        rules,
         world,
         city,
         improvements.iter().filter_map(|site| site.airstrip(rules)),
     );
-    crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
+    crate::progression::great_people::transfer_wonders(world, city, Some(recipient));
     let layouts = city_slots(rules, world.state(), city)
         .then(|| [old, recipient].map(|id| Layout::before(rules, world.state(), id)));
     let buildings = world.state().cities().get(city).unwrap().buildings;
     for i in buildings.iter_ones() {
         let tier = rules.buildings[i].government_tier;
         if tier > 0 {
-            crate::progression::government::lose_legacy(rules, world, old, tier);
+            crate::progression::government::lose_legacy(world, old, tier);
         }
     }
-    economy::stockpile::remove_front(rules, world, city);
+    economy::stockpile::remove_front(world, city);
     let first_acquisition = !world.state().ever_had_city(recipient);
     let c = world.state().cities().get(city).unwrap();
     let center = c.plot;
     let faith = crate::progression::religion::benefits::Majority::of(c);
     let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
-    crate::diplomacy::agendas::districts::changed(rules, world, old);
+    crate::diplomacy::agendas::districts::changed(world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
-    crate::diplomacy::agendas::structure(rules, world, city);
+    crate::diplomacy::agendas::structure(world, city);
     let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
     world.begin_city_replacement(city, recipient);
     crate::diplomacy::neighbors::city_changed(world, recipient);
-    crate::progression::archaeology::district_completed(rules, world, recipient, center);
+    crate::progression::archaeology::district_completed(world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
     let mut faiths = Vec::new();
@@ -224,10 +216,10 @@ fn transfer_with_identity(
         c.locked_plots.clear();
         c.worked_plots.clear();
     });
-    crate::progression::boosts::population(rules, world, city);
+    crate::progression::boosts::population(world, city);
     world.report_city_population(city);
     super::victory::city_acquired(world);
-    movement::placement::lost_trade_center(rules, world, old, center);
+    movement::placement::lost_trade_center(world, old, center);
     // Placement annexes the ring before it validates the center. Outer
     // purchases and old districts are still absent during both checks.
     world.rebuild_territory(city, |w| {
@@ -239,7 +231,7 @@ fn transfer_with_identity(
             std::mem::swap(&mut c.districts, &mut districts);
             c.buildings = Default::default();
         });
-        crate::diplomacy::agendas::districts::changed(rules, w, recipient);
+        crate::diplomacy::agendas::districts::changed(w, recipient);
         // As on founding, the replacement center connects its deposit
         // before the first citizen creates amenity demand. Preserve the
         // resulting grants until another resource event redistributes them.
@@ -250,25 +242,25 @@ fn transfer_with_identity(
             )
         }) {
             w.edit_city(city, |c| c.population = 0);
-            economy::site_supply_changed(rules, w, center);
+            economy::site_supply_changed(w, center);
             w.edit_city(city, |c| c.population = initial);
         }
-        economy::borders::founding(rules, w, city);
-        economy::reassign_citizens(rules, w, city);
+        economy::borders::founding(w, city);
+        economy::reassign_citizens(w, city);
         w.edit_city(city, |c| {
             c.districts = districts;
             c.buildings = buildings;
         });
-        movement::borders::center(rules, w, center);
+        movement::borders::center(w, center);
     });
     let acquired_slots = layouts.map(|[lost, gained]| {
-        lost.rebuild(rules, world);
+        lost.rebuild(world);
         gained
     });
     for wonder in &rules.wonders {
         if wonder.grants_promotion.is_some() && world.state().wonder_city(wonder.kind) == Some(city)
         {
-            crate::progression::choices::wonder_acquired(rules, world, city, wonder.kind);
+            crate::progression::choices::wonder_acquired(world, city, wonder.kind);
         }
     }
 
@@ -316,7 +308,7 @@ fn transfer_with_identity(
         c.production_overflow = 0;
         c.production_salvage = 0;
     });
-    super::structures::transfer(rules, world, city, old, lost_capital);
+    super::structures::transfer(world, city, old, lost_capital);
 
     // Rebuilding a damaged wonder briefly attaches the recipient's
     // effects before replaying pillage on the new BuildQueue.
@@ -329,7 +321,7 @@ fn transfer_with_identity(
     // Construction replays the wonder's slot grant after CopyBuildings.
     // Clearing the recipient's cards now can leave signed building changes.
     if let Some(layout) = acquired_slots {
-        layout.rebuild(rules, world);
+        layout.rebuild(world);
     }
     // City::Manager rebuilds population from the recipient's starting
     // settlement size, even for peaceful transfers retaining every citizen.
@@ -339,55 +331,51 @@ fn transfer_with_identity(
     // ChangePopulation also tries to employ idle citizens on a zero
     // delta. Existing jobs survive and improvements come back later,
     // without the reassignment triggered by a Builder's operation.
-    economy::citizens::population_changed(rules, world, city, initial);
-    crate::progression::ages::settlement::growth(rules, world, city, initial);
-    crate::progression::boosts::population(rules, world, city);
+    economy::citizens::population_changed(world, city, initial);
+    crate::progression::ages::settlement::growth(world, city, initial);
+    crate::progression::boosts::population(world, city);
     world.report_city_population(city);
-    guarantees.resolve(rules, world);
-    crate::diplomacy::loyalty::refresh_trend(rules, world, city);
+    guarantees.resolve(world);
+    crate::diplomacy::loyalty::refresh_trend(world, city);
     // CulturalIdentity runs with restored districts but no improvements.
     // The additional deal-item sweep occurs after Transfer returns.
     if cultural {
-        movement::borders::transferred(rules, world, city, true);
+        movement::borders::transferred(world, city, true);
     }
-    movement::borders::transfer_center(rules, world, center);
+    movement::borders::transfer_center(world, center);
     for site in improvements {
-        site.restore(rules, world, true);
+        site.restore(world, true);
     }
     world.edit_city(city, |c| c.faiths = faiths);
-    faith.changed(rules, world, city);
+    faith.changed(world, city);
     // Power is rebuilt from surviving consumers and live sources. The new
     // city can signal first power even before the next fuel dispatch.
     world.edit_city(city, |c| c.refresh_power_demand(rules));
-    economy::power::free_source_changed(rules, world, city);
-    economy::defenses::acquired(rules, world, city, old);
+    economy::power::free_source_changed(world, city);
+    economy::defenses::acquired(world, city, old);
     // A liberation or raze can follow immediately. Publish the transfer's
     // intermediate supply even if the final counts will match the opening.
-    economy::refresh_supply(rules, world, old);
-    economy::refresh_supply(rules, world, recipient);
+    economy::refresh_supply(world, old);
+    economy::refresh_supply(world, recipient);
     if first_acquisition {
-        crate::progression::religion::grant_pantheon_unit(rules, world, recipient);
+        crate::progression::religion::grant_pantheon_unit(world, recipient);
     }
-    crate::traits::acquired(rules, world, recipient, city);
+    crate::traits::acquired(world, recipient, city);
 }
 
-pub(crate) fn resolve(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    choice: CaptureDisposition,
-) {
+pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDisposition) {
+    let rules = world.rules();
     let actor = world.state().active_player();
     let identity = &world.state().cities().get(city).unwrap().identity;
     match choice {
         CaptureDisposition::Reject => {
-            if let Some(free) = free_player(rules, world) {
+            if let Some(free) = free_player(world) {
                 world.edit_city(city, |c| {
                     c.identity.rejected.insert(actor.index());
                     c.identity.accumulated.retain(|&(id, _)| id != actor);
                 });
                 // Rejection transfers by gift, so it only expels from the center.
-                change_allegiance(rules, world, city, free, false);
+                change_allegiance(world, city, free, false);
             }
         }
         // Keeping a gift or accession never imposes occupation or
@@ -396,9 +384,8 @@ pub(crate) fn resolve(
             if identity.rebelled_from.is_some() || identity.gifted_from.is_some() =>
         {
             if identity.rebelled_from.is_some() {
-                crate::progression::ages::ownership::returned(rules, world, city, actor);
-                crate::progression::ages::record_with_rules(
-                    rules,
+                crate::progression::ages::ownership::returned(world, city, actor);
+                crate::progression::ages::record(
                     world,
                     actor,
                     crate::progression::ages::Moment::AccessionKept,
@@ -429,12 +416,12 @@ pub(crate) fn resolve(
                         world, city, previous,
                     );
                 }
-                conquest::capture(rules, world, city, previous, false);
+                conquest::capture(world, city, previous, false);
                 world.edit_city(city, |c| {
                     c.owner_before_occupation = Some(previous);
                     c.occupied = occupied;
                 });
-                movement::borders::enforce(rules, world, actor);
+                movement::borders::enforce(world, actor);
             }
         }
         CaptureDisposition::Raze => {
@@ -446,16 +433,16 @@ pub(crate) fn resolve(
                 c6_rules::modifier::opinion::Opinion::RazedCity,
             );
             gossip::notify(world, Gossip::Razed, actor, Some(previous));
-            conquest::capture(rules, world, city, previous, true);
-            super::losing_city(rules, world, city);
-            crate::combat::air::evacuate_razed_city(rules, world, city);
-            crate::progression::great_people::transfer_wonders(rules, world, city, None);
+            conquest::capture(world, city, previous, true);
+            super::losing_city(world, city);
+            crate::combat::air::evacuate_razed_city(world, city);
+            crate::progression::great_people::transfer_wonders(world, city, None);
             let layout = city_slots(rules, world.state(), city)
                 .then(|| Layout::before(rules, world.state(), actor));
-            economy::stockpile::remove_front(rules, world, city);
-            remove(rules, world, city);
+            economy::stockpile::remove_front(world, city);
+            remove(world, city);
             if let Some(layout) = layout {
-                layout.rebuild(rules, world);
+                layout.rebuild(world);
             }
         }
         CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {
@@ -465,8 +452,8 @@ pub(crate) fn resolve(
             } else {
                 predecessor(world.state(), c)
             };
-            transfer(rules, world, city, recipient, 100);
-            movement::borders::liberated(rules, world, city, actor);
+            transfer(world, city, recipient, 100);
+            movement::borders::liberated(world, city, actor);
             world.edit_city(city, |c| {
                 // BY_LIBERATION applies capture damage, even when the
                 // disposition came from a gift with an intact garrison.
@@ -480,10 +467,10 @@ pub(crate) fn resolve(
                 crate::diplomacy::agendas::refresh_advocates(world, recipient);
                 crate::diplomacy::opinion::religious_contact_changed(world, recipient);
                 if let Some(palace) = rules.buildings.iter().find(|b| b.palace) {
-                    economy::create_building(rules, world, city, palace.kind);
+                    economy::create_building(world, city, palace.kind);
                 }
             }
-            crate::progression::boosts::met(rules, world, actor, recipient);
+            crate::progression::boosts::met(world, actor, recipient);
             crate::diplomacy::opinion::incident(
                 world,
                 recipient,
@@ -491,11 +478,11 @@ pub(crate) fn resolve(
                 c6_rules::modifier::opinion::Opinion::LiberatedCity,
             );
             gossip::notify(world, Gossip::Liberated(city), actor, Some(recipient));
-            conquest::liberate(rules, world, city, actor);
+            conquest::liberate(world, city, actor);
         }
     }
     if choice == CaptureDisposition::Keep {
-        crate::diplomacy::loyalty::refresh_trend(rules, world, city);
+        crate::diplomacy::loyalty::refresh_trend(world, city);
     }
     world.set_pending_capture(None);
     queue_accession(world, actor);
@@ -503,22 +490,23 @@ pub(crate) fn resolve(
 
 /// Cities::Destroy clears the center before displacing ships. Transfers
 /// recreate the city in place and never run this step.
-pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
+    let rules = world.rules();
     // Cities::Destroy dispatches before unlinking the delayed-death city.
     if let Some(c) = world.state().cities().get(city) {
         let owner = c.owner;
         // DestroyAll signals the center before the district is unlinked.
-        crate::diplomacy::agendas::structure(rules, world, city);
-        crate::diplomacy::agendas::districts::changed(rules, world, owner);
+        crate::diplomacy::agendas::structure(world, city);
+        crate::diplomacy::agendas::districts::changed(world, owner);
         crate::diplomacy::neighbors::city_changed(world, owner);
     }
     let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
     let Some(lost) = world.remove_city(city) else {
         return;
     };
-    guarantees.resolve(rules, world);
-    economy::refresh_supply(rules, world, lost.owner);
-    movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
+    guarantees.resolve(world);
+    economy::refresh_supply(world, lost.owner);
+    movement::placement::lost_trade_center(world, lost.owner, lost.plot);
     let s = world.state();
     let mut ships: Vec<_> = s
         .units()
@@ -558,7 +546,7 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
             }
             Some(_) => (),
             None => {
-                super::destroy_unit(rules, world, id);
+                super::destroy_unit(world, id);
             }
         }
     }
@@ -589,7 +577,8 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
 
 /// Stock setup reserves this seat even without a city. A partial scenario
 /// may instead supply its accumulated research at the first transfer.
-pub(crate) fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<PlayerId> {
+pub(crate) fn free_player(world: &mut WorldMut<'_>) -> Option<PlayerId> {
+    let rules = world.rules();
     let state = world.state();
     if let Some((id, _)) = state
         .players()
@@ -612,9 +601,9 @@ pub(crate) fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Op
         rules.resources.len(),
         c6_core::GovernmentKind::NONE,
     ));
-    crate::world::previous_research(rules, world, free);
+    crate::world::previous_research(world, free);
     world.activate_free_city_research(free);
-    crate::visibility::survey_world(rules, world, free);
+    crate::visibility::survey_world(world, free);
     // InitializeAISystems establishes surprise wars only against majors.
     // SetAtWar also introduces the pair even without a visible unit.
     for i in 0..world.state().players().slot_count() {
@@ -632,13 +621,7 @@ pub(crate) fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Op
     Some(free)
 }
 
-fn change_allegiance(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    to: PlayerId,
-    cultural: bool,
-) {
+fn change_allegiance(world: &mut WorldMut<'_>, city: CityId, to: PlayerId, cultural: bool) {
     super::free_cities::disband(world, city);
     if world
         .state()
@@ -646,26 +629,21 @@ fn change_allegiance(
         .get(to)
         .is_some_and(|p| p.kind == PlayerKind::FreeCities)
     {
-        super::free_cities::establish(rules, world, city, to);
+        super::free_cities::establish(world, city, to);
     }
     let population = world.state().cities().get(city).unwrap().population;
-    transfer_with_identity(rules, world, city, to, 100, population, cultural);
+    transfer_with_identity(world, city, to, 100, population, cultural);
 }
 
-pub(crate) fn rebel(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    target: Rebellion,
-) -> Option<PlayerId> {
+pub(crate) fn rebel(world: &mut WorldMut<'_>, city: CityId, target: Rebellion) -> Option<PlayerId> {
     let c = world.state().cities().get(city)?;
     let previous = c.owner;
     let occupied = c.owner_before_occupation.filter(|_| c.occupied);
     let recipient = match target {
-        Rebellion::Free => free_player(rules, world)?,
+        Rebellion::Free => free_player(world)?,
         Rebellion::Join(player) => player,
     };
-    change_allegiance(rules, world, city, recipient, true);
+    change_allegiance(world, city, recipient, true);
     if let Some(prior) = occupied {
         world.check_occupation_claim(previous, prior);
     }

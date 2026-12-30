@@ -14,7 +14,6 @@ impl Simulator {
                 || activation && p.kind == crate::state::PlayerKind::Major
         }) {
             crate::espionage::survey(
-                &self.rules,
                 &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 actor,
                 activation,
@@ -41,7 +40,6 @@ impl Simulator {
                 UnitInstance::Spy(index) => {
                     let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                     crate::espionage::check_operation(
-                        &self.rules,
                         self.stock_ids,
                         &mut world,
                         actor,
@@ -173,7 +171,6 @@ impl Simulator {
         #[cfg(feature = "native-replay")]
         if let Some(route) = returned {
             crate::economy::trade::complete_route(
-                &self.rules,
                 &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 route,
             );
@@ -207,7 +204,6 @@ impl Simulator {
                     let movement = u.movement;
                     let can_move = !movement.is_zero();
                     let returned = crate::economy::trade::advance_route(
-                        &self.rules,
                         &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                         key,
                         can_move,
@@ -222,7 +218,6 @@ impl Simulator {
                     }
                     if returned {
                         crate::economy::trade::complete_route(
-                            &self.rules,
                             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                             key,
                         );
@@ -330,7 +325,6 @@ impl Simulator {
                         id,
                     ) {
                         movement::orders::fortify(
-                            &self.rules,
                             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                             id,
                             true,
@@ -355,7 +349,6 @@ impl Simulator {
                 let blocked =
                     healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
                 movement::orders::fortify(
-                    &self.rules,
                     &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     id,
                     healing,
@@ -623,7 +616,6 @@ impl Simulator {
                 | StandingOrder::QueuedFortify
                 | StandingOrder::Fortify => {
                     movement::orders::fortify(
-                        &self.rules,
                         &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                         id,
                         false,
@@ -783,14 +775,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
         w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
     }
-    let unit = crate::world::spawn_unit(
-        &sim.rules,
-        &mut w,
-        actor,
-        sim.stock_ids.builder,
-        origin,
-        None,
-    );
+    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.builder, origin, None);
     w.edit_unit(unit, |u| {
         u.fortified_turns = 2;
         u.movement = c6_core::MovementPoints::ZERO;
@@ -844,8 +829,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         w.set_terrain(plot, Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
     }
-    let unit =
-        crate::world::spawn_unit(&sim.rules, &mut w, actor, sim.stock_ids.scout, start, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.scout, start, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     sim.execute(
@@ -889,16 +873,8 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
         w.set_feature(p, c6_rules::Feature::None);
     }
-    let scout =
-        crate::world::spawn_unit(&sim.rules, &mut w, actor, sim.stock_ids.scout, start, None);
-    let target = crate::world::spawn_unit(
-        &sim.rules,
-        &mut w,
-        enemy,
-        sim.stock_ids.builder,
-        destination,
-        None,
-    );
+    let scout = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.scout, start, None);
+    let target = crate::world::spawn_unit(&mut w, enemy, sim.stock_ids.builder, destination, None);
     let order = StandingOrder::MoveTo {
         destination,
         allow_attack: true,
@@ -947,16 +923,8 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
         w.set_feature(p, c6_rules::Feature::None);
     }
-    let unit = crate::world::spawn_unit(
-        &sim.rules,
-        &mut w,
-        actor,
-        sim.stock_ids.slinger,
-        start,
-        None,
-    );
-    let target =
-        crate::world::spawn_unit(&sim.rules, &mut w, enemy, sim.stock_ids.warrior, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, sim.stock_ids.slinger, start, None);
+    let target = crate::world::spawn_unit(&mut w, enemy, sim.stock_ids.warrior, plot, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
 
     let mut sim = Simulator::from_snapshot(sim.snapshot());

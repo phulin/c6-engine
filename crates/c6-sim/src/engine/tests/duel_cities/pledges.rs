@@ -13,7 +13,7 @@ fn reload(w: &WorldMut<'_>) -> GameState {
     copy
 }
 fn reported(w: &mut WorldMut<'_>, n: usize) -> Vec<c6_core::UnitId> {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let center = w
         .state()
         .cities()
@@ -33,7 +33,6 @@ fn reported(w: &mut WorldMut<'_>, n: usize) -> Vec<c6_core::UnitId> {
         .enumerate()
         .map(|(k, p)| {
             spawn_unit(
-                r,
                 w,
                 ROME,
                 if k == 0 { i.battering_ram } else { i.warrior },
@@ -59,7 +58,7 @@ fn setup() -> GameState {
 fn start(w: &mut WorldMut<'_>, turn: u32) -> Vec<GameEvent> {
     w.set_turn(turn);
     let mut events = vec![];
-    borders::start(stock_rules().0, w, ROME, &mut events);
+    borders::start(w, ROME, &mut events);
     events
 }
 fn tick(w: &mut WorldMut<'_>) -> Vec<GameEvent> {
@@ -103,10 +102,10 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
     let mut state = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let ids = reported(&mut w, 6);
     let plot = w.state().units().get(ids[0]).unwrap().plot;
-    let civilian = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let civilian = spawn_unit(&mut w, ROME, i.builder, plot, None);
     w.observe_armies(CHINA, &[civilian], false);
     let city = capital(w.state(), ROME);
     for &id in &ids[..4] {
@@ -298,14 +297,14 @@ fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
     let mut w = state.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_government(i.communism);
     w.player_mut(ROME).unwrap().set_government(i.oligarchy);
-    progression::boosts::met(r, &mut w, ROME, CHINA);
+    progression::boosts::met(&mut w, ROME, CHINA);
     assert_eq!(score(&w, DifferentGovernment), -20);
-    progression::government::adopt(r, &mut w, ROME, i.communism);
+    progression::government::adopt(&mut w, ROME, i.communism);
     assert_eq!(score(&w, SameGovernment), 20);
     assert_eq!(score(&w, DifferentGovernment), 0);
     let future = r.governments.iter().find(|g| g.tier == 4).unwrap().kind;
     w.set_turn(50);
-    progression::government::adopt(r, &mut w, CHINA, future);
+    progression::government::adopt(&mut w, CHINA, future);
     let copy = reload(&w);
     for (a, b) in [(ROME, CHINA), (CHINA, ROME)] {
         assert_eq!(
@@ -352,19 +351,19 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
 
 #[test]
 fn different_governments_do_not_reapply_until_the_equality_requirement_changes() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_government(ids.autocracy);
     w.player_mut(ROME).unwrap().set_government(ids.oligarchy);
-    progression::boosts::met(r, &mut w, CHINA, ROME);
-    progression::government::adopt(r, &mut w, ROME, ids.communism);
+    progression::boosts::met(&mut w, CHINA, ROME);
+    progression::government::adopt(&mut w, ROME, ids.communism);
     assert_eq!(score(&w, DifferentGovernment), 0);
-    progression::government::adopt(r, &mut w, CHINA, ids.communism);
+    progression::government::adopt(&mut w, CHINA, ids.communism);
     assert_eq!(score(&w, SameGovernment), 20);
     w.set_turn(64);
-    progression::government::adopt(r, &mut w, CHINA, ids.autocracy);
+    progression::government::adopt(&mut w, CHINA, ids.autocracy);
     let ends = w
         .state()
         .players()
@@ -376,7 +375,7 @@ fn different_governments_do_not_reapply_until_the_equality_requirement_changes()
         .ends;
     assert_eq!(score(&w, SameGovernment), 20);
     w.set_turn(ends);
-    assert!(progression::government::restore(r, &mut w, CHINA));
+    assert!(progression::government::restore(&mut w, CHINA));
     assert_eq!(score(&w, SameGovernment), 0);
     assert_eq!(score(&w, DifferentGovernment), -20);
 }
@@ -400,7 +399,7 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
                 .get(capital(w.state(), CHINA))
                 .unwrap()
                 .plot;
-            diplomacy::meetings::contact(stock_rules().0, &mut w, ROME, CHINA, at);
+            diplomacy::meetings::contact(&mut w, ROME, CHINA, at);
             assert!(diplomacy::meetings::pending(w.state(), ROME).is_some());
         } else {
             w.set_met(ROME, CHINA);

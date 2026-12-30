@@ -5,7 +5,7 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
-    CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
+    DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
 };
 
@@ -67,7 +67,6 @@ impl Impact {
 }
 
 pub(super) fn resolve(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Event,
     targets: &[PlotId],
@@ -100,15 +99,15 @@ pub(super) fn resolve(
                 && w.state()
                     .board()
                     .resource(p)
-                    .is_some_and(|k| r.resource(k).class == c6_rules::ResourceClass::Bonus)
+                    .is_some_and(|k| w.rules().resource(k).class == c6_rules::ResourceClass::Bonus)
             {
                 w.set_resource(p, c6_core::ResourceKind::NONE);
                 if w.state().board().owner(p).is_some() {
-                    crate::economy::reconcile_resource_changes(r, w);
+                    crate::economy::reconcile_resource_changes(w);
                 }
             }
             if w.gameplay_rng().below(100) < chance {
-                apply(r, w, p, kind, event.damage, record, impact);
+                apply(w, p, kind, event.damage, record, impact);
             }
         }
         first_eruption_row = false;
@@ -127,7 +126,7 @@ pub(super) fn resolve(
                 0
             };
             if w.gameplay_rng().below(100) < chance {
-                apply(r, w, p, kind, event.damage, record, impact);
+                apply(w, p, kind, event.damage, record, impact);
             }
         }
     }
@@ -167,7 +166,6 @@ pub(super) fn axial_radius_two(b: &crate::state::Board, center: PlotId) -> Vec<P
 }
 
 pub(super) fn apply(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     p: PlotId,
     kind: Effect,
@@ -175,8 +173,9 @@ pub(super) fn apply(
     record: &mut Occurrence,
     impact: &mut Impact,
 ) {
+    let r = w.rules();
     if matches!(kind, Land | Naval | Civilians) {
-        units(r, w, p, kind, base, record.source, impact);
+        units(w, p, kind, base, record.source, impact);
         return;
     }
     let s = w.state();
@@ -189,7 +188,7 @@ pub(super) fn apply(
     if kind == Population {
         if city.population > 1 {
             impact.owner(owner).population += 1;
-            crate::progression::religion::benefits::change(r, w, id, |c| c.population -= 1);
+            crate::progression::religion::benefits::change(w, id, |c| c.population -= 1);
         }
         return;
     }
@@ -219,7 +218,7 @@ pub(super) fn apply(
             }
             // Player::Resources handles the improvement signal before
             // subsequent damage rows can change population or ownership.
-            crate::economy::site_supply_changed(r, w, p);
+            crate::economy::site_supply_changed(w, p);
         }
         return;
     }
@@ -233,7 +232,7 @@ pub(super) fn apply(
             if let Some(k) = crate::economy::actions::pillageable_building(r, city, d)
                 && r.building(k).pillageable
             {
-                crate::progression::government::pillage_building(r, w, id, k);
+                crate::progression::government::pillage_building(w, id, k);
                 impact.owner(owner).tiles += 1;
             }
         }
@@ -241,7 +240,7 @@ pub(super) fn apply(
             if d.completed && !center && b.wonder_site(p).is_none() && b.wonder(p).is_none() =>
         {
             impact.owner(owner).tiles += 1;
-            super::pillage_district(r, w, district)
+            super::pillage_district(w, district)
         }
         Garrison | Walls if d.completed => {
             let wall = kind == Walls;
@@ -282,7 +281,6 @@ pub(super) fn apply(
 }
 
 fn units(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     p: PlotId,
     effect: Effect,
@@ -290,6 +288,7 @@ fn units(
     source: Source,
     impact: &mut Impact,
 ) {
+    let r = w.rules();
     let civilians = effect == Civilians;
     let domain = if effect == Naval {
         Domain::Sea
@@ -357,7 +356,7 @@ fn units(
         }
         affected = Some(owner);
         if damage >= hp {
-            crate::lifecycle::destroy_unit(r, w, id);
+            crate::lifecycle::destroy_unit(w, id);
             killed += 1;
         } else {
             // DamageUnit clears the operation and wakes the survivor.
@@ -372,7 +371,6 @@ fn units(
 }
 
 pub(super) fn weather(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     p: PlotId,
     event: c6_rules::weather::Weather,
@@ -409,7 +407,7 @@ pub(super) fn weather(
                 .state()
                 .board()
                 .improvement(p)
-                .is_some_and(|k| r.improvement(k).drought_vulnerable)
+                .is_some_and(|k| w.rules().improvement(k).drought_vulnerable)
         {
             continue;
         }
@@ -421,7 +419,7 @@ pub(super) fn weather(
         } else {
             40
         };
-        apply(r, w, p, kind, base, record, impact);
+        apply(w, p, kind, base, record, impact);
     }
 }
 
@@ -429,7 +427,7 @@ pub(super) fn weather(
 fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target() {
     use crate::{Simulator, world::spawn_unit};
     use c6_rules::stock_rules;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
@@ -440,8 +438,8 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let p = PlotId::new(429);
-    let support = spawn_unit(r, &mut w, b, ids.battering_ram, p, None);
-    let warrior = spawn_unit(r, &mut w, a, ids.warrior, p, None);
+    let support = spawn_unit(&mut w, b, ids.battering_ram, p, None);
+    let warrior = spawn_unit(&mut w, a, ids.warrior, p, None);
     w.edit_unit(warrior, |u| u.hp = 1);
     w.move_unit(support, PlotId::new(385));
     w.move_unit(support, p);
@@ -449,7 +447,7 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     stream.below(20);
     let hp = 70 - stream.below(20) as i16;
     let mut impact = Impact::default();
-    units(r, &mut w, p, Land, 30, Source::River, &mut impact);
+    units(&mut w, p, Land, 30, Source::River, &mut impact);
     assert_eq!(w.state().rng().gameplay, stream);
     assert!(w.state().units().get(warrior).is_none());
     assert_eq!(w.state().units().get(support).unwrap().hp, hp);
@@ -470,7 +468,7 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
     use crate::state::air::Base;
     use crate::{Simulator, world::spawn_unit};
     use c6_rules::{Leader, stock_rules, weather::STORMS};
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let event = STORMS
         .into_iter()
         .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)
@@ -493,9 +491,9 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
     let a = PlayerId::new(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let ship = spawn_unit(r, &mut w, a, i.aircraft_carrier, port, None);
-    let deck = spawn_unit(r, &mut w, a, i.bomber, port, None);
-    let patrol = spawn_unit(r, &mut w, a, i.fighter, port, None);
+    let ship = spawn_unit(&mut w, a, i.aircraft_carrier, port, None);
+    let deck = spawn_unit(&mut w, a, i.bomber, port, None);
+    let patrol = spawn_unit(&mut w, a, i.fighter, port, None);
     for id in [deck, patrol] {
         w.base_aircraft(id, Base::Carrier(ship));
     }
@@ -508,7 +506,7 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
             rng.below(100);
         }
         let loss = 60 + rng.below(20) as i16;
-        weather(r, &mut w, port, event, 100, &mut record, &mut impact);
+        weather(&mut w, port, event, 100, &mut record, &mut impact);
         assert_eq!(rng, w.state().rng().gameplay);
         if hit == 1 {
             assert_eq!(w.state().units().get(ship).unwrap().hp, 100 - loss);
@@ -579,7 +577,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         });
     }
     let mut events = vec![];
-    super::weather::start_at(r, &mut w, DROUGHTS[0], PlotId::new(40), &mut events);
+    super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40), &mut events);
     let mut record = w.state().climate().disasters.history[0];
     let recipients: Vec<_> = events
         .iter()

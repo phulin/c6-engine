@@ -41,7 +41,7 @@ fn price(s: &GameState, tech: TechKind) -> i64 {
 
 #[test]
 fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for owner in [ROME, CHINA] {
         let mut s = duel();
         let sites = ring(&s, owner);
@@ -50,7 +50,7 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
         for &p in &sites[..2] {
             w.set_resource(p, ResourceKind::NONE);
             w.set_improvement(p, i.mine);
-            progression::constructed_improvement(r, &mut w, p);
+            progression::constructed_improvement(&mut w, p);
         }
         let plot = sites[2];
         w.set_resource(plot, i.iron);
@@ -59,8 +59,8 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
         assert!(awards(&context, owner).is_empty());
         let mut hidden = s.clone();
         let mut w = s.world_mut(&mut context);
-        progression::constructed_improvement(r, &mut w, plot);
-        boosts::improvement(r, &mut w, plot, false);
+        progression::constructed_improvement(&mut w, plot);
+        boosts::improvement(&mut w, plot, false);
         assert_eq!(
             awards(&context, owner),
             [
@@ -74,11 +74,11 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
         let mut w = hidden.world_mut(&mut context);
         w.set_improvement_pillaged(sites[0], true);
         w.set_improvement_pillaged(plot, true);
-        boosts::resource_revealed(r, &mut w, owner, i.iron, plot);
+        boosts::resource_revealed(&mut w, owner, i.iron, plot);
         w.set_improvement_pillaged(plot, false);
-        boosts::improvement(r, &mut w, plot, false);
+        boosts::improvement(&mut w, plot, false);
         w.set_improvement_pillaged(sites[0], false);
-        boosts::improvement(r, &mut w, sites[0], false);
+        boosts::improvement(&mut w, sites[0], false);
         assert_eq!(
             awards(&context, owner),
             [Eureka(i.wheel), Eureka(i.apprenticeship)]
@@ -101,8 +101,8 @@ fn delayed_archer_counts_for_machinery_but_not_mercenaries() {
         let plots = ring(&s, owner);
         let mut w = s.world_mut(&mut context);
         let mut spawn = |kind, plot| {
-            let id = spawn_unit(r, &mut w, owner, kind, plot, None);
-            progression::unit_created(r, &mut w, id);
+            let id = spawn_unit(&mut w, owner, kind, plot, None);
+            progression::unit_created(&mut w, id);
             id
         };
         for &plot in &plots[..4] {
@@ -114,18 +114,18 @@ fn delayed_archer_counts_for_machinery_but_not_mercenaries() {
         let mut branch = s.clone();
         let center = s.cities().get(capital(&s, owner)).unwrap().plot;
         let mut w = s.world_mut(&mut context);
-        let id = spawn_unit(r, &mut w, owner, i.archer, center, None);
-        progression::unit_created(r, &mut w, id);
+        let id = spawn_unit(&mut w, owner, i.archer, center, None);
+        progression::unit_created(&mut w, id);
         assert_eq!(
             awards(&context, owner),
             [Inspiration(mercenaries), Eureka(i.machinery)]
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = branch.world_mut(&mut context);
-        lifecycle::destroy_unit(r, &mut w, gone);
+        lifecycle::destroy_unit(&mut w, gone);
         let mut swept = w.state().clone();
-        let id = spawn_unit(r, &mut w, owner, i.archer, center, None);
-        progression::unit_created(r, &mut w, id);
+        let id = spawn_unit(&mut w, owner, i.archer, center, None);
+        progression::unit_created(&mut w, id);
         assert_eq!(awards(&context, owner), [Eureka(i.machinery)]);
 
         let mut context = crate::SimRuntime::setup();
@@ -133,8 +133,8 @@ fn delayed_archer_counts_for_machinery_but_not_mercenaries() {
         let mut pass = w.state().players().get(owner).unwrap().unit_turn_end();
         while pass.next_instance(w.state()).is_some() {}
         w.finish_unit_turn(pass);
-        let id = spawn_unit(r, &mut w, owner, i.archer, center, None);
-        progression::unit_created(r, &mut w, id);
+        let id = spawn_unit(&mut w, owner, i.archer, center, None);
+        progression::unit_created(&mut w, id);
         assert!(awards(&context, owner).is_empty());
     }
 }
@@ -154,7 +154,6 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
         let plot = ring(&s, owner)[0];
         let mut w = s.world_mut(&mut context);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -162,7 +161,7 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
                 plot,
             },
         );
-        economy::complete_item(r, &mut w, city, ProductionItem::Building(i.market));
+        economy::complete_item(&mut w, city, ProductionItem::Building(i.market));
         assert!(
             !w.state()
                 .players()
@@ -196,7 +195,7 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
         let mut context = crate::SimRuntime::setup();
         let rng = state.rng().gameplay;
         let mut w = state.world_mut(&mut context);
-        lifecycle::ownership::transfer(r, &mut w, acquired, CHINA, 100);
+        lifecycle::ownership::transfer(&mut w, acquired, CHINA, 100);
         assert_eq!(w.state().rng().gameplay, rng);
         assert_eq!(
             w.take_research_completions().collect::<Vec<_>>(),
@@ -220,7 +219,7 @@ fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
             (p.culture_overflow_precise(), p.science_overflow_precise()),
             (3 * TICK, 5 * TICK)
         );
-        boosts::restored(r, &mut w, acquired);
+        boosts::restored(&mut w, acquired);
         assert_eq!(
             awards(&context, CHINA),
             [
@@ -266,7 +265,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         w.edit_age(owner, |a| {
             a.dedications.insert(Dedication::FreeInquiry as usize);
         });
-        boosts::wonder(r, &mut w, owner, Era::Classical);
+        boosts::wonder(&mut w, owner, Era::Classical);
         let mut expected = vec![];
         if owner == CHINA {
             rng.draw_index(1);
@@ -326,20 +325,20 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
 
 #[test]
 fn meeting_both_minor_seats_then_the_other_major_grants_writing_once_each() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for owner in [ROME, CHINA] {
         for id in [2, 3] {
-            boosts::met(r, &mut w, owner, PlayerId::new(id));
+            boosts::met(&mut w, owner, PlayerId::new(id));
         }
         let p = w.state().players().get(owner).unwrap();
         assert!(!p.civic_boosts.contains(i.c_political_philosophy.index()));
         assert!(!p.tech_boosts.contains(i.writing.index()));
     }
-    boosts::met(r, &mut w, ROME, CHINA);
-    boosts::met(r, &mut w, CHINA, ROME);
+    boosts::met(&mut w, ROME, CHINA);
+    boosts::met(&mut w, CHINA, ROME);
     for (owner, amount) in [(ROME, 1900), (CHINA, 2400)] {
         assert_eq!(
             w.state().players().get(owner).unwrap().tech_progress[i.writing.index()],
@@ -353,7 +352,7 @@ fn meeting_both_minor_seats_then_the_other_major_grants_writing_once_each() {
 
 #[test]
 fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let acquired = capital(&s, CHINA);
     let plots = ring(&s, CHINA);
@@ -375,7 +374,7 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
     w.edit_age(ROME, |a| {
         a.dedications.insert(Dedication::FreeInquiry as usize);
     });
-    lifecycle::ownership::transfer(r, &mut w, acquired, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, acquired, ROME, 100);
     assert!(w.state().board().district(plots[3]).is_none());
     assert_eq!(
         awards(&context, ROME),
@@ -408,7 +407,7 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
 fn city_state_discoveries_boost_research_without_claiming_major_world_firsts() {
     use c6_core::EntityId;
     use progression::ages::exploration::Discoveries;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(2);
     let mut context = crate::SimRuntime::setup();
@@ -431,7 +430,7 @@ fn city_state_discoveries_boost_research_without_claiming_major_world_firsts() {
             let p = w.state().players().get(actor).unwrap();
             let mut seen = Discoveries::start(w.state(), actor).unwrap();
             seen.visit(&p.discovered, w.state().board(), wonder, visible);
-            seen.finish(r, &mut w, actor);
+            seen.finish(&mut w, actor);
             let p = w.state().players().get(actor).unwrap();
             assert!(p.tech_boosts.contains(ids.astrology.index()));
             assert_eq!(
@@ -453,7 +452,7 @@ fn city_state_discoveries_boost_research_without_claiming_major_world_firsts() {
 #[test]
 fn natural_wonder_and_second_continent_credit_the_actual_observer() {
     use progression::ages::exploration::Discoveries;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     for owner in [ROME, CHINA] {
         let mut context = crate::SimRuntime::setup();
@@ -471,7 +470,7 @@ fn natural_wonder_and_second_continent_credit_the_actual_observer() {
             })
             .collect::<std::collections::HashSet<_>>();
         assert!((0..b.plot_count()).any(|n| b.natural_wonder(PlotId::new(n as u32)).is_some()));
-        seen.finish(r, &mut w, owner);
+        seen.finish(&mut w, owner);
         let p = w.state().players().get(owner).unwrap();
         assert!(p.tech_boosts.contains(i.astrology.index()));
         assert_eq!(
@@ -519,15 +518,15 @@ fn third_barbarian_uses_the_killers_position_in_the_boost_table() {
         let plots = ring(&s, owner);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let warrior = spawn_unit(r, &mut w, owner, i.warrior, plots[0], None);
-        let specialist = spawn_unit(r, &mut w, owner, kind, plots[1], None);
+        let warrior = spawn_unit(&mut w, owner, i.warrior, plots[0], None);
+        let specialist = spawn_unit(&mut w, owner, kind, plots[1], None);
         for (n, winner) in [warrior, warrior, specialist, specialist]
             .into_iter()
             .enumerate()
         {
-            let victim = spawn_unit(r, &mut w, barbarians, i.warrior, plots[2], None);
-            boosts::kill(r, &mut w, owner, Some(winner), Some(victim), true);
-            lifecycle::destroy_unit(r, &mut w, victim);
+            let victim = spawn_unit(&mut w, barbarians, i.warrior, plots[2], None);
+            boosts::kill(&mut w, owner, Some(winner), Some(victim), true);
+            lifecycle::destroy_unit(&mut w, victim);
             let p = w.state().players().get(owner).unwrap();
             assert_eq!(p.barbarians_killed as usize, n + 1);
             assert_eq!(p.tech_boosts.contains(i.bronze_working.index()), n >= 2);
@@ -554,7 +553,6 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
         w.player_mut(ROME).unwrap().insert_tech(t.kind);
     }
     crate::economy::complete_item(
-        r,
         &mut w,
         city,
         crate::state::ProductionItem::Wonder { kind, plot },
@@ -573,7 +571,7 @@ fn delayed_ironclad_counts_for_steel_only_until_the_unit_sweep() {
     let plot = ring(&s, ROME)[0];
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let ship = spawn_unit(r, &mut w, ROME, i.ironclad, plot, None);
+    let ship = spawn_unit(&mut w, ROME, i.ironclad, plot, None);
     w.edit_unit_grants(ship, |g| g.ignore_resource_maintenance = true);
     w.delay_unit_death(ship).unwrap();
     for swept in [false, true] {
@@ -587,7 +585,7 @@ fn delayed_ironclad_counts_for_steel_only_until_the_unit_sweep() {
         }
         w.set_resource(plot, i.coal);
         w.set_improvement(plot, i.mine);
-        boosts::improvement(r, &mut w, plot, true);
+        boosts::improvement(&mut w, plot, true);
         assert_eq!(awards(&context, ROME).contains(&Eureka(steel)), !swept);
     }
 }

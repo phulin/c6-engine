@@ -362,7 +362,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     w.move_unit(warrior(ROME), PlotId::new(541));
     w.player_mut(QIN).unwrap().set_governor_titles(1);
     w.player_mut(ROME).unwrap().set_envoys_available(4);
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = restore(&s);
     assert_eq!(view(&sim, ROME).effective_envoys(ZANZIBAR), Some(0));
     assert!(view(&sim, ROME).city_state_quest(ZANZIBAR).is_some());
@@ -468,7 +468,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
             .0;
         w.move_unit(unit, PlotId::new(to));
     }
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = restore(&s);
     until(&mut sim, QIN);
     assert!(!view(&sim, QIN).has_met(ZANZIBAR));

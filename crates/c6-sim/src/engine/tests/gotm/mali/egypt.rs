@@ -15,12 +15,12 @@ fn gotm_226_ramses_early_moments() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(3);
-    crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Ramses)).unwrap());
+    crate::traits::initialize(&mut w, owner, r.leader(Some(Leader::Ramses)).unwrap());
     let mut found = |turn, site| {
         w.set_turn(turn);
         let p = PlotId::new(site);
-        let settler = spawn_unit(r, &mut w, owner, i.settler, p, None);
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, p, String::new())
+        let settler = spawn_unit(&mut w, owner, i.settler, p, None);
+        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, p, String::new())
     };
     let capital = found(1, 3830);
     let city = found(4, 3911);
@@ -43,13 +43,13 @@ fn gotm_226_ramses_early_moments() {
         .find(|d| d.key == "sphinx")
         .unwrap()
         .kind;
-    let builder = spawn_unit(r, &mut w, owner, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, owner, i.builder, plot, None);
     assert!(economy::can_build_improvement(r, w.state(), owner, builder, kind).is_err());
     w.player_mut(owner).unwrap().insert_civic(i.c_craftsmanship);
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let before = score(w.state());
     let site = economy::can_build_improvement(r, w.state(), owner, builder, kind).unwrap();
-    economy::apply_build_improvement(r, i, &mut w, builder, site, kind);
+    economy::apply_build_improvement(i, &mut w, builder, site, kind);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -69,12 +69,7 @@ fn gotm_226_ramses_early_moments() {
     w.claim_plot_for_city(capital, plot);
     assert_eq!(w.state().board().feature(plot), Feature::Floodplains);
     let before = w.state().players().get(owner).unwrap().culture_overflow;
-    economy::complete_item(
-        r,
-        &mut w,
-        capital,
-        ProductionItem::Wonder { kind: bath, plot },
-    );
+    economy::complete_item(&mut w, capital, ProductionItem::Wonder { kind: bath, plot });
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow - before,
         5400
@@ -93,8 +88,8 @@ fn gotm_226_ramses_early_moments() {
         economy::can_produce(r, w.state(), capital, ProductionItem::Unit(k)).unwrap();
     }
     let before = score(w.state());
-    let id = spawn_unit(r, &mut w, owner, unit, PlotId::new(3830), None);
-    crate::progression::unit_created(r, &mut w, id);
+    let id = spawn_unit(&mut w, owner, unit, PlotId::new(3830), None);
+    crate::progression::unit_created(&mut w, id);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -153,13 +148,13 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         w.set_wonder_pillaged(PlotId::new(p), true);
     }
     assert_eq!(yields(w.state()), (300, 100));
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(i.monument));
+    economy::complete_item(&mut w, city, ProductionItem::Building(i.monument));
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900
     );
     w.pillage_building(city, i.monument);
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(i.monument));
+    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.monument));
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900

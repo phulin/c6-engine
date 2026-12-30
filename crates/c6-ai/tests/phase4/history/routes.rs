@@ -189,14 +189,14 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
         w.set_route(plot(4), AncientRoad);
         let tech = r.techs.iter().find(|t| t.era == Classical).unwrap();
         w.player_mut(A).unwrap().set_current_tech(Some(tech.kind));
-        assert!(progression::credit_science(r, w, A, 999999).is_some());
-        progression::activate_era(r, w, A);
+        assert!(progression::credit_science(w, A, 999999).is_some());
+        progression::activate_era(w, A);
         assert_eq!(w.state().board().route(plot(2)), ClassicalRoad);
         assert!(w.state().board().is_route_pillaged(plot(3)));
         let civic = r.civics.iter().find(|c| c.era == Modern).unwrap();
         w.player_mut(A).unwrap().set_current_civic(Some(civic.kind));
-        assert!(progression::credit_culture(r, w, A, 999999).is_some());
-        progression::activate_era(r, w, A);
+        assert!(progression::credit_culture(w, A, 999999).is_some());
+        progression::activate_era(w, A);
         let b = w.state().board();
         assert_eq!(
             [1, 2, 3, 4, 18].map(|x| b.route_tier(plot(x))),
@@ -204,7 +204,6 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
         );
         assert!(b.is_route_pillaged(plot(3)));
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {

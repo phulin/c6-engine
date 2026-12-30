@@ -58,7 +58,6 @@ pub(super) fn check_prefix(d: &Value, w: &WorldMut<'_>, count: usize) {
 }
 
 pub(super) fn first_events(d: &Value, w: &mut WorldMut<'_>) {
-    let (r, _) = stock_rules();
     let climate = &d["climate"];
     let history = climate["events"].as_array().unwrap();
     // Test streams realizing compatible successes on an empty opening
@@ -100,7 +99,7 @@ pub(super) fn first_events(d: &Value, w: &mut WorldMut<'_>) {
             .into_iter()
             .find(|e| e.source == source && e.severity == severity)
             .unwrap();
-        let result = crate::disasters::apply_at(r, w, event, site);
+        let result = crate::disasters::apply_at(w, event, site);
         assert_eq!(result.plot, plot);
         assert_eq!(w.state().rng().gameplay.call_count(), draws);
         assert_eq!(result.fertility_added, row["gains"]);

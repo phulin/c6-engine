@@ -9,7 +9,7 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 }
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.edit_climate(|c| c.map_size = Some(c6_sim::state::climate::MapSize::Duel));
         [
@@ -19,7 +19,6 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
         .map(|(actor, x, belief)| {
             let city = found(w, actor, x);
             economy::complete_item(
-                rules,
                 w,
                 city,
                 ProductionItem::District {
@@ -393,7 +392,7 @@ fn pending_holy_coordinates_survive_resettlement_but_the_site_must_still_exist_t
         found(w, A, 9);
         w.remove_city(original).unwrap();
         found(w, A, 2);
-        c6_sim::visibility::refresh_all(stock_rules().0, w);
+        c6_sim::visibility::refresh_all(w);
     });
     sim.execute(
         A,

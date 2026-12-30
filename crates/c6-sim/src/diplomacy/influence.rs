@@ -1,10 +1,10 @@
 //! XP2 compares influence before and after each change to real or virtual
 //! envoy counts, including multipliers. Each change settles before the next.
 use crate::WorldMut;
-use crate::progression::ages::{Moment, record_with_rules as record};
+use crate::progression::ages::{Moment, record};
 use crate::state::{GameState, MomentKey, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId};
-use c6_rules::{CompiledRules, GovernorKind, GovernorPromotion};
+use c6_rules::{GovernorKind, GovernorPromotion};
 
 pub(crate) struct Influence {
     minor: PlayerId,
@@ -79,7 +79,7 @@ impl Influence {
     /// Establishment attaches Messenger before Puppeteer (including on
     /// same-turn returns). Each attachment emits its own token signal.
     /// A tie can end a levy before the second attachment takes the lead.
-    pub(crate) fn arrive(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn arrive(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         let index = GovernorKind::Amani as usize;
         let multiplier = GovernorPromotion::Puppeteer.bit();
         if w.state()
@@ -93,16 +93,17 @@ impl Influence {
             // title even if a nested declaration forces the governor out.
             let minor = self.minor;
             w.edit_governors(actor, |g, _| g.earned[index] &= !multiplier);
-            self.resolve(r, w, actor);
+            self.resolve(w, actor);
             let before = Self::before(w.state(), minor, actor);
             w.edit_governors(actor, |g, _| g.earned[index] |= multiplier);
-            before.resolve(r, w, actor);
+            before.resolve(w, actor);
         } else {
-            self.resolve(r, w, actor);
+            self.resolve(w, actor);
         }
     }
 
-    pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn resolve(self, w: &mut WorldMut<'_>, actor: PlayerId) {
+        let r = w.rules();
         let Self {
             minor,
             previous,
@@ -132,7 +133,7 @@ impl Influence {
         // A promotion or a forced departure can change imports even
         // while another delegation retains the lead.
         if copied != affluence(s, actor, minor) {
-            crate::economy::allocate_luxuries(r, w, actor);
+            crate::economy::allocate_luxuries(w, actor);
         }
         let s = w.state();
         if !real_change && effective == tokens {
@@ -150,15 +151,15 @@ impl Influence {
         if patron != previous {
             let mut reports = Vec::new();
             w.with_patron_transition(minor, previous, |w| {
-                super::war::align_patronage(r, w, &mut reports, Some((minor, previous)));
+                super::war::align_patronage(w, &mut reports, Some((minor, previous)));
             });
             super::war::defer(w, reports);
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);
-                crate::visibility::grant_map(r, w, minor, patron);
+                crate::visibility::grant_map(w, minor, patron);
                 // UpdateSuzerain grants open borders after outgoing
                 // visibility. Discoveries may themselves resolve quests.
-                crate::movement::borders::minor(r, w, minor, w.state().suzerain(minor));
+                crate::movement::borders::minor(w, minor, w.state().suzerain(minor));
             }
             // Only an actual non-accumulating resource transfer calls
             // ChangeResourceAmount. An empty inventory leaves grants alone.
@@ -167,20 +168,20 @@ impl Influence {
                 for id in previous.into_iter().chain(patron) {
                     let prior =
                         district_amenities.map(|(kind, mask)| (kind, mask.contains(id.index())));
-                    crate::economy::allocate_with_bonus(r, w, id, true, prior);
+                    crate::economy::allocate_with_bonus(w, id, true, prior);
                 }
             }
         }
         if let Some(old) = previous
             && patron != previous
         {
-            crate::economy::envoys::lost_patronage(r, w, old, minor);
+            crate::economy::envoys::lost_patronage(w, old, minor);
         }
         if real_change {
-            crate::progression::religion::benefits::on_envoy(r, w, actor, minor);
+            crate::progression::religion::benefits::on_envoy(w, actor, minor);
         }
         if effective > tokens {
-            crate::economy::borders::influence(r, w, minor);
+            crate::economy::borders::influence(w, minor);
         }
         if let Some(old) = previous
             && patron != previous
@@ -193,7 +194,7 @@ impl Influence {
             }
         }
         if let Some(power) = power {
-            power.resolve(r, w);
+            power.resolve(w);
         }
         // CityStateInfluence listens to each signal, including a virtual
         // delegation or a withdrawal leaving its sender tied for first.
@@ -209,7 +210,7 @@ impl Influence {
         let key = MomentKey::FirstSuzerain(minor);
         if !s.history().iter().any(|&(_, k)| k == key) {
             if previous.is_none() && current == Some(actor) {
-                record(r, w, actor, Moment::First(key));
+                record(w, actor, Moment::First(key));
             } else if let Some(first) = previous.or(current) {
                 // A prior incumbent or a first gain caused by another
                 // player's withdrawal also consumes this city's first change.
@@ -220,10 +221,10 @@ impl Influence {
             && old != actor
         {
             if canceled {
-                record(r, w, actor, Moment::LevyCanceled);
+                record(w, actor, Moment::LevyCanceled);
             }
             if w.state().is_at_war(actor, old) {
-                record(r, w, actor, Moment::EnemySuzerainOusted);
+                record(w, actor, Moment::EnemySuzerainOusted);
             }
         }
     }
@@ -231,17 +232,17 @@ impl Influence {
 
 /// Shared by live turns and owner projections. Stockpiling precedes
 /// establishment. Affluence can still change amenities for production.
-pub(crate) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+pub(crate) fn advance(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     let p = w.state().players().get(actor).unwrap();
     if !p.governors.need_tick(&p.governor_assignments) {
         return false;
     }
     let posting = Influence::ambassador(w.state(), actor);
-    if crate::economy::power::posting_change(r, w, actor, |w| w.advance_governors(actor))
+    if crate::economy::power::posting_change(w, actor, |w| w.advance_governors(actor))
         && let Some(before) = posting
     {
-        before.arrive(r, w, actor);
-        crate::economy::reconcile_resource_changes(r, w);
+        before.arrive(w, actor);
+        crate::economy::reconcile_resource_changes(w);
         return true;
     }
     false
@@ -262,19 +263,13 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, defeated: PlayerId) {
     }
 }
 
-pub(crate) fn grant(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    minor: PlayerId,
-    count: u16,
-) {
+pub(crate) fn grant(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, count: u16) {
     let before = Influence::before(w.state(), minor, actor);
     w.credit_envoys(actor, minor, count);
-    before.resolve(r, w, actor);
+    before.resolve(w, actor);
 }
 
-pub(super) fn levied(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+pub(super) fn levied(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     let s = w.state();
     let Some(capital) = s
         .players()
@@ -290,12 +285,12 @@ pub(super) fn levied(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
                 .is_some_and(|p| p.kind == PlayerKind::Major)
             && s.board().geometry().distance(capital.plot, c.plot) <= 6
     });
-    record(r, w, actor, Moment::Levied { near_enemy });
+    record(w, actor, Moment::Levied { near_enemy });
 }
 
 /// The permanent Nalanda modifier tests current ownership of an intact
 /// Mahavihara. A suzerain can inherit one instead of building it.
-pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) {
+pub(crate) fn nalanda(w: &mut crate::WorldMut<'_>) {
     use c6_rules::CityState::Nalanda;
     let s = w.state();
 
@@ -325,7 +320,7 @@ pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) 
                 .any(|&plot| {
                     b.owner(plot) == Some(actor)
                         && b.improvement(plot)
-                            .is_some_and(|k| r.improvement(k).city_state == Some(Nalanda))
+                            .is_some_and(|k| w.rules().improvement(k).city_state == Some(Nalanda))
                         && !b.is_improvement_pillaged(plot)
                 });
             (attach || grant).then_some((actor, attach, grant))
@@ -337,7 +332,7 @@ pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) 
             p.attach_nalanda_reward();
         }
         if grant && p.claim_nalanda_technology() {
-            crate::progression::grant_random_technologies(r, w, actor, 1);
+            crate::progression::grant_random_technologies(w, actor, 1);
         }
     }
 }
@@ -345,13 +340,12 @@ pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) 
 /// Perry sets a real delegation against the highest effective total (even
 /// his own). Policy bonuses apply to free envoys, not to this assignment.
 pub(crate) fn take_suzerainty(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     minor: PlayerId,
     events: &mut Vec<crate::GameEvent>,
 ) {
-    super::war::peace_for_suzerainty(r, w, actor, minor, events);
+    super::war::peace_for_suzerainty(w, actor, minor, events);
     let s = w.state();
     if s.players()
         .iter()
@@ -359,7 +353,6 @@ pub(crate) fn take_suzerainty(
     {
         let desired = (s.most_envoys(minor) + 1).clamp(3, i32::from(u16::MAX)) as u16;
         grant(
-            r,
             w,
             actor,
             minor,
@@ -375,7 +368,7 @@ pub(crate) fn take_suzerainty(
         let before = Influence::before(w.state(), minor, id);
         if before.sent != 0 {
             w.debit_envoys(id, minor, before.sent);
-            before.resolve(r, w, id);
+            before.resolve(w, id);
         }
     }
 }

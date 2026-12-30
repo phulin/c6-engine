@@ -129,23 +129,17 @@ pub(super) fn gold_district_cost(
 }
 
 #[cfg(test)]
-pub(crate) fn purchase(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-) {
-    purchase_with_payment(r, w, city, item, |_| {});
+pub(crate) fn purchase(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    purchase_with_payment(w, city, item, |_| {});
 }
 
 pub(crate) fn purchase_with_payment(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     item: ProductionItem,
     pay: impl FnOnce(&mut WorldMut<'_>),
 ) {
-    super::stockpile::spend_minor_purchase(r, w, city, item);
+    super::stockpile::spend_minor_purchase(w, city, item);
     if let ProductionItem::Building(k) = item {
         // Purchase always uses GetPrereqDistrictPlotID, ignoring the
         // location of a previous explicit order for the same building.
@@ -157,7 +151,7 @@ pub(crate) fn purchase_with_payment(
     // XP2 delegates both currencies to XP1. FinishMoves synchronizes the
     // formation without processing the unit. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
-    if let Some(unit) = complete_immediate(r, w, city, item, pay) {
+    if let Some(unit) = complete_immediate(w, city, item, pay) {
         crate::movement::finish_preserving_activity(w, unit);
     }
     if matches!(item, ProductionItem::Building(_)) {
@@ -172,9 +166,9 @@ pub(crate) fn purchase_with_payment(
             .any(|o| o.item == item)
             && queue::retain_orders(w, city, |o| o.item != item)
         {
-            queue::activate_front(r, w, city);
+            queue::activate_front(w, city);
         }
-        super::settlement::discard_invalid_orders(r, w, city);
+        super::settlement::discard_invalid_orders(w, city);
         return;
     }
     if !matches!(item, ProductionItem::District { .. }) {
@@ -209,6 +203,6 @@ pub(crate) fn purchase_with_payment(
         c.suspended.retain(|o| o.item != item);
     });
     if advance {
-        queue::activate_front(r, w, city);
+        queue::activate_front(w, city);
     }
 }

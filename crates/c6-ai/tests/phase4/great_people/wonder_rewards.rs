@@ -54,7 +54,6 @@ fn leaders(w: &mut WorldMut<'_>) {
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, x: u32) {
     economy::complete_item(
-        stock_rules().0,
         w,
         city,
         ProductionItem::Wonder {
@@ -242,12 +241,12 @@ fn colossus_and_marco_polo_both_create_traders_in_the_occupied_city() {
 
 #[test]
 fn big_ben_and_oracle_leave_exact_change_after_patronage_and_no_grants_on_reacquisition() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         let city = found(w, A, 2);
         found(w, B, 15);
-        c6_sim::progression::great_people::initialize(r, w);
+        c6_sim::progression::great_people::initialize(w);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold_precise(2000 * POINT + 3 * TICK);
         p.set_faith_precise(2000 * POINT + 7 * TICK);

@@ -98,7 +98,7 @@ pub(super) fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     edit(&mut w);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let state = bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap();
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }

@@ -4,7 +4,6 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{PendingCapture, PlayerKind};
 use crate::{economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
-use c6_rules::CompiledRules;
 
 /// Compare overkill before applying the non-major raze protection.
 /// A tie favors the attacker.
@@ -25,13 +24,8 @@ pub(super) fn resolve_lethal(
     }
 }
 
-pub(super) fn take_city(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    attacker: UnitId,
-    city: CityId,
-) -> Option<CityId> {
+pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) -> Option<CityId> {
+    let rules = w.rules();
     let u = w.state().units().get(attacker)?;
     let owner = u.owner;
     let major = w.state().players().get(owner)?.kind == PlayerKind::Major;
@@ -54,10 +48,10 @@ pub(super) fn take_city(
         .filter(|d| d.plot != plot && !d.pillaged && d.max_hp > 0)
         .map(|d| d.plot)
         .collect();
-    clear_garrison(rules, w, attacker, plot, previous_owner, Some(city));
-    destroy_buildings(rules, w, city, plot);
+    clear_garrison(w, attacker, plot, previous_owner, Some(city));
+    destroy_buildings(w, city, plot);
     for p in defended {
-        clear_garrison(rules, w, attacker, p, previous_owner, Some(city));
+        clear_garrison(w, attacker, p, previous_owner, Some(city));
     }
     if major {
         // XP2 truncates the surviving population. Trait overrides set the
@@ -73,8 +67,8 @@ pub(super) fn take_city(
         let prior_population = w.state().cities().get(city).unwrap().population;
         let retained =
             (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
-        ownership::transfer_at_population(rules, w, city, owner, 50, retained);
-        super::formations::on_conquest(rules, w, attacker);
+        ownership::transfer_at_population(w, city, owner, 50, retained);
+        super::formations::on_conquest(w, attacker);
         w.check_occupation_claim(owner, prior);
         if !automatic_return {
             w.set_pending_capture(Some(PendingCapture {
@@ -91,24 +85,23 @@ pub(super) fn take_city(
             .get(previous_owner)
             .is_some_and(|p| p.kind != PlayerKind::FreeCities)
         {
-            crate::traits::conquered(rules, w, owner, city);
+            crate::traits::conquered(w, owner, city);
         }
         gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
-        crate::diplomacy::congress::emergency::hostile::captured(rules, w, city, previous_owner);
+        crate::diplomacy::congress::emergency::hostile::captured(w, city, previous_owner);
     } else {
-        economy::wonder_construction::abandon(rules, w, city);
-        crate::lifecycle::losing_city(rules, w, city);
-        crate::combat::air::evacuate_razed_city(rules, w, city);
-        crate::progression::great_people::transfer_wonders(rules, w, city, None);
+        economy::wonder_construction::abandon(w, city);
+        crate::lifecycle::losing_city(w, city);
+        crate::combat::air::evacuate_razed_city(w, city);
+        crate::progression::great_people::transfer_wonders(w, city, None);
         crate::lifecycle::free_cities::disband(w, city);
-        economy::stockpile::remove_front(rules, w, city);
-        ownership::remove(rules, w, city);
+        economy::stockpile::remove_front(w, city);
+        ownership::remove(w, city);
     }
     major.then_some(city)
 }
 
 fn clear_garrison(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     attacker: UnitId,
@@ -116,6 +109,7 @@ fn clear_garrison(
     owner: c6_core::PlayerId,
     offlimits: Option<CityId>,
 ) {
+    let r = w.rules();
     let mut units: Vec<_> = w.runtime().units_at(plot).collect();
     // Each layer resolves in reverse arrival order. A stationed spy
     // belongs to the separate spy roster, handled on city transfer.
@@ -144,19 +138,20 @@ fn clear_garrison(
         };
         let def = r.unit(u.kind);
         if matches!(
-            crate::movement::capture::try_capture(r, w, attacker, id, offlimits),
+            crate::movement::capture::try_capture(w, attacker, id, offlimits),
             crate::movement::capture::Resolution::Failed
         ) {
             w.delay_unit_death(id);
             if def.religious_strength > 0 {
                 let actor = w.state().units().get(attacker).unwrap().owner;
-                super::theology::condemn(r, w, actor, &u);
+                super::theology::condemn(w, actor, &u);
             }
         }
     }
 }
 
-fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: c6_core::PlotId) {
+fn destroy_buildings(w: &mut WorldMut<'_>, city: CityId, plot: c6_core::PlotId) {
+    let r = w.rules();
     let Some(d) = w
         .state()
         .board()
@@ -173,35 +168,29 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
         if center && b.palace {
             // Combat destroys the Palace before Transfer snapshots the
             // collections. A noncombat transfer only clears its location.
-            crate::diplomacy::agendas::structure(r, w, city);
+            crate::diplomacy::agendas::structure(w, city);
             w.remove_city_building(city, b.kind);
             w.edit_works(city, |works| {
                 works.retain(|work| work.slot.venue != crate::state::works::Venue::Building(b.kind))
             });
         } else if center && b.outer_defense_hp > 0 {
-            crate::diplomacy::agendas::structure(r, w, city);
+            crate::diplomacy::agendas::structure(w, city);
             w.remove_city_building(city, b.kind);
             // Transfer recomputes capacity after preserving pre-removal damage.
         } else if b.pillageable
             && !b.palace
             && (b.district == kind || r.district(kind).replaces == Some(b.district))
         {
-            crate::progression::government::pillage_building(r, w, city, b.kind);
+            crate::progression::government::pillage_building(w, city, b.kind);
         }
     }
 }
 
-pub(super) fn take_district(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    attacker: UnitId,
-    id: c6_core::DistrictId,
-) {
+pub(super) fn take_district(w: &mut WorldMut<'_>, attacker: UnitId, id: c6_core::DistrictId) {
     let d = *w.state().districts().get(id).unwrap();
     let owner = w.state().cities().get(d.city).unwrap().owner;
-    clear_garrison(r, w, attacker, d.plot, owner, None);
-    destroy_buildings(r, w, d.city, d.plot);
+    clear_garrison(w, attacker, d.plot, owner, None);
+    destroy_buildings(w, d.city, d.plot);
     w.edit_district(id, |d| d.pillaged = true);
 }
 

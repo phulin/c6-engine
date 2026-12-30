@@ -20,11 +20,7 @@ fn report_expiring_dedications(state: &crate::state::GameState, events: &mut Vec
     }
 }
 
-pub(super) fn align_minors(
-    r: &c6_rules::CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn align_minors(w: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let touched = w.runtime().output.diplomacy;
     if touched.iter_ones().any(|i| {
         w.state()
@@ -32,31 +28,26 @@ pub(super) fn align_minors(
             .get(PlayerId::from_index(i))
             .is_some_and(|p| p.kind == PlayerKind::CityState)
     }) {
-        diplomacy::war::align_minors(r, w, events);
+        diplomacy::war::align_minors(w, events);
     }
 }
 
-fn declare_pending_victory(
-    r: &c6_rules::CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+fn declare_pending_victory(w: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
     if w.state().pending_capture().is_none()
         && let Some(v) = w.state().pending_victory()
     {
-        declare_victory(r, w, v, events);
+        declare_victory(w, v, events);
     }
 }
 
 fn declare_victory(
-    r: &c6_rules::CompiledRules,
     w: &mut crate::WorldMut<'_>,
     v: crate::state::Victory,
     events: &mut Vec<GameEvent>,
 ) {
     if w.state().world_era() == c6_rules::Era::Future {
         report_expiring_dedications(w.state(), events);
-        progression::ages::on_victory(r, w);
+        progression::ages::on_victory(w);
     }
     w.set_victory(v);
     events.push(GameEvent::VictoryAchieved {
@@ -73,7 +64,7 @@ impl Simulator {
         self.initial_arrivals();
 
         let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
-        visibility::refresh_all(&self.rules, &mut world);
+        visibility::refresh_all(&mut world);
 
         // Generation records contacts but does not open diplomacy sessions.
         world.close_first_meetings(|_| true);
@@ -83,7 +74,6 @@ impl Simulator {
         let first = self.state.active_player();
         let mut events = Vec::new();
         crate::climate::advance(
-            &self.rules,
             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             &mut events,
         );
@@ -113,16 +103,16 @@ impl Simulator {
         let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
-        let defeated = lifecycle::reconcile_defeats(&self.rules, &mut w);
+        let defeated = lifecycle::reconcile_defeats(&mut w);
         let eliminated = !w.runtime().output.reports.eliminated.is_empty();
         for &player in &w.runtime().output.reports.eliminated {
             events.push(GameEvent::PlayerEliminated { player });
         }
         let treaties = !w.runtime().output.diplomacy.is_empty();
         if eliminated {
-            diplomacy::war::align_minors(&self.rules, &mut w, events);
+            diplomacy::war::align_minors(&mut w, events);
         } else {
-            align_minors(&self.rules, &mut w, events);
+            align_minors(&mut w, events);
         }
         let lost_major = defeated.iter().any(|&pid| {
             w.state()
@@ -132,7 +122,7 @@ impl Simulator {
         });
 
         if !w.state().diplomacy().levies().is_empty() {
-            crate::diplomacy::levy::settle_with_rules(&self.rules, &mut w);
+            crate::diplomacy::levy::settle(&mut w);
         }
 
         // Construction, repair, ownership and suzerainty changes can all
@@ -141,11 +131,11 @@ impl Simulator {
             || w.runtime().output.supply_changed
             || w.runtime().output.roster_changed
         {
-            diplomacy::influence::nalanda(&self.rules, &mut w);
+            diplomacy::influence::nalanda(&mut w);
         }
         // Nalanda can grant a technology and reveal a resource.
         if w.runtime().output.supply_changed || w.runtime().output.roster_changed {
-            economy::reconcile_resource_changes(&self.rules, &mut w);
+            economy::reconcile_resource_changes(&mut w);
         }
 
         if treaties || !w.runtime().output.diplomacy.is_empty() {
@@ -160,7 +150,7 @@ impl Simulator {
             if w.state().pending_capture().is_some() {
                 w.claim_victory(v);
             } else {
-                declare_victory(&self.rules, &mut w, v, events);
+                declare_victory(&mut w, v, events);
             }
         } else if w.state().starting_majors() > 0
             && !w
@@ -210,7 +200,7 @@ impl Simulator {
                 .is_some()
             {
                 let disposition = crate::CaptureDisposition::Keep;
-                lifecycle::ownership::resolve(&self.rules, &mut w, city, disposition);
+                lifecycle::ownership::resolve(&mut w, city, disposition);
                 events.push(GameEvent::CaptureResolved {
                     city,
                     disposition,
@@ -237,7 +227,6 @@ impl Simulator {
         self.finish_unit_orders(actor, events);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
-            &self.rules,
             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             actor,
         );
@@ -254,7 +243,7 @@ impl Simulator {
         }
         self.finish_accessions(actor, events);
         let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
-        economy::stockpile::trim(&self.rules, &mut w, actor);
+        economy::stockpile::trim(&mut w, actor);
         w.clear_contacts(actor);
         if w.state()
             .players()
@@ -298,7 +287,6 @@ impl Simulator {
             }
         }
         crate::world::barbarians::reprisals(
-            &self.rules,
             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
         );
         self.finish_action(events);
@@ -394,7 +382,7 @@ impl Simulator {
                     .fallout(crate::combat::air::position(w.rules(), w.state(), u))
                     > 0
             {
-                crate::combat::weapons::expose(w.rules(), &mut w, uid);
+                crate::combat::weapons::expose(&mut w, uid);
 
                 continue;
             }
@@ -503,10 +491,10 @@ impl Simulator {
         };
 
         if player_kind == PlayerKind::Major {
-            diplomacy::borders::start(w.rules(), &mut w, actor, events);
-            diplomacy::agendas::districts::start(w.rules(), &mut w, actor);
-            diplomacy::agendas::environment::start(w.rules(), &mut w, actor);
-            diplomacy::agendas::strength::start(w.rules(), &mut w, actor);
+            diplomacy::borders::start(&mut w, actor, events);
+            diplomacy::agendas::districts::start(&mut w, actor);
+            diplomacy::agendas::environment::start(&mut w, actor);
+            diplomacy::agendas::strength::start(&mut w, actor);
             diplomacy::opinion::start(&mut w, actor);
         }
         diplomacy::congress::emergency::review(&mut w, actor);
@@ -517,7 +505,7 @@ impl Simulator {
             && !w.state().victory_options().score
         {
             w.set_phase(Phase::Finished);
-            lifecycle::defeats(w.rules(), &mut w, true);
+            lifecycle::defeats(&mut w, true);
             self.finish_action(events);
             events.push(GameEvent::TimeDefeat {
                 turn: self.state.turn(),
@@ -525,7 +513,7 @@ impl Simulator {
             return;
         }
         if let Some(result) = lifecycle::activation_victory(w.rules(), w.state(), actor) {
-            declare_victory(w.rules(), &mut w, result, events);
+            declare_victory(&mut w, result, events);
         }
         // TurnManager freezes every seat, including minors and barbarians.
         {
@@ -534,11 +522,10 @@ impl Simulator {
             w.player_mut(actor).unwrap().save_score(turn, score);
         }
         if player_kind != PlayerKind::Barbarian {
-            diplomacy::levy::settle_with_rules(w.rules(), &mut w);
+            diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor, events);
             let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
             let opening = income::opening_before_faith(
-                w.rules(),
                 ids,
                 &mut w,
                 actor,
@@ -567,13 +554,12 @@ impl Simulator {
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             income::credit_faith(&mut w, actor, faith);
 
-            let extracted =
-                income::activate_components(&self.rules, self.stock_ids, &mut w, actor, events);
+            let extracted = income::activate_components(self.stock_ids, &mut w, actor, events);
             income::report_progress(&mut w, events);
-            crate::combat::history::snapshot(&self.rules, &mut w, actor);
+            crate::combat::history::snapshot(&mut w, actor);
             // Trade activation precedes city production and unit operations.
             // A trader completed or returned this turn misses this refresh.
-            economy::trade::refresh_itineraries(&self.rules, &mut w, actor);
+            economy::trade::refresh_itineraries(&mut w, actor);
             // Stats samples after trade. Opening civic awards already count
             // for Nobel Peace, while city projects enter the next interval.
             if player_kind == PlayerKind::Major
@@ -583,16 +569,16 @@ impl Simulator {
             {
                 w.player_mut(actor).unwrap().record_favor_at_activation();
             }
-            diplomacy::agendas::stats(&self.rules, &mut w, actor);
+            diplomacy::agendas::stats(&mut w, actor);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
-            declare_pending_victory(&self.rules, &mut w, events);
-            progression::space::advance(&self.rules, &mut w, actor, events);
-            declare_pending_victory(&self.rules, &mut w, events);
+            declare_pending_victory(&mut w, events);
+            progression::space::advance(&mut w, actor, events);
+            declare_pending_victory(&mut w, events);
 
-            progression::activate_era(&self.rules, &mut w, actor);
+            progression::activate_era(&mut w, actor);
             // Rebase and capture improvements after era changes, before cities.
-            crate::combat::air::opening(&self.rules, &mut w, actor);
+            crate::combat::air::opening(&mut w, actor);
 
             // 5. Settle production, growth, borders, loyalty and citizen assignments.
             let mut rebellions = Vec::new();
@@ -603,8 +589,7 @@ impl Simulator {
                     cid,
                 );
                 let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
-                let Some(mut step) = economy::settle_opening(&self.rules, &mut world, cid, opening)
-                else {
+                let Some(mut step) = economy::settle_opening(&mut world, cid, opening) else {
                     continue;
                 };
 
@@ -627,18 +612,14 @@ impl Simulator {
                 }
                 let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
                 income::report_progress(&mut world, events);
-                if let Some(target) =
-                    economy::finish_city(&self.rules, &mut world, cid, step.output)
-                {
+                if let Some(target) = economy::finish_city(&mut world, cid, step.output) {
                     rebellions.push((cid, target));
                 }
             }
             // Finish every city's pressure calculation before moving any borders.
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
             for (cid, target) in rebellions {
-                if let Some(new_owner) =
-                    lifecycle::ownership::rebel(&self.rules, &mut w, cid, target)
-                {
+                if let Some(new_owner) = lifecycle::ownership::rebel(&mut w, cid, target) {
                     events.push(GameEvent::CityRebelled {
                         city: cid,
                         previous_owner: actor,
@@ -648,13 +629,9 @@ impl Simulator {
             }
             // XP2 dispatches plants after production and ownership transfers.
             let mut shortages = Vec::new();
-            economy::power::dispatch_with_notices(
-                &self.rules,
-                &mut w,
-                actor,
-                Some(extracted),
-                |event| shortages.push(event),
-            );
+            economy::power::dispatch_with_notices(&mut w, actor, Some(extracted), |event| {
+                shortages.push(event)
+            });
             // Plant payments precede the end-of-dispatch shortage scan.
             income::report_progress(&mut w, events);
             events.extend(shortages);
@@ -663,11 +640,10 @@ impl Simulator {
                 w.state().players().get(actor).unwrap(),
                 events,
             );
-            economy::trade::check_capacity_notification(&self.rules, &mut w, actor, events);
+            economy::trade::check_capacity_notification(&mut w, actor, events);
             self.runtime.scratch.opening = cities;
         } else {
             crate::world::barbarians::activate_research(
-                &self.rules,
                 &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                 actor,
             );
@@ -688,9 +664,9 @@ impl Simulator {
         // Free Cities' priority-four controller recruits after RestoreMovement.
         // Only defenders present at the start receive healing eligibility.
         if player_kind == PlayerKind::FreeCities {
-            lifecycle::free_cities::activate(&self.rules, &mut w, actor);
+            lifecycle::free_cities::activate(&mut w, actor);
         } else if player_kind == PlayerKind::Barbarian {
-            crate::world::barbarians::activate(&self.rules, self.stock_ids, &mut w, actor, events);
+            crate::world::barbarians::activate(self.stock_ids, &mut w, actor, events);
         }
 
         let human = w
@@ -731,7 +707,6 @@ impl Simulator {
         lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
         self.finish_action(events);
         crate::combat::history::survey(
-            &self.rules,
             &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
             actor,
         );

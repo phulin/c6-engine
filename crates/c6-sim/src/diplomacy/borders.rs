@@ -38,12 +38,8 @@ fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) ->
     false
 }
 
-pub(crate) fn start(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    other: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId, events: &mut Vec<GameEvent>) {
+    let r = w.rules();
     for index in 0..w.state().players().slot_count() {
         let owner = PlayerId::from_index(index);
         let s = w.state();

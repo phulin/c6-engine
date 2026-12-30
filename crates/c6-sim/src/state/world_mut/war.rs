@@ -45,7 +45,7 @@ impl WorldMut<'_> {
             return;
         }
         if self.runtime.is_live() {
-            crate::visibility::units::share(self.rules, self, donor, viewer, added, false);
+            crate::visibility::units::share(self, donor, viewer, added, false);
         }
     }
 

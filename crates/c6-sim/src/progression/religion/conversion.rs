@@ -40,16 +40,9 @@ pub fn targets(
         .collect()
 }
 
-pub(crate) fn apply(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    unit: UnitId,
-    targets: Vec<UnitId>,
-) {
+pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, targets: Vec<UnitId>) {
     for id in targets {
         crate::movement::ownership::change(
-            r,
             w,
             id,
             actor,

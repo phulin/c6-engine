@@ -260,8 +260,8 @@ mod tests {
         let settler = {
             let mut w = s.world_with_rules(r, &mut rt);
             let actor = PlayerId::new(0);
-            let u = spawn_unit(r, &mut w, actor, ids.settler, p(30), None);
-            crate::lifecycle::apply_found_city(r, ids, &mut w, actor, u, p(30), String::new())
+            let u = spawn_unit(&mut w, actor, ids.settler, p(30), None);
+            crate::lifecycle::apply_found_city(ids, &mut w, actor, u, p(30), String::new())
         };
 
         rt.live_map(r, &s).verify(r, &s).unwrap();

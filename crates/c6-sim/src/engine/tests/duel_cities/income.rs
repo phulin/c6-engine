@@ -21,9 +21,9 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let second = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, plot, String::new());
+    let second = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
     for city in [first, second] {
         w.edit_city(city, |c| {
             c.worked_plots.clear();
@@ -56,13 +56,12 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
 
 #[test]
 fn a_single_tick_below_minus_nine_reaches_the_next_disband_line() {
-    let (r, _) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for (initial, penalty) in [(TICK, 1), (0, 2)] {
         w.player_mut(CHINA).unwrap().set_gold_precise(initial);
-        economy::treasury::settle_precise(r, &mut w, CHINA, -900 * CENT - TICK, 0, &mut Vec::new());
+        economy::treasury::settle_precise(&mut w, CHINA, -900 * CENT - TICK, 0, &mut Vec::new());
         let p = w.state().players().get(CHINA).unwrap();
         assert_eq!(p.bankruptcy_amenities, penalty);
         assert_eq!(p.gold_precise(), 0);

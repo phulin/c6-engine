@@ -14,8 +14,7 @@ use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
 fn check(sim: &Simulator) {
     let mut state = sim.snapshot();
     visibility::refresh_all(
-        sim.rules(),
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
     );
     for observer in [ROME, QIN, AYUTTHAYA, ZANZIBAR] {
         let live = view(sim, observer).player();
@@ -305,7 +304,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     w.add_city_building(city, ids.library);
     w.player_mut(QIN).unwrap().set_gold(300_000);
     w.add_envoys(QIN, ZANZIBAR, 1);
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     assert!(w.state().diplomacy().has_met(ROME, ZANZIBAR));
     w.add_envoys(ROME, ZANZIBAR, 2);
     w.player_mut(ROME).unwrap().set_envoys_available(1);

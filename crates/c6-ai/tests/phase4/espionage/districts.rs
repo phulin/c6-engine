@@ -31,7 +31,6 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
         .unwrap()
         .kind;
     economy::complete_item(
-        rules,
         &mut w,
         city,
         ProductionItem::District {
@@ -136,7 +135,6 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
     let mut w = state.world_mut(&mut context);
     w.claim_plot_for_city(city, plot(18));
     economy::complete_item(
-        sim.rules(),
         &mut w,
         city,
         ProductionItem::District {
@@ -166,7 +164,6 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     economy::complete_item(
-        rules,
         &mut w,
         city,
         ProductionItem::District {
@@ -223,7 +220,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
 }
 
 fn siphon_mission() -> (Simulator, CityId) {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -232,7 +229,6 @@ fn siphon_mission() -> (Simulator, CityId) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     economy::complete_item(
-        rules,
         &mut w,
         city,
         ProductionItem::District {

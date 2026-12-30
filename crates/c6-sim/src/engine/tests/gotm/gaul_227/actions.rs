@@ -50,13 +50,13 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
             i.chiefdom,
         ));
     }
-    progression::grant_technology(r, &mut w, A, i.mining);
+    progression::grant_technology(&mut w, A, i.mining);
     assert!(w.state().intelligence().occurrences().is_empty());
     contact(&mut w, 3);
-    progression::grant_civic(r, &mut w, A, i.c_political_philosophy);
-    progression::activate_era(r, &mut w, A);
-    progression::activate_era(r, &mut w, A);
-    progression::grant_technology(r, &mut w, A, i.writing);
+    progression::grant_civic(&mut w, A, i.c_political_philosophy);
+    progression::activate_era(&mut w, A);
+    progression::activate_era(&mut w, A);
+    progression::grant_technology(&mut w, A, i.writing);
     let intel = w.state().intelligence();
     assert!(matches!(
         intel.occurrences(),
@@ -103,15 +103,7 @@ fn gotm_227_private_occurrences() {
         let foreign = continent != &pair["growth"]["3427"]["continent"];
         assert_eq!(foreign, n == 4);
         w.set_continent(PlotId::new(site), 1 + u8::from(foreign));
-        crate::lifecycle::apply_found_city(
-            r,
-            i,
-            w,
-            A,
-            UnitId::NONE,
-            PlotId::new(site),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(i, w, A, UnitId::NONE, PlotId::new(site), String::new())
     };
     found(&mut w, 0);
     // A supplied contact starts recording without granting secret access.
@@ -134,9 +126,9 @@ fn gotm_227_private_occurrences() {
     }
     w.set_met(A, PlayerId::new(17));
     w.set_turn(9);
-    crate::diplomacy::give_free_envoy(r, &mut w, A, PlayerId::new(17));
+    crate::diplomacy::give_free_envoy(&mut w, A, PlayerId::new(17));
     w.set_turn(13);
-    progression::grant_technology(r, &mut w, A, i.mining);
+    progression::grant_technology(&mut w, A, i.mining);
     w.set_turn(27);
     progression::religion::apply_found_pantheon(&mut w, A, i.belief_religious_settlements);
     let got: Vec<_> = w
@@ -253,7 +245,7 @@ fn gotm_227_private_occurrences() {
         }
         if p.era != era {
             let old = p.era;
-            progression::activate_era(r, &mut w, A);
+            progression::activate_era(&mut w, A);
             assert_eq!(
                 w.state().intelligence().occurrences(),
                 [Occurrence::EraChanged {
@@ -385,7 +377,6 @@ fn gotm_227_camp_and_resort_same_site() {
         let city = &pair["cities"][index];
         w.set_turn(num(&city["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             A,
@@ -408,9 +399,9 @@ fn gotm_227_camp_and_resort_same_site() {
     w.set_turn(num(&camp["turn"]));
     assert_eq!(camp["turn"], pair["camp_clears"][0][0]);
     w.place_camp(plot, 34);
-    let unit = crate::world::spawn_unit(r, &mut w, A, i.slinger, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, A, i.slinger, plot, None);
     let (gold, score) = player(w.state());
-    assert!(crate::world::barbarians::enter_camp(r, &mut w, plot, unit));
+    assert!(crate::world::barbarians::enter_camp(&mut w, plot, unit));
     assert_eq!(
         player(w.state()),
         (gold + 3000, score + num(&camp["score"]))
@@ -444,7 +435,7 @@ fn gotm_227_camp_and_resort_same_site() {
             .kind,
     );
     let (_, score) = player(w.state());
-    progression::constructed_improvement(r, &mut w, plot);
+    progression::constructed_improvement(&mut w, plot);
     assert_eq!(player(w.state()).1 - score, num(&resort["score"]));
     let intel = w.state().intelligence();
     let site = intel

@@ -44,7 +44,7 @@ fn edit(sim: &Simulator, elapsed: u32, update: impl FnOnce(&mut WorldMut<'_>)) -
     let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + elapsed);
     update(&mut w);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 

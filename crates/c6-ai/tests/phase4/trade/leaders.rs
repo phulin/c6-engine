@@ -241,7 +241,7 @@ fn acquiring_a_foreign_city_marks_the_continent_without_granting_settlement_rewa
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]

@@ -232,18 +232,16 @@ pub(crate) fn research(w: &mut WorldMut<'_>, actor: PlayerId, era: c6_rules::Era
     }
 }
 pub(crate) fn promoted(
-    r: &c6_rules::CompiledRules,
     w: &mut WorldMut<'_>,
     unit: c6_core::UnitId,
     promotion: c6_core::PromotionKind,
 ) {
     let u = w.state().units().get(unit).unwrap();
     let (owner, kind, rank) = (u.owner, u.kind, u.level);
-    promotion_earned(r, w, owner, kind, rank, promotion);
+    promotion_earned(w, owner, kind, rank, promotion);
 }
 
 pub(crate) fn promotion_earned(
-    r: &c6_rules::CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     unit: c6_core::UnitKind,
@@ -255,7 +253,7 @@ pub(crate) fn promotion_earned(
     if rank < 2 {
         return;
     }
-    let kind = match r.unit(unit).domain {
+    let kind = match w.rules().unit(unit).domain {
         c6_rules::Domain::Land => Gossip::LandPromotion(unit, promotion),
         c6_rules::Domain::Sea => Gossip::NavalPromotion(unit, promotion),
         c6_rules::Domain::Air => return,

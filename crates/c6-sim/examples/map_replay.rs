@@ -116,8 +116,7 @@ fn main() {
         generate_with_options(&rules, ids, cfg, &input.leaders, minors, options).unwrap();
     // Map generation places the units. Match initialization then publishes sight.
     c6_sim::visibility::refresh_all(
-        &rules,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(&rules, &mut c6_sim::SimRuntime::setup()),
     );
     let b = state.board();
     let plots: Vec<_> = (0..b.plot_count())

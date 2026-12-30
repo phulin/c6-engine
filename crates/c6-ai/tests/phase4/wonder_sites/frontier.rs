@@ -240,7 +240,7 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
         let before = appeal(w.state());
         build(w, city, site(k, 3));
         assert_eq!(appeal(w.state()), before.map(|a| a + 1));
-        economy::power::settle(r, w, A);
+        economy::power::settle(w, A);
         let host = w.state().cities().get(city).unwrap();
         assert!(host.power_demand > 2);
         assert_eq!(host.power_supplied, host.power_demand.min(6));

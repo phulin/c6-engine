@@ -9,7 +9,7 @@ use crate::{
     lifecycle::{self, ownership},
 };
 use c6_core::{CityId, EntityId, PlayerId};
-use c6_rules::{CompiledRules, Era};
+use c6_rules::Era;
 
 fn share(s: &GameState, holder: PlayerId, causer: PlayerId) -> i32 {
     let d = s.diplomacy();
@@ -70,13 +70,8 @@ fn base_charge(s: &GameState, c: &City, cause: WarCause, raze: bool) -> i32 {
 
 /// The game applies a different percentage to a last-city conquest. The
 /// ordinary capture award is halved before rounding down the size discount.
-pub(crate) fn capture(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    previous: PlayerId,
-    raze: bool,
-) {
+pub(crate) fn capture(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId, raze: bool) {
+    let rules = w.rules();
     let city_owner = w.state().cities().get(id).unwrap().owner;
     let turn = w.state().turn();
     let old = w.state().players().get(previous).unwrap();
@@ -219,7 +214,7 @@ pub(crate) fn cede(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
+pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let c = w.state().cities().get(city).unwrap();
     let recipient = c.owner;
     let minor = w.state().players().get(recipient).unwrap().kind == PlayerKind::CityState;
@@ -244,7 +239,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
         if restore_envoys && w.state().diplomacy().get(observer, recipient).envoys_sent != 0 {
             let before = super::influence::Influence::before(w.state(), recipient, observer);
             w.debit_envoys(observer, recipient, u16::MAX);
-            before.resolve(rules, w, observer);
+            before.resolve(w, observer);
         }
         if observer != actor && w.state().diplomacy().has_met(observer, actor) {
             let name = w.state().cities().get(city).unwrap().name.clone();
@@ -258,8 +253,8 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
             Era::Renaissance | Era::Industrial => 6,
             Era::Modern | Era::Atomic | Era::Information | Era::Future => 9,
         };
-        super::influence::grant(rules, w, actor, recipient, count);
-        super::war::peace_on_liberation(rules, w, recipient, actor);
+        super::influence::grant(w, actor, recipient, count);
+        super::war::peace_on_liberation(w, recipient, actor);
     }
 }
 
@@ -326,7 +321,6 @@ pub(super) fn validate_terms(
 }
 
 pub(super) fn settle(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -339,20 +333,14 @@ pub(super) fn settle(
         match term.settlement {
             CitySettlement::Cede => cede(w, id),
             CitySettlement::Return => {
-                exchange(rules, w, id, term.occupier, former_owner);
+                exchange(w, id, term.occupier, former_owner);
             }
         }
         events.push(GameEvent::CitySettled { term, former_owner });
     }
 }
 
-pub(super) fn exchange(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: c6_core::CityId,
-    from: PlayerId,
-    to: PlayerId,
-) {
+pub(super) fn exchange(w: &mut WorldMut<'_>, id: c6_core::CityId, from: PlayerId, to: PlayerId) {
     let city = w.state().cities().get(id).unwrap();
     // A transfer by the founder who also held the city before any
     // occupation needs no decision. Otherwise the recipient may choose
@@ -361,14 +349,14 @@ pub(super) fn exchange(
         city.original_owner != from || city.owner_before_occupation.unwrap_or(from) != from;
     let ledger = city.occupation_grievances.clone();
     let loyalty = city.loyalty_q8();
-    ownership::transfer(rules, w, id, to, 100);
+    ownership::transfer(w, id, to, 100);
     w.edit_city(id, |c| {
         c.set_loyalty_q8(loyalty);
         c.owner_before_occupation = Some(to);
         c.identity.gifted_from = decision.then_some(from);
     });
-    super::loyalty::refresh_trend(rules, w, id);
-    crate::movement::borders::transferred(rules, w, id, false);
+    super::loyalty::refresh_trend(w, id);
+    crate::movement::borders::transferred(w, id, false);
     for (observer, amount) in ledger {
         if w.state().players().get(observer).is_some_and(|p| p.alive)
             && w.state().diplomacy().has_met(observer, from)

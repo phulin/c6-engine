@@ -25,7 +25,6 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -34,7 +33,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         },
     );
     for kind in [i.shrine, i.temple] {
-        economy::create_building(r, &mut w, city, kind);
+        economy::create_building(&mut w, city, kind);
     }
     let roman = w.insert_religion(Religion {
         id: ReligionId::NONE,
@@ -54,7 +53,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
     w.player_mut(CHINA)
         .unwrap()
         .set_pantheon(Some(i.belief_religious_settlements));
-    let prophet = spawn_unit(r, &mut w, CHINA, i.great_prophet, ring[0], None);
+    let prophet = spawn_unit(&mut w, CHINA, i.great_prophet, ring[0], None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -103,7 +102,7 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
         let mut context = crate::SimRuntime::setup();
         let mut w = branch.world_mut(&mut context);
         let old = w.state().cities().get(home).unwrap().pressure_q8(qin);
-        religion::settle_pressure(r, &mut w, CHINA);
+        religion::settle_pressure(&mut w, CHINA);
         assert_eq!(
             w.state().cities().get(home).unwrap().pressure_q8(qin),
             old + base * 256
@@ -185,10 +184,10 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
         c.add_religion_pressure(roman, 100);
         c.initiate_majority();
     });
-    benefits::nearby_pressure(r, &mut w, center, Some(qin), Some((roman, CHINA)), 250);
+    benefits::nearby_pressure(&mut w, center, Some(qin), Some((roman, CHINA)), 250);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.pressure_q8(roman), c.pressure_q8(qin)), (100 * 256, 0));
-    let missionary = spawn_unit(r, &mut w, CHINA, i.missionary, ring[3], None);
+    let missionary = spawn_unit(&mut w, CHINA, i.missionary, ring[3], None);
     w.edit_unit(missionary, |u| u.religion = Some(qin));
     w.set_active_player(CHINA);
     let mut sim = ready(s);
@@ -218,7 +217,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
         .skip(1)
         .find(|&p| w.state().board().is_passable_land(p))
         .unwrap();
-    let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, from, None);
+    let apostle = spawn_unit(&mut w, CHINA, i.apostle, from, None);
     w.edit_unit(apostle, |u| u.religion = Some(qin));
     let mut sim = ready(s);
     assert_eq!(
@@ -306,7 +305,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let mut s = sim.snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let defender = spawn_unit(r, &mut w, ROME, i.missionary, ring[0], None);
+        let defender = spawn_unit(&mut w, ROME, i.missionary, ring[0], None);
         w.edit_unit(defender, |u| {
             u.religion = Some(qin);
             u.eligible_to_heal = true;
@@ -317,7 +316,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
             .copied()
             .find(|&plot| w.state().board().geometry().distance(plot, ring[0]) == 1)
             .unwrap();
-        let attacker = spawn_unit(r, &mut w, CHINA, i.apostle, approach, None);
+        let attacker = spawn_unit(&mut w, CHINA, i.apostle, approach, None);
         w.edit_unit(attacker, |u| {
             u.religion = Some(roman);
             u.attacks_remaining = 1;
@@ -368,7 +367,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     let plot = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    benefits::change(r, &mut w, city, |c| c.remove_pressure_q8(qin, i32::MAX));
+    benefits::change(&mut w, city, |c| c.remove_pressure_q8(qin, i32::MAX));
     assert!(
         w.state()
             .congress()
@@ -388,7 +387,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     assert!(sim.state().congress().last_holy_majorities.is_empty());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    let settler = spawn_unit(r, &mut w, ROME, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, ROME, i.settler, plot, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -437,7 +436,7 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let warrior = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
+    let warrior = spawn_unit(&mut w, ROME, i.warrior, from, None);
     let mut sim = ready(s);
     replay(&mut sim, attack(warrior, plot));
     if sim.state().pending_capture().is_some() {

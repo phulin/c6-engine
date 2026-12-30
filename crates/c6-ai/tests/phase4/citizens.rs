@@ -18,11 +18,10 @@ fn job(sim: &Simulator, city: CityId, plot: PlotId) -> Option<ManagedPlot> {
         .find(|job| job.plot == plot)
 }
 fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let city = found(w, A, 3);
     found(w, B, 18);
     economy::complete_item(
-        r,
         w,
         city,
         ProductionItem::District {
@@ -40,7 +39,7 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
     {
         w.add_city_building(city, building);
     }
-    economy::reassign_citizens(r, w, city);
+    economy::reassign_citizens(w, city);
     city
 }
 
@@ -156,19 +155,19 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
     let mut w = state.world_mut(&mut context);
     let district = w.state().board().district(plot(4)).unwrap();
     w.pillage_building(city, ids.research_lab);
-    economy::settle_city_activation(r, &mut w, city);
+    economy::settle_city_activation(&mut w, city);
     let jobs = economy::citizens::managed_plots(r, w.state(), A, city).unwrap();
     let lab = jobs.iter().find(|j| j.plot == plot(4)).unwrap();
     assert_eq!((lab.capacity, lab.locked, lab.workers), (2, 2, 2));
     assert_eq!(lab.yields.science, 300);
     w.edit_city(city, |c| c.population = 1);
-    economy::reassign_citizens(r, &mut w, city);
+    economy::reassign_citizens(&mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().locked_plots,
         [plot(4)]
     );
     w.edit_district(district, |d| d.pillaged = true);
-    economy::reassign_citizens(r, &mut w, city);
+    economy::reassign_citizens(&mut w, city);
     assert!(
         w.state()
             .cities()
@@ -181,9 +180,8 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
         economy::citizens::next_lock(r, w.state(), A, city, plot(4)),
         None
     );
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairDistrict(district));
+    economy::complete_item(&mut w, city, ProductionItem::RepairDistrict(district));
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::RepairBuilding(ids.research_lab),
@@ -239,7 +237,7 @@ fn independent_yield_masks_and_city_ring_order_control_assignments() {
 
 #[test]
 fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -255,7 +253,7 @@ fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() 
     w.set_terrain(plot(2), Terrain::Grassland, true);
     w.set_feature(plot(2), Feature::Woods);
     w.set_improvement(plot(2), ids.lumber_mill);
-    economy::settle_city_activation(r, &mut w, city);
+    economy::settle_city_activation(&mut w, city);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, 1);
     assert_eq!(c.worked_plots, [plot(2)]);
@@ -281,7 +279,6 @@ fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
         let city = found(w, A, 3);
         found(w, B, 18);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -413,7 +410,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
 
 #[test]
 fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sites() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let p = plot(5);
     for (distance, adjacent, occupied, district, valid) in [
         (3, true, false, false, true),
@@ -433,7 +430,6 @@ fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sit
             w.edit_city(a, |c| c.occupied = occupied);
             if district {
                 economy::complete_item(
-                    r,
                     w,
                     a,
                     ProductionItem::District {

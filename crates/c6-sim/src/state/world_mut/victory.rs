@@ -18,7 +18,7 @@ impl WorldMut<'_> {
         }
         self.player_mut(id).unwrap().set_alive(false);
         if self.runtime.is_live() {
-            crate::visibility::refresh_all(self.rules, self);
+            crate::visibility::refresh_all(self);
         }
         self.close_diplomatic_sessions(id);
         let mut teams = self
@@ -44,7 +44,7 @@ impl WorldMut<'_> {
 
         self.player_mut(id).unwrap().set_alive(true);
         if self.runtime.is_live() {
-            crate::visibility::refresh_all(self.rules, self);
+            crate::visibility::refresh_all(self);
         }
     }
 

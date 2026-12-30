@@ -29,7 +29,7 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     let food = (c.food_stored, c.food_fraction);
     let q = c.queue[0];
     assert_eq!((q.progress, q.fraction, q.cost), (7166, 26, 13100));
-    let builder = crate::world::spawn_unit(r, w, actor, i.builder, plot, None);
+    let builder = crate::world::spawn_unit(w, actor, i.builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -40,10 +40,7 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     .unwrap();
     assert_eq!(plan.city, city);
     assert_eq!((plan.yields.food, plan.yields.production), (0, 5200));
-    assert_eq!(
-        economy::actions::apply_builder_action(r, w, actor, plan),
-        None
-    );
+    assert_eq!(economy::actions::apply_builder_action(w, actor, plan), None);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(food, (c.food_stored, c.food_fraction));
     assert_eq!(c.queue[0].progress, 12366);
@@ -59,7 +56,7 @@ pub(super) fn camp(w: &mut WorldMut<'_>, city: CityId) {
         economy::can_build_improvement(r, w.state(), actor, id, i.camp),
         Ok(plot)
     );
-    economy::apply_build_improvement(r, i, w, id, plot, i.camp);
+    economy::apply_build_improvement(i, w, id, plot, i.camp);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.production_overflow, c.overflow_fraction), (66, 26));
     order(w, city, ProductionItem::Building(i.library));
@@ -73,7 +70,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
         w.set_turn(turn);
         if turn == 88 {
             w.set_world_era(c6_rules::Era::Medieval);
-            crate::progression::activate_era(r, w, actor);
+            crate::progression::activate_era(w, actor);
         }
         let t = turn.to_string();
         let c = w.state().cities().get(city).unwrap();
@@ -102,7 +99,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
         if turn == 94 {
             break;
         }
-        let done = economy::settle_city_activation(r, w, city);
+        let done = economy::settle_city_activation(w, city);
         assert_eq!(
             done,
             (turn == 93).then_some(ProductionItem::Building(i.library)),
@@ -121,7 +118,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
                 economy::citizens::next_lock(r, w.state(), actor, city, plot),
                 Some(1)
             );
-            economy::citizens::lock(r, w, city, plot, 1);
+            economy::citizens::lock(w, city, plot, 1);
         }
         if turn == 90 {
             // Supply two more luxuries to test Ecstatic yields through growth.
@@ -129,7 +126,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
                 .unwrap()
                 .free_luxuries_mut()
                 .extend([(i.wine, 1), (i.diamonds, 1)]);
-            economy::reconcile_luxury_amenities(r, w);
+            economy::reconcile_luxury_amenities(w);
         }
     }
 }

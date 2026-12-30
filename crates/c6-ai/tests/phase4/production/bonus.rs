@@ -258,7 +258,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
             .insert_tech(r.improvement(rig).prereq_tech.unwrap());
         assert_eq!(can(w, rig), Ok(q));
         w.set_improvement(q, rig);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(
             w.state()
                 .players()
@@ -268,7 +268,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
             3
         );
         w.set_improvement_pillaged(q, true);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(
             w.state()
                 .players()

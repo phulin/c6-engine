@@ -56,11 +56,10 @@ pub(super) fn run(s: &mut GameState, n: usize) {
     let (r, ids) = stock_rules();
     let mut runtime = SimRuntime::rebuild(s);
     for _ in 0..n {
-        super::share_research(r, &mut s.world_mut(&mut runtime), BARB);
+        super::share_research(&mut s.world_with_rules(r, &mut runtime), BARB);
         activate(
-            r,
             ids,
-            &mut s.world_mut(&mut runtime),
+            &mut s.world_with_rules(r, &mut runtime),
             BARB,
             &mut Vec::new(),
         );
@@ -70,7 +69,7 @@ pub(super) fn run(s: &mut GameState, n: usize) {
 
 #[test]
 fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = setup();
     run(&mut s, 1);
     let guard = s.tribes()[0].defender;
@@ -80,7 +79,7 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
     let mut w = s.world_mut(&mut log);
     let major = PlayerId::new(1);
     w.set_active_player(major);
-    crate::lifecycle::create_city(r, ids, &mut w, major, None, PlotId::new(106), "Rome".into());
+    crate::lifecycle::create_city(ids, &mut w, major, None, PlotId::new(106), "Rome".into());
     assert_eq!(s.board().owner(CAMP), Some(major));
     assert!(!s.board().has_camp(CAMP));
     assert_eq!(s.tribes().len(), 2);
@@ -100,7 +99,7 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
     let (rules, _) = stock_rules();
     let mut s = setup();
     let mut log = crate::SimRuntime::live(&s, rules);
-    crate::visibility::refresh_all(rules, &mut s.world_with_rules(rules, &mut log));
+    crate::visibility::refresh_all(&mut s.world_with_rules(rules, &mut log));
     assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
     assert_eq!(s.board().owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -236,7 +235,7 @@ fn scout_loss_requires_five_nonmilitary_activations() {
     let t = s.tribes()[0].clone();
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    combat_loss(stock_rules().0, &mut w, UnitId::NONE, t.scout);
+    combat_loss(&mut w, UnitId::NONE, t.scout);
     w.remove_unit(t.scout);
     assert_eq!(w.state().tribes()[0].boldness, 19);
     run(&mut s, 5);
@@ -329,18 +328,17 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
             obs.discovered.insert(p.index());
             obs.visible.insert(p.index());
         });
-        let unit =
-            super::super::spawn_unit(r, &mut w, BARB, ids.warrior, PlotId::new(107), Some(ID));
-        let captive = super::super::spawn_unit(r, &mut w, major, ids.builder, p, None);
+        let unit = super::super::spawn_unit(&mut w, BARB, ids.warrior, PlotId::new(107), Some(ID));
+        let captive = super::super::spawn_unit(&mut w, major, ids.builder, p, None);
         let rt = SimRuntime::rebuild(&s);
         if melee {
             let plan =
                 combat::prepare_unit_attack(r, &s, &rt, BARB, unit, c6_rules::AttackMode::Melee, p)
                     .unwrap();
-            combat::apply_unit_attack(r, &mut s.world_mut(&mut log), plan);
+            combat::apply_unit_attack(&mut s.world_with_rules(r, &mut log), plan);
         } else {
             let plan = movement::prepare_step(r, &s, &rt, BARB, unit, p).unwrap();
-            movement::apply_step(r, &mut s.world_mut(&mut log), plan);
+            movement::apply_step(&mut s.world_with_rules(r, &mut log), plan);
         }
         assert!(s.units().get(captive).is_none());
         let captive = *s.players().get(BARB).unwrap().units.last().unwrap();
@@ -480,7 +478,7 @@ fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
 #[test]
 fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prince() {
     use c6_rules::Difficulty::*;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = setup();
     run(&mut s, 1);
     let owner = PlayerId::new(1);
@@ -490,8 +488,8 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
         .unwrap()
         .set_computer_difficulty(Some(Emperor));
     let target = PlotId::new(153);
-    let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, target, None);
-    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, target, "City".into());
+    let settler = crate::world::spawn_unit(&mut w, owner, ids.settler, target, None);
+    crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, target, "City".into());
     let mut sightings = super::raids::Sightings::default();
     sightings.observe(w.state(), ID, target, owner);
     sightings.apply(&mut w, ID);
@@ -503,7 +501,7 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
 #[test]
 fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     use c6_rules::Difficulty::*;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = setup();
     run(&mut s, 1);
     let owner = PlayerId::new(1);
@@ -513,9 +511,8 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
         .unwrap()
         .set_computer_difficulty(Some(Deity));
     let plot = PlotId::new(153);
-    let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, plot, None);
-    let city =
-        crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, plot, "City".into());
+    let settler = crate::world::spawn_unit(&mut w, owner, ids.settler, plot, None);
+    let city = crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, plot, "City".into());
     w.edit_tribe(ID, |t| {
         t.report = Some(crate::state::ScoutReport {
             city,
@@ -545,14 +542,14 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
 
 #[test]
 fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = setup();
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let major = PlayerId::new(1);
     let scout_plot = PlotId::new(126);
     for kind in [ids.trader, ids.spy, ids.missionary] {
-        crate::world::spawn_unit(r, &mut w, major, kind, CAMP, None);
+        crate::world::spawn_unit(&mut w, major, kind, CAMP, None);
     }
     w.complete_wonder(
         c6_core::WonderKind::new(0),
@@ -566,11 +563,11 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
 
     let mut s = setup();
     let mut w = s.world_mut(&mut log);
-    let fighter = crate::world::spawn_unit(r, &mut w, major, ids.fighter, CAMP, None);
+    let fighter = crate::world::spawn_unit(&mut w, major, ids.fighter, CAMP, None);
     w.base_aircraft(fighter, crate::state::air::Base::Airstrip(CAMP));
     w.patrol(fighter, Some(scout_plot));
     let other = PlotId::new(104);
-    crate::world::spawn_unit(r, &mut w, major, ids.builder, other, None);
+    crate::world::spawn_unit(&mut w, major, ids.builder, other, None);
     run(&mut s, 1);
     let tribe = &s.tribes()[0];
     assert_eq!(s.units().get(tribe.defender).unwrap().plot, CAMP);
@@ -676,8 +673,8 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     }
     log.clear_reports();
     let mut events = vec![];
-    super::share_research(r, &mut s.world_mut(&mut log), BARB);
-    activate(r, ids, &mut s.world_mut(&mut log), BARB, &mut events);
+    super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
+    activate(ids, &mut s.world_with_rules(r, &mut log), BARB, &mut events);
     log.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
@@ -711,7 +708,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     w.remove_camp(plot);
     let mut mask = c6_core::BitMask64::default();
     mask.insert(major.index());
-    crate::visibility::refresh_memory(r, &mut w, mask, &[plot]);
+    crate::visibility::refresh_memory(&mut w, mask, &[plot]);
     assert_eq!(
         w.state().players().get(major).unwrap().remembered[plot.index()],
         notified
@@ -719,7 +716,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     w.update_player_sight(major, |p, _, _| {
         p.visible.insert(plot.index());
     });
-    crate::visibility::refresh_memory(r, &mut w, mask, &[plot]);
+    crate::visibility::refresh_memory(&mut w, mask, &[plot]);
     let current = w.state().players().get(major).unwrap().remembered[plot.index()];
     assert!(!current.has_camp());
     assert_eq!(current.terrain, Terrain::Grassland);
@@ -848,7 +845,7 @@ fn skipped_controller_does_not_start_the_spawn_change_or_recruitment_limiter() {
 
 #[test]
 fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for busy in [false, true] {
         let mut s = setup();
         run(&mut s, 1);
@@ -856,9 +853,9 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
         let mut w = s.world_mut(&mut log);
         let owner = PlayerId::new(1);
         let plot = PlotId::new(153);
-        let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, plot, None);
+        let settler = crate::world::spawn_unit(&mut w, owner, ids.settler, plot, None);
         let city =
-            crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, plot, "City".into());
+            crate::lifecycle::apply_found_city(ids, &mut w, owner, settler, plot, "City".into());
         let turn = w.state().turn();
         w.edit_tribe(ID, |t| {
             t.boldness = 20;

@@ -73,7 +73,7 @@ fn gotm_226_maat_and_environmentalist() {
             w.state().diplomacy().requirements(id, m).feature_removals,
             29
         );
-        start(r, w, id);
+        start(w, id);
         assert_eq!(w.state().diplomacy().opinion(id, m, k).value, value);
     }
 }
@@ -89,7 +89,7 @@ fn maat_excludes_random_land_agendas_from_both_pools() {
 
 #[test]
 fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -122,14 +122,14 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
         [(a, Environment), (b, Exploitation)].map(|(id, k)| s.diplomacy().opinion(id, m, k).value)
     };
     w.set_turn(30);
-    start(r, &mut w, b);
+    start(&mut w, b);
     assert_eq!(scores(w.state()), [0, 0]);
     w.set_turn(31);
-    start(r, &mut w, b);
+    start(&mut w, b);
     w.player_mut(a)
         .unwrap()
         .set_pending_civic_agenda(Some(Environmentalist));
-    crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, a, i.c_nationalism);
     assert_eq!(scores(w.state()), [-6, 10]);
     for _ in 0..10 {
         w.plant_forest(p);
@@ -146,13 +146,13 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     });
     assert_eq!(scores(w.state()), [-6, 10]);
     w.set_turn(32);
-    start(r, &mut w, a);
+    start(&mut w, a);
     assert_eq!(scores(w.state()), [6, 10]);
-    start(r, &mut w, b);
+    start(&mut w, b);
     assert_eq!(scores(w.state()), [6, 0]);
-    crate::climate::consume(r, &mut w, m, i.coal, 10, crate::climate::Usage::Power);
+    crate::climate::consume(&mut w, m, i.coal, 10, crate::climate::Usage::Power);
     assert_eq!(scores(w.state()), [6, 0]);
     w.set_turn(33);
-    start(r, &mut w, a);
+    start(&mut w, a);
     assert_eq!(scores(w.state()), [-6, 0]);
 }

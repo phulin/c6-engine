@@ -102,11 +102,11 @@ pub fn current_unit_cost(
 /// order. Only the quote changes. Progress is shared by ranks and can
 /// include a signed carry from the predecessor.
 pub(crate) fn refresh_city_unit_prices(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
     affected: impl Fn(UnitKind) -> bool,
 ) {
+    let r = w.rules();
     let Some(city) = w.state().cities().get(id) else {
         return;
     };
@@ -136,7 +136,6 @@ pub(crate) fn refresh_city_unit_prices(
 }
 
 pub(super) fn refresh_unit_prices(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     affected: impl Fn(UnitKind) -> bool,
@@ -145,13 +144,16 @@ pub(super) fn refresh_unit_prices(
         return;
     };
     for id in player.cities.clone() {
-        refresh_city_unit_prices(r, w, id, &affected);
+        refresh_city_unit_prices(w, id, &affected);
     }
 }
 
 /// SetTech and SetCivic recompute unit costs before the next production credit.
-pub(crate) fn refresh_research_prices(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    refresh_unit_prices(r, w, owner, |k| r.unit(k).progress_target_percent.is_some());
+pub(crate) fn refresh_research_prices(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let rules = w.rules();
+    refresh_unit_prices(w, owner, |k| {
+        rules.unit(k).progress_target_percent.is_some()
+    });
 }
 
 /// Production cost before city-specific discounts. Use

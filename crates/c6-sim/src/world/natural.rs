@@ -3,10 +3,11 @@
 mod footprint;
 use crate::WorldMut;
 use c6_core::{Direction, EntityId, NaturalWonderKind, PlotId};
-use c6_rules::{CompiledRules, Feature, Terrain, natural::Footprint};
+use c6_rules::{Feature, Terrain, natural::Footprint};
 use footprint::Sites;
 
-pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) {
+pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
+    let r = w.rules();
     let b = w.state().board();
     let n = b.plot_count();
     // Custom dimensions have no Maps row. Retain the existing custom counts.

@@ -32,12 +32,12 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
                 w.edit_arsenal(A, |a| a.weapon_programs[Device::Nuclear as usize] = true);
             }
             assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
-            economy::complete_item(rules, w, home, program);
+            economy::complete_item(w, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
             w.player_mut(A).unwrap().strategic_stock_mut()[ids.uranium.index()] = device.cost();
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
-            economy::complete_item(rules, w, home, item);
+            economy::complete_item(w, home, item);
             let p = w.state().players().get(A).unwrap();
             assert_eq!(p.strategic_amount(ids.uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());

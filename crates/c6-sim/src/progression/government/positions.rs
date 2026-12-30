@@ -173,13 +173,14 @@ pub fn validate_policies(
 }
 
 impl PolicyChange {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
+        let r = w.rules();
         use GovernmentEvent::*;
         let turn = w.state().turn();
         let prior = crate::economy::power::pending_supply(r, w.state(), actor);
         let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
         let retract = |w: &mut WorldMut<'_>, k| {
-            retract_policy_modifiers(r, w, actor, k);
+            retract_policy_modifiers(w, actor, k);
             let mut p = w.player_mut(actor).unwrap();
             let index = p
                 .active_policies
@@ -201,7 +202,7 @@ impl PolicyChange {
             }
             active.push(entry);
             w.player_mut(actor).unwrap().set_policy_slots(&active);
-            crate::economy::building_policies::attach(r, w, actor, kind);
+            crate::economy::building_policies::attach(w, actor, kind);
             if gossip::current(r, w.state(), actor, None, r.policy(kind).prereq_civic) {
                 gossip::notify(w, Gossip::Policy(kind), actor, None);
             }
@@ -215,7 +216,7 @@ impl PolicyChange {
         }
         p.set_last_policy_change(Some(turn));
         p.set_policy_slots(&self.slots);
-        crate::movement::borders::policies(r, w, actor);
-        crate::economy::power::government_changed(r, w, actor, &prior);
+        crate::movement::borders::policies(w, actor);
+        crate::economy::power::government_changed(w, actor, &prior);
     }
 }

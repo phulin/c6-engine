@@ -27,7 +27,7 @@ fn income(w: &WorldMut<'_>) -> i32 {
 
 #[test]
 fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let city = found(w, A, 3);
         let remote = found(w, A, 9);
@@ -78,13 +78,13 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         let flows = |w: &WorldMut<'_>| {
             [B, C].map(|id| w.state().players().get(A).unwrap().cumulative_tourism[id.index()])
         };
-        settle_tourism(r, w, A);
+        settle_tourism(w, A);
         // 6 writing and 6 religious reach each rival. Only B doubles those,
         // and the other city's 6 from its mall remain independent.
         assert_eq!(flows(w), [30, 18]);
         w.pillage_building(city, studio);
         w.pillage_building(remote, mall);
-        settle_tourism(r, w, A);
+        settle_tourism(w, A);
         assert_eq!(flows(w), [42, 30]);
     });
 }
@@ -172,7 +172,7 @@ fn signed_resort_output_cannot_reduce_a_different_citys_foreign_visitors() {
         assert_eq!(income(w), 3);
         w.set_improvement_pillaged(plot(4), true);
         assert_eq!(income(w), 2);
-        settle_tourism(r, w, A);
+        settle_tourism(w, A);
         assert_eq!(
             w.state().players().get(A).unwrap().cumulative_tourism[B.index()],
             4

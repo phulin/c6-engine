@@ -342,7 +342,6 @@ fn gotm_226_friendly_meeting_samples() {
     let mut w = s.world_mut(&mut context);
     let [mali, babylon, second, egypt, norway, korea, maya, seventh] =
         [0, 1, 2, 3, 4, 5, 6, 7].map(PlayerId::new);
-    let r = stock_rules().0;
     // Supply only the directed flags required by positive v13 entries.
     // No choice or first-contact date is inferred from an absent entry.
     for id in [babylon, second, egypt, norway, korea, maya] {
@@ -356,20 +355,20 @@ fn gotm_226_friendly_meeting_samples() {
         }
     }
     let score = |w: &WorldMut<'_>, a, b| w.state().diplomacy().opinion(a, b, FriendlyMeeting);
-    boosts::met(r, &mut w, babylon, mali); // Duplicate contact.
+    boosts::met(&mut w, babylon, mali); // Duplicate contact.
     assert_eq!(score(&w, mali, babylon).value, 0);
     // Representative later contacts for owners without dated samples here.
-    boosts::met(r, &mut w, mali, seventh);
-    boosts::met(r, &mut w, second, maya);
+    boosts::met(&mut w, mali, seventh);
+    boosts::met(&mut w, second, maya);
     assert_eq!(score(&w, mali, babylon).value, 2);
     assert_eq!(score(&w, babylon, mali).value, 0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     w.set_turn(229);
     // Recorded satellite survey, moments 2032–35.
-    boosts::met(r, &mut w, babylon, korea);
+    boosts::met(&mut w, babylon, korea);
     assert_eq!(score(&w, babylon, mali).value, 2);
-    boosts::met(r, &mut w, babylon, egypt);
+    boosts::met(&mut w, babylon, egypt);
     w.set_turn(243);
     for seat in 1..8 {
         let id = PlayerId::new(seat);

@@ -177,12 +177,8 @@ pub fn upgrade_terms(
     })
 }
 
-pub fn apply_upgrade(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    plan: UpgradePlan,
-) -> UnitId {
+pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePlan) -> UnitId {
+    let rules = world.rules();
     let new_def = rules.unit(plan.next_kind);
     // XP2 destroys the old unit and creates its successor. Preserve the
     // military rank and permanent grants, but discard movement orders and
@@ -203,11 +199,11 @@ pub fn apply_upgrade(
     let old = world
         .remove_for_replacement(plan.unit)
         .expect("validated upgrade");
-    let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
+    let id = crate::world::spawn_unit(world, actor, plan.next_kind, old.plot, None);
     // Upgrade initializes a standard unit before the gold debit. Unlike
     // ChangeOwner, it restores levy status only after setting the rank.
-    crate::progression::unit_created(rules, world, id);
-    crate::movement::placement::finish_placement(rules, world, id);
+    crate::progression::unit_created(world, id);
+    crate::movement::placement::finish_placement(world, id);
     world
         .player_mut(actor)
         .unwrap()
@@ -219,7 +215,7 @@ pub fn apply_upgrade(
         u.embarked = old.embarked;
         u.hp = old.hp;
     });
-    crate::combat::formations::set_rank(rules, world, id, old.formation);
+    crate::combat::formations::set_rank(world, id, old.formation);
     world.edit_unit(id, |u| {
         u.xp = old.xp;
         u.level = old.level;
@@ -234,13 +230,13 @@ pub fn apply_upgrade(
         };
     });
     for i in old.promotions.iter_ones() {
-        crate::progression::choices::set(rules, world, id, c6_core::PromotionKind::new(i as u16));
+        crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
     }
     world.edit_unit_grants(id, |g| {
         g.training.merge(training);
         g.experience_percent = experience_percent;
     });
-    crate::combat::history::trained(rules, world, id);
+    crate::combat::history::trained(world, id);
     world.replace_levied_unit(plan.unit, id);
     if let Some(player) = original {
         world.record_capture(id, player);
@@ -262,8 +258,8 @@ pub fn apply_upgrade(
         if amount > 0 {
             world.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= amount;
         }
-        super::allocate_luxuries(rules, world, actor);
-        consume(rules, world, actor, resource, amount, Usage::Unit);
+        super::allocate_luxuries(world, actor);
+        consume(world, actor, resource, amount, Usage::Unit);
     }
     id
 }
@@ -455,23 +451,17 @@ pub(super) fn prepare_plunder(
     })
 }
 
-pub(crate) fn disable_target(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plot: PlotId,
-    target: PillageTarget,
-) {
+pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: PillageTarget) {
     match target {
         PillageTarget::Improvement => world.damage_improvement(plot),
         PillageTarget::Building(city, kind) => {
-            crate::progression::government::pillage_building(rules, world, city, kind)
+            crate::progression::government::pillage_building(world, city, kind)
         }
         PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
     }
 }
 
 pub(crate) fn unit_pillage(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     unit: UnitId,
     plot: PlotId,
@@ -487,7 +477,7 @@ pub(crate) fn unit_pillage(
         PillageTarget::Building(_, kind) => Pillaged::Building(kind),
     };
     let tribe = unit.tribe;
-    disable_target(rules, world, plot, target);
+    disable_target(world, plot, target);
     // Combat::Manager dispatches the same pillage signal for an air
     // strike even when it awards no plunder.
     if let Some(id) = tribe
@@ -503,13 +493,12 @@ pub(crate) fn unit_pillage(
 }
 
 pub fn apply_pillage(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: PillagePlan,
 ) -> Option<crate::GameEvent> {
-    unit_pillage(rules, world, plan.unit, plan.plot, plan.target);
-    crate::movement::spend_unit_moves(rules, world, plan.unit, plan.cost);
+    unit_pillage(world, plan.unit, plan.plot, plan.target);
+    crate::movement::spend_unit_moves(world, plan.unit, plan.cost);
     if plan.plunder == PlunderKind::Heal {
         world.edit_unit(plan.unit, |u| {
             u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
@@ -521,15 +510,14 @@ pub fn apply_pillage(
             .unwrap()
             .change_faith(i64::from(plan.bonus_faith) * 100);
     }
-    let event = award(rules, world, actor, plan.plunder, plan.amount);
+    let event = award(world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {
-        return award(rules, world, actor, kind, n).or(event);
+        return award(world, actor, kind, n).or(event);
     }
     event
 }
 
 fn award(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     kind: PlunderKind,
@@ -540,7 +528,7 @@ fn award(
         PlunderKind::Gold => world.player_mut(actor)?.change_gold(i64::from(gain)),
         PlunderKind::Faith => world.player_mut(actor)?.change_faith(i64::from(gain)),
         PlunderKind::Science => {
-            return crate::progression::instant_science(rules, world, actor, gain).map(|tech| {
+            return crate::progression::instant_science(world, actor, gain).map(|tech| {
                 crate::GameEvent::TechCompleted {
                     player: actor,
                     tech,
@@ -548,7 +536,7 @@ fn award(
             });
         }
         PlunderKind::Culture => {
-            return crate::progression::instant_culture(rules, world, actor, gain).map(|civic| {
+            return crate::progression::instant_culture(world, actor, gain).map(|civic| {
                 crate::GameEvent::CivicCompleted {
                     player: actor,
                     civic,
@@ -850,12 +838,12 @@ fn harvest_rewards(
 }
 
 pub fn apply_builder_action(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     actor: PlayerId,
     mut plan: BuilderPlan,
 ) -> Option<crate::state::ProductionItem> {
+    let rules = world.rules();
     use super::construction::{LastCharge, spend_charge};
     let feature = world.state().board().feature(plan.plot);
     match plan.action {
@@ -868,28 +856,28 @@ pub fn apply_builder_action(
             } else {
                 LastCharge::Retire
             };
-            spend_charge(rules, world, plan.builder, last);
+            spend_charge(world, plan.builder, last);
             if !plan.city.is_none() {
-                super::reassign_citizens(rules, world, plan.city);
+                super::reassign_citizens(world, plan.city);
             }
             return None;
         }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
-            super::site_supply_changed(rules, world, plan.plot);
+            super::site_supply_changed(world, plan.plot);
             if world
                 .state()
                 .board()
                 .improvement(plan.plot)
                 .is_some_and(|k| rules.improvement(k).renewable_power > 0)
             {
-                super::power::free_source_changed(rules, world, plan.city);
+                super::power::free_source_changed(world, plan.city);
             }
-            crate::progression::boosts::improvement(rules, world, plan.plot, false);
+            crate::progression::boosts::improvement(world, plan.plot, false);
         }
         BuilderAction::RemoveImprovement => {
             world.remove_improvement(plan.plot);
-            super::site_supply_changed(rules, world, plan.plot);
+            super::site_supply_changed(world, plan.plot);
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }
         BuilderAction::PlantForest => world.plant_forest(plan.plot),
@@ -911,7 +899,7 @@ pub fn apply_builder_action(
     // spending the charge. A completed wonder can change the acting unit's
     // live charges. The rainforest production row precedes its food row.
     let finished = if plan.yields.production > 0 {
-        super::credit_production(rules, world, plan.city, plan.yields.production)
+        super::credit_production(world, plan.city, plan.yields.production)
     } else {
         None
     };
@@ -932,7 +920,7 @@ pub fn apply_builder_action(
         harvest_rewards(rules, world.state(), actor, extra_gold, &mut plan.yields);
     }
     if plan.yields.food > 0 {
-        super::settlement::credit_food_with_rules(rules, world, plan.city, plan.yields.food);
+        super::settlement::credit_food(world, plan.city, plan.yields.food);
     }
     if let Some(mut p) = world.player_mut(actor) {
         p.change_gold(i64::from(plan.yields.gold));
@@ -945,6 +933,6 @@ pub fn apply_builder_action(
     } else {
         LastCharge::Retire
     };
-    spend_charge(rules, world, plan.builder, last);
+    spend_charge(world, plan.builder, last);
     finished
 }

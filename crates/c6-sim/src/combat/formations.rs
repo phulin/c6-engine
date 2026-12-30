@@ -44,7 +44,8 @@ fn eligible(rules: &CompiledRules, state: &GameState, u: &Unit) -> bool {
 
 /// Combat::Manager calls SetMilitaryFormation once after transfer, before
 /// advancing the capturing unit. No second unit or movement is consumed.
-pub(super) fn on_conquest(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(super) fn on_conquest(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     use crate::modifiers::{EvalContext, has_flag};
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
@@ -71,17 +72,12 @@ pub(super) fn on_conquest(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
     {
         return;
     }
-    set_rank(r, w, id, rank);
+    set_rank(w, id, rank);
 }
 
 /// SetMilitaryFormation fires synchronously on a rank change, including
 /// restoration on a fresh unit. The rank signals have no levy exclusion.
-pub(crate) fn set_rank(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: UnitId,
-    rank: MilitaryFormation,
-) {
+pub(crate) fn set_rank(w: &mut WorldMut<'_>, id: UnitId, rank: MilitaryFormation) {
     let u = w.state().units().get(id).unwrap();
     if u.formation == rank {
         return;
@@ -91,8 +87,8 @@ pub(crate) fn set_rank(
     if rank == MilitaryFormation::Single {
         return;
     }
-    crate::progression::ages::military::formed(r, w, id);
-    crate::progression::boosts::formations(r, w, owner, rank);
+    crate::progression::ages::military::formed(w, id);
+    crate::progression::boosts::formations(w, owner, rank);
 }
 
 pub fn prepare(
@@ -139,17 +135,14 @@ pub fn prepare(
 }
 
 /// Restore rank and experience before the first inherited promotion.
-pub(crate) fn begin_merge(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plan: Merge,
-) -> c6_core::BitMask192 {
+pub(crate) fn begin_merge(world: &mut WorldMut<'_>, plan: Merge) -> c6_core::BitMask192 {
+    let rules = world.rules();
     let b = *world
         .state()
         .units()
         .get(plan.reinforcement)
         .expect("validated reinforcement");
-    set_rank(rules, world, plan.primary, plan.formation);
+    set_rank(world, plan.primary, plan.formation);
     world.edit_unit(plan.primary, |a| {
         let def = rules.unit(a.kind);
         if def.build_charges || def.flags.can_create_park {
@@ -167,7 +160,7 @@ pub(crate) fn begin_merge(
 
 /// Inherited abilities only take effect after the last promotion, while
 /// the second unit still supplies sight. FinishMoves preserves activity.
-pub(crate) fn finish_merge(r: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge) {
+pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
     if world.state().unit_name(plan.primary).is_none()
         && let Some(name) = world.state().unit_name(plan.reinforcement)
     {
@@ -177,7 +170,7 @@ pub(crate) fn finish_merge(r: &CompiledRules, world: &mut WorldMut<'_>, plan: Me
     world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
     // DelayedDestroy refreshes any survivors before removing the
     // reinforcement from the map. Its own movement is never spent.
-    crate::movement::change_escort(r, world, plan.reinforcement, None);
+    crate::movement::change_escort(world, plan.reinforcement, None);
     world
         .delay_unit_death(plan.reinforcement)
         .expect("validated reinforcement");

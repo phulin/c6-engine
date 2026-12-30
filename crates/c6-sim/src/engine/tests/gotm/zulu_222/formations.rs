@@ -31,17 +31,9 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
                 i.chiefdom,
             ))
         });
-        crate::traits::initialize(r, &mut w, actor, r.leader(Some(Leader::Shaka)).unwrap());
+        crate::traits::initialize(&mut w, actor, r.leader(Some(Leader::Shaka)).unwrap());
         let center = PlotId::new(44);
-        crate::lifecycle::apply_found_city(
-            r,
-            i,
-            &mut w,
-            minor,
-            UnitId::NONE,
-            center,
-            String::new(),
-        );
+        crate::lifecycle::apply_found_city(i, &mut w, minor, UnitId::NONE, center, String::new());
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, 3);
         let mut player = w.player_mut(actor).unwrap();
@@ -55,17 +47,16 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
             .unwrap()
             .kind;
         for plot in [44, 45, 43] {
-            let unit =
-                crate::world::spawn_unit(r, &mut w, minor, i.spearman, PlotId::new(plot), None);
+            let unit = crate::world::spawn_unit(&mut w, minor, i.spearman, PlotId::new(plot), None);
             w.edit_unit(unit, |u| u.formation = rank);
         }
         let mut live = SimRuntime::live(&s, r);
         let mut w = s.world_with_rules(r, &mut live);
-        crate::visibility::refresh_all(r, &mut w);
+        crate::visibility::refresh_all(&mut w);
         let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
         let before = score(w.state());
         let price = levy::prepare(r, w.state(), actor, minor).unwrap();
-        levy::apply(r, &mut w, actor, minor, price);
+        levy::apply(&mut w, actor, minor, price);
         let p = w.state().players().get(actor).unwrap();
         let formed = rank != Single;
         assert_eq!(score(w.state()) - before, 1 + 2 * u32::from(formed));
@@ -88,7 +79,7 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
         w.edit_unit(unit, |u| u.movement = u.movement_start);
         let order = economy::actions::prepare_upgrade(r, w.state(), actor, unit).unwrap();
         let previous = score(w.state());
-        let new = economy::actions::apply_upgrade(r, &mut w, actor, order);
+        let new = economy::actions::apply_upgrade(&mut w, actor, order);
         assert_eq!(w.state().units().get(new).unwrap().kind, impi.kind);
         assert_eq!(w.state().units().get(new).unwrap().formation, rank);
         assert!(w.state().diplomacy().is_levied(new));
@@ -199,10 +190,10 @@ fn gotm_222_trained_weapon_peaks() {
         assert!(num(&pair["totals"]["UnitsTrainedByType"][name]) > 0);
         let kind = r.units.iter().find(|d| d.key == key).unwrap().kind;
         let at = PlotId::new(num(&plot.next().unwrap()["plot"]));
-        let id = crate::world::spawn_unit(r, &mut w, actor, kind, at, None);
+        let id = crate::world::spawn_unit(&mut w, actor, kind, at, None);
         for rank in [Single, Corps, Army] {
             w.edit_unit(id, |u| u.formation = rank);
-            crate::combat::history::trained(r, &mut w, id);
+            crate::combat::history::trained(&mut w, id);
             let s = w.state();
             let unit = s.units().get(id).unwrap();
             let rating = |method| crate::combat::weapon_strength(r, s, unit, method);
@@ -274,7 +265,6 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     let mut changes = crate::SimRuntime::setup();
     let mut c = control.world_mut(&mut changes);
     let id = crate::world::spawn_unit(
-        r,
         &mut c,
         actor,
         cavalry,
@@ -300,7 +290,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         player.insert_tech(tech.kind);
         // Controlled grant sequence, independent of the closing snapshot.
         assert!(!c.state().units().get(id).unwrap().has_moved);
-        crate::progression::grant_technology(r, &mut c, actor, tech.kind);
+        crate::progression::grant_technology(&mut c, actor, tech.kind);
         let u = c.state().units().get(id).unwrap();
         assert!(u.has_moved);
         assert_eq!(u.movement, MovementPoints::from_whole(before));
@@ -330,7 +320,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         ranks[rank] += 1;
         let embarked = w.state().board().is_navigable_water(plot);
         assert_eq!(embarked, row["slot"] == 39);
-        let id = crate::world::spawn_unit(r, &mut w, actor, def.kind, plot, None);
+        let id = crate::world::spawn_unit(&mut w, actor, def.kind, plot, None);
         w.edit_unit(id, |u| {
             u.formation = [Single, Corps, Army][rank];
             u.hp -= num(&row["damage"]) as i16;
@@ -369,7 +359,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     assert_eq!(ready, [12, 38, 46]);
     // Recompute on the submitted force. This is later than the actual
     // Stats snapshot. Three battle locations cannot recover starting HP.
-    history::snapshot(r, &mut w, actor);
+    history::snapshot(&mut w, actor);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.land_military_strength, 1392);
     assert_eq!(p.military_strength_without_gold, 1393);
@@ -400,12 +390,12 @@ fn gotm_222_opening_military_snapshot() {
     for row in saved["units"].as_array().unwrap() {
         let kind = r.units.iter().find(|d| row["kind"] == d.key).unwrap().kind;
         let at = PlotId::new(num(&row["plot"]));
-        crate::world::spawn_unit(r, &mut w, actor, kind, at, None);
+        crate::world::spawn_unit(&mut w, actor, kind, at, None);
     }
     w.player_mut(actor)
         .unwrap()
         .set_gold(pair["turns"][0]["stats"]["Gold"].as_i64().unwrap() * 100);
-    crate::combat::history::snapshot(r, &mut w, actor);
+    crate::combat::history::snapshot(&mut w, actor);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(saved["total"], p.military_strength);
     assert_eq!(
@@ -436,15 +426,8 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2602);
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
     assert!(
         ratings["policies"]["slots"]
             .as_array()
@@ -476,7 +459,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         if w.state().board().owner(plot).is_none() {
             w.claim_plot_for_city(city, plot);
         }
-        let id = crate::world::spawn_unit(r, &mut w, actor, def.kind, plot, None);
+        let id = crate::world::spawn_unit(&mut w, actor, def.kind, plot, None);
         w.edit_unit(id, |u| {
             // Keep the saved formation flag separate from the personal
             // balance. The earlier activation allowance is not recorded.
@@ -558,7 +541,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     // increased allowances already exist at these saved positions.
     let mut research = sim.snapshot();
     let mut w = research.world_mut(&mut context);
-    crate::progression::grant_technology(r, &mut w, actor, i.mining);
+    crate::progression::grant_technology(&mut w, actor, i.mining);
     for (id, points) in [(gun, 3), (convoy, 5), (balloon, 2)] {
         let u = w.state().units().get(id).unwrap();
         assert!(u.has_moved);
@@ -580,7 +563,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
             w.player_mut(actor).unwrap().insert_civic(civic);
         }
         let kind = w.state().units().get(gun).unwrap().kind;
-        let primary = crate::world::spawn_unit(r, &mut w, actor, kind, PlotId::new(2677), None);
+        let primary = crate::world::spawn_unit(&mut w, actor, kind, PlotId::new(2677), None);
         w.edit_unit(primary, |u| u.formation = rank);
         w.edit_unit(gun, |u| u.formation = Single);
         w.link_escort(gun, convoy);
@@ -655,7 +638,6 @@ fn gotm_222_cavalry_replacement_movement() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -666,12 +648,12 @@ fn gotm_222_cavalry_replacement_movement() {
     w.claim_plot_for_city(city, plot);
     let cavalry = r.units.iter().find(|d| slot["kind"] == d.key).unwrap();
     let courser = r.units.iter().find(|d| d.key == "courser").unwrap();
-    let old = crate::world::spawn_unit(r, &mut w, actor, courser.kind, plot, None);
+    let old = crate::world::spawn_unit(&mut w, actor, courser.kind, plot, None);
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(cavalry.prereq_tech.unwrap());
     p.set_gold(100000);
     let order = economy::actions::prepare_upgrade(r, w.state(), actor, old).unwrap();
-    let id = economy::actions::apply_upgrade(r, &mut w, actor, order);
+    let id = economy::actions::apply_upgrade(&mut w, actor, order);
     let s = Simulator::from_snapshot(state).with_runtime_verification(true);
     let u = s.state().units().get(id).unwrap();
     assert_eq!(u.kind, cavalry.kind);

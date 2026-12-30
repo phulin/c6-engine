@@ -183,11 +183,11 @@ fn at_layer(
 /// neighboring plots of the same layer. Another controller can keep the
 /// formation pinned. Ordinary sight losses do not release a lock.
 pub(crate) fn release_after_removal(
-    r: &CompiledRules,
     w: &mut crate::WorldMut,
     kind: c6_core::UnitKind,
     plot: PlotId,
 ) {
+    let r = w.rules();
     let layer = r.unit(kind).layer_mask();
     for p in w.state().board().geometry().neighbors_raw(plot) {
         if p.is_none() {

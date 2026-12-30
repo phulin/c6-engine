@@ -32,10 +32,10 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     let mut w = state.world_mut(&mut context);
     let mut events = Vec::new();
     // 763 coal -> 2502, less 20% from light clearing -> 2001.
-    consume(rules, &mut w, A, ids.coal, 763, Usage::Power);
+    consume(&mut w, A, ids.coal, 763, Usage::Power);
     for n in 1..=7u8 {
         w.set_turn(u32::from(n) + 1);
-        advance(rules, &mut w, &mut events);
+        advance(&mut w, &mut events);
         let c = w.state().climate();
         assert_eq!(c.total_co2(rules, w.state().game_speed()), 2001);
         assert_eq!(c.level(rules, w.state().game_speed()), 8);
@@ -54,7 +54,7 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     }
     recapture(&mut w, A, 2_600_000, 0);
     w.set_turn(9);
-    advance(rules, &mut w, &mut events);
+    advance(&mut w, &mut events);
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.phase, 7);
@@ -68,15 +68,15 @@ fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    consume(r, &mut w, PlayerId::new(2), ids.coal, 100, Usage::Power);
-    consume(r, &mut w, A, ids.iron, 100, Usage::Unit);
+    consume(&mut w, PlayerId::new(2), ids.coal, 100, Usage::Power);
+    consume(&mut w, A, ids.iron, 100, Usage::Unit);
     assert!(w.state().climate().accounts.is_empty());
-    consume(r, &mut w, A, ids.uranium, 1, Usage::Project);
-    consume(r, &mut w, A, ids.oil, 1, Usage::Power);
-    consume(r, &mut w, B, ids.oil, 1, Usage::Power);
+    consume(&mut w, A, ids.uranium, 1, Usage::Project);
+    consume(&mut w, A, ids.oil, 1, Usage::Power);
+    consume(&mut w, B, ids.oil, 1, Usage::Power);
     w.player_mut(B).unwrap().set_alive(false);
     w.set_turn(2);
-    advance(r, &mut w, &mut Vec::new());
+    advance(&mut w, &mut Vec::new());
     let c = w.state().climate();
     assert_eq!(c.project_emissions, 768);
     assert_eq!(
@@ -125,10 +125,10 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         let mut state = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        consume(r, &mut w, A, ids.coal, 100, Usage::Power);
-        consume(r, &mut w, A, ids.oil, 1, Usage::Unit);
-        consume(r, &mut w, A, ids.coal, 0, Usage::Power);
-        consume(r, &mut w, A, ids.coal, -1, Usage::Power);
+        consume(&mut w, A, ids.coal, 100, Usage::Power);
+        consume(&mut w, A, ids.oil, 1, Usage::Unit);
+        consume(&mut w, A, ids.coal, 0, Usage::Power);
+        consume(&mut w, A, ids.coal, -1, Usage::Power);
         let mut events = Vec::new();
         crate::engine::report_progress(&mut w, &mut events);
         crate::engine::report_progress(&mut w, &mut events);
@@ -149,7 +149,7 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         assert_eq!(account.co2(r, speed, false), display);
         assert_eq!(c.total_co2(r, speed), display);
         w.set_turn(2);
-        warming(r, &mut w);
+        warming(&mut w);
         let c = w.state().climate();
         assert_eq!(c.account(A).unwrap().current, display);
         assert_eq!(c.total_co2(r, speed), display * 80 / 100);
@@ -167,8 +167,8 @@ fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
     let mut s = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    consume(r, &mut w, A, ids.coal, 1, Usage::Power);
-    consume(r, &mut w, A, ids.oil, 1, Usage::Route);
+    consume(&mut w, A, ids.coal, 1, Usage::Power);
+    consume(&mut w, A, ids.oil, 1, Usage::Route);
     let account = w.state().climate().account(A).unwrap();
     assert_eq!(account.fuels[0].co2(r, speed, true), 4);
     assert_eq!(account.fuels[1].co2(r, speed, true), 2);
@@ -184,7 +184,7 @@ fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
 
 #[test]
 fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = Simulator::new_stock_with_setup(
         MatchConfig::default(),
         crate::StockSetup {
@@ -199,15 +199,15 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     let start = w.state().start_turn();
     assert_eq!(w.state().turn(), start);
     assert!(start > 2);
-    consume(r, &mut w, A, ids.coal, 763, Usage::Power);
+    consume(&mut w, A, ids.coal, 763, Usage::Power);
     let rng = *w.gameplay_rng();
     let mut events = Vec::new();
-    advance(r, &mut w, &mut events);
+    advance(&mut w, &mut events);
     assert_eq!(*w.gameplay_rng(), rng);
     assert!(events.is_empty());
     assert_eq!(w.state().climate().phase, 0);
     w.set_turn(start + 1);
-    advance(r, &mut w, &mut events);
+    advance(&mut w, &mut events);
     assert_ne!(*w.gameplay_rng(), rng);
     assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase: 1 }]);
 }

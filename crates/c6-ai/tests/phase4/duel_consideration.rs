@@ -21,7 +21,7 @@ pub(super) fn duel() -> Simulator {
                 .unwrap()
                 .0;
             let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-            lifecycle::apply_found_city(r, i, w, id, settler, plot, String::new());
+            lifecycle::apply_found_city(i, w, id, settler, plot, String::new());
             let mut p = w.player_mut(id).unwrap();
             p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
             p.set_diplomatic_favor(31);

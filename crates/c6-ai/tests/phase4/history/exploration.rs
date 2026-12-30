@@ -2,7 +2,7 @@ use super::*;
 use c6_core::NaturalWonderKind;
 
 fn refresh(w: &mut WorldMut<'_>) {
-    c6_sim::visibility::refresh_all(stock_rules().0, w);
+    c6_sim::visibility::refresh_all(w);
 }
 
 #[test]

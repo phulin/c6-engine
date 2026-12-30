@@ -24,7 +24,7 @@ fn unit(key: &str) -> UnitKind {
         .kind
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]
@@ -339,7 +339,6 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
     let mut state = sim.snapshot();
     assert_eq!(
         economy::credit_production(
-            r,
             &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             home,
             71000

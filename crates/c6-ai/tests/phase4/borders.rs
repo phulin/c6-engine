@@ -124,10 +124,10 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         if boost {
-            assert!(progression::boost_civic(r, &mut w, B, ids.c_early_empire));
+            assert!(progression::boost_civic(&mut w, B, ids.c_early_empire));
         } else {
             assert_eq!(
-                progression::credit_culture(r, &mut w, B, 1),
+                progression::credit_culture(&mut w, B, 1),
                 Some(ids.c_early_empire)
             );
         }
@@ -581,7 +581,7 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
 
 #[test]
 fn early_empire_respects_the_permanent_hostility_of_barbarians() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
         let mut p = w.player_mut(A).unwrap();
@@ -592,7 +592,7 @@ fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     assert_eq!(
-        progression::credit_culture(r, &mut w, A, 10000),
+        progression::credit_culture(&mut w, A, 10000),
         Some(ids.c_early_empire)
     );
     assert_eq!(state.units().get(unit).unwrap().plot, plot(3));
@@ -755,7 +755,7 @@ fn usurpation_notice_on_defeat_uses_the_surviving_capital_if_any() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.remove_city(city).unwrap();
-        lifecycle::reconcile_defeats(stock_rules().0, &mut w);
+        lifecycle::reconcile_defeats(&mut w);
         assert!(
             w.state()
                 .usurpation_notices(A)

@@ -41,7 +41,7 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     }
     let mut events = Vec::new();
     *w.gameplay_rng() = StockRng::from_seed(7);
-    let e = crate::disasters::resolve_at(r, &mut w, flood(Severity::Major), 0, &mut events);
+    let e = crate::disasters::resolve_at(&mut w, flood(Severity::Major), 0, &mut events);
     assert!(!e.mitigated);
     assert_eq!(w.state().rng().gameplay.call_count(), 12);
     assert_eq!(
@@ -84,7 +84,7 @@ fn pillaged_bath_stops_protecting_and_repair_restores_registry_order_faith() {
     w.set_improvement(field, ids.farm);
     w.complete_wonder(kind, city, bath);
     w.set_wonder_pillaged(bath, true);
-    let run = |w: &mut WorldMut<'_>| crate::disasters::apply_at(r, w, flood(Severity::Minor), 0);
+    let run = |w: &mut WorldMut<'_>| crate::disasters::apply_at(w, flood(Severity::Minor), 0);
     assert!(!run(&mut w).mitigated);
     assert!(w.state().board().is_improvement_pillaged(field));
     let faith = |s: &GameState| economy::plot_yields(r, s, field, Some(actor)).faith;
@@ -116,7 +116,6 @@ fn gotm_228_lena_protection_and_wadi_population() {
     // The population series for city UID 28 drops 10 to 9 on turn 91.
     // Supply only this center and its first ring.
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         wadi,
@@ -146,7 +145,7 @@ fn gotm_228_lena_protection_and_wadi_population() {
     w.update_player_sight(wadi, |v, _, _| {
         v.discovered.insert(3356);
     });
-    let hit = crate::disasters::resolve_at(r, &mut w, event, 1, &mut events);
+    let hit = crate::disasters::resolve_at(&mut w, event, 1, &mut events);
     assert_eq!(hit.population_lost, row["pop"]);
     assert_eq!(w.state().cities().get(city).unwrap().population, 9);
     assert!(events.contains(&GameEvent::FloodNotice {
@@ -156,15 +155,8 @@ fn gotm_228_lena_protection_and_wadi_population() {
     }));
     let center = PlotId::new(1339);
     let bath = PlotId::new(1255);
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        ids,
-        &mut w,
-        lena,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(ids, &mut w, lena, UnitId::NONE, center, String::new());
     w.set_turn(108);
     w.complete_wonder(
         r.wonders.iter().find(|v| v.prevents_floods).unwrap().kind,
@@ -196,7 +188,7 @@ fn gotm_228_lena_protection_and_wadi_population() {
             })
             .unwrap();
         events.clear();
-        let e = crate::disasters::resolve_at(r, &mut w, flood(severity), 0, &mut events);
+        let e = crate::disasters::resolve_at(&mut w, flood(severity), 0, &mut events);
         assert_eq!(e.mitigated, row["protected"]);
         assert_eq!(e.fertility_added, row["gains"]);
         assert_eq!(e.tiles_damaged, row["tiles"]);

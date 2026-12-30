@@ -2,23 +2,18 @@
 use super::*;
 
 pub(crate) fn grant_formation(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city_id: CityId,
     kind: UnitKind,
     rank: c6_rules::MilitaryFormation,
 ) -> Option<UnitId> {
-    grant_at_origin(rules, world, city_id, kind, None, rank)
+    grant_at_origin(world, city_id, kind, None, rank)
 }
 
 /// GrantFreeUnitInCity uses the player replacement and a freshly evaluated
 /// military spawn point for each unit in a batch.
-pub(crate) fn grant_in_city(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-    kind: UnitKind,
-) -> bool {
+pub(crate) fn grant_in_city(world: &mut WorldMut<'_>, city_id: CityId, kind: UnitKind) -> bool {
+    let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
         return false;
     };
@@ -28,36 +23,28 @@ pub(crate) fn grant_in_city(
         .players()
         .get(owner)
         .and_then(|p| rules.leader(p.leader));
-    grant_exact_in_city(rules, world, city_id, leader.map_or(kind, |l| l.unit(kind)))
+    grant_exact_in_city(world, city_id, leader.map_or(kind, |l| l.unit(kind)))
 }
 
 /// GrantFreeUnitInCity with AllowUniqueOverride disabled.
 pub(crate) fn grant_exact_in_city(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city_id: CityId,
     kind: UnitKind,
 ) -> bool {
-    grant_formation(
-        rules,
-        world,
-        city_id,
-        kind,
-        c6_rules::MilitaryFormation::Single,
-    )
-    .is_some()
+    grant_formation(world, city_id, kind, c6_rules::MilitaryFormation::Single).is_some()
 }
 
 /// Player::Stats compares melee and ranged strength, preferring the later
 /// collection entry on ties. Free units require the unlock, not stockpiles,
 /// a city production prerequisite, or the absence of a successor.
 pub(crate) fn grant_best_unit(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     at: PlotId,
     accepts: impl Fn(&c6_rules::UnitDef) -> bool,
 ) -> Option<UnitId> {
+    let r = w.rules();
     let s = w.state();
     let owner = s.cities().get(city).unwrap().owner;
     let player = s.players().get(owner).unwrap();
@@ -69,7 +56,6 @@ pub(crate) fn grant_best_unit(
         })
         .max_by_key(|u| (u.melee.max(u.ranged), u.collection_index))?;
     grant_at_origin(
-        r,
         w,
         city,
         unit.kind,
@@ -79,13 +65,13 @@ pub(crate) fn grant_best_unit(
 }
 
 pub(crate) fn grant_at_origin(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city_id: CityId,
     kind: UnitKind,
     origin: Option<PlotId>,
     rank: c6_rules::MilitaryFormation,
 ) -> Option<UnitId> {
+    let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
     };
@@ -109,9 +95,7 @@ pub(crate) fn grant_at_origin(
             }),
             ..Default::default()
         };
-        agent.citizen = Some(crate::diplomacy::intelligence::citizen(
-            rules, world, owner, false,
-        ));
+        agent.citizen = Some(crate::diplomacy::intelligence::citizen(world, owner, false));
         let mut ctx = EvalContext::for_player(owner);
         ctx.unit.target = Some(kind);
         if promotion
@@ -122,7 +106,7 @@ pub(crate) fn grant_at_origin(
                 &ctx,
             )
         {
-            agent.choices = crate::progression::choices::spy(rules, world, owner, kind);
+            agent.choices = crate::progression::choices::spy(world, owner, kind);
         }
         world.edit_spies(owner, |spies| {
             if let Some(slot) = spies.iter_mut().find(|slot| slot.is_none()) {
@@ -131,7 +115,7 @@ pub(crate) fn grant_at_origin(
                 spies.push(Some(agent));
             }
         });
-        record_training(rules, world, owner, kind);
+        record_training(world, owner, kind);
         return None;
     }
     let base = if def.domain == Domain::Air {
@@ -235,12 +219,12 @@ pub(crate) fn grant_at_origin(
     if training != Default::default() {
         world.edit_unit_grants(unit, |g| g.training.merge(training));
     }
-    crate::progression::unit_created(rules, world, unit);
-    crate::combat::formations::set_rank(rules, world, unit, rank);
-    crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
-    crate::movement::placement::finish_placement(rules, world, unit);
+    crate::progression::unit_created(world, unit);
+    crate::combat::formations::set_rank(world, unit, rank);
+    crate::progression::archaeology::assign(world, city_id, kind, unit);
+    crate::movement::placement::finish_placement(world, unit);
     if promotion {
-        crate::progression::experience::promote(rules, world, unit);
+        crate::progression::experience::promote(world, unit);
     }
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);
@@ -258,28 +242,24 @@ pub(crate) fn grant_at_origin(
         c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
     ) {
         if def.promotion_class == c6_rules::UnitClass::Apostle {
-            crate::progression::choices::new_unit(rules, world, unit);
+            crate::progression::choices::new_unit(world, unit);
         }
-        crate::progression::choices::offer(rules, world, unit);
+        crate::progression::choices::offer(world, unit);
     }
     if let Some((base, _)) = base {
         world.base_aircraft(unit, base);
     }
     // UnitConstructed runs after initialization for each copy, including
     // free city grants and the second ship from naval production.
-    crate::combat::history::trained(rules, world, unit);
-    record_training(rules, world, owner, kind);
+    crate::combat::history::trained(world, unit);
+    record_training(world, owner, kind);
     Some(unit)
 }
 
 /// District completion picks an origin using the existing unit's placement,
 /// including its own plot. This is distinct from a queued civilian purchase.
-pub(crate) fn grant_founding(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    kind: UnitKind,
-) {
+pub(crate) fn grant_founding(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) {
+    let r = w.rules();
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;
@@ -296,22 +276,16 @@ pub(crate) fn grant_founding(
                 && other.formation == def.formation
         })
         .min_by_key(|(id, _)| s.arrival_order(*id))
-        .and_then(|(_, unit)| crate::movement::placement::founding_origin(r, w, unit))
+        .and_then(|(_, unit)| crate::movement::placement::founding_origin(w, unit))
         .unwrap_or(c.plot);
-    grant_at_origin(
-        r,
-        w,
-        city,
-        kind,
-        Some(at),
-        c6_rules::MilitaryFormation::Single,
-    );
+    grant_at_origin(w, city, kind, Some(at), c6_rules::MilitaryFormation::Single);
 }
 
 /// The meteor modifier grants a unit of the best available promotion
 /// class in the selected city. This bypasses temporary resource shortages
 /// and production costs, and attaches the fuel exemption to the new ID.
-pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+pub(crate) fn grant_meteor_unit(world: &mut WorldMut<'_>, city_id: CityId) {
+    let rules = world.rules();
     let s = world.state();
     let Some(city) = s.cities().get(city_id) else {
         return;
@@ -338,7 +312,6 @@ pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>,
         return;
     };
     if let Some(unit) = grant_formation(
-        rules,
         world,
         city_id,
         def.kind,

@@ -64,8 +64,7 @@ impl Simulator {
     fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
         let mut world = self.state.world_with_rules(&self.rules, &mut self.runtime);
         world.appoint_governor(actor, governor);
-        progression::ages::record_with_rules(
-            &self.rules,
+        progression::ages::record(
             &mut world,
             actor,
             progression::ages::Moment::GovernorAppointed,
@@ -86,7 +85,7 @@ impl Dispatch<'_> {
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
         let set_tech = |edit: Option<queue::Edit<TechKind>>, dispatch: Self| {
-            dispatch.edit(|_, w, events| {
+            dispatch.edit(|w, events| {
                 let Some(edit) = edit else { return };
                 let mut p = w.player_mut(actor).unwrap();
                 p.set_tech_queue(&edit.items);
@@ -100,7 +99,7 @@ impl Dispatch<'_> {
             })
         };
         let set_civic = |edit: Option<queue::Edit<CivicKind>>, dispatch: Self| {
-            dispatch.edit(|_, w, events| {
+            dispatch.edit(|w, events| {
                 let Some(edit) = edit else { return };
                 let mut p = w.player_mut(actor).unwrap();
                 p.set_civic_queue(&edit.items);
@@ -118,7 +117,7 @@ impl Dispatch<'_> {
                 if !progression::ages::available(player, s.world_era()).any(|d| d == dedication) {
                     return Err("dedication unavailable".into());
                 }
-                return self.edit(|r, w, events| {
+                return self.edit(|w, events| {
                     w.edit_age(actor, |p| {
                         p.dedications.insert(dedication as usize);
                         p.dedication_choices -= 1;
@@ -127,7 +126,7 @@ impl Dispatch<'_> {
                         player: actor,
                         dedication,
                     });
-                    crate::traits::dedicated(r, w, actor, dedication);
+                    crate::traits::dedicated(w, actor, dedication);
                 });
             }
             ProgressionOrder::AppointGovernor { governor } => {
@@ -140,14 +139,13 @@ impl Dispatch<'_> {
                 if !player.can_promote_governor(promotion) {
                     return Err("governor promotion unavailable".into());
                 }
-                return self.edit(|r, w, _| {
+                return self.edit(|w, _| {
                     let before = Influence::ambassador(w.state(), actor);
                     w.promote_governor(actor, promotion);
                     if let Some(before) = before {
-                        before.resolve(r, w, actor);
+                        before.resolve(w, actor);
                     }
-                    progression::ages::record_with_rules(
-                        r,
+                    progression::ages::record(
                         w,
                         actor,
                         progression::ages::Moment::GovernorPromoted(promotion.governor()),
@@ -169,9 +167,7 @@ impl Dispatch<'_> {
                         sim.appoint_governor(actor, governor);
                     }
                     let mut world = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-                    diplomacy::loyalty::assign_governor(
-                        &sim.rules, &mut world, actor, governor, city,
-                    );
+                    diplomacy::loyalty::assign_governor(&mut world, actor, governor, city);
                 });
             }
             ProgressionOrder::QueueTech {
@@ -204,8 +200,8 @@ impl Dispatch<'_> {
             }
             ProgressionOrder::SetGovernment { government } => {
                 progression::can_adopt_government(r, s, actor, government)?;
-                return self.edit(|r, w, _| {
-                    progression::government::adopt(r, w, actor, government);
+                return self.edit(|w, _| {
+                    progression::government::adopt(w, actor, government);
                 });
             }
             ProgressionOrder::UnlockPolicies => {
@@ -217,7 +213,7 @@ impl Dispatch<'_> {
                 {
                     return Err("cannot purchase a policy unlock".into());
                 }
-                return self.edit(|_, w, _| {
+                return self.edit(|w, _| {
                     let mut player = w.player_mut(actor).unwrap();
                     *player.gold_mut() -= price;
                     player.set_policy_unlocked_this_turn(true);
@@ -227,7 +223,7 @@ impl Dispatch<'_> {
                 if !government::needs_review(s, player) {
                     return Err("no pending government review".into());
                 }
-                return self.edit(|_, w, _| {
+                return self.edit(|w, _| {
                     w.player_mut(actor)
                         .unwrap()
                         .set_government_review(crate::state::GovernmentReview::Considered);
@@ -238,9 +234,9 @@ impl Dispatch<'_> {
             ProgressionOrder::SetPolicySlots { ref placements } => Loadout::Explicit(placements),
         };
         let change = government::prepare(r, s, player, loadout)?;
-        self.edit(|r, w, _| {
+        self.edit(|w, _| {
             if let Some(change) = change {
-                change.apply(r, w, actor);
+                change.apply(w, actor);
             }
         })
     }

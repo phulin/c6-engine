@@ -58,7 +58,7 @@ fn relocate(sim: &Simulator, unit: UnitId, x: u32) -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.move_unit(unit, plot(x));
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -334,7 +334,7 @@ fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
     for (player, civic, n) in [(A, d.history, 12), (B, d.history, 12), (A, d.heritage, 16)] {
         w.player_mut(player).unwrap().set_current_civic(Some(civic));
         assert_eq!(
-            progression::credit_culture(r, &mut w, player, 1_000_000),
+            progression::credit_culture(&mut w, player, 1_000_000),
             Some(civic)
         );
         let s = w.state();
@@ -404,14 +404,14 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     for id in [soldier, other, ship] {
         w.remove_unit(id);
     }
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let remembered = w.state().players().get(A).unwrap().remembered[plot(6).index()];
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
         w.player_mut(A).unwrap().civic_progress_mut()[civic.index()] =
             progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1;
-        assert!(progression::boost_civic(r, &mut w, A, civic));
+        assert!(progression::boost_civic(&mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
     }
     for event in events {

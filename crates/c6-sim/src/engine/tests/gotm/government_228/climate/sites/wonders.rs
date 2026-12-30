@@ -20,7 +20,6 @@ fn gotm_228_philadelphia_wonders() {
     let found = |w: &mut WorldMut<'_>, row: &Value| {
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             A,
@@ -69,7 +68,7 @@ fn gotm_228_philadelphia_wonders() {
     let district = |w: &mut WorldMut<'_>, kind, q| {
         let plot = PlotId::new(q);
         w.set_feature(plot, Feature::None);
-        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(w, city, ProductionItem::District { kind, plot });
     };
     district(&mut w, i.commercial_hub, 2493);
     district(&mut w, i.entertainment_complex, 2661);
@@ -84,7 +83,6 @@ fn gotm_228_philadelphia_wonders() {
             cost
         );
         economy::queue::place_order(
-            r,
             w,
             city,
             ProductionOrder {
@@ -135,7 +133,7 @@ fn gotm_228_philadelphia_wonders() {
     let before = counts(w.state());
     // Supply the full price. Funding and order of the two completions are unknown.
     assert_eq!(
-        economy::credit_production(r, &mut w, city, 40000),
+        economy::credit_production(&mut w, city, 40000),
         Some(colosseum)
     );
     assert_eq!(
@@ -163,7 +161,7 @@ fn gotm_228_philadelphia_wonders() {
             );
         }
     }
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(amphitheater.kind));
+    economy::complete_item(&mut w, city, ProductionItem::Building(amphitheater.kind));
     assert_eq!(counts(w.state()).0, before.0 + 2);
     assert_eq!(amphitheater.yields.culture, 200);
     let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
@@ -188,7 +186,7 @@ fn gotm_228_philadelphia_wonders() {
             w.transfer_territory(host, plot);
         }
         let before = counts(w.state());
-        economy::complete_item(r, &mut w, host, item(event));
+        economy::complete_item(&mut w, host, item(event));
         let after = counts(w.state());
         assert_eq!((after.0 - before.0, after.1), (1, n as u32 + 1));
         if t == 138 {

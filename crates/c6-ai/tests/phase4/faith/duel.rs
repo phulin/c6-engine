@@ -323,7 +323,6 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
         };
         assert_eq!(bonus(w), 25);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {

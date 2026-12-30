@@ -44,13 +44,13 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let origin = capital(w.state(), ROME);
     w.set_met(ROME, minor);
     w.player_mut(ROME).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(37), None);
-    visibility::survey_world(r, &mut w, ROME);
+    let trader = spawn_unit(&mut w, ROME, ids.trader, row(37), None);
+    visibility::survey_world(&mut w, ROME);
     w.update_player_sight(ROME, |p, _, _| {
         p.visible.insert(plot.index());
     });
     let market = trade::ForeignMarket::observe(r, w.state(), origin, destination).unwrap();
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     assert!(
         !w.state()
             .players()
@@ -113,10 +113,10 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
         .unwrap()
         .kind;
     w.complete_wonder(k, destination, row(36));
-    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    let trader = spawn_unit(&mut w, ROME, ids.trader, row(32), None);
     w.player_mut(ROME).unwrap().set_trade_capacity(1);
     policy(&mut w, ROME, "letters_of_marque");
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let offer = trade::offer(r, w.state(), origin, destination, &[]).unwrap();
     assert_eq!(
         offer.dispatched,
@@ -153,8 +153,8 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
             opening.production_q8 * 100 / 256
         );
     }
-    economy::treasury::settle(r, &mut w, ROME, -1000, 0, &mut vec![]);
-    lifecycle::ownership::transfer(r, &mut w, destination, CHINA, 50);
+    economy::treasury::settle(&mut w, ROME, -1000, 0, &mut vec![]);
+    lifecycle::ownership::transfer(&mut w, destination, CHINA, 50);
     let sim = checkpoint(w.state());
     let s = sim.state();
     assert_eq!(capital(s, ROME), origin);

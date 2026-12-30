@@ -36,7 +36,7 @@ fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) ->
         }
     }
     let seed = w.gameplay_rng().seed();
-    c6_sim::progression::research::initialize(r, &mut w);
+    c6_sim::progression::research::initialize(&mut w);
     w.initialize_first_impressions(2 + seats(s).len());
     assert_eq!(control.research(), s.research());
     assert_eq!(control.rng().gameplay, s.rng().gameplay);

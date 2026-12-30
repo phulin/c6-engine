@@ -137,11 +137,10 @@ fn hanno_falls_back_to_the_galley_and_keeps_the_direct_movement_modifier() {
 }
 
 fn visit(name: &str, war: bool) -> (Simulator, UnitId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, _, gp) = setup(name, None, |w, _| {
         let other = w.state().players().get(B).unwrap().capital;
         economy::complete_item(
-            r,
             w,
             other,
             ProductionItem::District {
@@ -218,7 +217,6 @@ fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
                 .unwrap()
                 .kind;
             economy::complete_item(
-                r,
                 w,
                 capital,
                 ProductionItem::District {
@@ -226,7 +224,7 @@ fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
                     plot: plot(3),
                 },
             );
-            great_people::initialize(r, w);
+            great_people::initialize(w);
             w.edit_great_people(|gp| gp.current[class as usize].as_mut().unwrap().person = person);
             let points = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, points * 100);
@@ -404,7 +402,6 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
     for (kind, x) in [(ids.encampment, 13), (aerodrome, 16)] {
         w.claim_plot_for_city(city, plot(x));
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -441,12 +438,11 @@ fn tupac_checks_live_defenses_and_based_aircraft() {
 fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     use c6_sim::state::diplomacy::{Payment, Terms};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, _, gp) = setup("kenzo_tange", None, |w, _| {
         w.set_met(A, B);
         let gift = found(w, A, 8);
         economy::complete_item(
-            r,
             w,
             gift,
             ProductionItem::District {

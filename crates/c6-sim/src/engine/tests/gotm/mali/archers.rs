@@ -43,8 +43,8 @@ fn gotm_226_unique_archer_moments() {
         // Two extra creations probe duplicate suppression and Machinery only.
         for (copy, plot) in sites.into_iter().enumerate() {
             assert_eq!(pair["end"]["plots"][plot]["saved_owner"], seat);
-            let unit = spawn_unit(r, &mut w, owner, kind, PlotId::new(plot as u32), None);
-            progression::unit_created(r, &mut w, unit);
+            let unit = spawn_unit(&mut w, owner, kind, PlotId::new(plot as u32), None);
+            progression::unit_created(&mut w, unit);
             let p = w.state().players().get(owner).unwrap();
             assert_eq!(p.ages.era_score, before + 4);
             assert!(
@@ -94,7 +94,7 @@ fn gotm_226_archer_training_and_upgrades() {
             Some(turns)
         );
         let center = capital.plot;
-        economy::complete_item(r, &mut w, city, item);
+        economy::complete_item(&mut w, city, item);
         let p = w.state().players().get(owner).unwrap();
         let trained = w.state().units().get(p.units[0]).unwrap();
         assert_eq!(trained.kind, kind);
@@ -105,7 +105,6 @@ fn gotm_226_archer_training_and_upgrades() {
         );
         w.player_mut(owner).unwrap().set_gold(100000);
         let old = spawn_unit(
-            r,
             &mut w,
             owner,
             i.slinger,
@@ -114,7 +113,7 @@ fn gotm_226_archer_training_and_upgrades() {
         );
         let plan = economy::actions::prepare_upgrade(r, w.state(), owner, old).unwrap();
         assert_eq!((plan.next_kind, plan.gold_cost_hundredths), (kind, price));
-        let new = economy::actions::apply_upgrade(r, &mut w, owner, plan);
+        let new = economy::actions::apply_upgrade(&mut w, owner, plan);
         assert_eq!(w.state().units().get(new).unwrap().kind, kind);
         w.player_mut(owner).unwrap().insert_tech(i.machinery);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -151,8 +150,8 @@ fn gotm_226_hulche_attack_and_capital_range() {
             w.state().board().geometry().distance(PlotId::new(55), from),
             distance
         );
-        let shooter = spawn_unit(r, &mut w, owner, kind, from, None);
-        let target = spawn_unit(r, &mut w, enemy, i.warrior, to, None);
+        let shooter = spawn_unit(&mut w, owner, kind, from, None);
+        let target = spawn_unit(&mut w, enemy, i.warrior, to, None);
         for hp in [100, 99] {
             w.edit_unit(target, |u| u.hp = hp);
             let rt = SimRuntime::rebuild(w.state());

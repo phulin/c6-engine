@@ -86,12 +86,8 @@ fn sites(rules: &CompiledRules, state: &GameState, barbs: PlayerId, center: Plot
     ranked.into_iter().map(|(_, _, _, p)| p).collect()
 }
 
-pub(super) fn spawn(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    station: Station,
-    center: PlotId,
-) {
+pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) {
+    let rules = world.rules();
     let s = world.state();
     let Some((barbs, _)) = s
         .players()
@@ -130,8 +126,7 @@ pub(super) fn spawn(
         };
         for _ in 0..n {
             let next = plots.next();
-            let unit =
-                crate::world::spawn_unit(rules, world, barbs, kind, next.unwrap_or(center), None);
+            let unit = crate::world::spawn_unit(world, barbs, kind, next.unwrap_or(center), None);
             if next.is_some() {
                 world.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
             } else {

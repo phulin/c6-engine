@@ -127,7 +127,6 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
         let capital = found(w, A, 2);
         let city = found(w, B, 9);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -213,7 +212,7 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
             let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
             let h = housing(w.state());
             let n = amenities(w.state());
-            economy::complete_item(r, w, city, site(bath));
+            economy::complete_item(w, city, site(bath));
             assert!(
                 w.state()
                     .players()

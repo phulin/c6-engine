@@ -14,7 +14,7 @@ fn checkpoint(s: &GameState) -> GameState {
 }
 
 fn outpost(w: &mut WorldMut<'_>, origin: PlotId, min: u32) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let b = w.state().board();
     let g = b.geometry();
     let p = g
@@ -31,8 +31,8 @@ fn outpost(w: &mut WorldMut<'_>, origin: PlotId, min: u32) -> CityId {
                     .all(|(_, c)| g.distance(c.plot, p) >= 4)
         })
         .unwrap();
-    let settler = spawn_unit(r, w, CHINA, i.settler, p, None);
-    lifecycle::apply_found_city(r, i, w, CHINA, settler, p, String::new())
+    let settler = spawn_unit(w, CHINA, i.settler, p, None);
+    lifecycle::apply_found_city(i, w, CHINA, settler, p, String::new())
 }
 
 fn grants(s: &GameState) -> Vec<i16> {
@@ -46,7 +46,7 @@ fn grants(s: &GameState) -> Vec<i16> {
 
 #[test]
 fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -54,7 +54,7 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     let p = w.state().cities().get(home).unwrap().plot;
     let lost = outpost(&mut w, p, 4);
     let tail = [(); 4].map(|_| outpost(&mut w, p, 4));
-    lifecycle::ownership::transfer(r, &mut w, lost, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, lost, ROME, 100);
     let replacement = outpost(&mut w, p, 4);
     assert_eq!(
         w.state()
@@ -67,7 +67,7 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     );
     w.edit_city(home, |c| c.population = 5);
     *w.player_mut(CHINA).unwrap().free_luxuries_mut() = vec![(i.jeans, 3), (i.toys, 1)];
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
     assert_eq!(
         w.state()
@@ -80,19 +80,19 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     // A newly active local venue changes net happiness immediately.
     // There is no ChangeResourceAmount until the city center connects stone.
     w.add_city_building(replacement, building("arena"));
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
     let mut s = checkpoint(w.state());
     let mut w = s.world_mut(&mut context);
     let plot = w.state().cities().get(tail[0]).unwrap().plot;
     w.set_resource(plot, i.stone);
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [2, 0, 2, 2, 1, 1]);
     w.player_mut(CHINA)
         .unwrap()
         .free_luxuries_mut()
         .push((i.perfume, 2));
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [3, 1, 3, 3, 2, 2]);
 }
 
@@ -122,7 +122,7 @@ fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
         });
     }
     // The exporter lost its plantation but still gets two imported copies.
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [1, 1]);
     let policy = |w: &mut WorldMut<'_>, support| {
         w.edit_congress(|c| {
@@ -131,13 +131,13 @@ fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
                 support,
             }]
         });
-        economy::allocate_luxuries(r, w, CHINA);
+        economy::allocate_luxuries(w, CHINA);
     };
     policy(&mut w, true);
     assert_eq!(grants(w.state()), [1, 1]);
     let center = w.state().cities().get(other).unwrap().plot;
     w.set_resource(center, i.silk);
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [4, 4]);
     policy(&mut w, false);
     assert_eq!(grants(w.state()), [0, 0]);
@@ -192,7 +192,7 @@ fn park_grant_follows_distribution_and_precedes_growth_and_unit_maintenance() {
     let mut w = s.world_mut(&mut context);
     parks::settle(&mut w, CHINA);
     assert_eq!(economy::city_net_amenities(r, w.state(), other), 0);
-    lifecycle::ownership::transfer(r, &mut w, home, ROME, 50);
+    lifecycle::ownership::transfer(&mut w, home, ROME, 50);
     assert_eq!(w.state().cities().get(home).unwrap().park_amenities, 0);
     assert_eq!(w.state().cities().get(other).unwrap().park_amenities, 1);
     parks::settle(&mut w, CHINA);
@@ -230,10 +230,10 @@ fn fuel_debit_sees_previous_deliveries_and_resets_yesterdays_stadium_power() {
         .push((i.toys, 1));
     for _ in 0..3 {
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
-        power::settle(r, &mut w, CHINA);
+        power::settle(&mut w, CHINA);
         assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
         assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
-        economy::allocate_luxuries(r, &mut w, CHINA);
+        economy::allocate_luxuries(&mut w, CHINA);
         assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
     }
 }
@@ -280,19 +280,19 @@ fn damaged_entertainment_and_regional_wonders_follow_the_captured_host() {
     w.edit_district(ec, |d| d.extra_regional_entertainment = 1);
     assert_eq!(net(w.state()), base + 8);
     w.pillage_building(host, zoo);
-    economy::wonders::set_damage(r, &mut w, venue, true);
-    lifecycle::ownership::transfer(r, &mut w, host, ROME, 50);
+    economy::wonders::set_damage(&mut w, venue, true);
+    lifecycle::ownership::transfer(&mut w, host, ROME, 50);
     assert_eq!(net(w.state()), base);
-    lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, host, CHINA, 100);
     let mut s = checkpoint(w.state());
     let mut w = s.world_mut(&mut context);
     assert_eq!(net(w.state()), base + 3);
     for _ in 0..3 {
-        economy::wonders::set_damage(r, &mut w, venue, false);
+        economy::wonders::set_damage(&mut w, venue, false);
         w.add_city_building(host, zoo);
         assert_eq!(net(w.state()), base + 6);
         for _ in 0..2 {
-            economy::wonders::set_damage(r, &mut w, venue, true);
+            economy::wonders::set_damage(&mut w, venue, true);
             w.pillage_building(host, zoo);
         }
         assert_eq!(net(w.state()), base + 3);
@@ -327,7 +327,7 @@ fn unrest_and_revolt_stop_growth_and_reduce_yields_and_loyalty() {
 
 #[test]
 fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -349,11 +349,11 @@ fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero
         .unwrap()
         .free_luxuries_mut()
         .push((i.toys, 1));
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
     for fuel in [1, 2] {
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = fuel;
-        power::settle(r, &mut w, CHINA);
+        power::settle(&mut w, CHINA);
         assert_eq!(
             w.state().cities().get(near).unwrap().temporary_power(),
             if fuel == 1 { 2 } else { 3 }
@@ -364,7 +364,7 @@ fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero
 
 #[test]
 fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -384,12 +384,12 @@ fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
         .unwrap()
         .free_luxuries_mut()
         .push((i.toys, 1));
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     parks::settle(&mut w, CHINA);
-    power::military_upkeep(r, &mut w, CHINA);
+    power::military_upkeep(&mut w, CHINA);
     assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
-    spawn_unit(r, &mut w, CHINA, i.infantry, center, None);
-    power::military_upkeep(r, &mut w, CHINA);
+    spawn_unit(&mut w, CHINA, i.infantry, center, None);
+    power::military_upkeep(&mut w, CHINA);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
 }
 
@@ -418,9 +418,9 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
             support: true,
         }]
     });
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     assert_eq!(grants(w.state()), [4, 4]);
-    crate::disasters::pillage_district(r, &mut w, campus);
+    crate::disasters::pillage_district(&mut w, campus);
     assert_eq!(grants(w.state()), [1, 1]);
     let repair = ProductionItem::RepairDistrict(campus);
     let cost = economy::city_production_cost_hundredths(
@@ -430,7 +430,6 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
         repair,
     );
     economy::queue::place_order(
-        r,
         &mut w,
         host,
         ProductionOrder {
@@ -443,27 +442,24 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     );
     let mut s = checkpoint(w.state());
     let mut w = s.world_mut(&mut context);
-    assert_eq!(
-        economy::credit_production(r, &mut w, host, cost),
-        Some(repair)
-    );
+    assert_eq!(economy::credit_production(&mut w, host, cost), Some(repair));
     assert_eq!(grants(w.state()), [4, 4]);
-    diplomacy::congress::resolve(r, &mut w, &mut Vec::new());
+    diplomacy::congress::resolve(&mut w, &mut Vec::new());
     assert!(w.state().congress().resolutions.is_empty());
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [4, 4]);
     let mut s = checkpoint(w.state());
     let mut w = s.world_mut(&mut context);
-    crate::disasters::pillage_district(r, &mut w, campus);
+    crate::disasters::pillage_district(&mut w, campus);
     assert_eq!(grants(w.state()), [1, 1]);
-    economy::complete_item(r, &mut w, host, repair);
+    economy::complete_item(&mut w, host, repair);
     assert_eq!(grants(w.state()), [1, 1]);
     w.player_mut(CHINA).unwrap().free_luxuries_mut().clear();
-    economy::reconcile_resource_changes(r, &mut w);
-    lifecycle::ownership::transfer(r, &mut w, host, ROME, 100);
+    economy::reconcile_resource_changes(&mut w);
+    lifecycle::ownership::transfer(&mut w, host, ROME, 100);
     assert_eq!(grants(w.state()), [0]);
     assert_eq!(w.state().cities().get(host).unwrap().luxury_amenities, 1);
-    lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, host, CHINA, 100);
     assert_eq!(grants(w.state()), [1, 1]);
 }
 
@@ -497,7 +493,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         .unwrap()
         .free_luxuries_mut()
         .push((i.silk, 1));
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     let early = [0, 1, 1, 1, 0, 1];
     assert_eq!(grants(w.state()), early);
     for (id, population) in cities.into_iter().zip([18, 18, 12, 11, 7, 10]) {
@@ -531,7 +527,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         if let Some(k) = next.prereq_resource {
             owner.strategic_stock_mut()[k.index()] = cost;
         }
-        let unit = spawn_unit(r, &mut w, CHINA, def(source).kind, plot, None);
+        let unit = spawn_unit(&mut w, CHINA, def(source).kind, plot, None);
         let plan = economy::actions::prepare_upgrade(r, &state, CHINA, unit).unwrap();
         assert_eq!(plan.next_kind, next.kind);
         assert_eq!(
@@ -585,15 +581,15 @@ fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
     w.set_terrain(site, c6_rules::Terrain::Grassland, true);
     w.set_resource(site, i.diamonds);
     w.player_mut(CHINA).unwrap().insert_tech(i.mining);
-    let builder = spawn_unit(r, &mut w, CHINA, i.builder, site, None);
-    economy::reconcile_luxury_amenities(r, &mut w);
+    let builder = spawn_unit(&mut w, CHINA, i.builder, site, None);
+    economy::reconcile_luxury_amenities(&mut w);
     assert_eq!(grants(w.state()), [0]);
     let moves = w.state().units().get(builder).unwrap().movement;
     assert_eq!(
         economy::can_build_improvement(r, w.state(), CHINA, builder, i.mine),
         Ok(site)
     );
-    economy::apply_build_improvement(r, i, &mut w, builder, site, i.mine);
+    economy::apply_build_improvement(i, &mut w, builder, site, i.mine);
     assert_eq!(grants(w.state()), [1]);
     w.edit_unit(builder, |u| u.movement = moves);
     let plan = prepare_builder_action(
@@ -604,6 +600,6 @@ fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
         BuilderAction::RemoveImprovement,
     )
     .unwrap();
-    apply_builder_action(r, &mut w, CHINA, plan);
+    apply_builder_action(&mut w, CHINA, plan);
     assert_eq!(grants(w.state()), [0]);
 }

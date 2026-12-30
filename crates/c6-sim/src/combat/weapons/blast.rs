@@ -12,18 +12,19 @@ pub(super) fn hits(base: i32, resistance: u8) -> i16 {
     (base - reduction).max(0) as i16
 }
 
-pub(super) fn damage(rules: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, hits: i16) {
+pub(super) fn damage(w: &mut WorldMut<'_>, id: UnitId, hits: i16) {
     if hits == 0 {
         return;
     }
     if w.state().units().get(id).is_some_and(|u| u.hp <= hits) {
-        crate::lifecycle::destroy_unit(rules, w, id);
+        crate::lifecycle::destroy_unit(w, id);
     } else {
         w.edit_unit(id, |u| u.hp -= hits);
     }
 }
 
-fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
+fn district(w: &mut WorldMut<'_>, id: DistrictId) {
+    let rules = w.rules();
     let s = w.state();
     let d = *s.districts().get(id).unwrap();
     let (city, kind, complete) = (d.city, d.kind, d.completed);
@@ -43,7 +44,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     // immediately. In particular a new front may claim a site or reserve
     // resources before the center clears the rest of the queue.
     for k in buildings {
-        crate::progression::government::pillage_building(rules, w, city, k);
+        crate::progression::government::pillage_building(w, city, k);
         w.edit_city(city, |c| {
             c.full_cost_repairs.insert(k.index());
             c.repair_plots.retain(|&(kind, _)| kind != k);
@@ -51,7 +52,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
                 c.barrier_repair_credit = None;
             }
         });
-        erase(rules, w, city, |item| {
+        erase(w, city, |item| {
             matches!(item,
             ProductionItem::RepairBuilding(kind) | ProductionItem::Building(kind) if kind == k)
         });
@@ -65,16 +66,16 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
                 d.outer_max_hp = capacity;
             }
         });
-        economy::site_supply_changed(rules, w, d.plot);
+        economy::site_supply_changed(w, d.plot);
         for project in &rules.projects {
             if project.district == kind {
-                erase(rules, w, city, |item| {
+                erase(w, city, |item| {
                     item == ProductionItem::Project(project.kind)
                 });
             }
         }
         if center {
-            economy::stockpile::remove_front(rules, w, city);
+            economy::stockpile::remove_front(w, city);
             let mut orders = Vec::new();
             w.edit_city(city, |c| {
                 c.hp = 0;
@@ -89,30 +90,26 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     // Removal addresses the district type. For repeatable sites the
     // first instance and the interrupted zoning plot can both differ
     // from the blast location.
-    if economy::district_loss::remove_orders(rules, w, d) {
-        economy::queue::activate_front(rules, w, city);
+    if economy::district_loss::remove_orders(w, d) {
+        economy::queue::activate_front(w, city);
     }
 }
 
-fn erase(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    matches: impl Fn(ProductionItem) -> bool,
-) {
+fn erase(w: &mut WorldMut<'_>, city: CityId, matches: impl Fn(ProductionItem) -> bool) {
     let c = w.state().cities().get(city).unwrap();
     if !c.queue.iter().chain(&c.suspended).any(|o| matches(o.item)) {
         return;
     }
     if c.active_order().is_some_and(|o| matches(o.item)) {
-        economy::stockpile::remove_front(rules, w, city);
+        economy::stockpile::remove_front(w, city);
     }
     if economy::queue::retain_orders(w, city, |o| !matches(o.item)) {
-        economy::queue::activate_front(rules, w, city);
+        economy::queue::activate_front(w, city);
     }
 }
 
-fn spies(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
+fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
+    let rules = w.rules();
     let s = w.state();
     let mut changes = Vec::new();
     for (id, p) in s.players().iter() {
@@ -145,13 +142,13 @@ fn spies(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plots: &[
 }
 
 pub(super) fn detonate(
-    rules: &CompiledRules,
     ids: c6_rules::StockIds,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     strike: Strike,
     events: &mut Vec<crate::GameEvent>,
 ) {
+    let rules = w.rules();
     let s = w.state();
     let plots: Vec<_> = s
         .board()
@@ -192,11 +189,10 @@ pub(super) fn detonate(
             && let Some(city) = w.state().wonder_city(kind)
         {
             if let Some(q) = w.state().board().wonder_repair_plot(kind) {
-                economy::wonder_construction::resolve_site(rules, w, q);
+                economy::wonder_construction::resolve_site(w, q);
             }
-            economy::wonders::set_damage(rules, w, p, true);
+            economy::wonders::set_damage(w, p, true);
             erase(
-                rules,
                 w,
                 city,
                 |item| matches!(item, ProductionItem::Wonder {kind: k, ..} if k == kind),
@@ -205,7 +201,7 @@ pub(super) fn detonate(
         if let Some(id) = w.state().board().district(p)
             && w.state().board().wonder_site(p).is_none()
         {
-            district(rules, w, id);
+            district(w, id);
         }
         if w.state().board().improvement(p).is_some() {
             w.damage_improvement(p);
@@ -221,9 +217,9 @@ pub(super) fn detonate(
                 .get(id)
                 .is_some_and(|c| c.population > count)
         {
-            crate::progression::religion::benefits::change(rules, w, id, |c| c.population -= count);
+            crate::progression::religion::benefits::change(w, id, |c| c.population -= count);
         }
-        economy::reassign_citizens(rules, w, id);
+        economy::reassign_citizens(w, id);
     }
     let targets: Vec<_> = w
         .state()
@@ -240,9 +236,9 @@ pub(super) fn detonate(
         if def.is_combat() {
             victims.insert(u.owner.index());
         }
-        damage(rules, w, id, hits(100, def.blast_resistance));
+        damage(w, id, hits(100, def.blast_resistance));
     }
-    spies(rules, w, actor, &plots);
+    spies(w, actor, &plots);
     w.record_detonation(actor);
     diplomacy::congress::emergency::hostile::nuclear(w, actor);
     for i in victims.iter_ones() {
@@ -256,7 +252,6 @@ pub(super) fn detonate(
             crate::state::diplomacy::WarCause::Surprise,
         ) {
             diplomacy::war::declare_with_cause(
-                rules,
                 ids,
                 w,
                 actor,

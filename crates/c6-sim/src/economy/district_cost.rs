@@ -56,7 +56,8 @@ fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 
     result
 }
 
-pub(crate) fn refresh_all(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn refresh_all(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let rules = w.rules();
     let Some(p) = w.state().players().get(owner) else {
         return;
     };
@@ -68,12 +69,8 @@ pub(crate) fn refresh_all(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: Pl
     }
 }
 
-pub(super) fn refresh_type(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: DistrictKind,
-) {
+pub(super) fn refresh_type(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
+    let rules = w.rules();
     if !matches!(rules.district(kind).pricing, DistrictCost::UnderAverage(_)) {
         return;
     }
@@ -81,7 +78,7 @@ pub(super) fn refresh_type(
         return;
     };
     let Some(mut previous) = p.district_discounts else {
-        return refresh_all(rules, w, owner);
+        return refresh_all(w, owner);
     };
     let eligible = discounts(rules, w.state(), p).contains(kind.index());
     if eligible == previous.contains(kind.index()) {

@@ -25,16 +25,15 @@ fn contact(w: &mut WorldMut<'_>, actor: PlayerId) {
 
 #[test]
 fn recruitment_news_follows_replacement_and_keeps_the_granted_unit() {
-    let (r, _) = stock_rules();
     let (mut s, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     contact(&mut w, actor);
     let class = GreatPersonClass::Engineer;
     let offer = w.state().great_people().offer(class).unwrap();
 
-    assert!(gp::free_person(r, &mut w, actor, class));
+    assert!(gp::free_person(&mut w, actor, class));
     let id = w
         .state()
         .great_people()
@@ -64,7 +63,6 @@ fn gotm_228_boston_industry_and_imhotep() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             A,
@@ -165,7 +163,7 @@ fn gotm_228_boston_industry_and_imhotep() {
         });
     }
     contact(&mut w, A);
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     let cost = num(&entry["cost"]) as i32;
     w.edit_great_people(|g| {
         let offer = g.current[def.class as usize].as_mut().unwrap();
@@ -175,7 +173,7 @@ fn gotm_228_boston_industry_and_imhotep() {
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), A, order).unwrap();
-    gp::apply(r, &mut w, A, order);
+    gp::apply(&mut w, A, order);
     let id = w
         .state()
         .great_people()
@@ -207,7 +205,6 @@ fn gotm_228_boston_period_grove() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -236,7 +233,7 @@ fn gotm_228_boston_period_grove() {
     let grove = r.buildings.iter().find(|b| b.key == "grove").unwrap();
     assert_eq!(grove.cost, 150);
     w.set_turn(114);
-    economy::create_building(r, &mut w, capital, grove.kind);
+    economy::create_building(&mut w, capital, grove.kind);
     for (a, b) in yields(w.state()).into_iter().zip(base) {
         assert_eq!(
             (a.food - b.food, a.culture - b.culture, a.faith - b.faith),

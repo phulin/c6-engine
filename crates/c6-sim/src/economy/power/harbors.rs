@@ -5,17 +5,17 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use crate::state::GameState;
 use c6_core::{BitMask64, CityId, EntityId, PlayerId};
-use c6_rules::{Alliance, Channel, CityState, CompiledRules, Predicate, TargetKind};
+use c6_rules::{Alliance, Channel, CityState, Predicate, TargetKind};
 
 /// A building can supply power through its own effects or through an
 /// external CityHasBuilding requirement. Commissioning a consumer alone
 /// must leave demand pending until the next power recalculation.
 pub(crate) fn building_change(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     change: impl FnOnce(&mut WorldMut<'_>),
 ) {
+    let r = w.rules();
     let c = w.state().cities().get(city).unwrap();
     if c.ever_generated_power && c.pending_power_changes.is_empty() {
         change(w);
@@ -27,7 +27,7 @@ pub(crate) fn building_change(
     let before = supply(w.state());
     change(w);
     if before != supply(w.state()) {
-        free_source_changed(r, w, city);
+        free_source_changed(w, city);
     }
 }
 
@@ -69,7 +69,8 @@ impl Cardiff {
         mask
     }
 
-    pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(crate) fn resolve(self, w: &mut WorldMut<'_>) {
+        let r = w.rules();
         let now = Self::recipients(w.state(), self.minor);
         for seat in BitMask64(now.0 ^ self.recipients.0).iter_ones() {
             let actor = PlayerId::from_index(seat);
@@ -99,7 +100,7 @@ impl Cardiff {
                 })
                 .collect::<Vec<_>>();
             for city in affected {
-                free_source_changed(r, w, city);
+                free_source_changed(w, city);
             }
         }
     }

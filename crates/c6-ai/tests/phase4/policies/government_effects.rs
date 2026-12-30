@@ -42,7 +42,6 @@ fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: u32) {
     economy::complete_item(
-        stock_rules().0,
         w,
         city,
         ProductionItem::District {
@@ -165,7 +164,7 @@ fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
 
 #[test]
 fn classical_republic_city_effects_and_empire_great_person_multiplier() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for legacy in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
@@ -177,7 +176,7 @@ fn classical_republic_city_effects_and_empire_great_person_multiplier() {
                 assert_eq!(amount(w, city, channel), 1);
                 assert_eq!(amount(w, empty, channel), 0);
             }
-            c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+            c6_sim::progression::great_people::settle_great_people(i, w, A);
             assert_eq!(
                 w.state().players().get(A).unwrap().gp_points[GreatPersonClass::Scientist as usize],
                 if legacy { 100 } else { 114 }
@@ -434,7 +433,7 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 economy::production_turns(r, w.state(), before, item, 100),
                 Some(expected)
             );
-            economy::credit_production(r, &mut w, city, 100);
+            economy::credit_production(&mut w, city, 100);
             let q = w
                 .state()
                 .cities()

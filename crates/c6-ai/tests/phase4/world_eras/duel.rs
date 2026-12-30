@@ -177,7 +177,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         .unwrap()
         .0;
     let plot = lifecycle::can_found_city(r, w.state(), A, settler).unwrap();
-    lifecycle::apply_found_city(r, i, &mut w, A, settler, plot, String::new());
+    lifecycle::apply_found_city(i, &mut w, A, settler, plot, String::new());
     w.set_turn(60);
     w.set_active_player(seat);
     w.schedule_era_transition(61);

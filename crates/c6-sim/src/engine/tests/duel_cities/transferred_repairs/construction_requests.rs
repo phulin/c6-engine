@@ -7,7 +7,7 @@ use c6_rules::{Feature, Terrain};
 fn checkpoint(s: &GameState) -> Simulator {
     let mut s = reload(s);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(stock_rules().0, &mut s.world_mut(&mut context));
+    visibility::refresh_all(&mut s.world_with_rules(stock_rules().0, &mut context));
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 
@@ -55,8 +55,8 @@ fn set(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::SetProduction { city, item })
 }
 fn builder(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
-    let (r, i) = stock_rules();
-    spawn_unit(r, w, CHINA, i.builder, plot, None)
+    let (_, i) = stock_rules();
+    spawn_unit(w, CHINA, i.builder, plot, None)
 }
 fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
     sim.state().cities().get(city).unwrap().queue[0]
@@ -158,15 +158,15 @@ fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() 
 
 #[test]
 fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_building() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = Wonder {
         kind: i.pyramids,
         plot: a,
     };
-    economy::complete_item(r, &mut w, city, item);
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::complete_item(&mut w, city, item);
+    economy::wonders::set_damage(&mut w, a, true);
     let u = builder(&mut w, b);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, request(city, Some(b), false)).unwrap();
@@ -202,7 +202,6 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
             .insert_tech(k.prereq_tech.unwrap());
         for plot in [a, b] {
             economy::complete_item(
-                r,
                 &mut w,
                 city,
                 District {
@@ -235,7 +234,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
         let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         invest(&mut w, city, if complete { k.cost * 100 } else { 300 });
         let lost = w.state().board().district(a).unwrap();
-        economy::district_loss::submerged(r, &mut w, lost);
+        economy::district_loss::submerged(&mut w, lost);
         let sim = checkpoint(w.state());
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.building_plot(k.kind), complete.then_some(b));
@@ -258,7 +257,6 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     p.insert_civic(other.prereq_civic.unwrap());
     for plot in [a, b] {
         economy::complete_item(
-            r,
             &mut w,
             city,
             District {
@@ -308,15 +306,15 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
 
 #[test]
 fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let item = Wonder {
         kind: i.pyramids,
         plot: a,
     };
-    economy::complete_item(r, &mut w, city, item);
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::complete_item(&mut w, city, item);
+    economy::wonders::set_damage(&mut w, a, true);
     queue(&mut w, city, item, false);
     invest(&mut w, city, 700);
     queue(&mut w, city, Unit(i.scout), false);
@@ -346,7 +344,6 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
         .unwrap()
         .insert_tech(r.district(i.campus).prereq_tech.unwrap());
     economy::complete_item(
-        r,
         &mut w,
         city,
         District {
@@ -355,11 +352,11 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
         },
     );
     let d = w.state().board().district(a).unwrap();
-    crate::disasters::pillage_district(r, &mut w, d);
+    crate::disasters::pillage_district(&mut w, d);
     queue(&mut w, city, RepairDistrict(d), false);
     queue(&mut w, city, Unit(i.scout), true);
     w.set_war(ROME, CHINA, true);
-    let invader = spawn_unit(r, &mut w, CHINA, i.warrior, a, None);
+    let invader = spawn_unit(&mut w, CHINA, i.warrior, a, None);
     assert_eq!(invest(&mut w, city, 123), None);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.queue[0].item, Unit(i.scout));
@@ -383,8 +380,8 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
         kind: i.pyramids,
         plot: a,
     };
-    economy::complete_item(r, &mut w, city, item);
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::complete_item(&mut w, city, item);
+    economy::wonders::set_damage(&mut w, a, true);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, CHINA);
     w.player_mut(CHINA)
@@ -399,7 +396,6 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     assert_eq!(target, item);
     let cost = price(w.state(), city, target);
     economy::queue::place_request(
-        r,
         &mut w,
         city,
         ProductionOrder {

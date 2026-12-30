@@ -391,7 +391,6 @@ fn project(
         let cost =
             economy::city_production_cost_hundredths(r, state, state.cities().get(city)?, item);
         economy::queue::place_order(
-            r,
             &mut w,
             city,
             ProductionOrder {
@@ -403,11 +402,10 @@ fn project(
             false,
         );
     }
-    stockpile::trim(r, &mut w, actor);
+    stockpile::trim(&mut w, actor);
     let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
     let mut events = vec![];
     let statement = engine::opening_income(
-        r,
         ids,
         &mut w,
         actor,
@@ -446,9 +444,8 @@ fn project(
             _ => {}
         }
     }
-    progression::religion::project_pressure(r, &mut w, actor)?;
+    progression::religion::project_pressure(&mut w, actor)?;
     progression::great_people::accrue(
-        r,
         &mut w,
         actor,
         progression::great_people::Settlement::Forecast,
@@ -467,22 +464,22 @@ fn project(
             return None;
         }
     }
-    crate::espionage::return_spies(r, &mut w, actor, &mut Vec::new());
+    crate::espionage::return_spies(&mut w, actor, &mut Vec::new());
     crate::climate::reset_consumption(&mut w, actor);
-    let extracted = stockpile::collect(r, &mut w, actor);
+    let extracted = stockpile::collect(&mut w, actor);
     progression::parks::settle(&mut w, actor);
-    military_upkeep(r, &mut w, actor);
-    crate::diplomacy::influence::advance(r, &mut w, actor);
+    military_upkeep(&mut w, actor);
+    crate::diplomacy::influence::advance(&mut w, actor);
     // Player Stats samples the existing stations before cities build any
     // new ones. Logistics can power a station until its own completion.
     let opening_expedition_speed = progression::space::speed(r, w.state(), actor);
-    progression::activate_era(r, &mut w, actor);
+    progression::activate_era(&mut w, actor);
     let favor = w.state().players().get(actor)?.diplomatic_favor;
     let mut activation = Vec::with_capacity(roster.len());
     let mut rebellions = Vec::new();
     // Tax can vacate a training site before even the first city acts.
     for (city, _) in roster {
-        check_projection(r, state, &w, actor)?;
+        check_projection(state, &w, actor)?;
         let s = w.state();
         let c = s.cities().get(city)?;
         let religion_before_production = c.majority_religion();
@@ -493,16 +490,16 @@ fn project(
             CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
         let funded = order.filter(|(id, _)| *id == city).map(|(_, item)| item);
         let turn = economy::production::CityTurn::Forecast { funded };
-        let step = economy::settlement::through_borders(r, &mut w, city, output, turn)?;
+        let step = economy::settlement::through_borders(&mut w, city, output, turn)?;
         if funded.is_some() && step.completed != funded {
             return None;
         }
         // Include a newly trained garrison even for the last city.
-        check_projection(r, state, &w, actor)?;
+        check_projection(state, &w, actor)?;
         if !loyalty::can_project(r, state, w.state(), city, w.runtime(), step.output) {
             return None;
         }
-        let transfer = economy::finish_city(r, &mut w, city, step.output);
+        let transfer = economy::finish_city(&mut w, city, step.output);
         if let Some(target) = transfer {
             rebellions.push((city, target));
         }
@@ -540,13 +537,13 @@ fn project(
         {
             return None;
         }
-        crate::lifecycle::ownership::rebel(r, &mut w, city, target)?;
+        crate::lifecycle::ownership::rebel(&mut w, city, target)?;
     }
     if w.state().players().get(actor)?.cities.len() != activation.len() {
-        economy::settlement::refresh_supply(r, &mut w, actor);
+        economy::settlement::refresh_supply(&mut w, actor);
     }
-    let deliveries = dispatch(r, &mut w, actor, Some(extracted));
-    check_projection(r, state, &w, actor)?;
+    let deliveries = dispatch(&mut w, actor, Some(extracted));
+    check_projection(state, &w, actor)?;
     let s = w.state();
     let p = s.players().get(actor)?;
     let mut cities = Vec::with_capacity(p.cities.len());
@@ -600,12 +597,8 @@ fn project(
 
 /// Reject a new *type* even when no deposit exists. Testing the actual
 /// map here would itself signal a hidden deposit through forecast availability.
-fn check_projection(
-    rules: &CompiledRules,
-    before: &GameState,
-    w: &crate::WorldMut<'_>,
-    actor: PlayerId,
-) -> Option<()> {
+fn check_projection(before: &GameState, w: &crate::WorldMut<'_>, actor: PlayerId) -> Option<()> {
+    let rules = w.rules();
     let guard = &w.runtime().output;
     if guard.random_access {
         return None;

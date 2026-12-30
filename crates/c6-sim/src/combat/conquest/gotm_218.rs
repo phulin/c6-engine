@@ -49,7 +49,6 @@ fn gotm_218_first_conquest() {
     // Retain the original capitals so neither palace moves on capture.
     for (player, center) in [(owner, 3733), (defender, 2482)] {
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             player,
@@ -61,7 +60,7 @@ fn gotm_218_first_conquest() {
     let plot = PlotId::new(2817);
     coastline(&mut w, &d["end"], plot);
     let city =
-        lifecycle::apply_found_city(r, ids, &mut w, defender, UnitId::NONE, plot, String::new());
+        lifecycle::apply_found_city(ids, &mut w, defender, UnitId::NONE, plot, String::new());
     w.set_turn(94);
     w.edit_city(city, |c| {
         c.population = before["Population"]["94"]
@@ -80,8 +79,8 @@ fn gotm_218_first_conquest() {
         .geometry()
         .neighbor(plot, Direction::East)
         .unwrap();
-    let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, from, None);
-    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+    let unit = world::spawn_unit(&mut w, owner, ids.warrior, from, None);
+    assert_eq!(super::take_city(&mut w, unit, city), Some(city));
     let captured = w.state().cities().get(city).unwrap();
     assert_eq!(captured.owner, owner);
     assert_eq!(after["Population"]["95"], captured.population);
@@ -177,7 +176,7 @@ fn gotm_218_coastal_faith() {
         let center = PlotId::new(city["plot"].as_u64().unwrap() as u32);
         coastline(&mut w, &d["end"], center);
         let id =
-            lifecycle::apply_found_city(r, ids, &mut w, owner, UnitId::NONE, center, String::new());
+            lifecycle::apply_found_city(ids, &mut w, owner, UnitId::NONE, center, String::new());
         let faith = center_faith(w.state(), center);
         assert_eq!(faith, if center.index() == 3591 { 0 } else { 200 });
         total += faith;
@@ -200,7 +199,7 @@ fn gotm_218_coastal_faith() {
 fn gotm_218_final_coastal_transfers() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     assert_eq!(d["conquests"]["146"], 2);
     let mut growth = Vec::new();
     let mut acquired = 0;
@@ -253,7 +252,6 @@ fn gotm_218_final_coastal_transfers() {
         coastline(&mut w, &d["end"], center);
         for (player, plot) in [(owner, 3733), (defender, 2482)] {
             lifecycle::apply_found_city(
-                r,
                 ids,
                 &mut w,
                 player,
@@ -262,15 +260,8 @@ fn gotm_218_final_coastal_transfers() {
                 String::new(),
             );
         }
-        let city = lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            defender,
-            UnitId::NONE,
-            center,
-            String::new(),
-        );
+        let city =
+            lifecycle::apply_found_city(ids, &mut w, defender, UnitId::NONE, center, String::new());
         w.set_turn(146);
         w.edit_city(city, |c| {
             c.population = before["Population"]["146"]
@@ -284,8 +275,8 @@ fn gotm_218_final_coastal_transfers() {
         assert_eq!(center_faith(w.state(), center), 0);
         let from = PlotId::new(p + 1);
         assert_eq!(w.state().board().terrain(from), Terrain::Coast);
-        let unit = world::spawn_unit(r, &mut w, owner, ids.caravel, from, None);
-        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+        let unit = world::spawn_unit(&mut w, owner, ids.caravel, from, None);
+        assert_eq!(super::take_city(&mut w, unit, city), Some(city));
         let captured = w.state().cities().get(city).unwrap();
         assert_eq!(captured.owner, owner);
         assert_eq!(after["Population"]["147"], captured.population);
@@ -300,7 +291,7 @@ fn gotm_218_final_coastal_transfers() {
         let id = w.state().board().district(center).unwrap();
         assert_eq!(w.state().district_snapshot(id).unwrap().hp, 100);
         w.set_active_player(owner);
-        lifecycle::ownership::resolve(r, &mut w, city, crate::CaptureDisposition::Keep);
+        lifecycle::ownership::resolve(&mut w, city, crate::CaptureDisposition::Keep);
         let mut sim = crate::Simulator::from_snapshot(s).with_runtime_verification(true);
         for seat in [owner, defender] {
             sim.execute(seat, crate::Command::ForceEndTurn).unwrap();

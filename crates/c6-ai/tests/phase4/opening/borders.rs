@@ -1,13 +1,13 @@
 use super::*;
 
 fn activate(w: &mut WorldMut<'_>, city: CityId) {
-    economy::settle_city_activation(stock_rules().0, w, city);
+    economy::settle_city_activation(w, city);
 }
 
 #[test]
 fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_repeat_on_transfer()
 {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 10);
         found(w, B, 20);
@@ -22,7 +22,6 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
         let first = ring.remove(rng.draw_index(12));
         let second = ring[rng.draw_index(11)];
         economy::complete_item(
-            r,
             w,
             city,
             c6_sim::state::ProductionItem::Wonder {
@@ -241,7 +240,7 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
 #[test]
 fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let a = found(w, A, 2);
         let b = found(w, B, 6);
@@ -258,7 +257,6 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
             })
         });
         economy::complete_item(
-            r,
             w,
             a,
             c6_sim::state::ProductionItem::District {

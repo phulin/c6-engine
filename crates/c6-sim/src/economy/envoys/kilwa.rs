@@ -1,9 +1,7 @@
 //! Kilwa's general production modifiers live on each city's BuildQueue.
 //! Applying 15% adds 38 ticks. Removing it subtracts 39, so even an
 //! inactive layer can still affect AddProductionSpecificYield.
-use super::{
-    Category, City, CityId, CompiledRules, GameState, Industrial, Militaristic, PlayerId, Schedule,
-};
+use super::{Category, City, CityId, GameState, Industrial, Militaristic, PlayerId, Schedule};
 use crate::WorldMut;
 
 impl Schedule {
@@ -50,14 +48,10 @@ fn retract(w: &mut WorldMut<'_>, owner: PlayerId, host: CityId, category: Catego
 
 /// PlayerIsSuzerainXType checks actual patrons on the influence signal.
 /// Dropping from two to one loses the empire layer including the host.
-pub(crate) fn lost_patronage(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    old: PlayerId,
-    minor: PlayerId,
-) {
+pub(crate) fn lost_patronage(w: &mut WorldMut<'_>, old: PlayerId, minor: PlayerId) {
     let s = w.state();
-    let Some(host) = r
+    let Some(host) = w
+        .rules()
         .suzerainty_wonder
         .and_then(|kind| s.operating_wonder_city(kind))
     else {

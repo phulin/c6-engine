@@ -24,15 +24,12 @@ fn kind(key: &str) -> DistrictKind {
 }
 
 fn build(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
-    economy::complete_item(stock_rules().0, w, city, site(kind, x));
+    economy::complete_item(w, city, site(kind, x));
 }
 
 fn research(w: &mut WorldMut<'_>, tech: c6_core::TechKind) {
     w.player_mut(A).unwrap().set_current_tech(Some(tech));
-    assert_eq!(
-        progression::credit_science(stock_rules().0, w, A, 1_000_000),
-        Some(tech)
-    );
+    assert_eq!(progression::credit_science(w, A, 1_000_000), Some(tech));
 }
 
 #[test]
@@ -108,7 +105,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
 
 #[test]
 fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let plaza = site(kind("government"), 13);
     let (mut sim, two) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 2);
@@ -134,15 +131,12 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     let mut w = state.world_mut(&mut context);
     research(&mut w, ids.mining);
     assert_eq!(cost(w.state(), plaza), 3500);
-    assert_eq!(
-        economy::credit_production(rules, &mut w, two, 10000),
-        Some(campus)
-    );
+    assert_eq!(economy::credit_production(&mut w, two, 10000), Some(campus));
     w.player_mut(A)
         .unwrap()
         .set_current_civic(Some(ids.c_code_of_laws));
     assert_eq!(
-        progression::credit_culture(rules, &mut w, A, 100000),
+        progression::credit_culture(&mut w, A, 100000),
         Some(ids.c_code_of_laws)
     );
     assert_eq!(cost(w.state(), plaza), 2700);
@@ -164,7 +158,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assert_eq!(cost(w.state(), item), 5800);
-    assert_eq!(economy::credit_production(rules, &mut w, city, 1267), None);
+    assert_eq!(economy::credit_production(&mut w, city, 1267), None);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
@@ -201,10 +195,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     assert_eq!((active.progress, active.cost), (1267, 5800));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    assert_eq!(
-        economy::credit_production(rules, &mut w, city, 4533),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, 4533), Some(item));
     let id = w.state().board().district(plot(3)).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
     assert_eq!(cost(w.state(), RepairDistrict(id)), 1500);

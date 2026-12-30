@@ -53,14 +53,14 @@ fn gotm_222_empire_amenities_after_potala() {
                         .has_building(building(key))
                 ),
                 "alhambra" | "colosseum" => restore_wonder(&mut w, &pair, city, num(site)),
-                _ => economy::create_building(r, &mut w, city, building(key)),
+                _ => economy::create_building(&mut w, city, building(key)),
             }
         }
         if q == 1510 {
             restore_wonder(&mut w, &pair, city, 1509);
         }
         if q == 2026 {
-            economy::create_building(r, &mut w, city, building("gov_tall"));
+            economy::create_building(&mut w, city, building("gov_tall"));
         }
         w.edit_city(city, |c| {
             c.original_owner = PlayerId::new(num(&src["original"]));
@@ -159,9 +159,9 @@ fn gotm_222_empire_amenities_after_potala() {
             .push(r.policies.iter().find(|d| d.key == key).unwrap().kind);
     }
     drop(p);
-    economy::allocate_luxuries(r, &mut w, a);
+    economy::allocate_luxuries(&mut w, a);
     assert_eq!(economy::city_amenities(r, w.state(), id(1578)).civics, 2);
-    crate::lifecycle::ownership::transfer_at_population(r, &mut w, id(2602), a, 50, 8);
+    crate::lifecycle::ownership::transfer_at_population(&mut w, id(2602), a, 50, 8);
     let mut actual = vec![];
     for &(q, city) in &ids {
         let v = economy::city_amenities(r, w.state(), city);
@@ -231,7 +231,7 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
     );
     // Controlled damage variation. The submitted Hub is intact.
     w.edit_district(hub, |d| d.pillaged = true);
-    transfer(r, &mut w, city, a, 50);
+    transfer(&mut w, city, a, 50);
     let grant = |s: &GameState| economy::city_amenities(r, s, city).city_states;
     assert_eq!(grant(w.state()), 1);
     for event in 0..4 {
@@ -249,8 +249,8 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
             2 => {
                 let b = PlayerId::new(1);
                 t.set_met(b, m);
-                influence::grant(r, &mut t, b, m, 3);
-                influence::grant(r, &mut t, a, m, 1);
+                influence::grant(&mut t, b, m, 3);
+                influence::grant(&mut t, a, m, 1);
             }
             _ => district(&mut t, city, "aqueduct", 2239),
         }
@@ -282,19 +282,19 @@ fn muscat_imports_rank_before_the_token_signal() {
         .free_luxuries_mut()
         .push((i.toys, 1));
     let grants = |s: &GameState| cities.map(|id| s.cities().get(id).unwrap().luxury_amenities);
-    influence::grant(r, &mut w, a, m, 3);
+    influence::grant(&mut w, a, m, 3);
     assert_eq!(economy::city_amenities(r, w.state(), hub).city_states, 1);
     assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
-    economy::allocate_luxuries(r, &mut w, a);
+    economy::allocate_luxuries(&mut w, a);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
-    influence::grant(r, &mut w, b, m, 3);
+    influence::grant(&mut w, b, m, 3);
     assert_eq!(economy::city_amenities(r, w.state(), hub).city_states, 0);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
     // No import event on the next lead change.
     w.player_mut(m).unwrap().free_luxuries_mut().clear();
     w.edit_city(hub, |c| c.population = 9);
-    influence::grant(r, &mut w, a, m, 1);
+    influence::grant(&mut w, a, m, 1);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
-    economy::allocate_luxuries(r, &mut w, a);
+    economy::allocate_luxuries(&mut w, a);
     assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
 }

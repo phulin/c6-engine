@@ -5,7 +5,7 @@ use c6_sim::progression::religion;
 
 #[test]
 fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let choices = [ids.belief_tithe, belief("scripture"), belief("mosque")];
     let same_classes = [
         belief("pilgrimage"),
@@ -18,7 +18,6 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 let home = found(w, A, 2);
                 found(w, B, 18);
                 economy::complete_item(
-                    r,
                     w,
                     home,
                     ProductionItem::District {

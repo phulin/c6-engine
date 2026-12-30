@@ -82,7 +82,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     ] {
         w.retire_person(A, bonus);
     }
-    great_people::initialize(r, &mut w);
+    great_people::initialize(&mut w);
     for key in ["sergei_korolev", "carl_sagan"] {
         let (person, d) = individuals().find(|(_, d)| d.key == key).unwrap();
         w.edit_great_people(|gp| gp.current[d.class as usize].as_mut().unwrap().person = person);

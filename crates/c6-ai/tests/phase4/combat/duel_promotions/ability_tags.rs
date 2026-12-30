@@ -115,7 +115,7 @@ fn robot_auto_veterancy_and_researched_upgrades_signal_once_without_combat_xp() 
             .kind;
         w.player_mut(A).unwrap().set_current_tech(Some(tech));
         assert_eq!(
-            c6_sim::progression::credit_science(r, w, A, 1_000_000),
+            c6_sim::progression::credit_science(w, A, 1_000_000),
             Some(tech)
         );
         (unit, to)

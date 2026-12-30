@@ -127,7 +127,6 @@ pub(crate) struct Statement {
 /// Sample each rate exactly when its component runs. A single pre-research
 /// snapshot misses unlocks, disbands, anarchy recovery and obsolete policies.
 pub(crate) fn opening_income(
-    rules: &c6_rules::CompiledRules,
     ids: c6_rules::StockIds,
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
@@ -135,7 +134,7 @@ pub(crate) fn opening_income(
     events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
-    let statement = opening_before_faith(rules, ids, world, actor, cities, events, scope);
+    let statement = opening_before_faith(ids, world, actor, cities, events, scope);
     credit_faith(world, actor, statement.gross.faith);
     statement
 }
@@ -149,7 +148,6 @@ pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, fai
 }
 
 pub(super) fn opening_before_faith(
-    rules: &c6_rules::CompiledRules,
     ids: c6_rules::StockIds,
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
@@ -157,6 +155,7 @@ pub(super) fn opening_before_faith(
     events: &mut Vec<GameEvent>,
     scope: Scope,
 ) -> Statement {
+    let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
         economy::treasury::budget(rules, ids, state, actor, |cid, opening| {
@@ -166,7 +165,7 @@ pub(super) fn opening_before_faith(
 
     let mut opening = budget(world.state(), cities);
     let science = opening.total.science;
-    if progression::credit_science_q8(rules, world, actor, opening.total.science).is_some() {
+    if progression::credit_science_q8(world, actor, opening.total.science).is_some() {
         opening = budget(world.state(), cities);
     }
     report_progress(world, events);
@@ -185,11 +184,11 @@ pub(super) fn opening_before_faith(
     // A repeated deficit can lose a Retainers garrison even when
     // the bankruptcy penalty itself stays in the same tier.
     let before_tax = (p.bankruptcy_amenities, p.units.len());
-    economy::treasury::settle_precise(rules, world, actor, net_precise, opening.unit_disc, events);
+    economy::treasury::settle_precise(world, actor, net_precise, opening.unit_disc, events);
 
     let expired_deals = match scope {
-        Scope::Live => diplomacy::deals::after_tax(rules, world, events),
-        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(rules, world, actor, events),
+        Scope::Live => diplomacy::deals::after_tax(world, events),
+        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(world, actor, events),
     };
 
     if scope == Scope::Live {
@@ -201,7 +200,7 @@ pub(super) fn opening_before_faith(
         .player_mut(actor)
         .unwrap()
         .set_government_review(GovernmentReview::None);
-    let restored = progression::government::restore(rules, world, actor);
+    let restored = progression::government::restore(world, actor);
     let p = world.state().players().get(actor).unwrap();
     if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
         opening = budget(world.state(), cities);
@@ -212,16 +211,16 @@ pub(super) fn opening_before_faith(
         p.set_policy_unlocked_this_turn(true);
     }
     let culture = opening.total.culture;
-    let completed = progression::credit_culture_q8(rules, world, actor, opening.total.culture);
+    let completed = progression::credit_culture_q8(world, actor, opening.total.culture);
     report_progress(world, events);
     let tourism = match scope {
         Scope::Live => {
-            progression::culture::settle_with_notices(rules, world, actor, events);
+            progression::culture::settle_with_notices(world, actor, events);
             Default::default()
         }
-        Scope::OwnerForecast => progression::culture::forecast(rules, world, actor),
+        Scope::OwnerForecast => progression::culture::forecast(world, actor),
     };
-    let expired = progression::expire_policies(rules, world, actor);
+    let expired = progression::expire_policies(world, actor);
     if expired || completed.is_some() {
         opening = budget(world.state(), cities);
     }
@@ -242,25 +241,24 @@ pub(super) fn opening_before_faith(
 /// From passive religion through Governors::DoTurn. Return extraction
 /// at collection time for power dispatch following city turns.
 pub(super) fn activate_components(
-    r: &c6_rules::CompiledRules,
     ids: c6_rules::StockIds,
     w: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
 ) -> [i32; 64] {
-    progression::religion::settle_pressure(r, w, actor);
-    progression::religion::update_forecasts(r, w);
+    progression::religion::settle_pressure(w, actor);
+    progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
-    progression::great_people::settle_great_people(r, ids, w, actor);
-    diplomacy::influence_income(r, w, actor);
+    progression::great_people::settle_great_people(ids, w, actor);
+    diplomacy::influence_income(w, actor);
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new
     // weariness penalties, including recovery after peace.
     diplomacy::weariness::settle(w, actor);
     diplomacy::congress::report_points(w, actor, events);
-    crate::espionage::return_spies(r, w, actor, events);
+    crate::espionage::return_spies(w, actor, events);
     crate::climate::reset_consumption(w, actor);
-    let extracted = economy::stockpile::collect(r, w, actor);
+    let extracted = economy::stockpile::collect(w, actor);
     progression::parks::settle(w, actor);
     // Player::Units clears forfeited concealment during the fuel
     // pass, before governors and any individual city production.
@@ -271,11 +269,11 @@ pub(super) fn activate_components(
             w.edit_unit_grants(id, |g| g.concealment_forfeited = false);
         }
     }
-    economy::power::military_upkeep(r, w, actor);
+    economy::power::military_upkeep(w, actor);
     // Governors establish after empire income and stockpiling,
     // in time for this activation's individual city turns.
-    diplomacy::influence::advance(r, w, actor);
+    diplomacy::influence::advance(w, actor);
     // A conversion or quest may have changed patronage.
-    super::align_minors(r, w, events);
+    super::align_minors(w, events);
     extracted
 }

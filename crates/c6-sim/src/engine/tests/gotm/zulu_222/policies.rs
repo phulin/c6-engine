@@ -30,7 +30,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
         ))
     });
     for (a, n) in [(actor, 14), (other, 65)] {
-        lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, PlotId::new(n), String::new());
+        lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, PlotId::new(n), String::new());
     }
     w.player_mut(actor).unwrap().insert_civic(i.c_code_of_laws);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -58,7 +58,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
     assert_eq!(p.policies_enacted(), 3);
     assert!(p.has_enacted_policy(i.urban_planning) && !p.has_policy(i.urban_planning));
     p.insert_civic(r.policy(i.discipline).obsolete_civic.unwrap());
-    assert!(government::expire_policies(r, &mut w, actor));
+    assert!(government::expire_policies(&mut w, actor));
     let mut p = w.player_mut(actor).unwrap();
     assert!(p.has_enacted_policy(i.discipline) && !p.has_policy(i.discipline));
     p.change_government(i.oligarchy, 2, None);
@@ -146,7 +146,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         p.insert_civic(gov.prereq_civic.unwrap());
         p.set_policy_unlocked_this_turn(true);
         government::can_adopt_government(r, w.state(), actor, gov.kind).unwrap();
-        government::adopt(r, w, actor, gov.kind);
+        government::adopt(w, actor, gov.kind);
         let p = w.state().players().get(actor).unwrap();
         assert_eq!(p.ages.era_score - score, num(&row["score"]));
         assert_eq!(p.last_governments[usize::from(tier - 1)], gov.kind);
@@ -175,7 +175,6 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         }
         let owner = if n == 2602 { former } else { actor };
         let city = lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -197,7 +196,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
             let layout = government::Layout::before(r, w.state(), owner);
             w.complete_wonder(kind, city, PlotId::new(site));
-            layout.rebuild(r, &mut w);
+            layout.rebuild(&mut w);
         }
     }
     w.set_turn(211);
@@ -265,7 +264,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         age.age = Age::Heroic;
         age.dedications.insert(Dedication::ToArms as usize);
     });
-    lifecycle::ownership::transfer(r, &mut w, target.unwrap(), actor, 50);
+    lifecycle::ownership::transfer(&mut w, target.unwrap(), actor, 50);
     let tank = data["combat"]
         .as_array()
         .unwrap()
@@ -276,7 +275,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     let def = r.units.iter().find(|v| v.key == "tank").unwrap();
     assert_eq!(tank["kind"], def.key);
     let at = PlotId::new(2602);
-    let id = crate::world::spawn_unit(r, &mut w, actor, def.kind, at, None);
+    let id = crate::world::spawn_unit(&mut w, actor, def.kind, at, None);
     w.edit_unit(id, |u| {
         u.hp -= 22;
         u.formation = c6_rules::MilitaryFormation::Army;
@@ -386,7 +385,6 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
         i.chiefdom,
     ));
     let city = lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -401,7 +399,7 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
     let survey = r.policies.iter().find(|d| d.key == "survey").unwrap().kind;
     *p.active_policies_mut() = vec![i.discipline, i.god_king, survey];
     let layout = government::Layout::before_resolution(r, w.state(), actor);
-    layout.rebuild(r, &mut w);
+    layout.rebuild(&mut w);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.additional_policy_slots(), [Military]);
     assert_eq!(p.active_policies, [i.discipline, i.god_king]);
@@ -481,7 +479,7 @@ pub(super) fn apply_enactments(
                     .unwrap()
                     .unwrap();
             let before = w.state().clone();
-            plan.apply(r, w, actor);
+            plan.apply(w, actor);
             let p = w.state().players().get(actor).unwrap();
             assert!(p.has_policy_effects(card.policy));
             assert!(!p.has_policy(policy("corvee")));
@@ -490,7 +488,6 @@ pub(super) fn apply_enactments(
                 let mut context = crate::SimRuntime::setup();
                 let mut trial = s.world_mut(&mut context);
                 let id = economy::construction::grant_formation(
-                    r,
                     &mut trial,
                     city,
                     stock_rules().1.builder,
@@ -569,7 +566,7 @@ pub(super) fn discoveries(w: &mut crate::WorldMut<'_>, actor: PlayerId, turn: u3
             .find(|d| d.collection_index == n)
             .unwrap()
             .kind;
-        crate::progression::grant_technology(r, w, actor, k);
+        crate::progression::grant_technology(w, actor, k);
     }
     if let Some(&(_, n)) = CIVICS.iter().find(|&&(t, _)| t == turn) {
         let k = r
@@ -578,7 +575,7 @@ pub(super) fn discoveries(w: &mut crate::WorldMut<'_>, actor: PlayerId, turn: u3
             .find(|d| d.collection_index == n)
             .unwrap()
             .kind;
-        crate::progression::grant_civic(r, w, actor, k);
+        crate::progression::grant_civic(w, actor, k);
     }
 }
 
@@ -722,7 +719,6 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         i.chiefdom,
     ));
     lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,

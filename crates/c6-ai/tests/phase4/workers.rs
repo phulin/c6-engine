@@ -218,7 +218,7 @@ fn resume(
         });
     }
     edit(&mut w);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 

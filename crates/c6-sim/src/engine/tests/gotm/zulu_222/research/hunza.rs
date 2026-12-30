@@ -38,7 +38,7 @@ fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
 
 #[test]
 fn conversion_enters_roster_after_barbarian_activation() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -53,7 +53,7 @@ fn conversion_enters_roster_after_barbarian_activation() {
         p.discovered.insert(plot.index());
     });
     let tribe = reserve(&mut w, plot, 120);
-    let old = world::spawn_unit(r, &mut w, barb, i.warrior, plot, Some(tribe));
+    let old = world::spawn_unit(&mut w, barb, i.warrior, plot, Some(tribe));
     w.edit_unit(old, |u| u.hp = 54);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.continue_activation(barb, &mut vec![]);
@@ -158,7 +158,12 @@ fn gotm_222_hunza() {
             .unwrap();
         w.player_mut(barb).unwrap().grant_barbarian_tech(tech);
     }
-    world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
+    world::barbarians::activate(
+        i,
+        &mut s.world_with_rules(r, &mut context),
+        barb,
+        &mut vec![],
+    );
 
     context.verify_matches_rebuild(&s).unwrap();
     let mut w = s.world_mut(&mut context);
@@ -198,7 +203,6 @@ fn gotm_222_hunza() {
             p.set_current_civic(Some(next));
         }
         crate::engine::opening_income(
-            r,
             i,
             &mut w,
             owner,
@@ -206,15 +210,15 @@ fn gotm_222_hunza() {
             &mut vec![],
             crate::engine::IncomeScope::Live,
         );
-        progression::activate_era(r, &mut w, owner);
+        progression::activate_era(&mut w, owner);
         // Supply the growth and building after income. Their yield steps
         // are observable in the next global turn's summary.
         if turn == 196 {
             w.edit_city(city, |c| c.population = 2);
-            economy::reassign_citizens(r, &mut w, city);
+            economy::reassign_citizens(&mut w, city);
         }
         if turn == 201 {
-            economy::create_building(r, &mut w, city, i.monument);
+            economy::create_building(&mut w, city, i.monument);
         }
         let rates = economy::treasury::budget(r, i, w.state(), owner, |_, _| {}).total;
         let score = lifecycle::live_score(r, w.state(), owner).total();
@@ -300,10 +304,15 @@ fn ancient_conversion_has_one_initial_era_after_reload() {
     w.set_turn(80);
     let site = PlotId::new(34);
     reserve(&mut w, site, 120);
-    world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
+    world::barbarians::activate(
+        i,
+        &mut s.world_with_rules(r, &mut context),
+        barb,
+        &mut vec![],
+    );
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let owner = s.city_at_plot(site).unwrap().1.owner;
-    progression::activate_era(r, &mut s.world_mut(&mut context), owner);
+    progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
     assert_eq!(
         era_signals(&s, owner),
         [serde_json::json!([80, 3, null, 0])]
@@ -374,11 +383,16 @@ fn gotm_222_seven_initial_eras_and_shaka() {
         w.set_world_era(start);
         reserve(&mut w, PlotId::new(site), 120);
         w.set_clan_seats(vec![(identity, Difficulty::Deity)]);
-        world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
+        world::barbarians::activate(
+            i,
+            &mut s.world_with_rules(r, &mut context),
+            barb,
+            &mut vec![],
+        );
         let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
         assert_eq!(s.players().get(owner).unwrap().era, start);
         assert_eq!(era_signals(&s, owner), expected[..1]);
-        progression::activate_era(r, &mut s.world_mut(&mut context), owner);
+        progression::activate_era(&mut s.world_with_rules(r, &mut context), owner);
         assert_eq!(era_signals(&s, owner), expected);
     }
     let mut s = opening(&pair, Leader::Shaka);
@@ -390,7 +404,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
     for turn in 1..=211 {
         w.set_turn(turn);
         if turn == 177 {
-            progression::activate_era(r, &mut w, actor);
+            progression::activate_era(&mut w, actor);
         }
         let discoveries = |name: &str| {
             actions["discoveries"][name]
@@ -419,7 +433,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
             );
         }
         if turn != 177 {
-            progression::activate_era(r, &mut w, actor);
+            progression::activate_era(&mut w, actor);
         }
     }
     assert_eq!(
@@ -442,7 +456,7 @@ fn gotm_222_clan_conversion_balances() {
     let pair = read("C6_GOTM_222");
     let ledger = read("C6_GOTM_222_CLANS");
     let rows = ledger[1].as_array().unwrap();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -504,7 +518,7 @@ fn gotm_222_clan_conversion_balances() {
                 .iter()
                 .any(|(_, p, _)| w.state().board().geometry().distance(center, *p) <= 3)
         {
-            lifecycle::create_city(r, i, &mut w, PlayerId::new(0), None, center, String::new());
+            lifecycle::create_city(i, &mut w, PlayerId::new(0), None, center, String::new());
         }
     }
     for &(id, _, points) in &sites {

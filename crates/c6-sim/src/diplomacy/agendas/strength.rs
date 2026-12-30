@@ -112,7 +112,8 @@ pub(super) fn fleet(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind
     record(w, owner, other, kind, value);
 }
 
-pub(crate) fn start(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let player = s.players().get(owner).unwrap();
     let history = player.leader.and_then(c6_rules::Leader::strength_opinion);

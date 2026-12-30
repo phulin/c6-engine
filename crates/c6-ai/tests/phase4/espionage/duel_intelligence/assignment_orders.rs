@@ -56,7 +56,7 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         let home = capital(w.state(), actor);
         let city = capital(w.state(), host);
         super::unit_activation::reserve_training_slot(&mut w, actor);
-        economy::complete_item(rules, &mut w, home, ProductionItem::Unit(ids.spy));
+        economy::complete_item(&mut w, home, ProductionItem::Unit(ids.spy));
         w.edit_spies(actor, |v| {
             v[0].as_mut().unwrap().choices.insert(promotion.index());
         });

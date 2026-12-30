@@ -10,9 +10,9 @@ fn center(s: &GameState, player: PlayerId) -> PlotId {
     s.cities().get(capital(s, player)).unwrap().plot
 }
 fn outpost(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) -> CityId {
-    let (rules, ids) = stock_rules();
-    let settler = spawn_unit(rules, w, owner, ids.settler, plot, None);
-    lifecycle::apply_found_city(rules, ids, w, owner, settler, plot, String::new())
+    let (_, ids) = stock_rules();
+    let settler = spawn_unit(w, owner, ids.settler, plot, None);
+    lifecycle::apply_found_city(ids, w, owner, settler, plot, String::new())
 }
 fn respond(
     sender: PlayerId,
@@ -52,15 +52,15 @@ fn survey(s: &GameState, player: PlayerId, at: PlotId) {
 
 #[test]
 fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for humans in [&[][..], &[ROME], &[CHINA], &[ROME, CHINA]] {
         let (mut sim, at) = field();
         let mut w = sim.world_mut();
         for &id in humans {
             human(&mut w, id);
         }
-        let unit = spawn_unit(r, &mut w, ROME, i.scout, shift(at, -2), None);
-        spawn_unit(r, &mut w, CHINA, i.warrior, shift(at, 1), None);
+        let unit = spawn_unit(&mut w, ROME, i.scout, shift(at, -2), None);
+        spawn_unit(&mut w, CHINA, i.warrior, shift(at, 1), None);
         assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
         execute(
             &mut sim,
@@ -106,7 +106,6 @@ fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
             assert_eq!(sim.state.active_player(), ROME);
             assert_eq!(pending(&sim.state, actor), None);
             contact(
-                r,
                 &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
                 actor,
                 sender,
@@ -135,7 +134,7 @@ fn territory_survey_opens_visit_before_sharing_the_hidden_city() {
     human(&mut w, ROME);
     let city = capital(w.state(), CHINA);
     w.claim_plot_for_city(city, far);
-    visibility::reveal_capital(stock_rules().0, &mut w, ROME, far);
+    visibility::reveal_capital(&mut w, ROME, far);
     assert_eq!(pending(w.state(), ROME), Some((CHINA, NearRecipient)));
     let mut sim = replay(&sim);
     execute(&mut sim, ROME, respond(CHINA, NearRecipient, true));
@@ -174,7 +173,7 @@ fn hosting_is_immediate_and_only_exit_closes_thanks() {
     let at = center(&sim.state, CHINA);
     let mut w = sim.world_mut();
     human(&mut w, CHINA);
-    contact(stock_rules().0, &mut w, CHINA, ROME, at);
+    contact(&mut w, CHINA, ROME, at);
     execute(&mut sim, CHINA, respond(ROME, NearInitiator, true));
     survey(&sim.state, ROME, at);
     assert_eq!(pending(&sim.state, CHINA), Some((ROME, HospitalityThanks)));
@@ -230,7 +229,7 @@ fn neutral_exchange_is_mutual_and_uses_each_remaining_capital() {
         .unwrap();
     let mut w = sim.world_mut();
     human(&mut w, ROME);
-    contact(stock_rules().0, &mut w, ROME, CHINA, far);
+    contact(&mut w, ROME, CHINA, far);
     execute(&mut sim, ROME, respond(CHINA, NeutralGround, true));
     assert!(!discovered(&sim.state, ROME, beijing));
     assert!(!discovered(&sim.state, CHINA, rome));
@@ -250,7 +249,7 @@ fn neutral_exchange_is_mutual_and_uses_each_remaining_capital() {
     let mut w = lost.world_mut(&mut context);
     w.remove_city(capital(w.state(), CHINA));
     let m = w.state().diplomacy().first_meetings()[0];
-    diplomacy::meetings::answer(stock_rules().0, &mut w, m, true);
+    diplomacy::meetings::answer(&mut w, m, true);
     assert!(!discovered(w.state(), ROME, beijing));
     survey(w.state(), CHINA, rome);
     assert!(
@@ -269,21 +268,20 @@ fn tied_nearest_cities_favor_second_player_and_the_saved_location_survives_loss(
     human(&mut w, ROME);
     outpost(&mut w, ROME, shift(at, -3));
     let foreign = outpost(&mut w, CHINA, shift(at, 3));
-    let r = stock_rules().0;
-    contact(r, &mut w, ROME, CHINA, at);
+    contact(&mut w, ROME, CHINA, at);
     assert_eq!(pending(w.state(), ROME), Some((CHINA, NearRecipient)));
     let m = w.state().diplomacy().first_meetings()[0];
-    diplomacy::meetings::answer(r, &mut w, m, true);
+    diplomacy::meetings::answer(&mut w, m, true);
     w.remove_city(foreign);
     let m = w.state().diplomacy().first_meetings()[0];
-    diplomacy::meetings::answer(r, &mut w, m, true);
+    diplomacy::meetings::answer(&mut w, m, true);
     survey(w.state(), ROME, shift(at, 3));
     assert!(!discovered(w.state(), ROME, center(w.state(), CHINA)));
 }
 
 #[test]
 fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for territory in [false, true] {
         let (mut sim, at) = field();
         // Place one outpost on each side. The stationary unit stands
@@ -297,9 +295,8 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
                 w.claim_plot_for_city(id, at);
             }
         }
-        spawn_unit(r, &mut w, ROME, i.warrior, at, None);
+        spawn_unit(&mut w, ROME, i.warrior, at, None);
         spawn_unit(
-            r,
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             CHINA,
             i.warrior,
@@ -325,7 +322,7 @@ fn first_meeting_closes_on_war_elimination_or_forced_round_wrap() {
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
     human(&mut w, ROME);
-    contact(stock_rules().0, &mut w, ROME, CHINA, at);
+    contact(&mut w, ROME, CHINA, at);
     let mut war = replay(&sim);
     war.world_mut().set_war(CHINA, ROME, true);
     assert!(war.state.diplomacy().first_meetings().is_empty());

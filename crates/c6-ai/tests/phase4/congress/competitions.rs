@@ -180,10 +180,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, city, 20000),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, 20000), Some(item));
     assert_eq!(
         w.state().congress().competition(kind).unwrap().score(A),
         Some(50)
@@ -408,7 +405,6 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         spawn(w, B, ids.settler, 15);
         for (kind, x) in [(ids.spaceport, 3), (ids.campus, 1)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -441,10 +437,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    assert_eq!(
-        economy::credit_production(r, &mut w, city, 20000),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, 20000), Some(item));
     assert_eq!(
         w.state()
             .congress()
@@ -530,7 +523,7 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
             .get(A)
             .unwrap()
             .strategic_amount(ids.iron);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         w.state()
             .players()
             .get(A)
@@ -554,7 +547,6 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
         let city = found(w, A, 2);
         spawn(w, B, ids.settler, 15);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -609,10 +601,7 @@ fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
             c.competitions
                 .push(record(Kind::WorldGames, Stage::Active, &[(C, 100)]));
         });
-        assert_eq!(
-            c6_sim::lifecycle::reconcile_defeats(stock_rules().0, w),
-            vec![C]
-        );
+        assert_eq!(c6_sim::lifecycle::reconcile_defeats(w), vec![C]);
         assert!(!w.state().congress().member(Kind::WorldGames, C));
     });
     let (sim, _) = step(&sim, 36);

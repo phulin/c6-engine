@@ -34,11 +34,11 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     };
     let owner = player();
     let rival = player();
-    traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+    traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
     w.set_war(owner, rival, true);
-    let unit = world::spawn_unit(r, &mut w, owner, kind, from, None);
-    let enemy = world::spawn_unit(r, &mut w, rival, ids.warrior, target, None);
-    world::spawn_unit(r, &mut w, owner, ids.warrior, adjacent, None);
+    let unit = world::spawn_unit(&mut w, owner, kind, from, None);
+    let enemy = world::spawn_unit(&mut w, rival, ids.warrior, target, None);
+    world::spawn_unit(&mut w, owner, ids.warrior, adjacent, None);
     let rt = SimRuntime::rebuild(w.state());
     let strength = |s: &GameState, attacking| {
         let (a, b) = if attacking {
@@ -129,22 +129,15 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
                 i.chiefdom,
             ))
         });
-        traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+        traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
         let center = PlotId::new(42);
         let target_plot = PlotId::new(47);
         let city =
-            lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, center, String::new());
-        let target = lifecycle::apply_found_city(
-            r,
-            i,
-            &mut w,
-            rival,
-            UnitId::NONE,
-            target_plot,
-            String::new(),
-        );
-        let unit = grant_formation(r, &mut w, city, kind, rank).unwrap();
-        history::snapshot(r, &mut w, owner);
+            lifecycle::apply_found_city(i, &mut w, owner, UnitId::NONE, center, String::new());
+        let target =
+            lifecycle::apply_found_city(i, &mut w, rival, UnitId::NONE, target_plot, String::new());
+        let unit = grant_formation(&mut w, city, kind, rank).unwrap();
+        history::snapshot(&mut w, owner);
         let p = w.state().players().get(owner).unwrap();
         assert_eq!(i32::from(p.highest_melee_strength), melee);
         assert_eq!(p.land_military_strength, melee.max(ranged));
@@ -174,7 +167,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         if rank == Corps && ranged > 0 {
             // A Musketman's 55 melee matches the Corps' ranged weapon.
             // A 50-strength weapon would earn an extra point of XP.
-            let guard = world::spawn_unit(r, &mut w, rival, i.musketman, PlotId::new(48), None);
+            let guard = world::spawn_unit(&mut w, rival, i.musketman, PlotId::new(48), None);
             let s = w.state();
             assert_eq!(
                 versus_unit(
@@ -205,7 +198,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         let forecast = forecast_attack(r, w.state(), &rt, plan);
         let expected = if bombard > 0 { bombard } else { ranged - 17 };
         assert_eq!(forecast.attacker_strength, expected);
-        let live = apply_unit_attack(r, &mut w, plan);
+        let live = apply_unit_attack(&mut w, plan);
         assert_eq!(live.attacker_strength, expected);
     }
 }

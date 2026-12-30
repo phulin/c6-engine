@@ -4,13 +4,13 @@ use super::{district_cost, queue, zoning};
 use crate::WorldMut;
 use crate::state::{District, ProductionItem};
 use c6_core::{CityId, DistrictId};
-use c6_rules::{CompiledRules, Mission};
+use c6_rules::Mission;
 
-pub(crate) fn submerged(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
+pub(crate) fn submerged(w: &mut WorldMut<'_>, id: DistrictId) {
     if let Some(d) = w.state().districts().get(id).copied()
-        && remove(r, w, d)
+        && remove(w, d)
     {
-        queue::activate_front(r, w, d.city);
+        queue::activate_front(w, d.city);
     }
 }
 
@@ -27,24 +27,24 @@ fn first(w: &WorldMut<'_>, d: District) -> Option<District> {
 
 // River races and culture bombs call both Districts::RemoveDistrict
 // and BuildQueue::RemoveDistrict by type, in that order.
-pub(super) fn by_type(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
-    let changed = first(w, d).is_some_and(|found| remove(r, w, found));
-    let popped = remove_orders(r, w, d);
+pub(super) fn by_type(w: &mut WorldMut<'_>, d: District) -> bool {
+    let changed = first(w, d).is_some_and(|found| remove(w, found));
+    let popped = remove_orders(w, d);
     changed || popped
 }
 
 // JustRemoveDistrict only destroys the first instance if incomplete.
 // All zoning orders of the type are popped, including repairs. The
 // surviving zoning plot keeps its progress even if its order is removed.
-pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
+pub(crate) fn remove_orders(w: &mut WorldMut<'_>, d: District) -> bool {
     if let Some(other) = first(w, d).filter(|other| !other.completed) {
         // XP1 permits tech theft at a Campus still under construction.
         // Removing its order can therefore also remove a live spy post.
-        abort_missions(r, w, other.city, other.id);
+        abort_missions(w, other.city, other.id);
         w.remove_district(other.id);
-        super::building_policies::refresh(r, w, other.city);
+        super::building_policies::refresh(w, other.city);
         let owner = w.state().cities().get(d.city).unwrap().owner;
-        district_cost::refresh_type(r, w, owner, d.kind);
+        district_cost::refresh_type(w, owner, d.kind);
     }
     let s = w.state();
     let c = s.cities().get(d.city).unwrap();
@@ -87,12 +87,13 @@ pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District
     queue::retain_orders(w, d.city, keep)
 }
 
-fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
+fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
+    let r = w.rules();
     let id = d.id;
     let def = r.district(d.kind);
     let linked = |kind| d.kind == kind || def.replaces == Some(kind);
     let owner = w.state().cities().get(d.city).unwrap().owner;
-    abort_missions(r, w, d.city, id);
+    abort_missions(w, d.city, id);
     let city = w.state().cities().get(d.city).unwrap();
     let mut affected = c6_core::BitMask128::default();
     // Districts::RemoveDistrict destroys completed buildings by location.
@@ -136,9 +137,9 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
             .has_building(building.kind)
         {
             if building.government_tier > 0 {
-                crate::progression::government::lose_legacy(r, w, owner, building.government_tier);
+                crate::progression::government::lose_legacy(w, owner, building.government_tier);
             }
-            crate::progression::government::remove_building(r, w, d.city, building.kind);
+            crate::progression::government::remove_building(w, d.city, building.kind);
             w.edit_works(d.city, |works| {
                 works.retain(|work| {
                     work.slot.venue != crate::state::works::Venue::Building(building.kind)
@@ -156,21 +157,22 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     };
     let changed = queue::retain_orders(w, d.city, keep);
     w.remove_district(id);
-    super::building_policies::refresh(r, w, d.city);
+    super::building_policies::refresh(w, d.city);
     if d.completed {
-        super::site_supply_changed(r, w, d.plot);
-        district_cost::refresh_all(r, w, owner);
+        super::site_supply_changed(w, d.plot);
+        district_cost::refresh_all(w, owner);
         changed
     } else {
-        district_cost::refresh_type(r, w, owner, d.kind);
+        district_cost::refresh_type(w, owner, d.kind);
         // BuildQueue::RemoveDistrict destroys the specified site and
         // then also runs JustRemoveDistrict on its type.
-        let popped = remove_orders(r, w, d);
+        let popped = remove_orders(w, d);
         changed || popped
     }
 }
 
-fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+    let r = w.rules();
     let mut abort = Vec::new();
     for (player, owner) in w.state().players().iter() {
         for (i, spy) in owner.espionage.spies.iter().enumerate() {

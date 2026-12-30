@@ -99,7 +99,6 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
             let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
             w.claim_plot_for_city(city, plot(x));
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

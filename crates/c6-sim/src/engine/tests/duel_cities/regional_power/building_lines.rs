@@ -18,7 +18,7 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     w.set_world_era(Era::Classical);
     w.edit_city(city, |c| c.population = 15);
     neutral(&mut w, city);
-    economy::create_building(r, &mut w, city, k);
+    economy::create_building(&mut w, city, k);
     policy(&mut w, "simultaneum");
     // Damage to the district suppresses adjacency. The operating building
     // still receives the population-based half of the policy.
@@ -40,7 +40,7 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     w.remove_city_building(city, k);
     assert!(old > faith(w.state()));
     assert_eq!(preview(w.state()), 323);
-    economy::create_building(r, &mut w, city, k);
+    economy::create_building(&mut w, city, k);
     assert_eq!(preview(w.state()), 323);
 }
 
@@ -57,7 +57,7 @@ fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
             .culture
     };
     assert_eq!(preview(w.state()), 215);
-    economy::create_building(r, &mut w, city, i.monument);
+    economy::create_building(&mut w, city, i.monument);
     w.pillage_building(city, i.monument);
     assert_eq!(preview(w.state()), 215);
     w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
@@ -82,22 +82,17 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
     };
     let (cap, housing) = status(w.state());
     for k in [i.barracks, armory, academy] {
-        economy::create_building(r, &mut w, city, k);
+        economy::create_building(&mut w, city, k);
     }
     assert_eq!(status(w.state()), (cap + 30, housing + 2));
-    let unit = economy::grant_formation(
-        r,
-        &mut w,
-        city,
-        i.warrior,
-        c6_rules::MilitaryFormation::Single,
-    )
-    .unwrap();
+    let unit =
+        economy::grant_formation(&mut w, city, i.warrior, c6_rules::MilitaryFormation::Single)
+            .unwrap();
     w.pillage_building(city, academy);
     assert_eq!(status(w.state()), (cap + 20, housing + 1));
-    economy::complete_item(r, &mut w, city, RepairBuilding(academy));
+    economy::complete_item(&mut w, city, RepairBuilding(academy));
     assert_eq!(status(w.state()), (cap + 30, housing + 2));
-    economy::district_loss::submerged(r, &mut w, camp);
+    economy::district_loss::submerged(&mut w, camp);
     assert_eq!(status(w.state()), (cap, housing));
     assert_eq!(w.state().unit_grants(unit).training.xp_bonus(), 75);
 }

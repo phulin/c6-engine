@@ -77,7 +77,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     policy(&mut w, "retainers");
     let guards = [home, other].map(|id| {
         let plot = w.state().cities().get(id).unwrap().plot;
-        spawn_unit(r, &mut w, CHINA, i.archer, plot, None)
+        spawn_unit(&mut w, CHINA, i.archer, plot, None)
     });
     let troops: Vec<_> = w
         .state()
@@ -96,7 +96,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     // keeps the second deficit past the disband threshold after Market repair.
     let mechanized = r.unit(i.infantry).upgrade_to.unwrap();
     for (plot, kind) in troops.into_iter().zip([i.infantry, mechanized]) {
-        spawn_unit(r, &mut w, CHINA, kind, plot, None);
+        spawn_unit(&mut w, CHINA, kind, plot, None);
     }
     let factory = RepairBuilding(i.factory);
     let market = RepairBuilding(i.market);
@@ -200,7 +200,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
             },
         });
     }
-    economy::reconcile_luxury_amenities(stock_rules().0, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 1);
     let initial = economy::treasury::research_yields(stock_rules().0, i, w.state(), CHINA);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -242,13 +242,13 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
 
 #[test]
 fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
-    spawn_unit(r, &mut w, CHINA, i.archer, center, None);
+    spawn_unit(&mut w, CHINA, i.archer, center, None);
     let turn = w.state().turn();
     let mut p = w.player_mut(CHINA).unwrap();
     p.insert_civic(i.c_code_of_laws);
@@ -287,7 +287,7 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
-    let archer = spawn_unit(r, &mut w, CHINA, i.archer, center, None);
+    let archer = spawn_unit(&mut w, CHINA, i.archer, center, None);
     w.edit_unit(archer, |u| u.formation = c6_rules::MilitaryFormation::Corps);
     policy(&mut w, "conscription");
     let mobilization = r.policy(i.conscription).obsolete_civic.unwrap();

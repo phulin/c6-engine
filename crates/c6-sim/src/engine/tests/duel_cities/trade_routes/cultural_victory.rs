@@ -63,7 +63,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
         trade_tourism_q8(r, w.state(), CHINA),
         [14 * 180 * 256 / 100]
     );
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     assert_eq!(
         (q.cumulative_tourism[0], q.tourism.from[0].fraction_q8),

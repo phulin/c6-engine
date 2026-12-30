@@ -38,11 +38,11 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
         .set_government(ids.digital_democracy);
     assert_eq!(slots(w.state()), [1, 1, 0, 8]);
     let start = favor(w.state());
-    diplomacy::award_favor(r, &mut w);
+    diplomacy::award_favor(&mut w);
     assert_eq!(favor(w.state()) - start, 12);
     w.complete_wonder(potala, city, plot);
     assert_eq!(slots(w.state()), [1, 1, 0, 9]);
-    diplomacy::award_favor(r, &mut w);
+    diplomacy::award_favor(&mut w);
     assert_eq!(favor(w.state()) - start, 25);
     // The second military card is in a wildcard. Losing a diplomatic
     // slot should not clear the entire wildcard class.
@@ -51,7 +51,7 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
     p.active_policies_mut().extend([ids.discipline, ids.agoge]);
     let layout = government::Layout::before(r, w.state(), actor);
     w.set_wonder_pillaged(plot, true);
-    layout.rebuild(r, &mut w);
+    layout.rebuild(&mut w);
     assert_eq!(slots(w.state()), [1, 1, 0, 8]);
     assert!(
         w.state()
@@ -65,7 +65,7 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
         .unwrap()
         .set_leader(Some(Leader::Trajan));
     assert_eq!(slots(w.state()), [1, 1, 3, 5]);
-    diplomacy::award_favor(r, &mut w);
+    diplomacy::award_favor(&mut w);
     assert_eq!(favor(w.state()) - start, 29);
 }
 
@@ -171,7 +171,6 @@ fn gotm_228_policy_positions_and_city_culture() {
     // Supply just the foreign center and its completed Theater Square,
     // the district that contributes Culture to these two routes.
     let destination = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         PlayerId::new(6),
@@ -247,7 +246,7 @@ fn gotm_228_policy_positions_and_city_culture() {
                 ids.monument,
                 r.buildings.iter().find(|b| b.key == "grove").unwrap().kind,
             ] {
-                economy::create_building(r, &mut w, id, b);
+                economy::create_building(&mut w, id, b);
             }
             let route = routes
                 .iter()
@@ -261,7 +260,6 @@ fn gotm_228_policy_positions_and_city_culture() {
                 .collect();
             assert_eq!(path.last(), Some(&PlotId::new(2395)));
             let trader_unit = spawn_unit(
-                r,
                 &mut w,
                 actor,
                 ids.trader,
@@ -331,7 +329,7 @@ fn gotm_228_policy_positions_and_city_culture() {
                 ids.monument,
                 r.buildings.iter().find(|b| b.key == "grove").unwrap().kind,
             ] {
-                economy::create_building(r, &mut w, id, b);
+                economy::create_building(&mut w, id, b);
             }
             w.edit_city(id, |city| city.luxury_amenities = 10);
             let output = |s: &GameState| economy::city_yields(r, s, id).culture / 100;
@@ -441,7 +439,6 @@ fn gotm_228_studio_power_and_festivals() {
     ] {
         assert_eq!(d["end"]["plots"][q as usize]["saved_owner"], owner);
         let destination = crate::lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             PlayerId::new(owner),
@@ -510,7 +507,7 @@ fn gotm_228_studio_power_and_festivals() {
             ),
         ] {
             if let Some(site) = city[field].as_u64() {
-                economy::create_building(r, &mut w, id, building);
+                economy::create_building(&mut w, id, building);
                 assert_eq!(
                     w.state().cities().get(id).unwrap().building_plot(building),
                     Some(PlotId::new(site as u32))
@@ -552,7 +549,7 @@ fn gotm_228_studio_power_and_festivals() {
             let b = r.buildings.iter().find(|b| b.key == key).unwrap();
             assert_eq!(u32::from(b.power_demand), num(load));
             if !w.state().cities().get(id).unwrap().has_building(b.kind) {
-                economy::create_building(r, &mut w, id, b.kind);
+                economy::create_building(&mut w, id, b.kind);
             }
         }
         for (key, kind) in [
@@ -560,7 +557,7 @@ fn gotm_228_studio_power_and_festivals() {
             ("BUILDING_WORKSHOP", ids.workshop),
         ] {
             if c["buildings"].as_array().unwrap().iter().any(|k| k == key) {
-                economy::create_building(r, &mut w, id, kind);
+                economy::create_building(&mut w, id, kind);
             }
         }
         if c["power"].is_object() {
@@ -584,7 +581,6 @@ fn gotm_228_studio_power_and_festivals() {
                 .collect();
             let destination = w.state().city_at_plot(*path.last().unwrap()).unwrap().0;
             let trader_unit = spawn_unit(
-                r,
                 &mut w,
                 actor,
                 ids.trader,
@@ -690,7 +686,6 @@ fn gotm_228_studio_power_and_festivals() {
                 let (from, city) = w.state().city_at_plot(path[0]).unwrap();
                 let owner = city.owner;
                 let trader_unit = spawn_unit(
-                    r,
                     &mut w,
                     owner,
                     ids.trader,
@@ -769,13 +764,13 @@ fn disinformation_credits_operating_broadcast_centers_only() {
         p.active_policies_mut().push(policy);
         let favor = |s: &GameState| s.players().get(actor).unwrap().diplomatic_favor;
         let start = favor(w.state());
-        diplomacy::award_favor(r, &mut w);
+        diplomacy::award_favor(&mut w);
         let base = favor(w.state()) - start;
         w.add_city_building(city, b);
-        diplomacy::award_favor(r, &mut w);
+        diplomacy::award_favor(&mut w);
         assert_eq!(favor(w.state()) - start, 2 * base + expected);
         w.pillage_building(city, b);
-        diplomacy::award_favor(r, &mut w);
+        diplomacy::award_favor(&mut w);
         assert_eq!(favor(w.state()) - start, 3 * base + expected);
     }
 }
@@ -828,8 +823,8 @@ fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
     w.edit_city(city, |c| c.engineers.appeal = 5);
     let output = |s: &GameState| economy::plot_yields(r, s, subject, Some(actor));
     let base = output(w.state());
-    economy::create_building(r, &mut w, city, grove.kind);
-    economy::create_building(r, &mut w, city, sanctuary.kind);
+    economy::create_building(&mut w, city, grove.kind);
+    economy::create_building(&mut w, city, sanctuary.kind);
     let full = output(w.state());
     assert_eq!(
         (full.culture - base.culture, full.science - base.science),

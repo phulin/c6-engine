@@ -117,7 +117,7 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
                 );
             }
             let mut rt = SimRuntime::rebuild(&state);
-            visibility::refresh_all(r, &mut state.world_mut(&mut rt));
+            visibility::refresh_all(&mut state.world_with_rules(r, &mut rt));
             let mut mask = BitMask64::EMPTY;
             for (id, _) in state.players().iter() {
                 mask.insert(id.index());

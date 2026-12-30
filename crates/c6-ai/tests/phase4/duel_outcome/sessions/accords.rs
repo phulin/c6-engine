@@ -63,7 +63,6 @@ fn session() -> Simulator {
         let plot = nearby(w.state(), city, 1, 1);
         let center = w.state().cities().get(city).unwrap().plot;
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -72,7 +71,7 @@ fn session() -> Simulator {
             },
         );
         for k in [i.workshop, i.factory, i.coal_plant] {
-            economy::complete_item(r, &mut w, city, ProductionItem::Building(k));
+            economy::complete_item(&mut w, city, ProductionItem::Building(k));
         }
         // Stage high production in Rome to finish several 400-cost projects.
         if actor == A {
@@ -318,12 +317,11 @@ fn dissenters_contribute_to_the_benchmark_but_cannot_retire_plants() {
 
 #[test]
 fn next_dispatch_establishes_the_governor_before_burning_fuel() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -353,7 +351,7 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.advance_governors(A);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(s.cities().get(city).unwrap().temporary_power(), 5);
     assert_eq!(s.climate().power_emissions, forecast.power_emissions);
     assert_eq!(v.player_co2(), 0);

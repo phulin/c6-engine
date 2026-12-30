@@ -114,7 +114,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
         diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
     };
     let (base, pressure) = (net(w.state()), rate(w.state()));
-    let guard = spawn_unit(r, &mut w, CHINA, i.archer, plot, None);
+    let guard = spawn_unit(&mut w, CHINA, i.archer, plot, None);
     assert_eq!(net(w.state()), base + 1);
     let guarded = rate(w.state());
     assert_eq!(guarded, pressure + 11 * 256);
@@ -131,7 +131,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     assert_eq!(net(w.state()), base + 1);
     w.remove_unit(guard);
     assert_eq!(net(w.state()), base);
-    spawn_unit(r, &mut w, CHINA, i.fighter, center, None);
+    spawn_unit(&mut w, CHINA, i.fighter, center, None);
     assert_eq!(net(w.state()), base + 1);
     assert_eq!(rate(w.state()), guarded);
 }
@@ -145,7 +145,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
     let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let remote = found(&mut w, site, 5);
-    lifecycle::ownership::transfer(r, &mut w, remote, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, remote, ROME, 100);
     w.set_met(ROME, CHINA);
     w.edit_city(home, |c| {
         c.food_stored = 1499;
@@ -160,7 +160,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
     };
     w.set_terrain(plot, c6_rules::Terrain::Coast, false);
     use crate::diplomacy::loyalty::LoyaltyTrend;
-    economy::complete_item(r, &mut w, home, Wonder { kind, plot });
+    economy::complete_item(&mut w, home, Wonder { kind, plot });
     let trend = |s: &GameState| s.cities().get(home).unwrap().identity.trend;
     assert_eq!(trend(w.state()), LoyaltyTrend::Stable);
     assert_eq!(w.state().cities().get(home).unwrap().loyalty_q8(), 60 * 256);
@@ -169,7 +169,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
         let f = replay(w.state());
         let a = &f.activation[0];
         assert_eq!((a.population, a.loyalty_q8), (2, 100 * 256));
-        economy::wonders::set_damage(r, &mut w, plot, true);
+        economy::wonders::set_damage(&mut w, plot, true);
         assert_ne!(trend(w.state()), LoyaltyTrend::Stable);
         assert!(
             power::forecast(
@@ -182,7 +182,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
             )
             .is_none()
         );
-        economy::wonders::set_damage(r, &mut w, plot, false);
+        economy::wonders::set_damage(&mut w, plot, false);
         assert_eq!(trend(w.state()), LoyaltyTrend::Stable);
     }
 }
@@ -234,7 +234,7 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
         let mut immediate = s.clone();
         let mut w = immediate.world_mut(&mut context);
         for (city, k) in [(home, market), (away, mall)] {
-            economy::complete_item(r, &mut w, city, RepairBuilding(k));
+            economy::complete_item(&mut w, city, RepairBuilding(k));
             assert_eq!(w.state().cities().get(city).unwrap().required_power(r), 0);
         }
         let check = |state: &GameState, powered: i32| {
@@ -250,7 +250,7 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
             );
         };
         check(w.state(), 1);
-        power::settle(r, &mut w, CHINA);
+        power::settle(&mut w, CHINA);
         check(w.state(), power);
         assert_eq!(
             f.cities[1].amenities - b.before_production.amenities,
@@ -346,9 +346,9 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
     assert_eq!(growth(w.state(), home), home_growth);
     assert_eq!(pressure(w.state()), loyalty + 3 * 256);
     assert_eq!(growth(w.state(), town).change_q8, change(76));
-    economy::wonders::set_damage(r, &mut w, plot, true);
+    economy::wonders::set_damage(&mut w, plot, true);
     assert_eq!(growth(w.state(), town).change_q8, change(37));
-    economy::wonders::set_damage(r, &mut w, plot, false);
+    economy::wonders::set_damage(&mut w, plot, false);
     assert_eq!(replay(w.state()).activation[1].food_change_q8, change(75));
     let card = r
         .policies
@@ -356,7 +356,7 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
         .find(|d| d.key == "colonial_offices")
         .unwrap()
         .kind;
-    crate::progression::government::retract_policy_modifiers(r, &mut w, CHINA, card);
+    crate::progression::government::retract_policy_modifiers(&mut w, CHINA, card);
     let index = w
         .state()
         .players()
@@ -399,7 +399,7 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
     let [a, b] = net(w.state());
     policy(&mut w, "automated_workforce");
     assert_eq!(net(w.state()), [a - 1, b - 1]);
-    assert_eq!(economy::credit_production(r, &mut w, home, 100), None);
+    assert_eq!(economy::credit_production(&mut w, home, 100), None);
     let order = w
         .state()
         .cities()
@@ -426,7 +426,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     policy(&mut w, "retainers");
     let net = |s: &GameState| economy::city_net_amenities(r, s, town);
     let base = net(w.state());
-    let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, site, None);
+    let apostle = spawn_unit(&mut w, CHINA, i.apostle, site, None);
     let mut sim = Simulator::from_snapshot(s);
     sim.world_mut().move_unit(apostle, center);
 
@@ -438,7 +438,7 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     sim.world_mut().edit_city(town, |c| c.occupied = true);
     assert_eq!(rate(sim.state()), before);
     let mut w = sim.world_mut();
-    spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
+    spawn_unit(&mut w, CHINA, i.warrior, site, None);
 
     assert_eq!(net(sim.state()), base);
 }

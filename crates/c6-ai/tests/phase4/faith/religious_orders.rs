@@ -36,7 +36,7 @@ fn position<T>(
         .unwrap()
         .set_pantheon(Some(belief("divine_spark")));
     let result = setup(&mut w, ostia, china, ours, theirs);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         result,

@@ -24,13 +24,13 @@ fn add(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
 }
 
 fn found(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     w.player_mut(owner)
         .unwrap()
         .set_computer_difficulty(Some(Difficulty::Deity));
     let plot = PlotId::new(34);
-    let u = crate::world::spawn_unit(r, w, owner, i.settler, plot, None);
-    let city = lifecycle::apply_found_city(r, i, w, owner, u, plot, String::new());
+    let u = crate::world::spawn_unit(w, owner, i.settler, plot, None);
+    let city = lifecycle::apply_found_city(i, w, owner, u, plot, String::new());
     assert!(
         w.state()
             .cities()
@@ -52,7 +52,7 @@ fn field() -> GameState {
 
 #[test]
 fn walls_can_finish_shared_engineering_or_precede_a_later_assignment() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -60,7 +60,7 @@ fn walls_can_finish_shared_engineering_or_precede_a_later_assignment() {
     let majors: [_; 6] = std::array::from_fn(|_| add(&mut w, PlayerKind::Major));
     let early = add(&mut w, PlayerKind::CityState);
     for &major in &majors[..3] {
-        grant_technology(r, &mut w, major, i.engineering);
+        grant_technology(&mut w, major, i.engineering);
     }
     assert_eq!(
         w.state().players().get(early).unwrap().tech_progress[i.engineering.index()],
@@ -76,13 +76,8 @@ fn walls_can_finish_shared_engineering_or_precede_a_later_assignment() {
         0
     );
     // A later qualifying major overwrites the Eureka without clearing it.
-    assert!(crate::progression::boost_tech(
-        r,
-        &mut w,
-        late,
-        i.engineering
-    ));
-    grant_technology(r, &mut w, majors[3], i.engineering);
+    assert!(crate::progression::boost_tech(&mut w, late, i.engineering));
+    grant_technology(&mut w, majors[3], i.engineering);
     let p = w.state().players().get(late).unwrap();
     assert!(p.tech_boosts.contains(i.engineering.index()));
     assert_eq!(p.tech_progress[i.engineering.index()], 15900);
@@ -119,8 +114,8 @@ fn gotm_222_late_city_state_research() {
     w.set_world_era(Industrial);
     // Supply prior discoveries. A new player doesn't inherit these balances.
     for &major in &majors {
-        grant_technology(r, &mut w, major, i.engineering);
-        grant_civic(r, &mut w, major, i.c_political_philosophy);
+        grant_technology(&mut w, major, i.engineering);
+        grant_civic(&mut w, major, i.c_political_philosophy);
     }
     w.set_turn(182);
     let minor = add(&mut w, PlayerKind::CityState);
@@ -147,7 +142,7 @@ fn gotm_222_late_city_state_research() {
                 .unwrap()
                 .kind;
             for (n, &major) in majors[..3].iter().enumerate() {
-                grant_technology(r, &mut w, major, k);
+                grant_technology(&mut w, major, k);
                 let expected = if n < 2 {
                     0
                 } else {
@@ -169,7 +164,7 @@ fn gotm_222_late_city_state_research() {
                 .unwrap()
                 .kind;
             for (n, &major) in majors[..3].iter().enumerate() {
-                grant_civic(r, &mut w, major, k);
+                grant_civic(&mut w, major, k);
                 let expected = if n < 2 {
                     0
                 } else {
@@ -194,7 +189,6 @@ fn trader_price_follows_both_research_tracks_before_another_credit() {
     let mut w = s.world_mut(&mut context);
     let actor = add(&mut w, PlayerKind::Major);
     let city = lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -203,18 +197,18 @@ fn trader_price_follows_both_research_tracks_before_another_credit() {
         String::new(),
     );
     w.player_mut(actor).unwrap().set_trade_capacity(1);
-    crate::progression::grant_civic(r, &mut w, actor, i.c_foreign_trade);
+    crate::progression::grant_civic(&mut w, actor, i.c_foreign_trade);
     let item = ProductionItem::Unit(i.trader);
     order(&mut w, city, item);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 4100);
-    assert_eq!(economy::settle_city_activation(r, &mut w, city), None);
+    assert_eq!(economy::settle_city_activation(&mut w, city), None);
     let paid = w.state().cities().get(city).unwrap().queue[0].progress;
     assert!(paid > 0);
     for tech in [i.mining, i.pottery] {
-        crate::progression::grant_technology(r, &mut w, actor, tech);
+        crate::progression::grant_technology(&mut w, actor, tech);
     }
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 4200);
-    crate::progression::grant_civic(r, &mut w, actor, i.c_code_of_laws);
+    crate::progression::grant_civic(&mut w, actor, i.c_code_of_laws);
     let q = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((q.cost, q.progress), (4300, paid));
     assert_eq!(
@@ -295,7 +289,7 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
         }
     }
     context.clear_reports();
-    crate::world::barbarians::activate_research(r, &mut s.world_mut(&mut context), barb);
+    crate::world::barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
     context.verify_matches_rebuild(&s).unwrap();
     let p = s.players().get(barb).unwrap();

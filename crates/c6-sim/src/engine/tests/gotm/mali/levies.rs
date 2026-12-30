@@ -59,12 +59,12 @@ fn gotm_226_five_levy_interruptions() {
         w.set_turn(start);
         apply_send_envoy(&mut w, old, minor);
         w.player_mut(old).unwrap().set_gold(100000);
-        spawn_unit(r, &mut w, minor, i.warrior, PlotId::new(site), None);
+        spawn_unit(&mut w, minor, i.warrior, PlotId::new(site), None);
         let price = levy::prepare(r, w.state(), old, minor).unwrap();
         assert_eq!(price, if incumbent == 4 { 1000 } else { 4000 });
         let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
         let original = score(w.state(), old);
-        levy::apply(r, &mut w, old, minor, price);
+        levy::apply(&mut w, old, minor, price);
         assert_eq!(score(w.state(), old), original + 1);
         let active = levy::contract(w.state(), old, minor).unwrap();
         assert_eq!(active.expires, start + 29);
@@ -93,9 +93,9 @@ fn gotm_226_five_levy_interruptions() {
                     s.discovered.insert(p);
                 }
             });
-            let trader = spawn_unit(r, &mut w, mali, i.trader, PlotId::new(3059), None);
+            let trader = spawn_unit(&mut w, mali, i.trader, PlotId::new(3059), None);
             let route = trade::prepare_route(r, w.state(), mali, trader, destination).unwrap();
-            trade::apply_establish_route(r, i, &mut w, route);
+            trade::apply_establish_route(i, &mut w, route);
             let yields = trade::city_trade_route_yields(r, w.state(), home);
             assert!(yields.gold > 0);
             (trader, w.state().units().get(trader).unwrap().plot, yields)
@@ -139,7 +139,7 @@ fn gotm_226_five_levy_interruptions() {
             apply_send_envoy(&mut w, old, minor);
             let quote = levy::prepare(r, w.state(), old, minor).unwrap();
             assert_eq!(quote, price);
-            levy::apply(r, &mut w, old, minor, quote);
+            levy::apply(&mut w, old, minor, quote);
             assert_eq!(
                 levy::contract(w.state(), old, minor).unwrap().expires,
                 turn + 29

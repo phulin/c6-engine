@@ -5,7 +5,7 @@ use c6_sim::UnitOrder;
 use c6_sim::state::ProductionItem::{self, Building, District, Wonder};
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 fn district(key: &str) -> DistrictKind {

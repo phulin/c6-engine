@@ -661,11 +661,10 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
 
 #[test]
 fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for (identity, should_repair) in [(CityState::Geneva, true), (CityState::Jerusalem, false)] {
         let (sim, city) = minor(|w, city| {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -886,7 +885,7 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.transfer_city(city, A);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),

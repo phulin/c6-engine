@@ -14,8 +14,8 @@ pub(crate) struct Transfer {
 }
 
 impl Transfer {
-    pub fn apply(self, rules: &CompiledRules, world: &mut WorldMut<'_>) {
-        super::change_escort(rules, world, self.unit, None);
+    pub fn apply(self, world: &mut WorldMut<'_>) {
+        super::change_escort(world, self.unit, None);
         self.apply_retreat(world);
     }
 

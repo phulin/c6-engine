@@ -80,10 +80,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
     // The occupied site keeps its work, but drops out of the queue.
     // Completion requires another order after the raider leaves.
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, city, cost),
-        None
-    );
+    assert_eq!(economy::credit_production(&mut w, city, cost), None);
     assert!(w.state().cities().get(city).unwrap().queue.is_empty());
     assert_eq!(
         w.state()
@@ -101,10 +98,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
         .unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, city, 0),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, 0), Some(item));
     w.set_active_player(B);
     w.move_unit(raider, plot(3));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -121,7 +115,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     w.set_fallout(plot(3), 3);
     assert!(economy::can_produce(sim.rules(), w.state(), city, RepairDistrict(district)).is_err());
     w.set_fallout(plot(3), 0);
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
@@ -135,7 +129,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let mut w = state.world_mut(&mut context);
     let repair_cost = w.state().cities().get(city).unwrap().queue[0].cost;
     assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, city, repair_cost),
+        economy::credit_production(&mut w, city, repair_cost),
         Some(RepairDistrict(district))
     );
     let d = w.state().districts().get(district).unwrap();
@@ -179,7 +173,7 @@ fn legal(w: &WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) -> bool {
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
-    economy::complete_item(stock_rules().0, w, city, site(kind, x));
+    economy::complete_item(w, city, site(kind, x));
 }
 
 #[test]
@@ -244,7 +238,6 @@ fn canal_requires_two_separate_water_runs_including_the_center() {
         assert!(!legal(w, city, kind, 3));
         w.set_terrain(plot(3), Terrain::Grassland, false);
         economy::complete_item(
-            stock_rules().0,
             w,
             city,
             ProductionItem::District {
@@ -328,10 +321,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     let mut w = s.world_mut(&mut context);
     assert!(!legal(&w, two, kind, 10));
     assert!(legal(&w, rival, kind, 18));
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, one, 1200),
-        None
-    );
+    assert_eq!(economy::credit_production(&mut w, one, 1200), None);
     let mut instant = w.state().clone();
     complete(
         &mut instant.world_mut(&mut c6_sim::SimRuntime::setup()),
@@ -354,7 +344,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, rival, 100000),
+        economy::credit_production(&mut w, rival, 100000),
         Some(rival_item)
     );
     assert_eq!(w.state().board().district(plot(3)), None);

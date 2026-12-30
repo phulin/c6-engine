@@ -35,14 +35,13 @@ fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
 fn gotm_228_senegal_and_volcano_weights() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // A single test farm exercises the damage count. The final map cannot
     // identify the missing improvement or the earlier population.
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         A,
@@ -133,7 +132,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     let mut changes = crate::SimRuntime::setup();
     let mut alt = alternative.world_mut(&mut changes);
     *alt.gameplay_rng() = StockRng::from_seed(479);
-    crate::disasters::advance(r, &mut alt, false, &mut vec![]);
+    crate::disasters::advance(&mut alt, false, &mut vec![]);
     let ds = &alt.state().climate().disasters;
     assert_eq!(ds.volcanoes[0].plot, PlotId::new(4285));
     assert_eq!(ds.volcanoes[0].active_since, None);
@@ -145,7 +144,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     // Synthetic draws after the recorded fire spread. The first leaves
     // activity unchanged, then the shared event pool selects the Senegal.
     *w.gameplay_rng() = StockRng::from_seed(59134);
-    crate::disasters::advance(r, &mut w, false, &mut vec![]);
+    crate::disasters::advance(&mut w, false, &mut vec![]);
     let climate = w.state().climate();
     let odds = &climate.hazard_chances;
     let values = [
@@ -287,7 +286,7 @@ fn gotm_228_unzen_eruption_duration_and_soil() {
             .unwrap();
         w.set_turn(turn);
         *w.gameplay_rng() = StockRng::from_seed(seed);
-        let result = crate::disasters::apply_at(r, &mut w, event, index);
+        let result = crate::disasters::apply_at(&mut w, event, index);
         assert_eq!(result.fertility_added, row["gains"]);
         assert_eq!(result.end_turn, row["end"]);
         let duration = num(&row["severity"]) + 1;
@@ -346,8 +345,7 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
     }
     let mut context = crate::SimRuntime::setup();
     crate::disasters::apply_at(
-        r,
-        &mut state.world_mut(&mut context),
+        &mut state.world_with_rules(r, &mut context),
         named_eruption(Severity::Minor),
         0,
     );
@@ -359,7 +357,7 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
 
 #[test]
 fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -373,7 +371,7 @@ fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
     w.set_resource(outer, i.stone);
     let before = w.state().rng().gameplay.call_count();
     // Even the two zero-chance outer rows of a gentle eruption roll.
-    crate::disasters::apply_at(r, &mut w, named_eruption(Severity::Minor), 0);
+    crate::disasters::apply_at(&mut w, named_eruption(Severity::Minor), 0);
     assert_eq!(w.state().rng().gameplay.call_count() - before, 24);
     assert_eq!(w.state().board().resource(outer), Some(i.stone));
 }
@@ -383,7 +381,7 @@ fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
 fn gotm_228_mauna_loa_and_cincinnati() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -414,7 +412,7 @@ fn gotm_228_mauna_loa_and_cincinnati() {
     }
     // Isolate deterministic damage on the opening terrain. The save
     // cannot separate the individual fertility rolls of the two eruptions.
-    crate::disasters::apply_at(r, &mut w, named_eruption(Severity::Major), site);
+    crate::disasters::apply_at(&mut w, named_eruption(Severity::Major), site);
     for p in stones {
         assert!(w.state().board().resource(p).is_none());
         assert!(d["end"]["plots"][p.index()]["r"].is_null());
@@ -457,7 +455,7 @@ fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
         r.resources.len(),
         i.chiefdom,
     ));
-    let scout = crate::world::spawn_unit(r, &mut w, minor, i.scout, PlotId::new(1), None);
+    let scout = crate::world::spawn_unit(&mut w, minor, i.scout, PlotId::new(1), None);
     for plot in [2, 3, 4, 5] {
         w.set_natural_wonder(
             PlotId::new(plot),
@@ -481,7 +479,7 @@ fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
             witness,
         )
         .unwrap()
-        .apply(r, &mut w, owner);
+        .apply(&mut w, owner);
         assert_eq!(w.state().units().get(scout).unwrap().xp, 10);
     }
     assert_eq!(w.state().players().get(minor).unwrap().ages.era_score, 0);
@@ -496,7 +494,6 @@ fn gotm_228_pantanal_and_baltimore() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -510,7 +507,7 @@ fn gotm_228_pantanal_and_baltimore() {
             let p = w.state().players().get(owner).unwrap();
             let mut seen = Discoveries::start(w.state(), owner).unwrap();
             seen.visit(&p.discovered, w.state().board(), plot, true);
-            seen.finish(r, &mut w, owner);
+            seen.finish(&mut w, owner);
             assert_eq!(
                 w.state().players().get(owner).unwrap().ages.era_score,
                 row[2]
@@ -547,7 +544,7 @@ fn gotm_228_cincinnati_marsh_growth_control() {
     let site = PlotId::new(num(&d["opening_sites"][17][1]));
     w.set_turn(88);
     let city =
-        crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, A, UnitId::NONE, center, String::new());
     // Isolate a possible T89 removal before placement. Only the counts
     // enter price escalation. Irrigation supplies the removal technology.
     w.set_turn(89);
@@ -569,13 +566,13 @@ fn gotm_228_cincinnati_marsh_growth_control() {
         p.insert_civic(c.kind);
     }
     assert_eq!(w.state().board().feature(site), Feature::Marsh);
-    let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
+    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
     let plan =
         prepare_builder_action(r, w.state(), A, builder, BuilderAction::RemoveFeature).unwrap();
     assert_eq!(plan.yields.food, 6300);
     let pop = &report(&d, &d["cities"][5])["Population"];
     assert_eq!(w.state().cities().get(city).unwrap().population, pop["89"]);
-    apply_builder_action(r, &mut w, A, plan);
+    apply_builder_action(&mut w, A, plan);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, pop["90"]);
     assert_eq!(c.food_stored, 2300);
@@ -597,7 +594,7 @@ fn complete_site(
         .find(|d| d.role == role && !d.unique)
         .unwrap()
         .kind;
-    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
 }
 
 #[test]
@@ -618,7 +615,6 @@ fn minor_preserve_does_not_receive_the_major_culture_bomb() {
         i.chiefdom,
     ));
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         minor,
@@ -656,7 +652,6 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             A,
@@ -732,7 +727,7 @@ fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
         w.update_player_sight(donor, |p, _, _| {
             p.discovered.insert(fog);
         });
-        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        crate::visibility::grant_map(&mut w, donor, viewer);
         let awarded = |s: &GameState| s.history().contains(&(viewer, Circumnavigated));
         assert_eq!(awarded(w.state()), fog == 8);
         assert!(
@@ -743,10 +738,10 @@ fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
                 .discovered
                 .contains(fog)
         );
-        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        crate::visibility::grant_map(&mut w, donor, viewer);
         assert_eq!(awarded(w.state()), fog == 8);
-        crate::world::spawn_unit(r, &mut w, donor, i.scout, PlotId::new(0), None);
-        crate::visibility::grant_map(r, &mut w, donor, viewer);
+        crate::world::spawn_unit(&mut w, donor, i.scout, PlotId::new(0), None);
+        crate::visibility::grant_map(&mut w, donor, viewer);
         assert!(awarded(w.state()));
     }
 }
@@ -759,7 +754,6 @@ fn gotm_228_circumnavigation_and_everest() {
         std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -779,7 +773,7 @@ fn gotm_228_circumnavigation_and_everest() {
     let mut seen = Discoveries::start(w.state(), A).unwrap();
     let known = &w.state().players().get(A).unwrap().discovered;
     seen.visit(known, w.state().board(), trigger, true);
-    seen.finish(r, &mut w, A);
+    seen.finish(&mut w, A);
     assert_eq!(
         w.state().players().get(A).unwrap().ages.era_score,
         circle[2]
@@ -797,7 +791,7 @@ fn gotm_228_circumnavigation_and_everest() {
         // Each discovery is an isolated control. A fog-only reveal
         // suffices for Everest even without any live sight source.
         w.set_turn(num(&row[0]));
-        seen.finish(r, &mut w, owner);
+        seen.finish(&mut w, owner);
         assert_eq!(
             w.state().players().get(owner).unwrap().ages.era_score - before,
             row[2]

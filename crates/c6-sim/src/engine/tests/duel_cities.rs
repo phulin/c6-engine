@@ -45,7 +45,7 @@ pub(super) fn duel() -> GameState {
             .find(|&&id| w.state().units().get(id).unwrap().kind == ids.settler)
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-        lifecycle::apply_found_city(r, ids, &mut w, owner, settler, site, String::new());
+        lifecycle::apply_found_city(ids, &mut w, owner, settler, site, String::new());
     }
     s
 }
@@ -75,7 +75,6 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         economy::can_produce(r, w.state(), id, item).unwrap();
         let cost = r.building(building).cost * 100;
         economy::queue::place_order(
-            r,
             &mut w,
             id,
             ProductionOrder {
@@ -87,7 +86,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
             false,
         );
         w.edit_city(id, |c| c.queue[0].progress = cost - 100);
-        assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(item));
+        assert_eq!(economy::settle_city_activation(&mut w, id), Some(item));
         let c = w.state().cities().get(id).unwrap();
         let after = economy::city_yields(r, w.state(), id);
         // Palace + Monument + one citizen at Prince's 8% modifier.
@@ -122,7 +121,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
         let mut opening =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-        economy::settle_opening(r, &mut w, id, opening);
+        economy::settle_opening(&mut w, id, opening);
         let c = w.state().cities().get(id).unwrap();
         // Happy +10% adds 25 Q8 ticks. Halving 281 then quartering leaves 35.
         assert_eq!(
@@ -135,7 +134,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-    economy::settle_opening(r, &mut w, id, opening);
+    economy::settle_opening(&mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.food_stored * 64 + i32::from(c.food_fraction), 4 * 35 * 25);
 }
@@ -169,18 +168,15 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let unit = spawn_unit(r, w, owner, ids.warrior, from, None);
+    let unit = spawn_unit(w, owner, ids.warrior, from, None);
     w.edit_city(id, |c| c.hp = 1);
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, w);
+    visibility::refresh_all(w);
     let plan = combat::prepare_unit_attack(r, w.state(), &rt, owner, unit, AttackMode::Melee, plot)
         .unwrap();
-    assert_eq!(
-        combat::apply_unit_attack(r, w, plan).city_captured,
-        Some(id)
-    );
+    assert_eq!(combat::apply_unit_attack(w, plan).city_captured, Some(id));
     if w.state().pending_capture().is_some() {
-        lifecycle::ownership::resolve(r, w, id, CaptureDisposition::Keep);
+        lifecycle::ownership::resolve(w, id, CaptureDisposition::Keep);
     }
 }
 
@@ -207,9 +203,9 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
                 && !b.has_goody(p)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, CHINA, ids.settler, site, None);
+    let settler = spawn_unit(&mut w, CHINA, ids.settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let next = lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, site, String::new());
+    let next = lifecycle::apply_found_city(ids, &mut w, CHINA, settler, site, String::new());
     let housing = economy::city_housing(r, w.state(), next);
     let net = economy::city_net_amenities(r, w.state(), next);
     let before = economy::city_yields(r, w.state(), next);
@@ -307,7 +303,7 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     assert_eq!(opening.amenities, -1);
     opening.food_q8 = 4 * 256;
-    economy::settle_opening(r, &mut w, id, opening);
+    economy::settle_opening(&mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     // (+51 Surplus Logistics -38 displeased +256) * 3/4 = 201 ticks.
     assert_eq!(
@@ -323,7 +319,7 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
 
 #[test]
 fn warrior_trained_by_harvest_waits_until_next_turn() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let item = ProductionItem::Unit(ids.warrior);
@@ -338,10 +334,7 @@ fn warrior_trained_by_harvest_waits_until_next_turn() {
         });
     });
     let before = w.state().players().get(CHINA).unwrap().units.clone();
-    assert_eq!(
-        economy::credit_production(rules, &mut w, city, 100),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, 100), Some(item));
     let warrior = w
         .state()
         .units()
@@ -397,7 +390,6 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
     let mut w = s.world_mut(&mut context);
     let item = ProductionItem::Building(ids.monument);
     economy::queue::place_order(
-        r,
         &mut w,
         id,
         ProductionOrder {
@@ -466,13 +458,13 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_war(ROME, CHINA, true);
-        economy::complete_item(r, &mut w, city, ProductionItem::Building(i.ancient_walls));
-        let guard = spawn_unit(r, &mut w, CHINA, i.swordsman, plot, None);
+        economy::complete_item(&mut w, city, ProductionItem::Building(i.ancient_walls));
+        let guard = spawn_unit(&mut w, CHINA, i.swordsman, plot, None);
         w.edit_unit(guard, |u| u.hp = 50);
-        let soldier = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
-        let equipment = spawn_unit(r, &mut w, ROME, support, from, None);
+        let soldier = spawn_unit(&mut w, ROME, i.warrior, from, None);
+        let equipment = spawn_unit(&mut w, ROME, support, from, None);
         let rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w);
+        visibility::refresh_all(&mut w);
         let (defense, bonus) = combat::city_defense_profile(r, w.state(), &rt, city).unwrap();
         assert_eq!(defense, 30 + bonus);
         let shot = combat::strikes::Site::City(city);
@@ -494,7 +486,7 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         rng.below(12);
         let hp = inner(rng.below(12) as i32);
         let wall = hit(rng.below(12) as i32) * percent / 100;
-        let outcome = combat::apply_unit_attack(r, &mut w, plan);
+        let outcome = combat::apply_unit_attack(&mut w, plan);
         assert_eq!((outcome.defender_damage, outcome.wall_damage), (hp, wall));
         assert_eq!(w.state().units().get(guard).unwrap().hp, 50);
         assert_eq!(w.state().units().get(soldier).unwrap().plot, from);
@@ -519,7 +511,7 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
     let mut rng = w.state().rng().gameplay;
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
     assert_eq!(w.state().rng().gameplay, rng);
-    economy::settle_city_activation(r, &mut w, id);
+    economy::settle_city_activation(&mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!((c.culture_stored, c.culture_fraction), (999, 39));
     let next = c.next_culture_plot.unwrap();
@@ -529,7 +521,7 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = resumed.world_mut(&mut context);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(1));
-    economy::settle_city_activation(r, &mut w, id);
+    economy::settle_city_activation(&mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(w.state().board().city_owner(next), Some(id));
     assert_eq!(c.culture_border_count, 1);
@@ -574,7 +566,7 @@ fn transfer_places_the_recipient_ring_before_restoring_outer_purchases() {
     w.set_improvement_pillaged(outer, true);
     w.edit_city(id, |c| c.culture_fraction = 51);
     let calls = w.state().rng().gameplay.call_count();
-    lifecycle::ownership::transfer(r, &mut w, id, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, id, ROME, 100);
     let b = w.state().board();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(w.state().rng().gameplay.call_count(), calls + 1);
@@ -617,7 +609,7 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
     // 384 ticks short, 358 base, 411 with the 15% bonus.
     w.edit_city(id, |c| c.culture_stored = 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
-    economy::settle_city_activation(r, &mut w, id);
+    economy::settle_city_activation(&mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(
         (c.culture_border_count, c.culture_stored, c.culture_fraction),
@@ -648,7 +640,7 @@ fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
     w.set_resource(site, ids.wheat);
     w.set_improvement_by(site, ids.lumber_mill, Some(ROME));
     let ring: Vec<_> = w.state().board().geometry().neighborhood(site, 1).collect();
-    let city = lifecycle::apply_found_city(r, ids, &mut w, ROME, unit, site, String::new());
+    let city = lifecycle::apply_found_city(ids, &mut w, ROME, unit, site, String::new());
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.territory, ring);
     assert_eq!(c.production_overflow, 0);

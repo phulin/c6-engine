@@ -6,7 +6,6 @@ use crate::state::{
     diplomacy::{FirstMeeting, FirstMeetingStage as Stage},
 };
 use c6_core::{PlayerId, PlotId};
-use c6_rules::CompiledRules;
 
 const HOSPITALITY_DISTANCE: u32 = 6;
 
@@ -20,13 +19,7 @@ fn nearest(s: &GameState, owner: PlayerId, plot: PlotId) -> Option<(u32, PlotId)
         .min_by_key(|&(d, _)| d)
 }
 
-pub(crate) fn contact(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    first: PlayerId,
-    second: PlayerId,
-    plot: PlotId,
-) {
+pub(crate) fn contact(w: &mut WorldMut<'_>, first: PlayerId, second: PlayerId, plot: PlotId) {
     let s = w.state();
     if first == second || s.diplomacy().has_met(first, second) {
         return;
@@ -59,7 +52,7 @@ pub(crate) fn contact(
             hospitality,
         });
     }
-    crate::progression::boosts::met(r, w, first, second);
+    crate::progression::boosts::met(w, first, second);
 }
 
 pub fn pending(s: &GameState, actor: PlayerId) -> Option<(PlayerId, Stage)> {
@@ -100,12 +93,7 @@ fn friendly(w: &mut WorldMut<'_>, visitor: PlayerId, host: PlayerId) {
     w.set_diplomatic_history(visitor, host, history);
 }
 
-pub(crate) fn answer(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    mut meeting: FirstMeeting,
-    positive: bool,
-) {
+pub(crate) fn answer(w: &mut WorldMut<'_>, mut meeting: FirstMeeting, positive: bool) {
     let (human, computer) = (meeting.human, meeting.computer);
     let next = if positive {
         match meeting.stage {
@@ -120,7 +108,7 @@ pub(crate) fn answer(
                 };
                 friendly(w, visitor, host);
                 if let Some(at) = meeting.hospitality {
-                    crate::visibility::reveal_capital(r, w, visitor, at);
+                    crate::visibility::reveal_capital(w, visitor, at);
                 }
                 hosting.then_some(Stage::HospitalityThanks)
             }
@@ -137,7 +125,7 @@ pub(crate) fn answer(
                         .filter(|c| c.owner == host)
                         .map(|c| c.plot)
                     {
-                        crate::visibility::reveal_capital(r, w, visitor, at);
+                        crate::visibility::reveal_capital(w, visitor, at);
                     }
                 }
                 None

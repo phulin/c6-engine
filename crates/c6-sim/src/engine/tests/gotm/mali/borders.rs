@@ -52,7 +52,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
         if damaged {
             w.set_improvement_pillaged(camp, true);
         }
-        economy::reconcile_resource_changes(r, &mut w);
+        economy::reconcile_resource_changes(&mut w);
         let amenities =
             |s: &GameState| [home, other].map(|id| s.cities().get(id).unwrap().luxury_amenities);
         let supply = i16::from(!damaged);
@@ -81,7 +81,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
                 congress::validate(w.state(), id, vote).unwrap();
                 congress::cast(&mut w, id, vote);
             }
-            congress::resolve(r, &mut w, &mut Vec::new());
+            congress::resolve(&mut w, &mut Vec::new());
             let mut events = Vec::new();
             congress::report_points(&mut w, mali, &mut events);
             assert_eq!(

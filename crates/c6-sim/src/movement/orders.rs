@@ -395,7 +395,8 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
 
 /// HasMoved compares the current balance with the live maximum. This
 /// includes acquiring a commander aura after the unit was activated.
-pub(crate) fn fortify(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
+pub(crate) fn fortify(w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
+    let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     let moved = u.movement < super::allowance(r, w.state(), u, u.plot, u.embarked);
     w.edit_unit(id, |u| {

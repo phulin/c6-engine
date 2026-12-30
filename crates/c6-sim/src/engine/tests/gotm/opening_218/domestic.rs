@@ -146,17 +146,17 @@ fn branch(
                     }
                 }
             }
-            let done = economy::settle_city_activation(r, &mut w, id);
+            let done = economy::settle_city_activation(&mut w, id);
             assert_eq!(
                 done,
                 (t == 74 && k != 0).then(|| dark::harbor(i, [0, 3741, 3403][k]))
             );
         }
         if improved && t == 73 {
-            progression::grant_technology(r, &mut w, a, i.construction);
+            progression::grant_technology(&mut w, a, i.construction);
         }
         if improved && t == 75 {
-            progression::grant_technology(r, &mut w, a, i.writing);
+            progression::grant_technology(&mut w, a, i.writing);
         }
         if improved && t == 78 {
             assert_eq!(
@@ -174,7 +174,7 @@ fn branch(
                     .unwrap()
                     .free_luxuries_mut()
                     .push((i.silk, 1));
-                economy::allocate_luxuries(r, &mut w, a);
+                economy::allocate_luxuries(&mut w, a);
             }
             let second = towns[1];
             assert_eq!(pair["cities"][1]["districts"][1]["plot"], 3820);
@@ -191,7 +191,7 @@ fn branch(
                 ProductionItem::Building(i.arena),
             ] {
                 economy::can_produce(r, w.state(), second, item).unwrap();
-                economy::complete_item(r, &mut w, second, item);
+                economy::complete_item(&mut w, second, item);
             }
             assert_eq!(
                 economy::city_net_amenities(r, w.state(), second),
@@ -243,11 +243,11 @@ fn branch(
             assert_eq!(after[2], before[2] + 1);
         }
         if t == 73 {
-            economy::complete_item(r, &mut w, towns[0], ProductionItem::Building(i.lighthouse));
+            economy::complete_item(&mut w, towns[0], ProductionItem::Building(i.lighthouse));
         }
         if t == 72 {
             assert!(economy::construction::grant_in_city(
-                r, &mut w, towns[3], i.builder
+                &mut w, towns[3], i.builder
             ));
             builder = *w.state().players().get(a).unwrap().units.last().unwrap();
             assert_eq!(w.state().units().get(builder).unwrap().plot, p(3319));
@@ -270,7 +270,7 @@ fn branch(
                 economy::can_build_improvement(r, w.state(), a, builder, kind),
                 Ok(plot)
             );
-            economy::apply_build_improvement(r, i, &mut w, builder, plot, kind);
+            economy::apply_build_improvement(i, &mut w, builder, plot, kind);
             if t == 79 {
                 let mass = r
                     .techs
@@ -291,16 +291,16 @@ fn branch(
         if let Some(k) = starts.iter().position(|&s| s == t) {
             // Supply idle units locally without inventing production or transfer dates.
             if k != 0 {
-                traders[k] = world::spawn_unit(r, &mut w, a, i.trader, paths[k][0], None);
+                traders[k] = world::spawn_unit(&mut w, a, i.trader, paths[k][0], None);
             }
             let unit = traders[k];
             let moves = movement::max_movement(r, w.state(), unit);
             w.edit_unit(unit, |u| u.movement = moves);
             let route = economy::trade::prepare_route(r, w.state(), a, unit, towns[0]).unwrap();
             assert_eq!(route.path, paths[k]);
-            economy::trade::apply_establish_route(r, i, &mut w, route);
+            economy::trade::apply_establish_route(i, &mut w, route);
         }
-        economy::trade::settle_routes(r, &mut w, a);
+        economy::trade::settle_routes(&mut w, a);
     }
     if extra_luxury {
         // The two extra Marshes survive with these owners. Test their
@@ -325,7 +325,7 @@ fn branch(
             assert_eq!(history["Food"]["81"], if k == 1 { 24 } else { 20 });
             assert_eq!(history["Production"]["81"], if k == 1 { 21 } else { 16 });
         }
-        republic(r, i, &mut w, towns, pair);
+        republic(i, &mut w, towns, pair);
         economy::compare_construction_tables(r, w.state(), towns[1], &pair["construction_q8"]);
     }
     if improved {
@@ -336,7 +336,7 @@ fn branch(
         let kind = r.industry.as_ref().unwrap().kind;
         for known in [false, true] {
             if known {
-                progression::grant_technology(r, &mut w, a, i.currency);
+                progression::grant_technology(&mut w, a, i.currency);
             }
             for site in [p(3234), p(3908)] {
                 let forecast = |action| {
@@ -363,12 +363,12 @@ fn branch(
             .map(|u| bonus(w.state(), u.kind))
             .collect::<Vec<_>>();
         let site = p(3234);
-        let builder = world::spawn_unit(r, &mut w, a, i.builder, site, None);
+        let builder = world::spawn_unit(&mut w, a, i.builder, site, None);
         assert_eq!(
             economy::can_build_improvement(r, w.state(), a, builder, kind),
             Ok(site)
         );
-        economy::apply_build_improvement(r, i, &mut w, builder, site, kind);
+        economy::apply_build_improvement(i, &mut w, builder, site, kind);
         for (u, prior) in r.units.iter().zip(before) {
             assert_eq!(
                 pair["industry_unit_q8"][u.collection_index as usize],
@@ -382,13 +382,8 @@ fn branch(
 
 // Hold the second city's T80 jobs and amenities constant. Only the government, Serfdom
 // and Feudalism are dated. Re-enacting Urban Planning is a control.
-fn republic(
-    r: &CompiledRules,
-    i: StockIds,
-    w: &mut crate::WorldMut<'_>,
-    towns: &[CityId],
-    pair: &Value,
-) {
+fn republic(i: StockIds, w: &mut crate::WorldMut<'_>, towns: &[CityId], pair: &Value) {
+    let r = w.rules();
     use crate::state::{MomentKey, PolicyPlacement, PolicyPosition};
     use c6_rules::Age;
     use economy::trade;
@@ -476,10 +471,10 @@ fn republic(
             assert_eq!(after[2], base[2]);
             assert_eq!(third_history["Gold"]["88"], 21);
         }
-        economy::settle_city_activation(r, w, third);
+        economy::settle_city_activation(w, third);
         if t == 82 || t == 84 {
             let host = if t == 82 { fourth } else { third };
-            economy::complete_item(r, w, host, ProductionItem::Building(i.lighthouse));
+            economy::complete_item(w, host, ProductionItem::Building(i.lighthouse));
             assert_eq!(
                 trade::trade_capacity(r, w.state(), a),
                 if t == 82 { 4 } else { 5 }
@@ -489,7 +484,6 @@ fn republic(
             let plot = p(3649);
             let before = w.state().players().get(a).unwrap().ages.era_score;
             economy::complete_item(
-                r,
                 w,
                 capital,
                 ProductionItem::District {
@@ -515,7 +509,7 @@ fn republic(
                 Yields::whole(5, 5, 0, 0, 0, 0)
             );
             // Supply the idle Trader. Its acquisition isn't dated.
-            trader = world::spawn_unit(r, w, a, i.trader, p(3824), None);
+            trader = world::spawn_unit(w, a, i.trader, p(3824), None);
             let route = trade::prepare_route(r, w.state(), a, trader, city).unwrap();
             assert_eq!(
                 route.path,
@@ -527,7 +521,7 @@ fn republic(
                     .collect::<Vec<_>>()
             );
             assert_eq!(route.turns_remaining, 24);
-            trade::apply_establish_route(r, i, w, route);
+            trade::apply_establish_route(i, w, route);
             assert_eq!(
                 trade::city_trade_route_yields(r, w.state(), third),
                 Yields::whole(9, 9, 0, 0, 0, 0)
@@ -543,9 +537,9 @@ fn republic(
         }
         if t == 86 {
             let card = r.policies.iter().find(|d| d.key == "serfdom").unwrap();
-            progression::grant_civic(r, w, a, card.prereq_civic.unwrap());
+            progression::grant_civic(w, a, card.prereq_civic.unwrap());
             government::can_adopt_government(r, w.state(), a, i.classical_republic).unwrap();
-            government::adopt(r, w, a, i.classical_republic);
+            government::adopt(w, a, i.classical_republic);
             let player = w.state().players().get(a).unwrap();
             let clear = government::placements(r, w.state(), player)
                 .iter()
@@ -566,9 +560,9 @@ fn republic(
             )
             .unwrap()
             .unwrap()
-            .apply(r, w, a);
+            .apply(w, a);
         }
-        trade::settle_routes(r, w, a);
+        trade::settle_routes(w, a);
     }
     // No intervening cancellations. The second dispatch survives on a
     // different edge with the same full unit identifier.
@@ -580,7 +574,7 @@ fn republic(
     for t in 89..next {
         w.set_turn(t);
         assert_eq!(remaining(w.state(), 83), Some((next - t) as u16));
-        trade::settle_routes(r, w, a);
+        trade::settle_routes(w, a);
     }
     assert_eq!(remaining(w.state(), 83), None);
     assert_eq!(w.state().units().get(trader).unwrap().plot, p(3824));
@@ -603,7 +597,7 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     w.set_turn(145);
     w.set_active_player(a);
     let [origin, destination] = [3733, 3653].map(|at| {
-        crate::lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, p(at), String::new())
+        crate::lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, p(at), String::new())
     });
     w.player_mut(a).unwrap().set_trade_capacity(14);
     let path = [3733, 3734, 3735, 3736, 3737, 3653].map(p);
@@ -613,11 +607,11 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
         }
     });
     w.remember_itinerary(origin, destination, path.to_vec());
-    let unit = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
+    let unit = world::spawn_unit(&mut w, a, i.trader, path[0], None);
     let route = economy::trade::prepare_route(r, w.state(), a, unit, destination).unwrap();
-    economy::trade::apply_establish_route(r, i, &mut w, route);
+    economy::trade::apply_establish_route(i, &mut w, route);
     w.set_turn(146);
-    economy::trade::settle_routes(r, &mut w, a);
+    economy::trade::settle_routes(&mut w, a);
     w.set_turn(147);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.continue_activation(a, &mut vec![]);
@@ -688,7 +682,7 @@ fn gotm_218_route_52_cannot_complete_before_war() {
         let p = PlotId::new(plot);
         (
             p,
-            crate::lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, p, String::new()),
+            crate::lifecycle::apply_found_city(i, &mut w, owner, UnitId::NONE, p, String::new()),
         )
     });
     let city = |p| cities.iter().find(|(q, _)| *q == p).unwrap().1;
@@ -724,12 +718,12 @@ fn gotm_218_route_52_cannot_complete_before_war() {
                 }
             });
             w.remember_itinerary(origin, destination, path.clone());
-            let trader = world::spawn_unit(r, &mut w, a, i.trader, path[0], None);
+            let trader = world::spawn_unit(&mut w, a, i.trader, path[0], None);
             let route = trade::prepare_route(r, w.state(), a, trader, destination).unwrap();
-            trade::apply_establish_route(r, i, &mut w, route);
+            trade::apply_establish_route(i, &mut w, route);
             dispatched.push((trader, path, destination, edge));
         }
-        trade::settle_routes(r, &mut w, a);
+        trade::settle_routes(&mut w, a);
     }
     w.set_turn(136);
     assert_eq!(dispatched.len(), 5);

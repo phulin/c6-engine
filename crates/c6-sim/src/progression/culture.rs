@@ -601,14 +601,14 @@ pub(crate) struct Forecast {
 
 /// Only the new dominance flags affect subsequent owner yields. Preserve
 /// historical locations, visitor counts and every foreign player's clocks.
-pub(crate) fn forecast(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -> Forecast {
+pub(crate) fn forecast(world: &mut WorldMut<'_>, actor: PlayerId) -> Forecast {
     let mut prediction = Forecast::default();
-    apply_tourism(r, world, actor, Some(&mut prediction));
+    apply_tourism(world, actor, Some(&mut prediction));
     prediction
 }
 
-pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    apply_tourism(r, world, actor, None)
+pub fn settle_tourism(world: &mut WorldMut<'_>, actor: PlayerId) {
+    apply_tourism(world, actor, None)
 }
 
 /// GetTurnsUntilVictory uses the slowest living opponent. An unknown
@@ -630,7 +630,6 @@ pub fn turns_until_culture_victory(s: &GameState, actor: PlayerId) -> Option<u32
 /// CheckForDominance runs after distribution. Only a transition sends
 /// the pair of dominance notices. Victory warnings follow all such pairs.
 pub(crate) fn settle_with_notices(
-    r: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<crate::GameEvent>,
@@ -645,7 +644,7 @@ pub(crate) fn settle_with_notices(
         return;
     };
     let before = player.tourism.dominant_over;
-    settle_tourism(r, world, actor);
+    settle_tourism(world, actor);
     let s = world.state();
     let progress = &s.players().get(actor).unwrap().tourism;
     for i in progress
@@ -677,12 +676,8 @@ pub(crate) fn settle_with_notices(
     }
 }
 
-fn apply_tourism(
-    r: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    forecast: Option<&mut Forecast>,
-) {
+fn apply_tourism(world: &mut WorldMut<'_>, actor: PlayerId, forecast: Option<&mut Forecast>) {
+    let r = world.rules();
     let s = world.state();
     let Some(p) = s
         .players()
@@ -692,16 +687,16 @@ fn apply_tourism(
         return;
     };
     let out = output(r, s, p, true);
-    apply_output(r, world, actor, out, forecast);
+    apply_output(world, actor, out, forecast);
 }
 
 fn apply_output(
-    r: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     out: Output,
     mut forecast: Option<&mut Forecast>,
 ) {
+    let r = world.rules();
     let s = world.state();
     let p = s.players().get(actor).unwrap();
     // The cultural alliance adds its share after all destination modifiers.

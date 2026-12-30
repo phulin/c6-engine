@@ -33,7 +33,8 @@ fn wonder_loss(
     }
 }
 
-pub(crate) fn expire_dedications(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     use c6_rules::Predicate;
     let ctx = EvalContext::for_player(actor);
     for row in &r.global_modifiers {
@@ -65,12 +66,8 @@ pub(crate) fn expire_dedications(r: &CompiledRules, w: &mut WorldMut<'_>, actor:
 
 // A modifier changes every matching entry, even in cities that cannot
 // start any of those projects yet. Weapon-only bonuses are exact in Q8.
-pub(crate) fn retract(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    rows: &[ModifierDef],
-) {
+pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef]) {
+    let r = w.rules();
     use crate::state::entities::ConstructionRounding;
     use c6_rules::Predicate;
     for row in rows {
@@ -158,14 +155,10 @@ fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
     .sum()
 }
 
-fn site_loss(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    change: impl FnOnce(&mut WorldMut<'_>),
-) {
+fn site_loss(w: &mut WorldMut<'_>, city: CityId, change: impl FnOnce(&mut WorldMut<'_>)) {
+    let r = w.rules();
     let before = space_policy(r, w.state(), city);
-    crate::economy::power::building_change(r, w, city, change);
+    crate::economy::power::building_change(w, city, change);
     if before != 0 {
         let lost = before - space_policy(r, w.state(), city);
         if lost != 0 {
@@ -174,13 +167,9 @@ fn site_loss(
     }
 }
 
-pub(crate) fn pillage_building(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    k: BuildingKind,
-) {
-    site_loss(r, w, city, |w| {
+pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
+    let r = w.rules();
+    site_loss(w, city, |w| {
         if w.state()
             .cities()
             .get(city)
@@ -188,7 +177,7 @@ pub(crate) fn pillage_building(
             .has_operating_building(k)
         {
             w.pillage_building(city, k);
-            crate::diplomacy::agendas::structure(r, w, city);
+            crate::diplomacy::agendas::structure(w, city);
             let b = r.building(k);
             if b.power_demand > 0 {
                 w.edit_city(city, |c| c.power_consumer_changed(k));
@@ -197,12 +186,7 @@ pub(crate) fn pillage_building(
     });
 }
 
-pub(crate) fn remove_building(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    k: BuildingKind,
-) {
-    crate::diplomacy::agendas::structure(r, w, city);
-    site_loss(r, w, city, |w| w.remove_city_building(city, k));
+pub(crate) fn remove_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
+    crate::diplomacy::agendas::structure(w, city);
+    site_loss(w, city, |w| w.remove_city_building(city, k));
 }

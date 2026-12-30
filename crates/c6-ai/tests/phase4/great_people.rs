@@ -38,7 +38,7 @@ fn restore(sim: &Simulator, id: PlayerId) -> Simulator {
 }
 
 fn claims(b_balance: i32) -> Simulator {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 15);
@@ -49,7 +49,7 @@ fn claims(b_balance: i32) -> Simulator {
             p.set_gold(150000);
             w.change_person_points(actor, G::Writer, balance);
         }
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
     })
     .0
 }
@@ -254,12 +254,12 @@ fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_wat
         w.add_city_building(city, ids.amphitheater);
         w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
         w.player_mut(B).unwrap().set_leader(Some(Leader::Mvemba));
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
         let income =
             economy::treasury::income_with_production(r, ids, w.state(), A, |_, _, _, _| {});
         assert_eq!(income.faith, 256);
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
     });
     assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
     assert_eq!(choice(&sim, A, G::Writer).unwrap().gold_cost, None);
@@ -307,7 +307,6 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             (large, ids.harbor, 11),
         ] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -323,7 +322,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             .find(|d| d.key == "campus_research_grants")
             .unwrap()
             .kind;
-        economy::complete_item(r, w, home, ProductionItem::Project(k));
+        economy::complete_item(w, home, ProductionItem::Project(k));
         w.player_mut(A).unwrap().set_gold(110000);
     });
     let p = sim.state().players().get(A).unwrap();
@@ -344,7 +343,6 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
         let city = found(w, A, 2);
         found(w, B, 17);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -359,7 +357,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
                 support: false,
             })
         });
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
@@ -371,7 +369,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             .find(|d| d.key == "theater_square_festival")
             .unwrap()
             .kind;
-        economy::complete_item(r, w, city, ProductionItem::Project(k));
+        economy::complete_item(w, city, ProductionItem::Project(k));
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
@@ -419,7 +417,6 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
                 religion
             });
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::Wonder {
@@ -589,7 +586,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
 
 #[test]
 fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for balance in [4700, 4800] {
         let mut sim = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
@@ -605,7 +602,7 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
             p.set_gold(150000);
             w.change_person_points(A, G::Scientist, 5900);
             w.change_person_points(B, G::Scientist, balance);
-            settle_great_people(r, ids, w, A);
+            settle_great_people(ids, w, A);
         })
         .0;
         let scientist = choice(&sim, A, G::Scientist).unwrap().person;

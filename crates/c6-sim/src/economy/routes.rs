@@ -39,9 +39,9 @@ pub fn pillage(
 }
 
 impl PillageRoute {
-    pub(crate) fn apply(self, rules: &CompiledRules, world: &mut WorldMut<'_>) {
+    pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
         world.set_route_pillaged(self.plot, true);
-        crate::movement::spend_unit_moves(rules, world, self.unit, self.cost);
+        crate::movement::spend_unit_moves(world, self.unit, self.cost);
     }
 }
 
@@ -85,13 +85,8 @@ fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option
 // BuildImprovementAdjacent installs the best unit route for free.
 // No responsible player is attributed to this route change, so it
 // cannot fire a railroad connection moment.
-pub(super) fn tunnel(
-    r: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    plot: PlotId,
-) {
+pub(super) fn tunnel(ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let Some(player) = s.players().get(actor) else {
         return;
@@ -106,12 +101,13 @@ pub(super) fn tunnel(
     }
 }
 
-pub(crate) fn automatic(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+pub(crate) fn automatic(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     if let Some(era) = s.players().get(actor).map(|p| p.era)
         && let Some(tier) = best_road(r, s, era, plot)
     {
-        install(r, w, actor, plot, tier);
+        install(w, actor, plot, tier);
     }
 }
 
@@ -153,13 +149,7 @@ pub fn prepare(
     (tier > b.route_tier(plot)).then_some(BuildRoute { unit, plot, tier })
 }
 impl BuildRoute {
-    pub(crate) fn apply(
-        self,
-        r: &CompiledRules,
-        ids: StockIds,
-        w: &mut WorldMut<'_>,
-        actor: PlayerId,
-    ) {
+    pub(crate) fn apply(self, ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId) {
         // BuildRoute resolves in Start. With no movement the operation
         // is deleted immediately, leaving the issuer's HOLD activity.
         if w.state().units().get(self.unit).unwrap().movement.is_zero() {
@@ -167,16 +157,16 @@ impl BuildRoute {
                 u.standing_order = crate::state::StandingOrder::Skip
             });
         }
-        install(r, w, actor, self.plot, self.tier);
+        install(w, actor, self.plot, self.tier);
         if self.tier != RouteTier::Railroad {
-            super::consume_builder_charge(r, w, self.unit);
+            super::consume_builder_charge(w, self.unit);
             return;
         }
         for resource in [ids.iron, ids.coal] {
             w.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= 1;
-            climate::consume(r, w, actor, resource, 1, Usage::Route);
+            climate::consume(w, actor, resource, 1, Usage::Route);
         }
-        super::allocate_luxuries(r, w, actor);
+        super::allocate_luxuries(w, actor);
         crate::movement::finish_unit_moves(w, self.unit);
     }
 }
@@ -221,13 +211,7 @@ fn connected_cities(s: &GameState, actor: PlayerId, start: PlotId) -> Option<[Ci
     None
 }
 
-fn install(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    plot: PlotId,
-    tier: RouteTier,
-) {
+fn install(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId, tier: RouteTier) {
     let b = w.state().board();
     if b.terrain(plot).is_water() || b.route_tier(plot) >= tier {
         return;
@@ -240,13 +224,14 @@ fn install(
         && !s.history().contains(&(actor, key))
         && let Some(cities) = connected_cities(s, actor, plot)
     {
-        ages::record_with_rules(r, w, actor, Moment::Railroad { plot, cities });
+        ages::record(w, actor, Moment::Railroad { plot, cities });
     }
 }
 
 /// Player era changes upgrade existing roads on owned plots. Pillage is
 /// preserved by this pass, unlike ordinary construction.
-pub(crate) fn upgrade(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, era: Era) {
+pub(crate) fn upgrade(w: &mut WorldMut<'_>, actor: PlayerId, era: Era) {
+    let r = w.rules();
     if !matches!(era, Era::Classical | Era::Industrial | Era::Modern) {
         return;
     }
@@ -259,7 +244,7 @@ pub(crate) fn upgrade(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
             && b.route_tier(p) < tier
         {
             let pillaged = b.is_route_pillaged(p);
-            install(r, w, actor, p, tier);
+            install(w, actor, p, tier);
             if pillaged {
                 w.set_route_pillaged(p, true);
             }

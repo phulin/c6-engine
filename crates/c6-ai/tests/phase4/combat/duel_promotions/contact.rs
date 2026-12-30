@@ -150,7 +150,7 @@ fn killing_the_last_controller_releases_the_formation_even_after_restore() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let archer = spawn_at(&mut w, A, kind("archer"), from);
-        visibility::refresh_all(stock_rules().0, &mut w);
+        visibility::refresh_all(&mut w);
         let mut sim = restore(&state);
         assert!(sim.state().units().get(unit).unwrap().moved_into_zoc);
         issue(&mut sim, fire(archer, to));
@@ -230,7 +230,6 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         economy::actions::apply_upgrade(
-            stock_rules().0,
             &mut w,
             A,
             economy::actions::UpgradePlan {
@@ -240,7 +239,7 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
                 resource: None,
             },
         );
-        visibility::refresh_all(stock_rules().0, &mut w);
+        visibility::refresh_all(&mut w);
         let sim = restore(&state);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.is_visible(to));

@@ -17,7 +17,7 @@ fn accept(w: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, terms: Terms) {
         (to, Order::Accept { from }),
     ] {
         let plan = deals::prepare(r, i, w.state(), actor, order).unwrap();
-        deals::apply(r, i, w, plan, &mut vec![]);
+        deals::apply(i, w, plan, &mut vec![]);
     }
 }
 
@@ -70,13 +70,13 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 .unwrap()
                 .1
                 .trader_unit;
-            let host = crate::world::spawn_unit(r, &mut branch, egypt, i.trader, capital, None);
+            let host = crate::world::spawn_unit(&mut branch, egypt, i.trader, capital, None);
             branch.update_player_sight(mali, |s, _, _| {
                 s.discovered.insert(3829);
             });
             assert_eq!(branch.state().units().get(visitor).unwrap().plot, capital);
             assert_eq!(branch.state().units().get(host).unwrap().plot, capital);
-            deals::start_round(r, i, &mut branch, &mut vec![]);
+            deals::start_round(i, &mut branch, &mut vec![]);
             let state = branch.state();
             assert!(state.trade_routes().is_empty());
             let (record, _) = state.trade_history().next().unwrap();
@@ -102,7 +102,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 c6_core::Yields::ZERO
             );
         }
-        deals::start_round(r, i, &mut w, &mut vec![]);
+        deals::start_round(i, &mut w, &mut vec![]);
         if [44, 75, 108, 150, 181, 212].contains(&turn) {
             accept(
                 &mut w,
@@ -150,7 +150,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
             // Conditional uninterrupted branch using the surviving path.
             w.set_world_era(c6_rules::Era::Industrial);
             let trader_unit =
-                crate::world::spawn_unit(r, &mut w, mali, i.trader, PlotId::new(3059), None);
+                crate::world::spawn_unit(&mut w, mali, i.trader, PlotId::new(3059), None);
             let path = [
                 3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316, 3401, 3485, 3570, 3654, 3739, 3823,
                 3824, 3825, 3826, 3827, 3828, 3829, 3830,
@@ -158,7 +158,6 @@ fn gotm_226_egypt_declarations_and_route_115() {
             .map(PlotId::new)
             .to_vec();
             economy::trade::apply_establish_route(
-                r,
                 i,
                 &mut w,
                 crate::state::TradeRoute {
@@ -172,7 +171,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
                 },
             );
         } else if (184..=242).contains(&turn) {
-            economy::trade::settle_routes(r, &mut w, mali);
+            economy::trade::settle_routes(&mut w, mali);
         }
     }
     let actual: Vec<_> = w
@@ -227,11 +226,10 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
     ));
     let destination = shows::found(&mut w, host, 59);
     let home = PlotId::new(55);
-    let visitor = crate::world::spawn_unit(r, &mut w, mali, i.trader, home, None);
+    let visitor = crate::world::spawn_unit(&mut w, mali, i.trader, home, None);
     let path = (55..=59).map(PlotId::new).collect();
     let started_turn = w.state().turn();
     economy::trade::apply_establish_route(
-        r,
         i,
         &mut w,
         crate::state::TradeRoute {
@@ -246,22 +244,22 @@ fn gotm_226_only_the_displaced_trader_loses_its_route() {
     );
     for turn in 1..=3 {
         w.set_turn(started_turn + turn);
-        economy::trade::settle_routes(r, &mut w, mali);
+        economy::trade::settle_routes(&mut w, mali);
     }
     let border = PlotId::new(59);
     w.update_player_sight(mali, |s, _, _| {
         s.discovered.insert(58);
     });
-    crate::world::spawn_unit(r, &mut w, host, i.warrior, border, None);
-    crate::movement::borders::closed(r, &mut w, host, mali);
+    crate::world::spawn_unit(&mut w, host, i.warrior, border, None);
+    crate::movement::borders::closed(&mut w, host, mali);
     assert!(economy::trade::is_active_trader(w.state(), visitor));
     assert!(!crate::movement::orders::can_cancel(
         w.state(),
         mali,
         visitor
     ));
-    crate::world::spawn_unit(r, &mut w, host, i.trader, border, None);
-    crate::movement::borders::closed(r, &mut w, host, mali);
+    crate::world::spawn_unit(&mut w, host, i.trader, border, None);
+    crate::movement::borders::closed(&mut w, host, mali);
     assert!(!economy::trade::is_active_trader(w.state(), visitor));
     assert_eq!(w.state().units().get(visitor).unwrap().plot, home);
 }

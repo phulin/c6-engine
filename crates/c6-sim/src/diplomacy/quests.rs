@@ -14,7 +14,6 @@ fn capital(s: &GameState, minor: PlayerId) -> Option<&City> {
 }
 
 pub(crate) fn met(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -36,9 +35,9 @@ pub(crate) fn met(
         // The game quest manager subscribes before player influence.
         // The survey can introduce a third player and the free envoy
         // can convert this capital, completing the new assignment.
-        selection::assign(r, w, actor, minor);
+        selection::assign(w, actor, minor);
         if let Some(c) = capital(w.state(), minor) {
-            crate::visibility::reveal_capital(r, w, actor, c.plot);
+            crate::visibility::reveal_capital(w, actor, c.plot);
         }
         let s = w.state();
         if !s.is_at_war(actor, minor)
@@ -47,14 +46,14 @@ pub(crate) fn met(
                 other != actor && p.kind == PlayerKind::Major && s.diplomacy().has_met(other, minor)
             })
         {
-            super::give_free_envoy(r, w, actor, minor);
+            super::give_free_envoy(w, actor, minor);
         }
-        super::war::on_minor_contact(r, w, actor, minor, events);
+        super::war::on_minor_contact(w, actor, minor, events);
         return;
     }
 }
 
-pub(crate) fn refresh(r: &CompiledRules, w: &mut WorldMut<'_>) {
+pub(crate) fn refresh(w: &mut WorldMut<'_>) {
     let slots = w.state().players().slot_count();
     for i in 0..slots {
         let minor = PlayerId::from_index(i);
@@ -64,7 +63,7 @@ pub(crate) fn refresh(r: &CompiledRules, w: &mut WorldMut<'_>) {
             .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
         {
             for j in 0..slots {
-                selection::assign(r, w, PlayerId::from_index(j), minor);
+                selection::assign(w, PlayerId::from_index(j), minor);
             }
         }
     }
@@ -72,11 +71,7 @@ pub(crate) fn refresh(r: &CompiledRules, w: &mut WorldMut<'_>) {
 
 /// A reward can itself convert the capital. Retire the assignment before
 /// dispatching the envoy, and recheck remaining assignments after recursion.
-fn resolve(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    evaluate: impl Fn(&GameState, &Assignment) -> Option<bool>,
-) {
+fn resolve(w: &mut WorldMut<'_>, evaluate: impl Fn(&GameState, &Assignment) -> Option<bool>) {
     while let Some((q, success)) = w
         .state()
         .quests()
@@ -86,36 +81,26 @@ fn resolve(
     {
         w.edit_quests(|log| log.finish(q, success));
         if success {
-            super::give_free_envoy(r, w, q.actor, q.minor);
+            super::give_free_envoy(w, q.actor, q.minor);
         }
     }
 }
 
-pub(crate) fn complete(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, objective: Quest) {
-    resolve(r, w, |_, q| {
+pub(crate) fn complete(w: &mut WorldMut<'_>, actor: PlayerId, objective: Quest) {
+    resolve(w, |_, q| {
         (q.actor == actor && q.objective == objective).then_some(true)
     });
 }
 
-pub(crate) fn for_minor(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    minor: PlayerId,
-    objective: Quest,
-) {
-    resolve(r, w, |_, q| {
+pub(crate) fn for_minor(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
+    resolve(w, |_, q| {
         (q.for_pair(actor, minor) && q.objective == objective).then_some(true)
     });
 }
 
-pub(crate) fn researched(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    unboosted: Quest,
-) {
-    resolve(r, w, |s, q| {
+pub(crate) fn researched(w: &mut WorldMut<'_>, actor: PlayerId, unboosted: Quest) {
+    let r = w.rules();
+    resolve(w, |s, q| {
         if q.actor != actor {
             return None;
         }
@@ -123,13 +108,8 @@ pub(crate) fn researched(
     });
 }
 
-pub(crate) fn recruited(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: c6_rules::GreatPersonClass,
-) {
-    resolve(r, w, |s, q| match q.objective {
+pub(crate) fn recruited(w: &mut WorldMut<'_>, actor: PlayerId, class: c6_rules::GreatPersonClass) {
+    resolve(w, |s, q| match q.objective {
         Quest::Recruit(k) if k == class && q.actor == actor => Some(true),
         Quest::Recruit(k) if s.great_people().offer(k).is_none() => Some(false),
         _ => None,
@@ -144,8 +124,8 @@ fn any_camp(s: &GameState, minor: PlayerId) -> bool {
     s.camps().iter().any(|camp| near(s, minor, camp.plot))
 }
 
-pub(crate) fn dispersed(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
-    resolve(r, w, |s, q| {
+pub(crate) fn dispersed(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+    resolve(w, |s, q| {
         if q.objective != Quest::ClearCamp {
             return None;
         }

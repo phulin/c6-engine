@@ -95,7 +95,6 @@ fn war_occupation_of_an_aerodrome_prevents_rebasing() {
                 .unwrap()
                 .kind;
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

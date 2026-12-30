@@ -227,13 +227,8 @@ pub(super) fn strength(
 /// ResolveReligiousUnitVsUnitCombat places the winner before the pressure
 /// pulse. A second defender on any layer (including a military escort)
 /// prevents entry. No civilian capture occurs on the religious layer.
-pub(super) fn approach(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    attacker: UnitId,
-    defender: UnitId,
-) {
+pub(super) fn approach(w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId) {
+    let r = w.rules();
     let s = w.state();
     let u = s.units().get(attacker).unwrap();
     let to = s.units().get(defender).unwrap().plot;
@@ -253,7 +248,7 @@ pub(super) fn approach(
         // Even when the formation stays put, ChangeMovesRemaining
         // precedes FinishMoves and consumes every member's recovery.
         for id in s.escort_group(attacker).members() {
-            super::advance::charge(r, w, id, edge.cost);
+            super::advance::charge(w, id, edge.cost);
         }
         return;
     }
@@ -266,16 +261,16 @@ pub(super) fn approach(
         next_embarked: edge.next_embarked,
         triggers_zoc: false,
     };
-    crate::movement::move_and_spend(r, w, step);
+    crate::movement::move_and_spend(w, step);
 }
 
 pub(super) fn victory(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     winner: UnitId,
     loser: UnitId,
     mode: c6_rules::AttackMode,
 ) {
+    let rules = world.rules();
     use c6_rules::{AttackMode, RuleFlag};
     let s = world.state();
     let (Some(victor), Some(loser)) = (s.units().get(winner), s.units().get(loser).copied()) else {
@@ -306,27 +301,20 @@ pub(super) fn victory(
     if mode == AttackMode::Theological && modifiers::has_ability(rules, s, &loser, RuleFlag::Martyr)
     {
         crate::progression::works::relic(
-            rules,
             world,
             loser.owner,
             loser.id,
             crate::state::works::RelicSource::ReligiousUnit,
         );
     }
-    spread(rules, world, actor, gain, &loser, center, 250);
+    spread(world, actor, gain, &loser, center, 250);
 }
 
-pub(super) fn condemn(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    loser: &Unit,
-) {
-    spread(rules, world, actor, None, loser, loser.plot, 125);
+pub(super) fn condemn(world: &mut WorldMut<'_>, actor: PlayerId, loser: &Unit) {
+    spread(world, actor, None, loser, loser.plot, 125);
 }
 
 fn spread(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     gain: Option<c6_core::ReligionId>,
@@ -334,6 +322,7 @@ fn spread(
     center: c6_core::PlotId,
     amount: i32,
 ) {
+    let rules = world.rules();
     // ApplyReligiousCombatImpact reads the founder of the losing faith.
     // The dead unit can have a different owner and may already be detached.
     let loss = loser.religion.filter(|&id| {
@@ -347,7 +336,6 @@ fn spread(
         })
     });
     crate::progression::religion::benefits::nearby_pressure(
-        rules,
         world,
         center,
         gain,

@@ -5,7 +5,7 @@ use super::{MapScript, MapSize, landscape};
 use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, Terrain, TerritoryClass as Class};
+use c6_rules::{Terrain, TerritoryClass as Class};
 
 #[derive(Default)]
 struct Labels {
@@ -297,7 +297,8 @@ pub(super) fn assign(w: &mut WorldMut<'_>, stock: Option<(MapSize, MapScript)>) 
     }
 }
 
-pub(crate) fn discover(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
+pub(crate) fn discover(w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
+    let r = w.rules();
     w.discover_hazards(p);
     let s = w.state();
     let b = s.board();
@@ -388,7 +389,7 @@ mod tests {
         w.set_territories(indices, vec![Class::Desert; 55]);
         let start = w.state().rng().gameplay.call_count();
         for i in 1..=54 {
-            discover(r, &mut w, PlayerId::new(0), PlotId::new(i));
+            discover(&mut w, PlayerId::new(0), PlotId::new(i));
         }
         let rows = w.state().board().territories();
         assert_eq!(rows[0].name, Some((0, PlayerId::new(0))));
@@ -400,7 +401,7 @@ mod tests {
         assert_eq!(rows[53].name, None);
         assert_eq!(w.state().rng().gameplay.call_count(), start + 53);
         for i in 54..=55 {
-            discover(r, &mut w, PlayerId::new(1), PlotId::new(i));
+            discover(&mut w, PlayerId::new(1), PlotId::new(i));
         }
         let mut last = w.state().board().territories()[53..]
             .iter()

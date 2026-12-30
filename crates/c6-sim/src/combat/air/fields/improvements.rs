@@ -3,7 +3,8 @@
 use super::*;
 use c6_core::ImprovementKind;
 
-pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(super) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     let b = w.state().board();
     let mut sites: Vec<_> = b
         .improvement_order()
@@ -17,7 +18,7 @@ pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             if is_strip(r, s, actor, p)
                 && (s.board().is_improvement_pillaged(p) || occupied(r, s, actor, p))
             {
-                evacuate_base(r, w, actor, Base::Airstrip(p), None);
+                evacuate_base(w, actor, Base::Airstrip(p), None);
             }
         }
     }
@@ -40,7 +41,7 @@ pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         }
         // Capture checks air children again before the owning-city veto.
         if def.air_slots > 0 {
-            evacuate_base(r, w, actor, Base::Airstrip(p), None);
+            evacuate_base(w, actor, Base::Airstrip(p), None);
         }
         let s = w.state();
         if s.board().city_owner(p).is_some() {
@@ -61,7 +62,7 @@ pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         };
         w.set_improvement(p, ImprovementKind::NONE);
         w.set_improvement_by(p, kind, Some(owner));
-        crate::progression::constructed_improvement(r, w, p);
+        crate::progression::constructed_improvement(w, p);
 
         if let Some(slot) = sites[..live].iter().position(|&q| q == p) {
             sites.copy_within(slot + 1..live, slot);

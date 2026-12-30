@@ -13,8 +13,7 @@ fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<ProductionItem> {
     let mut state = sim.snapshot();
     let result = economy::credit_production(
-        stock_rules().0,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
         city,
         production * 100,
     );
@@ -35,7 +34,6 @@ fn repair_price_controls_credit_on_the_following_library() {
                 .unwrap()
                 .insert_tech(r.building(i.library).prereq_tech.unwrap());
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

@@ -12,13 +12,12 @@ const OWNER: PlayerId = PlayerId::new(0);
 const OTHER: PlayerId = PlayerId::new(1);
 
 fn fixture(turn: u32) -> GameState {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = world_for_pair();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for (owner, center) in [(OWNER, 3733), (OTHER, 2482)] {
         lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,

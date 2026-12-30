@@ -188,22 +188,18 @@ fn hazard_chances(
     }
 }
 
-pub(crate) fn advance(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    forced: bool,
-    events: &mut Vec<GameEvent>,
-) {
-    super::weather::resume(r, w, events);
+pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
+    super::weather::resume(w, events);
     let mut notices = super::reports::Notices::default();
-    super::one_off::resume_with_notices(r, w, events, &mut notices);
+    super::one_off::resume_with_notices(w, events, &mut notices);
     let from = events.len();
-    draw(r, w, forced, events);
+    draw(w, forced, events);
     notices.collect(w.state(), &events[from..]);
     notices.send(w.state(), events);
 }
 
-fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
+fn draw(w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
+    let r = w.rules();
     let turns = expected_turns(w.state());
     activity(w, turns, events);
     let choices = candidates(r, w.state());
@@ -227,7 +223,7 @@ fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<
     let mut ticket = roll(w, total);
     for choice in choices {
         if ticket < choice.weight {
-            let result = resolve_at(r, w, choice.event, choice.site, events);
+            let result = resolve_at(w, choice.event, choice.site, events);
             events.push(GameEvent::Disaster(result));
             return;
         }
@@ -237,28 +233,28 @@ fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<
     let mut weather = weather.into_iter().peekable();
     while let Some((event, weight)) = weather.next_if(|(e, _)| e.source != Source::Drought) {
         if ticket < weight {
-            super::weather::start(r, w, event, events);
+            super::weather::start(w, event, events);
             return;
         }
         ticket -= weight;
     }
     for accident in accidents {
         if ticket < accident.weight {
-            events.push(GameEvent::Disaster(accidents::trigger(r, w, accident)));
+            events.push(GameEvent::Disaster(accidents::trigger(w, accident)));
             return;
         }
         ticket -= accident.weight;
     }
     for (event, weight) in weather {
         if ticket < weight {
-            super::weather::start(r, w, event, events);
+            super::weather::start(w, event, events);
             return;
         }
         ticket -= weight;
     }
     for (source, weight) in one_off {
         if ticket < weight {
-            super::one_off::start(r, w, source, events);
+            super::one_off::start(w, source, events);
             return;
         }
         ticket -= weight;
@@ -288,8 +284,8 @@ fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotI
 }
 
 #[cfg(test)]
-fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurrence {
-    apply_at(r, w, choice.event, choice.site)
+fn apply(w: &mut WorldMut<'_>, choice: Candidate) -> Occurrence {
+    apply_at(w, choice.event, choice.site)
 }
 
 pub(super) fn other_rims(b: &crate::state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
@@ -332,22 +328,17 @@ fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
 }
 
 #[cfg(test)]
-pub(crate) fn apply_at(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    event: Event,
-    site: usize,
-) -> Occurrence {
-    resolve_at(r, w, event, site, &mut Vec::new())
+pub(crate) fn apply_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occurrence {
+    resolve_at(w, event, site, &mut Vec::new())
 }
 
 pub(crate) fn resolve_at(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Event,
     site: usize,
     events: &mut Vec<GameEvent>,
 ) -> Occurrence {
+    let r = w.rules();
     let s = w.state();
     let sites = &s.climate().disasters;
     let b = s.board();
@@ -395,13 +386,13 @@ pub(crate) fn resolve_at(
                     exposed.push(bank);
                 }
             }
-            damage::resolve(r, w, event, &exposed, &mut record, &mut impact);
+            damage::resolve(w, event, &exposed, &mut record, &mut impact);
         } else {
             // A named volcano can still roll its extended ring when
             // every adjacent tile is blocked. Wonder rims have no extension.
-            damage::resolve(r, w, event, &targets[..split], &mut record, &mut impact);
+            damage::resolve(w, event, &targets[..split], &mut record, &mut impact);
             if split < targets.len() {
-                damage::resolve(r, w, event, &targets[split..], &mut record, &mut impact);
+                damage::resolve(w, event, &targets[split..], &mut record, &mut impact);
             }
         }
     }
@@ -420,8 +411,7 @@ pub(crate) fn resolve_at(
         super::reports::eruption(w.state(), events, record);
     }
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
-        crate::progression::ages::record_with_rules(
-            r,
+        crate::progression::ages::record(
             w,
             owner,
             crate::progression::ages::Moment::First(crate::state::MomentKey::RiverFloodPrevented),

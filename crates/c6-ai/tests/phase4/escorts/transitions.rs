@@ -233,10 +233,10 @@ fn retained_fog_boundary_replans_after_reveal_on_both_sides_of_resume() {
 
 #[test]
 fn linked_support_and_garrison_keep_their_own_combat_roles() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, p, (guard, ram, defender, city)) = duel(|w, p| {
         let settler = spawn_at(w, B, i.settler, p.inland);
-        let city = lifecycle::apply_found_city(r, i, w, B, settler, p.inland, "Chang'an".into());
+        let city = lifecycle::apply_found_city(i, w, B, settler, p.inland, "Chang'an".into());
         w.edit_city(city, |c| {
             c.outer_hp = 100;
             c.outer_max_hp = 100;

@@ -111,13 +111,8 @@ fn environment(r: &CompiledRules, s: &GameState, owner: PlayerId, subject: Playe
     }
 }
 
-pub(super) fn sample(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    other: PlayerId,
-    kind: Opinion,
-) {
+pub(super) fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion) {
+    let r = w.rules();
     let s = w.state();
     let d = s.diplomacy();
     if !d.has_met(owner, other) || s.turn().saturating_sub(d.get(owner, other).met_turn) < 30 {
@@ -147,7 +142,7 @@ pub(super) fn sample(
     );
 }
 
-pub(crate) fn start(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     if !p.alive || p.kind != PlayerKind::Major {
         return;
@@ -179,7 +174,7 @@ pub(crate) fn start(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
                 .get(other)
                 .is_some_and(|q| q.alive && q.kind == PlayerKind::Major)
         {
-            sample(r, w, owner, other, kind);
+            sample(w, owner, other, kind);
         }
     }
 }

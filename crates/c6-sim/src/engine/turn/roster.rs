@@ -74,7 +74,7 @@ impl Simulator {
             world.set_active_player(voter);
             return;
         }
-        diplomacy::congress::resolve(world.rules(), &mut world, events);
+        diplomacy::congress::resolve(&mut world, events);
         self.finish_action(events);
         self.start_first_living(events);
     }

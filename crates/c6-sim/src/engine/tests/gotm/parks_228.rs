@@ -32,7 +32,6 @@ fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
     let mut cities = vec![];
     for c in d["cities"].as_array().unwrap() {
         let city = crate::lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             actor,
@@ -185,7 +184,7 @@ fn final_map(d: &Value) -> GameState {
     // higher-Appeal site with base 3000 would now take precedence.
     let mut control = state.clone();
     let mut w = control.world_mut(&mut context);
-    let unit = spawn_unit(r, &mut w, actor, ids.naturalist, PlotId::new(2917), None);
+    let unit = spawn_unit(&mut w, actor, ids.naturalist, PlotId::new(2917), None);
     assert!(parks::prepare(r, w.state(), actor, unit, north(2917)).is_none());
     w.move_unit(unit, PlotId::new(3084));
     assert!(parks::prepare(r, w.state(), actor, unit, north(3000)).is_some());
@@ -204,8 +203,7 @@ fn final_map(d: &Value) -> GameState {
             .find(|&q| state.board().is_passable_land(q))
             .unwrap();
         let naturalist = spawn_unit(
-            r,
-            &mut state.world_mut(&mut context),
+            &mut state.world_with_rules(r, &mut context),
             actor,
             ids.naturalist,
             tile,
@@ -285,7 +283,7 @@ fn tourism_controls(d: &Value, mut state: GameState) {
     check(w.state(), 3991, 194, 203, 32); // Park 3822 alone.
     check(w.state(), 2916, 197, 203, 48); // Park 26, Potala 6, inner resort 7.
     check(w.state(), 4169, 195, 203, 10); // Mine 2 and resort 6 round together.
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;
     let at = |i| {
         rows.iter()
@@ -316,7 +314,7 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     }
     assert!(parks::appeal(r, w.state(), mine) >= 4);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(0));
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     assert!(
         w.state()
             .players()
@@ -328,7 +326,7 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     );
     w.player_mut(actor).unwrap().insert_tech(ids.flight);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;
     assert_eq!(rows.len(), 2);
     for (plot, amount) in [(mine, 2), (bare, 0)] {
@@ -369,15 +367,8 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
         .unwrap()
         .set_leader(Some(Leader::BullMoose));
     let center = PlotId::new(40);
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        ids,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, String::new());
     (state, actor, city)
 }
 
@@ -418,7 +409,7 @@ fn gotm_228_park_history_and_industrialization() {
         }
         if turn == 179 {
             w.set_turn(178);
-            crate::progression::grant_technology(r, &mut w, actor, radio);
+            crate::progression::grant_technology(&mut w, actor, radio);
         }
         w.set_turn(turn);
         let north = PlotId::new(base + 2 * num(&d["end"]["width"]));
@@ -427,12 +418,12 @@ fn gotm_228_park_history_and_industrialization() {
             .into_iter()
             .find(|&p| w.state().board().is_passable_land(p))
             .unwrap();
-        let naturalist = spawn_unit(r, &mut w, actor, ids.naturalist, tile, None);
+        let naturalist = spawn_unit(&mut w, actor, ids.naturalist, tile, None);
         let before = w.state().players().get(actor).unwrap().ages.era_score;
         // Isolate park points from discovery on initial sight reconciliation.
         let site = parks::prepare(r, w.state(), actor, naturalist, north)
             .unwrap_or_else(|| panic!("turn {turn}, base {base}"));
-        parks::apply(r, &mut w, actor, naturalist, site);
+        parks::apply(&mut w, actor, naturalist, site);
         assert!(w.state().units().get(naturalist).is_none());
         assert_eq!(state.parks().last().unwrap().plots[3], PlotId::new(base));
         let player = state.players().get(actor).unwrap();
@@ -463,7 +454,7 @@ fn industrialization(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
         .map(|p| (p, yields(w.state(), p)))
         .collect::<Vec<_>>();
     let tech = r.resource(i.coal).reveal_tech.unwrap();
-    crate::progression::grant_technology(r, w, actor, tech);
+    crate::progression::grant_technology(w, actor, tech);
     let b = w.state().board();
     let mut counts = [0; 4];
     for (p, mut expected) in plots {

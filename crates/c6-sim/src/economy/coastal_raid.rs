@@ -138,7 +138,7 @@ fn raidable_tile(
 }
 
 impl Plan {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>) {
         let Self {
             player,
             unit,
@@ -149,7 +149,7 @@ impl Plan {
         } = self;
         match target {
             Target::Capture(id) => {
-                movement::capture::replace(r, w, unit, id);
+                movement::capture::replace(w, unit, id);
             }
             Target::Destroy(id) => {
                 w.delay_unit_death(id);
@@ -160,12 +160,12 @@ impl Plan {
                 }
             }
             Target::Site => {
-                if !activate_site(r, w, plot, Some(unit)) {
+                if !activate_site(w, plot, Some(unit)) {
                     w.damage_improvement(plot);
                 }
             }
             Target::Pillage(plan) => {
-                actions::apply_pillage(r, w, player, plan);
+                actions::apply_pillage(w, player, plan);
             }
         }
         if matches!(target, Target::Site | Target::Pillage(_))

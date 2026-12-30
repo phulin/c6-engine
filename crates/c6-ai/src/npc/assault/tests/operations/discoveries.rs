@@ -82,13 +82,13 @@ fn copied(
         q.set_current_civic(Some(ids.c_craftsmanship));
         drop(q);
         assert_eq!(
-            progression::credit_science(war.rules(), w, QIN, 100_000),
+            progression::credit_science(w, QIN, 100_000),
             Some(ids.archery)
         );
         assert_eq!(w.state().quest(QIN, A), None);
         assert!(w.state().quest(QIN, B).is_some());
         assert_eq!(
-            progression::credit_culture(war.rules(), w, QIN, 100_000),
+            progression::credit_culture(w, QIN, 100_000),
             Some(ids.c_craftsmanship)
         );
         assert_eq!(w.state().quest(QIN, B), None);
@@ -108,7 +108,7 @@ fn copied(
                 i64::from(war.rules().civic(ids.c_craftsmanship).cost - 1) * 100 * CENT
             );
         }
-        c6_sim::visibility::refresh_all(war.rules(), w);
+        c6_sim::visibility::refresh_all(w);
     });
     let v = PlayerView::from_simulator(&sim, actor).unwrap();
     npc.state.seat_mut(actor).observe_refits(&v);
@@ -242,13 +242,8 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
             p.set_tech_queue(&[i.mining, i.pottery]);
             p.set_current_civic(Some(i.c_foreign_trade));
             drop(p);
-            assert!(progression::boost_civic(
-                sim.rules(),
-                w,
-                actor,
-                i.c_craftsmanship
-            ));
-            assert!(progression::boost_tech(sim.rules(), w, actor, i.archery));
+            assert!(progression::boost_civic(w, actor, i.c_craftsmanship));
+            assert!(progression::boost_tech(w, actor, i.archery));
         });
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(

@@ -123,7 +123,7 @@ fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_
     assert!(!neighbors::adjacent(w.state(), owner, other));
     let close = found(&mut w, owner, 101);
     assert!(neighbors::adjacent(w.state(), owner, other));
-    crate::lifecycle::ownership::remove(r, &mut w, close);
+    crate::lifecycle::ownership::remove(&mut w, close);
     assert!(!neighbors::adjacent(w.state(), owner, other));
     w.set_turn(20);
     w.set_met(owner, other);
@@ -142,6 +142,6 @@ fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_
     found(&mut w, other, 118);
     assert_eq!(scores(w.state(), owner, other), [0, 8]);
     let city = found(&mut w, third, 100);
-    crate::lifecycle::ownership::transfer(r, &mut w, city, owner, 100);
+    crate::lifecycle::ownership::transfer(&mut w, city, owner, 100);
     assert_eq!(scores(w.state(), owner, other), [-8, 0]);
 }

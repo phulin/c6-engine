@@ -5,7 +5,8 @@ use c6_core::BitMask64;
 
 /// Player::Stats runs before production. Each fraction truncates separately
 /// in Q8, then AsInt drops the fractional part of each aggregate.
-pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn snapshot(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     let mut domains = [0; 3];
@@ -56,7 +57,8 @@ pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
 
 /// Only construction and upgrade update the peak. Use the initialized
 /// instance, including embarkation, formation and intrinsic unit abilities.
-pub(crate) fn trained(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn trained(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     if !r.unit(u.kind).can_form_military_formation() {
@@ -80,16 +82,17 @@ pub(crate) fn trained(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
 /// Targets::UnitKilled checks the attacker first, then the primary defender.
 /// Interceptors, collateral losses, pillage and civilian conversions have no
 /// independent scoring signal. Unit.level counts promotions from zero.
-pub(super) fn loss(r: &CompiledRules, w: &mut WorldMut<'_>, loser: UnitId, winner: PlayerId) {
+pub(super) fn loss(w: &mut WorldMut<'_>, loser: UnitId, winner: PlayerId) {
     let u = w.state().units().get(loser).unwrap();
     let owner = u.owner;
-    let cost = r.unit(u.kind).cost;
+    let cost = w.rules().unit(u.kind).cost;
     let score = ((cost >> 2) + (cost >> 4) * i32::from(u.level)) * 256;
     w.change_war_score_q8(winner, owner, score);
     w.change_war_score_q8(owner, winner, -score);
 }
 
-pub(crate) fn survey(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let other = PlayerId::from_index(i);
         let s = w.state();
@@ -135,12 +138,8 @@ pub(crate) fn survey(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-pub(crate) fn revealed(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    district: c6_core::DistrictId,
-) {
+pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core::DistrictId) {
+    let r = w.rules();
     let s = w.state();
     let Some(city) = s.districts().get(district).map(|d| d.city) else {
         return;

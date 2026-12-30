@@ -25,18 +25,18 @@ fn first_research_is_independent_by_tree_and_item_era_even_when_backfilling() {
                 for t in r.techs.iter().filter(|t| t.era == era).take(2) {
                     w.player_mut(id).unwrap().set_current_tech(Some(t.kind));
                     let cost = progression::scaled_research_cost(t.cost, era, Ancient);
-                    assert_eq!(progression::credit_science(r, w, id, cost), Some(t.kind));
+                    assert_eq!(progression::credit_science(w, id, cost), Some(t.kind));
                 }
                 for c in r.civics.iter().filter(|c| c.era == era).take(2) {
                     w.player_mut(id).unwrap().set_current_civic(Some(c.kind));
                     let cost = progression::scaled_research_cost(c.cost, era, Ancient);
-                    assert_eq!(progression::credit_culture(r, w, id, cost), Some(c.kind));
+                    assert_eq!(progression::credit_culture(w, id, cost), Some(c.kind));
                 }
             }
             assert_eq!(score(w.state(), A), expected);
             assert_eq!(score(w.state(), B), expected / 2);
         }
-        progression::activate_era(r, w, A);
+        progression::activate_era(w, A);
         assert_eq!(w.state().players().get(A).unwrap().era, Future);
     });
 }
@@ -61,11 +61,11 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
                 progression::scaled_research_cost(t.cost, t.era, Ancient) - 1;
             w.player_mut(A).unwrap().civic_progress_mut()[c.kind.index()] =
                 progression::scaled_research_cost(c.cost, c.era, Ancient) - 1;
-            assert!(progression::boost_tech(r, w, A, t.kind));
+            assert!(progression::boost_tech(w, A, t.kind));
             assert_eq!(score(w.state(), A), 2);
-            assert!(progression::boost_civic(r, w, A, c.kind));
+            assert!(progression::boost_civic(w, A, c.kind));
             assert_eq!(score(w.state(), A), 4);
-            assert!(!progression::boost_civic(r, w, A, c.kind));
+            assert!(!progression::boost_civic(w, A, c.kind));
             ages::record(w, C, Moment::Civic(c.era));
             assert_eq!(score(w.state(), C), 0);
         },
@@ -190,7 +190,6 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
         let tech = r.techs.iter().find(|t| t.era == Industrial).unwrap();
         w.player_mut(A).unwrap().set_current_tech(Some(tech.kind));
         progression::credit_science(
-            r,
             w,
             A,
             progression::scaled_research_cost(tech.cost, tech.era, Ancient),
@@ -198,7 +197,7 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
         assert_eq!(score(w.state(), A), 3);
         w.add_city_building(city, ids.amphitheater);
         w.change_person_points(A, c6_rules::GreatPersonClass::Writer, 5900);
-        progression::great_people::settle_great_people(r, ids, w, A);
+        progression::great_people::settle_great_people(ids, w, A);
         assert_eq!(score(w.state(), A), 5);
         for (method, points) in [
             (Recruitment::Faith { percent: 49 }, 2),

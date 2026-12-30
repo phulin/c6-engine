@@ -92,7 +92,6 @@ fn gotm_218_observed_scores() {
                 Some(&(_, city)) => city,
                 None => {
                     let city = apply_found_city(
-                        r,
                         ids,
                         &mut w,
                         owner,

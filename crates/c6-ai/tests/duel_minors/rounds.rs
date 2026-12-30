@@ -118,7 +118,7 @@ fn passed_claim() -> Simulator {
     w.change_person_points(ROME, Scientist, 4800);
     w.change_person_points(QIN, Scientist, 5900);
     w.add_city_building(view(&sim, QIN).player().capital, sim.stock_ids().library);
-    settle_great_people(sim.rules(), sim.stock_ids(), &mut w, QIN);
+    settle_great_people(sim.stock_ids(), &mut w, QIN);
     let mut sim = restore(&s);
     let person = s.great_people().offer(Scientist).unwrap().person;
     replay(&mut sim, Command::GreatPerson(Order::Pass(person)));

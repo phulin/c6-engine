@@ -42,19 +42,15 @@ pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
 /// Activate a single city, including any resulting transfer. For a full
 /// empire turn the engine defers all transfers until every city has
 /// finished, so the same borders apply to each pressure calculation.
-pub fn settle_city_activation(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    city_id: CityId,
-) -> Option<ProductionItem> {
+pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Option<ProductionItem> {
+    let rules = world.rules();
     let opening = super::opening_yields(
         &mut modifiers::YieldBatch::new(rules, world.state()),
         city_id,
     );
-    let step = settle_opening(rules, world, city_id, opening)?;
-    if let Some(target) = finish_city(rules, world, city_id, step.output) {
-        crate::lifecycle::ownership::rebel(rules, world, city_id, target);
+    let step = settle_opening(world, city_id, opening)?;
+    if let Some(target) = finish_city(world, city_id, step.output) {
+        crate::lifecycle::ownership::rebel(world, city_id, target);
     }
     step.completed
 }
@@ -62,41 +58,33 @@ pub fn settle_city_activation(
 /// Start with the yields at the beginning of this city’s activation.
 /// Completed production can still change housing and population before growth.
 pub(crate) fn settle_opening(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
-    through_borders(rules, world, city_id, opening, CityTurn::Live)
+    through_borders(world, city_id, opening, CityTurn::Live)
 }
 
 pub(super) fn through_borders(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     opening: super::OpeningYields,
     turn: CityTurn,
 ) -> Option<CityStep> {
-    let mut step = production_and_growth(rules, world, city_id, opening, turn)?;
+    let rules = world.rules();
+    let mut step = production_and_growth(world, city_id, opening, turn)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
     let owner = c.owner;
-    super::borders::activate(
-        rules,
-        world,
-        city_id,
-        c.owner,
-        step.output.income.culture,
-        turn,
-    )?;
+    super::borders::activate(world, city_id, c.owner, step.output.income.culture, turn)?;
 
     // Annexation reallocates workers. Otherwise loyalty can use the same
     // live, post-growth yields that Culture just read. Completions always
     // refresh the trend when a unit arrives.
     if world.state().cities().get(city_id)?.territory.len() != territory {
-        allocate(rules, world, owner, false);
+        allocate(world, owner, false);
         step.output = super::opening_yields(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
@@ -108,14 +96,13 @@ pub(super) fn through_borders(
 /// Cultural identity sees live post-growth jobs. The loyalty band it
 /// selects already applies when citizens are reassigned.
 pub(crate) fn finish_city(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     output: super::OpeningYields,
 ) -> Option<Rebellion> {
-    let transfer = loyalty::settle(rules, world, city_id, output);
-    reassign_citizens(rules, world, city_id);
+    let transfer = loyalty::settle(world, city_id, output);
+    reassign_citizens(world, city_id);
     crate::combat::strikes::restore(world, city_id);
     if world
         .state()
@@ -125,7 +112,7 @@ pub(crate) fn finish_city(
     {
         world.edit_city(city_id, |c| c.used_project_charge = false);
     }
-    super::power::free_source_changed(rules, world, city_id);
+    super::power::free_source_changed(world, city_id);
     transfer
 }
 
@@ -140,13 +127,13 @@ pub(crate) struct CityStep {
 /// DoCityGrowth reads live yields. Only empire income uses the earlier
 /// player-wide snapshot.
 fn production_and_growth(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     opening: super::OpeningYields,
     turn: CityTurn,
 ) -> Option<CityStep> {
+    let rules = world.rules();
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
     let owner = city.owner;
@@ -163,7 +150,6 @@ fn production_and_growth(
     }
     let mut receipt = None;
     let completed_item = apply_production(
-        rules,
         world,
         city_id,
         Credit::Turn {
@@ -177,7 +163,7 @@ fn production_and_growth(
     if completed_item.is_some() {
         // Connecting or repairing a resource changes allocations before
         // this city's growth and the next city's production.
-        allocate(rules, world, owner, false);
+        allocate(world, owner, false);
     }
     // Growth reads the live food yield after production. A completed
     // granary contributes food as well as housing on its first turn.
@@ -198,7 +184,7 @@ fn production_and_growth(
     };
     let housing = housing_growth_percent(city_housing(rules, world.state(), city_id), c.population);
     let food_change_q8 = turn_food_q8(rules, world.state(), c, growth, housing);
-    let changed = change_food(rules, world, city_id, food_change_q8 * TICK);
+    let changed = change_food(world, city_id, food_change_q8 * TICK);
 
     // City::Culture reads the post-growth population, assignments and
     // happiness, even when the empire already received its opening yield.
@@ -254,18 +240,18 @@ fn production_and_growth(
 }
 
 /// Force distribution for all living players, including after scenario setup.
-pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_>) {
-    distribute(rules, world, true);
+pub fn reconcile_luxury_amenities(world: &mut WorldMut<'_>) {
+    distribute(world, true);
 }
 
 /// General plot and diplomacy changes can affect supply. They
 /// do not, by themselves, redistribute the owner's existing allocations.
-pub(crate) fn reconcile_resource_changes(rules: &CompiledRules, world: &mut WorldMut<'_>) {
-    super::luxuries::monopolies::record(rules, world);
-    distribute(rules, world, false);
+pub(crate) fn reconcile_resource_changes(world: &mut WorldMut<'_>) {
+    super::luxuries::monopolies::record(world);
+    distribute(world, false);
 }
 
-fn distribute(rules: &CompiledRules, world: &mut WorldMut<'_>, force: bool) {
+fn distribute(world: &mut WorldMut<'_>, force: bool) {
     let player_ids: Vec<PlayerId> = world
         .state()
         .players()
@@ -276,17 +262,18 @@ fn distribute(rules: &CompiledRules, world: &mut WorldMut<'_>, force: bool) {
 
     for pid in player_ids {
         detach_lost_bonuses(world, pid);
-        allocate(rules, world, pid, force);
+        allocate(world, pid, force);
     }
 }
 
-pub(crate) fn refresh_supply(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
-    allocate(rules, world, pid, false);
+pub(crate) fn refresh_supply(world: &mut WorldMut<'_>, pid: PlayerId) {
+    allocate(world, pid, false);
 }
 
 /// Site construction and removal update resource ownership before
 /// successor production, growth, and other callbacks in the same operation.
-pub(crate) fn site_supply_changed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn site_supply_changed(w: &mut WorldMut<'_>, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let b = s.board();
     if let Some(resource) = b.resource(plot)
@@ -300,23 +287,23 @@ pub(crate) fn site_supply_changed(r: &CompiledRules, w: &mut WorldMut<'_>, plot:
             .get(owner)
             .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         {
-            reconcile_resource_changes(r, w);
+            reconcile_resource_changes(w);
         } else {
-            refresh_supply(r, w, owner);
+            refresh_supply(w, owner);
         }
     }
 }
 
-pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
-    allocate(rules, world, pid, true);
+pub(crate) fn allocate_luxuries(world: &mut WorldMut<'_>, pid: PlayerId) {
+    allocate(world, pid, true);
 }
 
 /// XP2 assigns the luxury with the highest amenity count first, ranking cities by
 /// net amenities between types. Additional copies of ordinary luxuries do
 /// not stack. The initial ranking excludes the entire
 /// luxury component, including local sources that never enter the grant list.
-fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, force: bool) {
-    allocate_with_bonus(rules, world, pid, force, None);
+fn allocate(world: &mut WorldMut<'_>, pid: PlayerId, force: bool) {
+    allocate_with_bonus(world, pid, force, None);
 }
 
 /// A withdrawn city-state effect loses its attached district checks.
@@ -332,12 +319,12 @@ pub(crate) fn detach_lost_bonuses(world: &mut WorldMut<'_>, pid: PlayerId) {
 }
 
 pub(crate) fn allocate_with_bonus(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     pid: PlayerId,
     force: bool,
     prior: Option<(c6_rules::CityState, bool)>,
 ) {
+    let rules = world.rules();
     let Some(player) = world.state().players().get(pid) else {
         return;
     };
@@ -448,33 +435,28 @@ pub(crate) fn allocate_with_bonus(
 
 /// Credit production from either a turn or a one-time harvest, consuming overflow once.
 pub fn credit_production(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     gain: i32,
 ) -> Option<ProductionItem> {
-    apply_production(rules, world, city_id, Credit::Yield(gain))
+    apply_production(world, city_id, Credit::Yield(gain))
 }
 
 /// GrantProductionInCity has KeepOverflow=false for the stock Great
 /// Person rushes. Cap the new overflow inside AddProgress so completion
 /// hooks and subsequent orders never see the excess.
 pub(crate) fn grant_production(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     amount: i32,
 ) -> Option<ProductionItem> {
-    apply_production(rules, world, city_id, Credit::Grant(amount))
+    apply_production(world, city_id, Credit::Grant(amount))
 }
 
-pub(super) fn discard_invalid_orders(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-) {
+pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) {
+    let rules = world.rules();
     // Queued orders may become illegal after pillage, capture, obsolescence or a rival wonder.
     while let Some(order) = world
         .state()
@@ -506,7 +488,7 @@ pub(super) fn discard_invalid_orders(
         world.edit_city(city_id, |c| {
             c.queue.remove(0);
         });
-        super::queue::activate_front(rules, world, city_id);
+        super::queue::activate_front(world, city_id);
     }
 }
 
@@ -532,12 +514,12 @@ pub fn trained_copies(
 }
 
 pub(super) fn apply_production(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     city_id: CityId,
     gain: Credit<'_>,
 ) -> Option<ProductionItem> {
+    let rules = world.rules();
     // AddProgress checks the building before *every* credit, including
     // unit commands and instant production. If it pops the order, the next
     // item receives the credit with the original overflow cap.
@@ -556,20 +538,20 @@ pub(super) fn apply_production(
                 )
             })
     {
-        discard_invalid_orders(rules, world, city_id);
+        discard_invalid_orders(world, city_id);
     }
     let turn = match gain {
         Credit::Turn { turn, .. } => turn,
         _ => CityTurn::Live,
     };
     let instant_yield = matches!(gain, Credit::Yield(_));
-    let finished = super::production::invest(rules, world, city_id, gain);
+    let finished = super::production::invest(world, city_id, gain);
     if let Some(completion) = finished {
         let item = completion.item;
         if let Some(kind) = item.unit() {
-            trained_yields(rules, world, city_id, kind);
+            trained_yields(world, city_id, kind);
         }
-        let trained = super::construction::finish_order(rules, world, city_id, item, turn);
+        let trained = super::construction::finish_order(world, city_id, item, turn);
         completion.pop_district(world, city_id);
         let report = |world: &mut WorldMut<'_>, trained| {
             // A harvest can finish training after activation. The new unit
@@ -593,24 +575,23 @@ pub(super) fn apply_production(
         if let ProductionItem::District { kind, plot } = item
             && rules.district(kind).role == c6_rules::DistrictRole::Dam
         {
-            super::queue::finish_dam(rules, world, city_id, kind, plot);
+            super::queue::finish_dam(world, city_id, kind, plot);
         }
         // CheckIfUnitFinished dispatches every copy before the new
         // front can reserve resources, place a site or become invalid.
         if let Some(kind) = item.unit()
             && trained_copies(rules, world.state(), city_id, kind) > 1
         {
-            trained_yields(rules, world, city_id, kind);
-            let copy =
-                super::construction::grant_formation(rules, world, city_id, kind, item.rank());
+            trained_yields(world, city_id, kind);
+            let copy = super::construction::grant_formation(world, city_id, kind, item.rank());
             report(world, copy);
         }
         // CheckIfUnitFinished charges once after all creation signals.
         if let Some(kind) = item.unit() {
-            super::construction::pay_population(rules, world, city_id, kind);
-            unit_creation_population(rules, world, city_id, kind);
+            super::construction::pay_population(world, city_id, kind);
+            unit_creation_population(world, city_id, kind);
         }
-        super::queue::activate_front(rules, world, city_id);
+        super::queue::activate_front(world, city_id);
         return Some(item);
     }
     None
@@ -619,7 +600,6 @@ pub(super) fn apply_production(
 // Even a zero adjustment dispatches ChangePopulation and retries idle
 // workers. Production checks after the ordinary cost, purchases before it.
 pub(super) fn unit_creation_population(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     kind: c6_core::UnitKind,
@@ -628,7 +608,7 @@ pub(super) fn unit_creation_population(
     let mut ctx = EvalContext::for_city(c.owner, city);
     ctx.unit.target = Some(kind);
     let change = modifiers::sum_i32(
-        r,
+        w.rules(),
         w.state(),
         TargetKind::City,
         Channel::PopulationOnTraining,
@@ -636,13 +616,14 @@ pub(super) fn unit_creation_population(
     );
     let population = i32::from(c.population) + change;
     if population >= 2 {
-        crate::progression::religion::benefits::change_population(r, w, city, population as u16);
+        crate::progression::religion::benefits::change_population(w, city, population as u16);
     }
 }
 
 // Award once for each queue completion copy, using base unit cost.
 // Gold and Faith purchases do not pass through the production queue.
-fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
+fn trained_yields(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
+    let r = w.rules();
     let def = r.unit(kind);
     if def.formation == c6_rules::FormationClass::Civilian {
         return;
@@ -661,26 +642,17 @@ fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c
     let culture = percent(Channel::TrainedCulturePercent);
     let cost = w.state().game_speed().adjust(def.cost);
     if science > 0 {
-        crate::progression::instant_science(r, w, owner, cost * science);
+        crate::progression::instant_science(w, owner, cost * science);
     }
     if culture > 0 {
         // ScaleByPercentage truncates to Q8 after speed adjusts the integer base cost.
         let ticks = i64::from(cost) * i64::from(culture) * 256 / 100;
-        crate::progression::instant_culture_q8(r, w, owner, ticks);
+        crate::progression::instant_culture_q8(w, owner, ticks);
     }
 }
 
 pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -> bool {
-    credit_food_with_rules(c6_rules::stock_rules().0, world, city_id, delta_food)
-}
-
-pub(super) fn credit_food_with_rules(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-    delta_food: i32,
-) -> bool {
-    change_food(rules, world, city_id, i64::from(delta_food) * CENT)
+    change_food(world, city_id, i64::from(delta_food) * CENT)
 }
 
 fn turn_food_q8(
@@ -787,16 +759,11 @@ pub(crate) fn other_growth_q8(
 
 // Shared precision for externally credited hundredths and Q8 turn growth.
 
-fn change_food(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-    delta: i64,
-) -> bool {
+fn change_food(world: &mut WorldMut<'_>, city_id: CityId, delta: i64) -> bool {
     let speed = world.state().game_speed();
     let threshold = |pop| i64::from(food_threshold_at_speed(pop, speed)) * CENT;
     let mut pop_changed = false;
-    crate::progression::religion::benefits::change(rules, world, city_id, |c| {
+    crate::progression::religion::benefits::change(world, city_id, |c| {
         let mut food = Precise::from_parts(c.food_stored, c.food_fraction).0 + delta;
         if food >= threshold(c.population) {
             food -= threshold(c.population);
@@ -850,18 +817,12 @@ pub fn purchasable_plots<'a>(
         })
 }
 
-pub(crate) fn purchase_plot(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    plot: PlotId,
-    cost: i64,
-) {
+pub(crate) fn purchase_plot(world: &mut WorldMut<'_>, city: CityId, plot: PlotId, cost: i64) {
     let owner = world.state().cities().get(city).unwrap().owner;
     world.player_mut(owner).unwrap().change_gold(-cost);
-    super::borders::annex(rules, world, city, plot);
+    super::borders::annex(world, city, plot);
     world.report_city_plot(city, plot, crate::state::reports::CityPlotChange::Purchased);
-    crate::progression::boosts::improvement(rules, world, plot, false);
+    crate::progression::boosts::improvement(world, plot, false);
 }
 
 /// City::Gold::GetPlotPurchaseCost, in hundredths of gold.

@@ -86,7 +86,6 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             city,
             District {

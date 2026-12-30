@@ -42,12 +42,7 @@ fn valid(s: &GameState, source: Source, p: PlotId) -> bool {
         }
 }
 
-pub(super) fn start(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    source: Source,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn start(w: &mut WorldMut<'_>, source: Source, events: &mut Vec<GameEvent>) {
     let sites: Vec<_> = (0..w.state().board().plot_count())
         .map(PlotId::from_index)
         .filter(|&p| valid(w.state(), source, p))
@@ -57,11 +52,10 @@ pub(super) fn start(
     } else {
         sites[roll(w, sites.len() as u32) as usize]
     };
-    initiate(r, w, source, p, false, events);
+    initiate(w, source, p, false, events);
 }
 
 fn initiate(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     source: Source,
     p: PlotId,
@@ -75,7 +69,7 @@ fn initiate(
     }
     let location = p.is_some().then(|| w.state().disaster_location(p));
     if p.is_some() {
-        effects(r, w, &mut record, events);
+        effects(w, &mut record, events);
     }
     w.edit_climate(|c| {
         let d = &mut c.disasters;
@@ -93,12 +87,11 @@ fn initiate(
 }
 
 #[cfg(test)]
-pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    resume_with_notices(r, w, events, &mut Default::default());
+pub(crate) fn resume(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    resume_with_notices(w, events, &mut Default::default());
 }
 
 pub(super) fn resume_with_notices(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
     notices: &mut super::reports::Notices,
@@ -131,7 +124,7 @@ pub(super) fn resume_with_notices(
             record.spread = original.spread;
             record.end_turn = original.end_turn;
             let from = events.len();
-            effects(r, w, &mut record, events);
+            effects(w, &mut record, events);
             events.push(GameEvent::Disaster(record));
             notices.collect(w.state(), &events[from..]);
         } else if age == 8 {
@@ -155,12 +148,7 @@ pub(super) fn resume_with_notices(
     }
 }
 
-fn effects(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    record: &mut Occurrence,
-    events: &mut Vec<GameEvent>,
-) {
+fn effects(w: &mut WorldMut<'_>, record: &mut Occurrence, events: &mut Vec<GameEvent>) {
     let p = record.plot;
     let age = w.state().turn() - record.turn;
     let source = record.source;
@@ -192,7 +180,7 @@ fn effects(
                 continue;
             }
             roll(w, 100); // every active row has Percentage = 101
-            damage::apply(r, w, p, effect, 50, record, &mut impact);
+            damage::apply(w, p, effect, 50, record, &mut impact);
             if source == Source::MeteorShower && effect == Effect::District {
                 break;
             }
@@ -205,13 +193,12 @@ fn effects(
         w.place_meteor(p);
         record.fertility_added += 1;
     } else if matches!(age, 1 | 2) && roll(w, 100) < 50 {
-        spread_fire(r, w, source, p, events);
+        spread_fire(w, source, p, events);
     }
     impact.report(w, record);
 }
 
 pub(crate) fn spread_fire(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     source: Source,
     p: PlotId,
@@ -241,7 +228,7 @@ pub(crate) fn spread_fire(
             continue;
         }
         if valid(s, source, q) {
-            initiate(r, w, source, q, true, events);
+            initiate(w, source, q, true, events);
         }
     }
 }

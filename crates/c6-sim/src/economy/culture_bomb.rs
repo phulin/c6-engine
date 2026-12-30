@@ -3,29 +3,30 @@ use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use crate::state::ProductionItem;
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, RuleFlag};
+use c6_rules::RuleFlag;
 
 // BuildImprovement checks the unit owner's triggers. DoCultureBombAt
 // awards land to the owning city, which may belong to a city-state.
 pub(super) fn improvement(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     city: CityId,
     plot: PlotId,
     origin: PlotId,
 ) {
+    let r = w.rules();
     // Adjacent construction tests the new improvement but triggers
     // DoCultureBombAt at the unit's location.
     let mut ctx = EvalContext::for_player(actor);
     ctx.plot.id = Some(plot);
     let capture = modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx);
     if capture || modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombUnowned, &ctx) {
-        annex(r, w, city, origin, capture);
+        annex(w, city, origin, capture);
     }
 }
 
-pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+pub(super) fn district(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let Some(c) = s.cities().get(city) else {
         return;
@@ -52,11 +53,12 @@ pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pl
             .get(c.owner)
             .is_some_and(|p| p.kind == crate::state::PlayerKind::Major);
     if capture || vacant {
-        annex(r, w, city, plot, capture);
+        annex(w, city, plot, capture);
     }
 }
 
-fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
+fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
+    let r = w.rules();
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -83,7 +85,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             continue;
         }
         let Some(previous) = b.owner(p) else {
-            super::borders::annex(r, w, city, p);
+            super::borders::annex(w, city, p);
             continue;
         };
         if !capture {
@@ -95,7 +97,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
         let improvement = super::borders::FormerImprovement::at(s, p);
         let mut advance = false;
         if b.wonder_site(p).is_some() {
-            super::wonder_construction::resolve_site(r, w, p);
+            super::wonder_construction::resolve_site(w, p);
             advance = super::queue::retain_orders(
                 w,
                 loser,
@@ -108,21 +110,21 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             if d.completed {
                 continue;
             }
-            advance = super::district_loss::by_type(r, w, d);
+            advance = super::district_loss::by_type(w, d);
         } else if improvement.is_some() {
             // Destruction removes the old supply before AnnexPlot runs
             // either city's worker pass. Pillage already removed it.
             let intact = !b.is_improvement_pillaged(p);
             w.remove_improvement(p);
             if intact {
-                super::site_supply_changed(r, w, p);
+                super::site_supply_changed(w, p);
             }
         }
-        super::borders::annex(r, w, city, p);
+        super::borders::annex(w, city, p);
         if let Some(site) = improvement {
-            site.restore(r, w, false);
+            site.restore(w, false);
             if w.state().board().improvement(p).is_some() {
-                super::reassign_citizens(r, w, city);
+                super::reassign_citizens(w, city);
             }
         }
         // XP2 checks the founder flag, but exports the current majority,
@@ -141,13 +143,13 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
                 .is_some_and(|c| c.majority_religion() != faith)
             {
                 let id = faith.unwrap_or(c6_core::ReligionId::NONE);
-                crate::progression::religion::benefits::change(r, w, loser, |c| {
+                crate::progression::religion::benefits::change(w, loser, |c| {
                     c.add_pressure_q8(id, c.pressure_needed_q8(id).saturating_mul(2));
                 });
             }
         }
         if advance {
-            super::queue::activate_front(r, w, loser);
+            super::queue::activate_front(w, loser);
         }
         let mut history = w.state().diplomacy().get(owner, previous).history;
         if history.tiles_culture_bombed == 0 {

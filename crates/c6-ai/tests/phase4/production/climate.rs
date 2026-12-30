@@ -5,9 +5,8 @@ use c6_sim::state::{
 };
 
 fn industrial(w: &mut WorldMut<'_>, city: CityId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     economy::complete_item(
-        r,
         w,
         city,
         District {
@@ -89,9 +88,9 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                 .kind,
         );
         p.strategic_stock_mut()[ids.oil.index()] = 4;
-        economy::complete_item(r, w, city, Train(ids.infantry));
+        economy::complete_item(w, city, Train(ids.infantry));
         for _ in 0..4 {
-            economy::power::settle(r, w, A);
+            economy::power::settle(w, A);
         }
     });
     let c = sim.state().climate();
@@ -164,7 +163,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(r, i, &mut w, actor, settler, site, String::new());
+        lifecycle::apply_found_city(i, &mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
             let mut p = w.player_mut(actor).unwrap();
             p.set_current_tech(Some(i.rocketry));
@@ -212,7 +211,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             turn: Consumption::default(),
         });
     });
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
         A,

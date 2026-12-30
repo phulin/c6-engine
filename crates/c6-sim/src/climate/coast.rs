@@ -44,14 +44,15 @@ pub(crate) fn clear_floods(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+pub(crate) fn claim(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+    let r = w.rules();
     // Annexation reconstructs a capturable improvement when its owner changes.
     let map = w.state().board();
     let rebuilt = map.improvement(p).is_some()
         && map.improvement_owner(p) != w.state().cities().get(city).map(|c| c.owner);
     w.transfer_territory(city, p);
     if rebuilt {
-        crate::progression::constructed_improvement(r, w, p);
+        crate::progression::constructed_improvement(w, p);
     }
     if w.state().board().is_flooded(p) && protected(r, w.state(), p) {
         w.set_flooded(p, false);
@@ -59,16 +60,16 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
 }
 
 #[cfg(test)]
-pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
-    apply_with_events(r, w, phase, &mut Vec::new());
+pub(crate) fn apply(w: &mut WorldMut<'_>, phase: u8) {
+    apply_with_events(w, phase, &mut Vec::new());
 }
 
 pub(super) fn apply_with_events(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     phase: u8,
     events: &mut Vec<crate::GameEvent>,
 ) {
+    let r = w.rules();
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
     for i in 0..w.state().board().lowland_order().len() {
@@ -97,10 +98,10 @@ pub(super) fn apply_with_events(
         }
         if phase == zone.flood_phase() {
             w.set_flooded(p, true);
-            crate::disasters::damage_structures(r, w, p);
+            crate::disasters::damage_structures(w, p);
             w.set_route_pillaged(p, true);
         } else {
-            submerge(r, w, p);
+            submerge(w, p);
             changed_terrain = true;
         }
     }
@@ -111,8 +112,7 @@ pub(super) fn apply_with_events(
     mitigated.dedup_by_key(|entry| entry.2);
     for (_, player, city, center, lowland) in mitigated {
         let before = w.state().players().get(player).unwrap().ages.era_score;
-        crate::progression::ages::record_with_rules(
-            r,
+        crate::progression::ages::record(
             w,
             player,
             crate::progression::ages::Moment::First(crate::state::MomentKey::CoastalFloodPrevented),
@@ -144,7 +144,8 @@ pub(super) fn apply_with_events(
     }
 }
 
-fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
+fn submerge(w: &mut WorldMut<'_>, p: PlotId) {
+    let r = w.rules();
     w.submerge_lowland(p);
     if w.state().board().has_camp(p) {
         w.remove_camp(p);
@@ -154,9 +155,9 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     }
     if w.state().board().improvement(p).is_some() {
         w.remove_improvement(p);
-        economy::site_supply_changed(r, w, p);
+        economy::site_supply_changed(w, p);
     } else if let Some(id) = w.state().board().district(p) {
-        economy::district_loss::submerged(r, w, id);
+        economy::district_loss::submerged(w, id);
     }
     // XP2 hosts a completed wonder on an internal district. Removing
     // that district strips the building and its ongoing effects. One-time
@@ -170,14 +171,14 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         let layout =
             (active && changes_slots(r.wonder(kind))).then(|| Layout::before(r, w.state(), owner));
         if active {
-            economy::wonders::change_existing(r, w, owner, kind, false);
+            economy::wonders::change_existing(w, owner, kind, false);
         }
         let guarantees =
             crate::diplomacy::loyalty::Guarantees::before(r, w.state(), r.wonder(kind));
         w.destroy_wonder(p);
-        guarantees.resolve(r, w);
-        economy::building_policies::refresh(r, w, city);
-        economy::site_supply_changed(r, w, p);
+        guarantees.resolve(w);
+        economy::building_policies::refresh(w, city);
+        economy::site_supply_changed(w, p);
         if !active
             && economy::queue::retain_orders(
                 w,
@@ -185,10 +186,10 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
                 |o| !matches!(o.item, ProductionItem::Wonder {kind: k, ..} if k == kind),
             )
         {
-            economy::queue::activate_front(r, w, city);
+            economy::queue::activate_front(w, city);
         }
         if let Some(layout) = layout {
-            layout.rebuild(r, w);
+            layout.rebuild(w);
         }
     }
     if let Some(site) = w.state().board().wonder_site(p).copied() {
@@ -200,7 +201,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
             .board()
             .wonder_repair_plot(site.kind)
             .or_else(|| (!w.state().wonder_ever_built(site.kind)).then_some(p));
-        economy::wonder_construction::resolve_site(r, w, p);
+        economy::wonder_construction::resolve_site(w, p);
         if account == Some(p)
             && economy::queue::retain_orders(
                 w,
@@ -208,11 +209,11 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
                 |o| !matches!(o.item, ProductionItem::Wonder {kind,..} if kind==site.kind),
             )
         {
-            economy::queue::activate_front(r, w, site.city);
+            economy::queue::activate_front(w, site.city);
         }
     }
     w.set_route(p, RouteTier::None);
-    crate::movement::borders::submerging(r, w, p);
+    crate::movement::borders::submerging(w, p);
     w.set_feature(p, Feature::None);
     w.remove_coastal_edges(p);
     w.set_terrain(p, Terrain::Coast, false);

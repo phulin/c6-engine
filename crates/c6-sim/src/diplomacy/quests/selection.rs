@@ -120,7 +120,8 @@ pub(super) fn candidates(
     choices
 }
 
-pub(super) fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let Some(p) = s.players().get(actor) else {
         return;

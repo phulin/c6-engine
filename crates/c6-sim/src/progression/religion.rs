@@ -141,27 +141,22 @@ pub fn can_found_pantheon(
 }
 
 pub fn apply_found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: BeliefId) {
-    found_pantheon(c6_rules::stock_rules().0, world, actor, belief)
+    found_pantheon(world, actor, belief)
 }
 
-pub(crate) fn found_pantheon(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    belief: BeliefId,
-) {
+pub(crate) fn found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: BeliefId) {
     world.claim_pantheon(actor, belief);
     check_pantheon_notification(world, actor);
-    grant_pantheon_unit(rules, world, actor);
+    grant_pantheon_unit(world, actor);
     let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
         *p.faith_mut() = p.faith.saturating_sub(cost);
     }
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
-    if let Some(b) = &rules.boosts {
-        super::boost_civic(rules, world, actor, b.pantheon);
+    if let Some(b) = &world.rules().boosts {
+        super::boost_civic(world, actor, b.pantheon);
     }
-    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Pantheon);
+    super::ages::record(world, actor, super::ages::Moment::Pantheon);
     refresh_cities(
         world,
         Some(actor),
@@ -188,20 +183,15 @@ fn refresh_cities(
 
 /// The run-once modifier requires a capital. An unsettled player receives
 /// the grant on acquiring their first city instead.
-pub(crate) fn grant_pantheon_unit(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
+pub(crate) fn grant_pantheon_unit(world: &mut WorldMut<'_>, actor: PlayerId) {
     if let Some(p) = world.state().players().get(actor)
         && let Some(belief) = p.pantheon
-        && let Some(unit) = rules.belief(belief).free_unit
+        && let Some(unit) = world.rules().belief(belief).free_unit
         && let Some(city) = p.capital.into_option()
     {
         // XP2 spends the free unit's moves before placing it in the
         // capital (Religious Settlements, Online event 22651).
         if let Some(id) = crate::economy::construction::grant_formation(
-            rules,
             world,
             city,
             unit,
@@ -336,12 +326,8 @@ pub(crate) fn earn_belief(world: &mut WorldMut<'_>, actor: PlayerId, apostle: Un
     world.delay_unit_death(apostle);
 }
 
-pub(crate) fn add_belief(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: ReligionId,
-    belief: BeliefId,
-) {
+pub(crate) fn add_belief(world: &mut WorldMut<'_>, id: ReligionId, belief: BeliefId) {
+    let rules = world.rules();
     let rel = world.state().religions().get(id).unwrap();
     let founder = rel.founder;
     let mut progress = world
@@ -377,8 +363,7 @@ pub(crate) fn add_belief(
                 .religions()
                 .iter()
                 .any(|(other, r)| other != id && r.belief_count() == 4);
-        super::ages::record_with_rules(
-            rules,
+        super::ages::record(
             world,
             founder,
             super::ages::Moment::CompleteBeliefs { world_first },
@@ -499,7 +484,6 @@ pub fn apply_found_religion(
     follower_belief: BeliefId,
 ) -> ReligionId {
     found(
-        c6_rules::stock_rules().0,
         world,
         actor,
         prophet_id,
@@ -513,7 +497,6 @@ pub fn apply_found_religion(
 }
 
 pub(crate) fn found(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     prophet_id: UnitId,
@@ -521,15 +504,14 @@ pub(crate) fn found(
     identity: c6_rules::ReligionIdentity,
     [founder_belief, follower_belief]: [BeliefId; 2],
 ) -> ReligionId {
-    activate_prophet(rules, world, actor, prophet_id, holy_city);
-    let id = define_religion(rules, world, actor, identity, Some(holy_city));
-    add_belief(rules, world, id, follower_belief);
-    add_belief(rules, world, id, founder_belief);
+    activate_prophet(world, actor, prophet_id, holy_city);
+    let id = define_religion(world, actor, identity, Some(holy_city));
+    add_belief(world, id, follower_belief);
+    add_belief(world, id, founder_belief);
     id
 }
 
 pub(crate) fn activate_prophet(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     prophet_id: UnitId,
@@ -546,8 +528,8 @@ pub(crate) fn activate_prophet(
         .player_mut(actor)
         .unwrap()
         .set_religion_progress(progress);
-    super::great_people::activated(rules, world, prophet_id);
-    super::great_people::finish_activation(rules, world, prophet_id, true);
+    super::great_people::activated(world, prophet_id);
+    super::great_people::finish_activation(world, prophet_id, true);
     progress.prophet = world.state().great_people().individual(prophet_id);
     progress.unspent_beliefs = 2;
     world
@@ -563,7 +545,6 @@ pub fn can_define_religion(s: &GameState, actor: PlayerId) -> bool {
 }
 
 pub(crate) fn define_religion(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     identity: c6_rules::ReligionIdentity,
@@ -571,6 +552,7 @@ pub(crate) fn define_religion(
     // must test all cities again, even a new settlement at the same plot.
     checked_site: Option<CityId>,
 ) -> ReligionId {
+    let rules = world.rules();
     let holy_city = world
         .state()
         .players()
@@ -601,14 +583,14 @@ pub(crate) fn define_religion(
         .collect::<Vec<_>>();
     for city in cities {
         if Some(city) == checked_site || has_holy_site(rules, world.state(), city) {
-            benefits::change(rules, world, city, |c| c.apply_founding_pressure(id));
+            benefits::change(world, city, |c| c.apply_founding_pressure(id));
         }
     }
-    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
+    super::ages::record(world, actor, super::ages::Moment::Religion);
     gossip::notify(world, Gossip::ReligionFounded(id), actor, None);
     crate::diplomacy::opinion::religion_founded(world, actor);
     if let Some(b) = &rules.boosts {
-        super::boost_civic(rules, world, actor, b.religion);
+        super::boost_civic(world, actor, b.religion);
     }
     id
 }
@@ -792,16 +774,16 @@ pub fn apply_spread_religion(
     city_id: CityId,
     religion: ReligionId,
 ) {
-    apply_spread(c6_rules::stock_rules().0, world, unit_id, city_id, religion);
+    apply_spread(world, unit_id, city_id, religion);
 }
 
 pub fn apply_spread(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     unit_id: UnitId,
     city_id: CityId,
     religion: ReligionId,
 ) {
+    let rules = world.rules();
     let unit = world.state().units().get(unit_id).unwrap();
     let city = world.state().cities().get(city_id).unwrap();
     let owner = unit.owner;
@@ -812,7 +794,7 @@ pub fn apply_spread(
     // The city-change callback can award envoys and change patronage between
     // those two reads. Resolve the population reward with the new patron.
     let initiated = city.initiated(religion);
-    benefits::attributed_change(rules, world, city_id, owner, spread);
+    benefits::attributed_change(world, city_id, owner, spread);
     let initiated_now = !initiated
         && world
             .state()
@@ -825,7 +807,7 @@ pub fn apply_spread(
             .has_city_state_bonus(owner, c6_rules::CityState::Fez)
     {
         let science = world.state().game_speed().adjust(20 * population);
-        super::instant_science(rules, world, owner, science * 100);
+        super::instant_science(world, owner, science * 100);
     }
     if initiated_now
         && gold > 0
@@ -852,7 +834,7 @@ pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
 
 /// Spread the religion founded by `actor` from every city where it leads.
 pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
-    settle_pressure(c6_rules::stock_rules().0, world, actor);
+    settle_pressure(world, actor);
 }
 
 /// Every opposing living major must follow a religion founded by the team.

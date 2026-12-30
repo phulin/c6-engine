@@ -43,11 +43,10 @@ fn through_t90() -> (Value, GameState, CityId) {
     }
     let minor = envoy(&mut w, CityState::VaticanCity);
     let center = PlotId::new(2212);
-    let settler = spawn_unit(r, &mut w, minor, i.settler, center, None);
+    let settler = spawn_unit(&mut w, minor, i.settler, center, None);
     let destination =
-        crate::lifecycle::apply_found_city(r, i, &mut w, minor, settler, center, String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, minor, settler, center, String::new());
     economy::complete_item(
-        r,
         &mut w,
         destination,
         ProductionItem::District {
@@ -73,7 +72,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                 <= 3
                 && w.state().board().city_owner(plot) != Some(cities[index])
             {
-                crate::climate::coast::claim(r, &mut w, cities[index], plot);
+                crate::climate::coast::claim(&mut w, cities[index], plot);
             }
         }
     }
@@ -131,10 +130,10 @@ fn through_t90() -> (Value, GameState, CityId) {
             order(&mut w, origin, campus);
             w.edit_city(origin, |c| c.queue[0].progress = c.queue[0].cost - 400);
         }
-        let completed = economy::settle_city_activation(r, &mut w, origin);
+        let completed = economy::settle_city_activation(&mut w, origin);
         assert_eq!(completed, (turn == 84).then_some(campus), "T{turn}");
         if turn > 80 {
-            trade::settle_routes(r, &mut w, ACTOR);
+            trade::settle_routes(&mut w, ACTOR);
         }
         match turn {
             70 => recorded_policy(&mut w, "charismatic_leader", Some("diplomatic_league")),
@@ -151,10 +150,10 @@ fn through_t90() -> (Value, GameState, CityId) {
                     })
                     .collect::<Vec<_>>();
                 assert_eq!(flats.len(), 8, "{flats:?}");
-                let trader = spawn_unit(r, &mut w, ACTOR, i.trader, path[0], None);
+                let trader = spawn_unit(&mut w, ACTOR, i.trader, path[0], None);
                 let route = trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap();
                 assert_eq!(route.path, path);
-                trade::apply_establish_route(r, i, &mut w, route);
+                trade::apply_establish_route(i, &mut w, route);
                 assert_eq!(
                     trade::city_trade_route_yields(r, w.state(), origin),
                     Yields::whole(0, 0, 11, 0, 0, 1)
@@ -184,7 +183,6 @@ fn through_t90() -> (Value, GameState, CityId) {
                 economy::can_produce(r, w.state(), origin, item).unwrap();
                 let cost = economy::city_production_cost_hundredths(r, w.state(), city, item);
                 economy::queue::place_order(
-                    r,
                     &mut w,
                     origin,
                     crate::state::ProductionOrder {
@@ -203,7 +201,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                     economy::gold_purchase_cost_hundredths(r, w.state(), origin, item),
                     Some(28500)
                 );
-                economy::purchase(r, &mut w, origin, item);
+                economy::purchase(&mut w, origin, item);
             }
             89 => merchants::changes(&pair, &mut w, origin, turn),
             _ => {}
@@ -238,12 +236,12 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let path = [55, 54, 53, 52, 51].map(PlotId::new);
-    let settler = spawn_unit(r, &mut w, ACTOR, i.settler, path[4], None);
+    let settler = spawn_unit(&mut w, ACTOR, i.settler, path[4], None);
     let destination =
-        crate::lifecycle::apply_found_city(r, i, &mut w, ACTOR, settler, path[4], String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, ACTOR, settler, path[4], String::new());
     w.remember_itinerary(origin, destination, path.to_vec());
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(r, &mut w, ACTOR, i.trader, path[0], None);
+    let trader = spawn_unit(&mut w, ACTOR, i.trader, path[0], None);
     w.update_player_sight(ACTOR, |s, _, _| {
         s.discovered.insert(path[0].index());
         s.discovered.remove(path[4].index());
@@ -321,10 +319,9 @@ fn cahokia(pair: &Value, w: &mut WorldMut<'_>, origin: CityId) {
         .0;
 
     let center = PlotId::new(2900);
-    let settler = spawn_unit(r, w, minor, i.settler, center, None);
-    let dest = crate::lifecycle::apply_found_city(r, i, w, minor, settler, center, String::new());
+    let settler = spawn_unit(w, minor, i.settler, center, None);
+    let dest = crate::lifecycle::apply_found_city(i, w, minor, settler, center, String::new());
     economy::complete_item(
-        r,
         w,
         dest,
         ProductionItem::District {
@@ -341,10 +338,10 @@ fn cahokia(pair: &Value, w: &mut WorldMut<'_>, origin: CityId) {
             s.discovered.insert(p.index());
         }
     });
-    let trader = spawn_unit(r, w, ACTOR, i.trader, path[0], None);
+    let trader = spawn_unit(w, ACTOR, i.trader, path[0], None);
     let route = trade::prepare_route(r, w.state(), ACTOR, trader, dest).unwrap();
     assert_eq!(route.path, path);
-    trade::apply_establish_route(r, i, w, route);
+    trade::apply_establish_route(i, w, route);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
         Yields::whole(0, 0, 25, 0, 0, 1)
@@ -358,12 +355,12 @@ fn gotm_226_fresh_trade_path_requires_survey_even_on_owned_land() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let path = [55, 54, 53, 52, 51].map(PlotId::new);
-    let settler = spawn_unit(r, &mut w, ACTOR, i.settler, path[4], None);
+    let settler = spawn_unit(&mut w, ACTOR, i.settler, path[4], None);
     let dest =
-        crate::lifecycle::apply_found_city(r, i, &mut w, ACTOR, settler, path[4], String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, ACTOR, settler, path[4], String::new());
     w.claim_plot_for_city(origin, path[2]);
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
-    let trader = spawn_unit(r, &mut w, ACTOR, i.trader, path[0], None);
+    let trader = spawn_unit(&mut w, ACTOR, i.trader, path[0], None);
     w.update_player_sight(ACTOR, |s, _, _| {
         for p in path {
             s.discovered.insert(p.index());

@@ -450,7 +450,6 @@ pub(crate) fn prepare(
 }
 
 pub(crate) fn apply(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     plan: Plan,
@@ -477,16 +476,16 @@ pub(crate) fn apply(
             notify(world, Gossip::Friendship, to, Some(from));
         } else {
             if d.terms.peace.is_some() {
-                super::war::peace(rules, world, from, to, events);
+                super::war::peace(world, from, to, events);
             }
-            plan.assets.apply(rules, ids, world, &d, events);
-            super::agreements::apply(rules, ids, world, &d, events);
+            plan.assets.apply(ids, world, &d, events);
+            super::agreements::apply(ids, world, &d, events);
             // OnDealEnacted follows the last item's PostEnact.
             super::congress::emergency::gift(world, &d);
             notify(world, Gossip::Deal, from, Some(to));
             // EnactWorkingDeal also invokes the global cleanup. This
             // path does not run the participant's DoTurn listeners.
-            expire(rules, world, events, Sweep::Enacted);
+            expire(world, events, Sweep::Enacted);
             if d.terms.demand {
                 let mut h = world.state().diplomacy().get(to, from).history;
                 h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
@@ -507,40 +506,30 @@ pub(crate) fn apply(
 /// Advance dates without activating a player. Gold is collected only by the
 /// treasury. The engine separates the boundary from the first post-tax sweep.
 pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    let (rules, ids) = c6_rules::stock_rules();
-    start_round(rules, ids, world, events);
-    after_tax(rules, world, events);
+    let (_, ids) = c6_rules::stock_rules();
+    start_round(ids, world, events);
+    after_tax(world, events);
 }
 
-pub(crate) fn start_round(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
-    super::alliances::advance(rules, ids, world, events);
-    expire(rules, world, events, Sweep::Round);
+pub(crate) fn start_round(ids: StockIds, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    super::alliances::advance(ids, world, events);
+    expire(world, events, Sweep::Round);
 }
 
 /// XP2's manager sweeps expired deals globally after taxation, before culture.
 /// Only the first activation on the end date sees those items in its treasury.
-pub(crate) fn after_tax(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) -> bool {
-    expire(rules, world, events, Sweep::AfterTax)
+pub(crate) fn after_tax(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
+    expire(world, events, Sweep::AfterTax)
 }
 
 /// A private activation evaluates only the owner's scheduled items. Never
 /// inspect other players' agreements or simulate their border expulsions.
 pub(crate) fn forecast_after_tax(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
 ) -> bool {
-    expire(rules, world, events, Sweep::Forecast(actor))
+    expire(world, events, Sweep::Forecast(actor))
 }
 
 #[derive(Clone, Copy)]
@@ -586,7 +575,7 @@ fn reneged(world: &mut WorldMut<'_>, index: usize) {
 
 // Only items sent by the activating player run DoTurn. A global sweep
 // destroys the rest without unregistering them from the two treasuries.
-fn expire_payment(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
+fn expire_payment(world: &mut WorldMut<'_>, index: usize) {
     use crate::state::diplomacy::Exchange::*;
     let actor = world.state().active_player();
     let deal = &world.state().diplomacy().deals()[index];
@@ -620,18 +609,13 @@ fn expire_payment(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize)
     });
     if preceding > 0 {
         for player in [actor, other] {
-            crate::economy::allocate_luxuries(rules, world, player);
+            crate::economy::allocate_luxuries(world, player);
         }
     }
-    crate::economy::treasury::agreement_changed(rules, world, [actor, other]);
+    crate::economy::treasury::agreement_changed(world, [actor, other]);
 }
 
-fn expire(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-    sweep: Sweep,
-) -> bool {
+fn expire(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>, sweep: Sweep) -> bool {
     let manager = !matches!(sweep, Sweep::Round);
     let mut changed = false;
     // The manager walks deals in insertion order. Removing one shifts
@@ -674,7 +658,7 @@ fn expire(
             if let Sweep::Forecast(actor) = sweep {
                 world.remove_deal(i);
                 if luxury {
-                    crate::economy::allocate_luxuries(rules, world, actor);
+                    crate::economy::allocate_luxuries(world, actor);
                 }
                 continue;
             }
@@ -691,7 +675,7 @@ fn expire(
                 && matches!(sweep, Sweep::AfterTax)
                 && (war || world.state().turn() >= expires)
             {
-                expire_payment(rules, world, i);
+                expire_payment(world, i);
             }
             let mut access = [(from, to, give), (to, from, request)];
             // Deal::DoTurn instead revokes the activating player's outgoing
@@ -702,20 +686,20 @@ fn expire(
             if !war && give && request {
                 let (host, guest, _) = access[0];
                 world.edit_deal_payment(i, host, |p| p.open_borders = false);
-                crate::movement::borders::closed(rules, world, host, guest);
+                crate::movement::borders::closed(world, host, guest);
                 access[0].2 = false;
             }
             world.remove_deal(i);
             if luxury {
                 // Resource changes reallocate amenities immediately, in time for culture.
                 for id in [from, to] {
-                    crate::economy::allocate_luxuries(rules, world, id);
+                    crate::economy::allocate_luxuries(world, id);
                 }
             }
             if valid && !war {
                 for (host, guest, was_granted) in access {
                     if was_granted {
-                        crate::movement::borders::closed(rules, world, host, guest);
+                        crate::movement::borders::closed(world, host, guest);
                     }
                 }
             }

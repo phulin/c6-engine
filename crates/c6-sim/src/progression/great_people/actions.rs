@@ -257,7 +257,6 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 impl Activation {
     pub(crate) fn apply(
         self,
-        r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
 
@@ -265,8 +264,8 @@ impl Activation {
         events: &mut Vec<GameEvent>,
     ) {
         match self.0 {
-            Plan::Publish(work) => progression::works::publish(r, w, work, events),
-            Plan::SpendCharge(plan) => plan.apply(r, ids, w, actor, events),
+            Plan::Publish(work) => progression::works::publish(w, work, events),
+            Plan::SpendCharge(plan) => plan.apply(ids, w, actor, events),
         }
     }
 }
@@ -274,13 +273,13 @@ impl Activation {
 impl ChargedAction {
     pub(crate) fn apply(
         self,
-        r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
 
         actor: PlayerId,
         events: &mut Vec<GameEvent>,
     ) {
+        let r = w.rules();
         use Effect::*;
         // An engineer who finishes a wonder with the last activation
         // is already expended before the wonder's modifiers take effect.
@@ -307,10 +306,10 @@ impl ChargedAction {
                         AllEurekas(era) => (era, era, None),
                         _ => unreachable!(),
                     };
-                    progression::boosts::eurekas(r, w, actor, lo, hi, n);
+                    progression::boosts::eurekas(w, actor, lo, hi, n);
                 }
                 Inspirations(lo, hi, n) => {
-                    progression::boosts::inspirations(r, w, actor, lo, hi, Some(n));
+                    progression::boosts::inspirations(w, actor, lo, hi, Some(n));
                 }
                 Eureka(tech) | BoostOrGrant(tech) => {
                     let k = match tech {
@@ -323,9 +322,9 @@ impl ChargedAction {
                         Technology::CelestialNavigation => ids.celestial_navigation,
                     };
                     if matches!(effect, BoostOrGrant(_)) && p.tech_boosts.contains(k.index()) {
-                        progression::grant_technology(r, w, actor, k);
+                        progression::grant_technology(w, actor, k);
                     } else {
-                        progression::boost_tech(r, w, actor, k);
+                        progression::boost_tech(w, actor, k);
                     }
                 }
                 CampusWelfare => {
@@ -336,25 +335,25 @@ impl ChargedAction {
                 }
                 ScienceCulture(n) => {
                     let amount = speed.adjust(n) * 100;
-                    progression::instant_science(r, w, actor, amount);
-                    progression::instant_culture(r, w, actor, amount);
+                    progression::instant_science(w, actor, amount);
+                    progression::instant_culture(w, actor, amount);
                 }
                 FreeEnvoysHere(n) => {
                     let host = w.state().board().owner(plot).unwrap();
                     for _ in 0..n {
-                        crate::diplomacy::give_free_envoy(r, w, actor, host);
+                        crate::diplomacy::give_free_envoy(w, actor, host);
                     }
                 }
                 TakeSuzerainty => {
                     let minor = w.state().board().owner(plot).unwrap();
-                    crate::diplomacy::influence::take_suzerainty(r, w, actor, minor, events);
+                    crate::diplomacy::influence::take_suzerainty(w, actor, minor, events);
                 }
                 AbsorbMinor(amount) => {
                     if let Some(id) = self.city {
                         // A direct gift keeps current loyalty. Only a deal item
                         // performs the extra expulsion sweep over all plots.
                         let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
-                        crate::lifecycle::ownership::transfer(r, w, id, actor, 100);
+                        crate::lifecycle::ownership::transfer(w, id, actor, 100);
                         w.edit_city(id, |c| {
                             c.owner_before_occupation = Some(actor);
                             c.set_loyalty_q8(loyalty);
@@ -375,10 +374,10 @@ impl ChargedAction {
                         w.edit_great_people(|gp| gp.adjacency_tourism.extend(districts));
                     }
                 }
-                NavalMeleeMovement(n) => super::military::grant_ship(r, w, actor, plot, n),
+                NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
                 ReinforceDistricts => {
                     if let Some(id) = self.city {
-                        super::military::reinforce_districts(r, w, actor, id, ids.musketman);
+                        super::military::reinforce_districts(w, actor, id, ids.musketman);
                     }
                 }
                 Grant(building) => {
@@ -395,7 +394,7 @@ impl ChargedAction {
                         Building::Factory => ids.factory,
                     };
                     let k = replacement(base);
-                    economy::construction::grant_building(r, w, city(), k);
+                    economy::construction::grant_building(w, city(), k);
                 }
                 ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
                 HousingAmenities(h, a) => w.edit_city(city(), |c| {
@@ -422,7 +421,7 @@ impl ChargedAction {
                             .distance(plot, s.cities().get(id).unwrap().plot)
                     });
                     if let Some(id) = closest {
-                        crate::economy::borders::annex(r, w, id, plot);
+                        crate::economy::borders::annex(w, id, plot);
                     }
                 }
                 Gold(n) => w
@@ -443,7 +442,7 @@ impl ChargedAction {
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
                 Trader => {
-                    economy::construction::grant_in_city(r, w, city(), ids.trader);
+                    economy::construction::grant_in_city(w, city(), ids.trader);
                 }
                 BankSlots => {
                     let bank = replacement(ids.bank);
@@ -476,7 +475,7 @@ impl ChargedAction {
                         .unwrap()
                         .free_luxuries_mut()
                         .push((k, n));
-                    economy::allocate_luxuries(r, w, actor);
+                    economy::allocate_luxuries(w, actor);
                 }
                 Retire(legacy) => {
                     use c6_rules::great_people::actions::Legacy::*;
@@ -495,9 +494,8 @@ impl ChargedAction {
                     };
                     w.retire_person(actor, bonus);
                 }
-                Technologies(n) => progression::grant_random_technologies(r, w, actor, n),
+                Technologies(n) => progression::grant_random_technologies(w, actor, n),
                 Relic => progression::works::relic(
-                    r,
                     w,
                     actor,
                     self.unit,
@@ -505,21 +503,19 @@ impl ChargedAction {
                 ),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
-                Convert => super::military::convert(r, w, actor, plot),
+                Convert => super::military::convert(w, actor, plot),
                 Form(rank) => {
                     let unit = self.target.unwrap();
-                    crate::combat::formations::set_rank(r, w, unit, rank);
+                    crate::combat::formations::set_rank(w, unit, rank);
                 }
-                Promote => progression::experience::promote(r, w, self.target.unwrap()),
+                Promote => progression::experience::promote(w, self.target.unwrap()),
                 TrainingAbility(ability) => {
                     let id = self.target.unwrap();
                     if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
                         w.edit_unit_grants(id, |g| g.training.insert(ability));
                     }
                 }
-                Spawn(kind, promote) => {
-                    super::military::reinforce(r, w, actor, plot, kind, promote)
-                }
+                Spawn(kind, promote) => super::military::reinforce(w, actor, plot, kind, promote),
                 Faith(n) => w
                     .player_mut(actor)
                     .unwrap()
@@ -532,7 +528,7 @@ impl ChargedAction {
                         .unwrap()
                         .insert_revealed_resource(ids.oil)
                     {
-                        crate::visibility::reveal_resource(r, w, actor, r.resource(ids.oil));
+                        crate::visibility::reveal_resource(w, actor, r.resource(ids.oil));
                     }
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {
@@ -543,7 +539,7 @@ impl ChargedAction {
                         (n, self.count)
                     };
                     for _ in 0..reps {
-                        progression::instant_science(r, w, actor, amount * 100);
+                        progression::instant_science(w, actor, amount * 100);
                     }
                 }
                 Production(_) | PurchaseProduction | WonderProduction(..) => {
@@ -571,7 +567,7 @@ impl ChargedAction {
                         }
                         _ => unreachable!(),
                     };
-                    if let Some(item) = economy::grant_production(r, w, city, amount) {
+                    if let Some(item) = economy::grant_production(w, city, amount) {
                         events.push(GameEvent::ProductionCompleted { city, item });
                     }
                     if effect == PurchaseProduction {
@@ -582,7 +578,7 @@ impl ChargedAction {
                 }
             }
         }
-        super::activated(r, w, self.unit);
-        super::finish_activation(r, w, self.unit, expended);
+        super::activated(w, self.unit);
+        super::finish_activation(w, self.unit, expended);
     }
 }

@@ -15,10 +15,7 @@ fn exposed(sim: &Simulator, id: UnitId) -> bool {
 fn oracle(sim: &Simulator) {
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
     let mut s = sim.snapshot();
-    visibility::refresh_all(
-        sim.rules(),
-        &mut s.world_mut(&mut crate::SimRuntime::setup()),
-    );
+    visibility::refresh_all(&mut s.world_with_rules(sim.rules(), &mut crate::SimRuntime::setup()));
     for (id, p) in sim.state.players().iter() {
         let expected = s.players().get(id).unwrap();
         assert_eq!(expected.detection, p.detection);
@@ -35,15 +32,15 @@ fn stationary_donor_changes_detection_without_revealing_a_second_tile() {
     w.set_met(ROME, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
     w.set_war(ROME, CHINA, true);
-    let shooter = spawn_unit(r, &mut w, ROME, ids.archer, at, None);
+    let shooter = spawn_unit(&mut w, ROME, ids.archer, at, None);
     let g = w.state().board().geometry();
     let flank = g
         .neighbors_raw(at)
         .into_iter()
         .find(|&p| p.is_some() && g.distance(p, target) == 2)
         .unwrap();
-    let donor = spawn_unit(r, &mut w, BOLOGNA, ids.warrior, flank, None);
-    let guard = spawn_unit(r, &mut w, CHINA, ids.scout, target, None);
+    let donor = spawn_unit(&mut w, BOLOGNA, ids.warrior, flank, None);
+    let guard = spawn_unit(&mut w, CHINA, ids.scout, target, None);
     let camo = r
         .promotions
         .iter()
@@ -106,7 +103,7 @@ fn stationed_spy_detects_the_near_ring_and_travel_withdraws_it() {
         })
         .unwrap();
     let mut w = sim.world_mut();
-    let guard = spawn_unit(r, &mut w, CHINA, ids.scout, target, None);
+    let guard = spawn_unit(&mut w, CHINA, ids.scout, target, None);
     let camo = r
         .promotions
         .iter()
@@ -149,9 +146,8 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
         let target = shift(at, 2);
         let mut w = sim.world_mut();
         w.set_terrain(target, Terrain::Coast, false);
-        spawn_unit(r, &mut w, ROME, ids.archer, at, None);
+        spawn_unit(&mut w, ROME, ids.archer, at, None);
         let ship = spawn_unit(
-            r,
             &mut w,
             CHINA,
             r.units.iter().find(|d| d.key == "privateer").unwrap().kind,
@@ -165,7 +161,6 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
             let mut w = game.world_mut();
             let next = if upgrade {
                 economy::actions::apply_upgrade(
-                    r,
                     &mut w,
                     CHINA,
                     economy::actions::UpgradePlan {
@@ -281,7 +276,7 @@ fn stationary_spy_waits_for_reassignment_to_survey_an_open_ray() {
 
 #[test]
 fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
     let mut w = sim.world_mut();
@@ -289,7 +284,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     w.set_met(CHINA, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
     let guard = super::transitions::camouflaged(&mut w, target);
-    let scout = spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
+    let scout = spawn_unit(&mut w, BOLOGNA, ids.scout, at, None);
     assert!(exposed(&sim, guard));
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
@@ -297,7 +292,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
         // Closing the ray does not replace the detector's stored sight.
         w.set_feature(shift(at, 1), Feature::Woods);
         let mut w = game.world_mut();
-        crate::lifecycle::delete_unit(r, &mut w, scout);
+        crate::lifecycle::delete_unit(&mut w, scout);
         assert!(!exposed(game, guard));
         let paths = &game.runtime.sight_paths[ROME.index()];
         assert_eq!(paths[at.index()].detected, 0);
@@ -305,9 +300,9 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
         assert_eq!(paths[target.index()].visible, 0);
         let mut w = game.world_mut();
         w.set_feature(shift(at, 1), Feature::None);
-        let second = spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
+        let second = spawn_unit(&mut w, BOLOGNA, ids.scout, at, None);
         w.delay_unit_death(second);
-        spawn_unit(r, &mut w, ROME, ids.archer, at, None);
+        spawn_unit(&mut w, ROME, ids.archer, at, None);
         assert!(exposed(game, guard));
         assert_eq!(
             game.runtime.sight_paths[ROME.index()][target.index()].detected,
@@ -320,7 +315,6 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     for game in [&mut sim, &mut cold] {
         for (viewer, amount, active) in [(CHINA, 3, false), (ROME, 1, true)] {
             diplomacy::influence::grant(
-                r,
                 &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
                 viewer,
                 BOLOGNA,
@@ -340,11 +334,11 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
 
 #[test]
 fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
     w.set_emergency_access(ROME, CHINA, true);
-    let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
+    let scout = spawn_unit(&mut w, CHINA, i.scout, at, None);
     let sees = |game: &Simulator, plot: PlotId| {
         game.state
             .players()
@@ -405,16 +399,16 @@ fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() 
 
 #[test]
 fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_batch() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, at) = field();
     let far = shift(at, 2);
     let mut w = sim.world_mut();
     w.set_emergency_access(ROME, CHINA, true);
-    let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
+    let scout = spawn_unit(&mut w, CHINA, i.scout, at, None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
-        crate::lifecycle::delete_unit(r, &mut w, scout);
+        crate::lifecycle::delete_unit(&mut w, scout);
         w.set_war(ROME, CHINA, true);
         let paths = &game.runtime.sight_paths[ROME.index()];
         assert_eq!(paths[at.index()].detected, 0);
@@ -437,12 +431,12 @@ fn detached_outer_ring_is_frozen_even_when_destruction_and_suspension_share_a_ba
 
 #[test]
 fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
     w.set_war(ROME, CHINA, true);
     w.set_emergency_access(ROME, CHINA, true);
-    let unit = spawn_unit(r, &mut w, CHINA, i.warrior, at, None);
+    let unit = spawn_unit(&mut w, CHINA, i.warrior, at, None);
     sim.world_mut().end_war(ROME, CHINA, true);
     let layer = |game: &Simulator| game.runtime.sight_paths[ROME.index()][at.index()];
     assert_eq!((layer(&sim).visible, layer(&sim).detected), (1, 0));
@@ -459,7 +453,6 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
             .is_empty()
     );
     spawn_unit(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         ROME,
         i.warrior,
@@ -473,7 +466,7 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
 #[test]
 fn inherited_peace_precedes_the_new_patrons_only_sight_grant() {
     use crate::state::diplomacy::WarCause::Suzerain;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, at) = field();
     let mut w = sim.world_mut();
     w.set_met(ROME, BOLOGNA);
@@ -481,13 +474,13 @@ fn inherited_peace_precedes_the_new_patrons_only_sight_grant() {
     w.add_envoys(CHINA, BOLOGNA, 4);
     w.set_war(ROME, CHINA, true);
     w.begin_war(BOLOGNA, ROME, Suzerain(CHINA));
-    spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
-    let departing = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, 4), None);
+    spawn_unit(&mut w, BOLOGNA, ids.scout, at, None);
+    let departing = spawn_unit(&mut w, ROME, ids.warrior, shift(at, 4), None);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
-        diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 5);
-        crate::lifecycle::delete_unit(r, &mut w, departing);
+        diplomacy::influence::grant(&mut w, ROME, BOLOGNA, 5);
+        crate::lifecycle::delete_unit(&mut w, departing);
         assert_eq!(w.state().suzerain(BOLOGNA), Some(ROME));
         let target = shift(at, 2);
         for (viewer, expected) in [(ROME, 1), (CHINA, 0)] {

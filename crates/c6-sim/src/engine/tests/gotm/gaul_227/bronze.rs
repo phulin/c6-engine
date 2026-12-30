@@ -32,7 +32,7 @@ pub(super) fn advance(pair: &Value, w: &mut WorldMut<'_>, turn: u32, faith: i64)
                     assert_eq!(turn, 41);
                     assert_eq!(economy::plot_yields(r, w.state(), iron, Some(A)).science, 0);
                 }
-                progression::grant_technology(r, w, A, tech);
+                progression::grant_technology(w, A, tech);
                 if tech == i.bronze_working {
                     assert_eq!(
                         economy::plot_yields(r, w.state(), iron, Some(A)).science,
@@ -44,7 +44,7 @@ pub(super) fn advance(pair: &Value, w: &mut WorldMut<'_>, turn: u32, faith: i64)
                 let name = key("CIVIC_");
                 let civic = r.civics.iter().find(|d| d.key == name).unwrap().kind;
                 assert!(progression::can_research_civic(r, w.state(), A, civic));
-                progression::grant_civic(r, w, A, civic);
+                progression::grant_civic(w, A, civic);
             }
             "POLICY_ENACTED" => {
                 let name = key("POLICY_");
@@ -70,7 +70,7 @@ pub(super) fn advance(pair: &Value, w: &mut WorldMut<'_>, turn: u32, faith: i64)
         government::validate_policies(r, w.state(), A, &cards).unwrap();
         let old = w.state().players().get(A).unwrap().active_policies.clone();
         for &kind in &old {
-            government::retract_policy_modifiers(r, w, A, kind);
+            government::retract_policy_modifiers(w, A, kind);
         }
         let mut p = w.player_mut(A).unwrap();
         p.active_policies_mut().clear();
@@ -98,7 +98,6 @@ fn gotm_227_radio_at_the_second_center() {
         let record = &pair["cities"][n];
         w.set_turn(num(&record["founded"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -124,12 +123,12 @@ fn gotm_227_radio_at_the_second_center() {
     };
     assert_eq!(rate(w.state()), 0);
     let before = w.state().players().get(A).unwrap().ages.era_score;
-    progression::grant_technology(r, &mut w, A, radio);
+    progression::grant_technology(&mut w, A, radio);
     assert_eq!(rate(w.state()), 2);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.strategic_amount(i.aluminum), 1);
     assert_eq!(p.resource_rate(i.aluminum).extracted, 0);
-    economy::collect_strategic_resources(r, &mut w, A);
+    economy::collect_strategic_resources(&mut w, A);
     assert_eq!(
         w.state()
             .players()
@@ -200,7 +199,6 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             i.chiefdom,
         ));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -230,7 +228,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             Era::Ancient,
         );
         p.set_tech_progress_precise(i.iron_working.index(), i64::from(cost) * 64 - TICK);
-        progression::grant_technology(r, &mut w, A, i.bronze_working);
+        progression::grant_technology(&mut w, A, i.bronze_working);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.remembered[neutral.index()].resource, i.iron);
         assert_eq!(p.strategic_amount(i.iron), i32::from(explored));
@@ -290,7 +288,6 @@ fn gotm_227_pantheon_and_civilian_prices() {
     let c = &pair["cities"][0];
     w.set_turn(num(&c["founded"]));
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -319,7 +316,6 @@ fn gotm_227_pantheon_and_civilian_prices() {
     let cost = economy::production_cost_hundredths(r, w.state(), A, item);
     assert_eq!(cost, 11000);
     economy::queue::place_order(
-        r,
         &mut w,
         city,
         crate::state::ProductionOrder {
@@ -397,9 +393,8 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
     ));
     let [center, campus, mine, damaged] = [44, 43, 45, 54].map(PlotId::new);
     let city =
-        crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, A, UnitId::NONE, center, String::new());
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -432,7 +427,6 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
             d.pillaged = pillaged;
         });
         crate::progression::grant_technology(
-            r,
             &mut w,
             A,
             r.resource(i.aluminum).reveal_tech.unwrap(),
@@ -443,7 +437,7 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
             economy::stockpile::accumulation(r, w.state(), p)[i.aluminum.index()],
             rate
         );
-        economy::stockpile::trim(r, &mut w, A);
+        economy::stockpile::trim(&mut w, A);
         assert_eq!(
             w.state()
                 .players()

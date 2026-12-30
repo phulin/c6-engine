@@ -12,14 +12,14 @@ use c6_sim::{CultureOrder, UnitOrder};
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let (r, ids) = stock_rules();
     let (mut sim, (city, venue)) = scenario(&[PlayerKind::Major; 2], |w| {
-        c6_sim::progression::great_people::initialize(r, w);
+        c6_sim::progression::great_people::initialize(w);
         let city = found(w, A, 3);
         let venue = found(w, A, 9);
         found(w, B, 18);
         w.add_city_building(city, ids.amphitheater);
         w.add_city_building(venue, ids.amphitheater);
         w.change_person_points(A, GreatPersonClass::Writer, 5900);
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         (city, venue)
     });
     let creator = sim.state().players().get(A).unwrap().units[0];

@@ -12,7 +12,7 @@ use c6_sim::{
 };
 
 fn start() -> (Simulator, CityId, CityId, CityId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -30,7 +30,6 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
             .unwrap();
         w.player_mut(actor).unwrap().set_faith(300000);
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             actor,
@@ -44,11 +43,10 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
     let settler = spawn(&mut w, A, ids.settler, 1);
     w.move_unit(settler, PlotId::new(498));
     let frontier =
-        lifecycle::apply_found_city(r, ids, &mut w, A, settler, PlotId::new(498), "Ostia".into());
+        lifecycle::apply_found_city(ids, &mut w, A, settler, PlotId::new(498), "Ostia".into());
     w.edit_city(china, |c| c.population = 5);
     for (city, site) in [(rome, 697), (frontier, 497), (china, 539)] {
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -60,7 +58,7 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
         w.add_city_building(city, ids.temple);
     }
     w.change_person_points(A, Prophet, 6000);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         rome,
@@ -416,7 +414,6 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
             i.belief_choral_music,
         );
         economy::complete_item(
-            r,
             w,
             away,
             ProductionItem::District {

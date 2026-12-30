@@ -15,7 +15,6 @@ fn gotm_222_haboob_notices() {
     let ratings = read("C6_GOTM_222_RATINGS");
     let dust = &ratings["actions"]["dust"];
     assert_eq!(dust["damage"], serde_json::json!([5, 2, 0, 24]));
-    let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -39,12 +38,12 @@ fn gotm_222_haboob_notices() {
         w.set_turn(130 + j as u32);
         let center = PlotId::new(num(&dust["centers"][j]));
         if j == 0 {
-            start_weather_at(r, &mut w, c6_rules::weather::STORMS[3], center, &mut events);
+            start_weather_at(&mut w, c6_rules::weather::STORMS[3], center, &mut events);
         } else {
             // Supply a legal route consistent with the saved first-hit order.
             // The save does not carry individual wind draws.
             let mut path = path.iter();
-            resume_with_wind(r, &mut w, &mut events, |w, p, preview| {
+            resume_with_wind(&mut w, &mut events, |w, p, preview| {
                 let b = w.state().board();
                 let mut options = wind_options(b, p, preview);
                 if preview {
@@ -118,7 +117,6 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -128,7 +126,6 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
     );
     w.set_turn(106);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -163,7 +160,6 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         .push(card);
     w.set_turn(114);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -186,7 +182,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
                         economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
                         Some(price)
                     );
-                    economy::complete_item(r, &mut w, city, ProductionItem::Building(b));
+                    economy::complete_item(&mut w, city, ProductionItem::Building(b));
                 }
                 continue;
             }
@@ -209,7 +205,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
                 )
                 .unwrap();
                 assert_eq!(kind, i.university);
-                crate::progression::government::pillage_building(r, &mut w, city, kind);
+                crate::progression::government::pillage_building(&mut w, city, kind);
             }
             134 => {
                 order(&mut w, city, repair);
@@ -235,7 +231,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         if (134..140).contains(&t) {
             let gain = num(&record["Production"][&key]) as i32 * 100;
             assert_eq!(
-                economy::credit_production(r, &mut w, city, gain),
+                economy::credit_production(&mut w, city, gain),
                 (t == 139).then_some(repair)
             );
         }

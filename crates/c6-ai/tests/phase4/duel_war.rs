@@ -22,8 +22,7 @@ fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
 fn decay(sim: &Simulator) -> GameState {
     let mut s = sim.snapshot();
     diplomacy::decay_grievances(
-        stock_rules().0,
-        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut s.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
     );
     s
 }
@@ -50,8 +49,7 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
         7,
     );
     c6_sim::visibility::refresh_all(
-        stock_rules().0,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, unit, 8);
@@ -124,7 +122,7 @@ fn only_met_major_balances_decay_and_possession_is_distinct_from_a_gift() {
     w.set_world_era(Era::Future);
     let cap = w.state().players().get(B).unwrap().capital;
     w.transfer_city(cap, A);
-    diplomacy::decay_grievances(stock_rules().0, &mut w);
+    diplomacy::decay_grievances(&mut w);
     assert_eq!(w.state().diplomacy().get(A, B).grievances, 81);
 }
 
@@ -238,7 +236,7 @@ fn destruction_records_a_truce_for_the_returning_minor_even_with_noncombatants()
         w.begin_war(B, C, Surprise);
         w.change_weariness(B, C, 2030);
         w.transfer_city(city, B);
-        assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [C]);
+        assert_eq!(lifecycle::reconcile_defeats(w), [C]);
         w.transfer_city(city, C);
     });
     for p in [A, B] {

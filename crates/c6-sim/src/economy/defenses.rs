@@ -25,17 +25,19 @@ pub(crate) fn urban(r: &CompiledRules, s: &GameState, city: &City) -> i16 {
     }
 }
 
-pub(crate) fn research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn research(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let capacity = player_capacity(r, w.state(), owner);
     if capacity > 0 {
         let cities = w.state().players().get(owner).unwrap().cities.clone();
         for city in cities {
-            resize(r, w, city, capacity);
+            resize(w, city, capacity);
         }
     }
 }
 
-pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
+pub(crate) fn acquired(w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
+    let r = w.rules();
     let c = w.state().cities().get(city).unwrap();
     let free = w.state().players().get(c.owner).unwrap().kind == PlayerKind::FreeCities;
     let inherited = if free {
@@ -61,11 +63,11 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
     // district before CopyBuildings. SetDamage clamps to the capacity at
     // that instant. Only urban defenses are already in place. Copied walls
     // therefore start intact, even on a gift or rebellion.
-    resize(r, w, city, urban);
+    resize(w, city, urban);
     if urban > 0 {
         crate::combat::strikes::restore_created(w, city);
     } else if capacity > 0 {
-        resize(r, w, city, capacity);
+        resize(w, city, capacity);
     }
     // SetDamage does not carry the former owner's repair cooldown.
     for id in w.state().cities().get(city).unwrap().districts.clone() {
@@ -76,7 +78,8 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
 // XP2 reads the city's current capacity for every defensible district.
 // Keep the same values in the district records exposed by PlayerView,
 // retaining absolute damage independently for each site.
-pub(super) fn resize(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
+pub(super) fn resize(w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
+    let r = w.rules();
     w.edit_city(city, |c| {
         let damage = c.outer_max_hp - c.outer_hp;
         c.outer_max_hp = capacity;

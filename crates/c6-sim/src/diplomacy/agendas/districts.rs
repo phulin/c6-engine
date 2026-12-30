@@ -28,7 +28,8 @@ fn planner(r: &CompiledRules, s: &GameState, id: PlayerId) -> Option<AgendaLead>
 
 /// OnCityDestroyed runs before erasure. District removal, building
 /// completion and gains of extra capacity alone do not invalidate.
-pub(crate) fn changed(r: &CompiledRules, w: &mut WorldMut<'_>, other: PlayerId) {
+pub(crate) fn changed(w: &mut WorldMut<'_>, other: PlayerId) {
+    let r = w.rules();
     if !w
         .state()
         .players()
@@ -125,7 +126,8 @@ pub(super) fn capitals(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     );
 }
 
-pub(crate) fn start(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let Some(p) = w
         .state()
         .players()

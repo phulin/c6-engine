@@ -11,8 +11,8 @@ fn rates(s: &GameState, city: CityId) -> [i32; 3] {
 }
 
 fn found(w: &mut WorldMut<'_>, plot: u32) -> CityId {
-    let (r, i) = stock_rules();
-    crate::lifecycle::apply_found_city(r, i, w, A, UnitId::NONE, PlotId::new(plot), String::new())
+    let (_, i) = stock_rules();
+    crate::lifecycle::apply_found_city(i, w, A, UnitId::NONE, PlotId::new(plot), String::new())
 }
 
 #[test]
@@ -52,9 +52,9 @@ fn gotm_227_kilwa_at_granada() {
         |s: &GameState| economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), host);
     let before = opening(w.state());
     assert_eq!(rates(w.state(), host), [332, 294, 332]);
-    influence::grant(r, &mut w, rival, granada, 1);
+    influence::grant(&mut w, rival, granada, 1);
     assert_eq!(rates(w.state(), host), [332, 255, 332]);
-    influence::grant(r, &mut w, rival, granada, 1);
+    influence::grant(&mut w, rival, granada, 1);
     w.set_turn(218);
     assert_eq!(
         data["actions"]
@@ -65,9 +65,9 @@ fn gotm_227_kilwa_at_granada() {
             .count(),
         2
     );
-    influence::grant(r, &mut w, A, granada, 1);
+    influence::grant(&mut w, A, granada, 1);
     assert_eq!(rates(w.state(), host), [332, 255, 332]);
-    influence::grant(r, &mut w, A, granada, 1);
+    influence::grant(&mut w, A, granada, 1);
     let restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     for &id in &cities {
@@ -127,18 +127,18 @@ fn kilwa_withdraws_shared_and_local_production_separately() {
     }
     w.complete_wonder(r.suzerainty_wonder.unwrap(), host, site);
     let rival = PlayerId::new(1);
-    influence::grant(r, &mut w, rival, minors[0], 3);
+    influence::grant(&mut w, rival, minors[0], 3);
     assert_eq!(rates(w.state(), host), [332, 294, 332]);
-    influence::grant(r, &mut w, rival, minors[1], 3);
+    influence::grant(&mut w, rival, minors[1], 3);
     assert_eq!(rates(w.state(), host), [293, 294, 293]);
     assert_eq!(rates(w.state(), other), [255, 256, 255]);
-    influence::grant(r, &mut w, A, minors[1], 1);
+    influence::grant(&mut w, A, minors[1], 1);
     assert_eq!(rates(w.state(), host), [331, 294, 331]);
-    economy::wonders::set_damage(r, &mut w, site, true);
-    economy::wonders::set_damage(r, &mut w, site, true);
+    economy::wonders::set_damage(&mut w, site, true);
+    economy::wonders::set_damage(&mut w, site, true);
     assert_eq!(rates(w.state(), host), [253, 255, 253]);
     assert_eq!(rates(w.state(), other), [254, 256, 254]);
-    economy::wonders::set_damage(r, &mut w, site, false);
+    economy::wonders::set_damage(&mut w, site, false);
     assert_eq!(rates(w.state(), host), [329, 293, 329]);
     assert_eq!(rates(w.state(), other), [292, 256, 292]);
 }

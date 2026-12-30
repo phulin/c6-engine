@@ -29,15 +29,7 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
         w.player_mut(actor).unwrap().insert_tech(tech);
     }
     for (owner, at) in [(actor, 3733), (PlayerId::new(1), 2482)] {
-        crate::lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            owner,
-            UnitId::NONE,
-            p(at),
-            String::new(),
-        );
+        crate::lifecycle::apply_found_city(ids, &mut w, owner, UnitId::NONE, p(at), String::new());
     }
     let alcazar = r
         .improvements
@@ -60,8 +52,8 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
         (knight, 3635, 3636, 4, 2),
     ]
     .map(|(kind, at, goal, moves, defense)| {
-        let id = crate::world::spawn_unit(r, &mut w, actor, kind, p(at), None);
-        movement::placement::finish_placement(r, &mut w, id);
+        let id = crate::world::spawn_unit(&mut w, actor, kind, p(at), None);
+        movement::placement::finish_placement(&mut w, id);
         let order = StandingOrder::MoveTo {
             destination: p(goal),
             allow_attack: true,
@@ -75,14 +67,11 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
         (id, p(at), order, MovementPoints::from_whole(moves), defense)
     });
     assert_eq!(pair["end"]["plots"][2736]["r"], "RESOURCE_ANTIQUITY_SITE");
-    crate::world::spawn_unit(r, &mut w, actor, ids.builder, p(2736), None);
+    crate::world::spawn_unit(&mut w, actor, ids.builder, p(2736), None);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     // A checkpoint already includes current sight, including Builder 58.
     // Initialize that layer explicitly for this partial reconstruction.
-    visibility::refresh_all(
-        r,
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
-    );
+    visibility::refresh_all(&mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime));
 
     assert!(
         sim.state()
@@ -135,24 +124,16 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
 
 #[test]
 fn human_move_rechecks_the_destination_after_tactical_orders() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut state, actor, other) = human_seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let p = PlotId::new;
     for (owner, at) in [(actor, 27), (other, 69)] {
-        crate::lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            owner,
-            UnitId::NONE,
-            p(at),
-            String::new(),
-        );
+        crate::lifecycle::apply_found_city(ids, &mut w, owner, UnitId::NONE, p(at), String::new());
     }
-    let mover = crate::world::spawn_unit(r, &mut w, actor, ids.builder, p(39), None);
-    let blocker = crate::world::spawn_unit(r, &mut w, actor, ids.builder, p(43), None);
+    let mover = crate::world::spawn_unit(&mut w, actor, ids.builder, p(39), None);
+    let blocker = crate::world::spawn_unit(&mut w, actor, ids.builder, p(43), None);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         actor,
@@ -184,25 +165,16 @@ fn human_move_rechecks_the_destination_after_tactical_orders() {
 
 #[test]
 fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let p = PlotId::new;
     for trader_first in [false, true] {
         let (mut state, actor, other) = human_seats();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_turn(2);
-        crate::lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            other,
-            UnitId::NONE,
-            p(81),
-            String::new(),
-        );
+        crate::lifecycle::apply_found_city(ids, &mut w, other, UnitId::NONE, p(81), String::new());
         let [origin, destination] = [38, 43].map(|at| {
             crate::lifecycle::apply_found_city(
-                r,
                 ids,
                 &mut w,
                 actor,
@@ -217,7 +189,7 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
         if trader_first {
             kinds.reverse();
         }
-        let units = kinds.map(|kind| crate::world::spawn_unit(r, &mut w, actor, kind, p(39), None));
+        let units = kinds.map(|kind| crate::world::spawn_unit(&mut w, actor, kind, p(39), None));
         let mover = units[usize::from(trader_first)];
         let trader = units[usize::from(!trader_first)];
         w.add_trade_route(crate::state::TradeRoute {
@@ -237,10 +209,7 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
             };
         });
         let mut sim = Simulator::from_snapshot(state);
-        visibility::refresh_all(
-            r,
-            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
-        );
+        visibility::refresh_all(&mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime));
 
         sim.execute(actor, Command::ForceEndTurn).unwrap();
         assert_eq!(sim.state().units().get(trader).unwrap().plot, p(40));

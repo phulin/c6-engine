@@ -326,7 +326,7 @@ fn capture_scores_attack_and_persistent_rewards_require_participation() {
         found(w, A, 5);
         w.edit_city(city, |c| c.hp = 1);
         spawn(w, B, stock_rules().1.warrior, 1);
-        c6_sim::visibility::refresh_all(stock_rules().0, w);
+        c6_sim::visibility::refresh_all(w);
     });
     let attacker = *sim.state().players().get(B).unwrap().units.last().unwrap();
     sim.execute(

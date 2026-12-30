@@ -29,7 +29,6 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         w.edit_city(city, |c| c.population = 4);
         for (id, x) in [(city, 3), (other, 11)] {
             economy::complete_item(
-                rules,
                 w,
                 id,
                 ProductionItem::District {
@@ -107,7 +106,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
             }
         );
     }
-    progression::great_people::settle_great_people(rules, ids, &mut w, A);
+    progression::great_people::settle_great_people(ids, &mut w, A);
     assert_eq!(
         w.state().players().get(A).unwrap().gp_points
             [c6_rules::GreatPersonClass::Scientist as usize],
@@ -184,7 +183,7 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
         found(w, B, 17);
         establish(w, city, G::Liang, &[P::ZoningCommissioner], 5);
         for id in [city, other] {
-            economy::complete_item(rules, w, id, ProductionItem::Unit(ids.builder));
+            economy::complete_item(w, id, ProductionItem::Unit(ids.builder));
             let builder = w
                 .state()
                 .units()
@@ -301,7 +300,6 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         for (x, kind) in [(1, ids.commercial_hub), (3, ids.harbor), (4, ids.campus)] {
             w.claim_plot_for_city(city, plot(x));
             economy::complete_item(
-                rules,
                 w,
                 city,
                 ProductionItem::District {

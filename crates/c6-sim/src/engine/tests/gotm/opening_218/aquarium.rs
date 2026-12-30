@@ -39,7 +39,6 @@ fn gotm_218_opening_aquarium_balance() {
     w.set_active_player(owner);
     w.set_turn(147);
     let id = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         owner,
@@ -62,7 +61,6 @@ fn gotm_218_opening_aquarium_balance() {
         w.player_mut(owner).unwrap().complete_civic(civic.unwrap());
     }
     economy::complete_item(
-        r,
         &mut w,
         id,
         Item::District {
@@ -82,7 +80,6 @@ fn gotm_218_opening_aquarium_balance() {
         let cost =
             economy::city_production_cost_hundredths(r, s, s.cities().get(id).unwrap(), item);
         economy::queue::place_order(
-            r,
             w,
             id,
             ProductionOrder {
@@ -115,7 +112,7 @@ fn gotm_218_opening_aquarium_balance() {
     assert_eq!(order.item, building);
     assert_eq!(order.progress * 64 + i32::from(order.fraction), 60671 * 25);
     let mut w = restored.world_mut(&mut context);
-    economy::purchase(r, &mut w, id, building);
+    economy::purchase(&mut w, id, building);
     let c = w.state().cities().get(id).unwrap();
     assert!(c.has_operating_building(aquarium.kind));
     assert_eq!(c.queue[0].item, wonder);

@@ -3,15 +3,10 @@
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
-use c6_rules::{CompiledRules, Grant, RewardYield, UnitTrigger, Unlock};
+use c6_rules::{Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
 
-pub fn initialize(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    def: &c6_rules::LeaderDef,
-) {
+pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {
     let mut p = w.player_mut(owner).unwrap();
     p.set_leader(Some(def.leader));
     for &u in &def.unlocks {
@@ -27,19 +22,19 @@ pub fn initialize(
             }
         }
     }
-    apply(rules, w, EvalContext::for_player(owner), Event::Start);
+    apply(w, EvalContext::for_player(owner), Event::Start);
 }
 
 /// OnDistrictConstructed counts currently owned completions, even pillaged
 /// ones. Losing the last district of a type can make it a first again.
 pub(crate) fn first_district(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     owner: PlayerId,
     city: CityId,
     kind: c6_core::DistrictKind,
 ) {
+    let r = w.rules();
     use c6_rules::{DistrictRole, RuleFlag};
     let s = w.state();
     let def = r.district(kind);
@@ -92,50 +87,27 @@ pub(crate) fn first_district(
         }
     }
     if let Some(k) = best {
-        crate::economy::complete_item(r, w, city, crate::state::ProductionItem::Building(k));
+        crate::economy::complete_item(w, city, crate::state::ProductionItem::Building(k));
     }
 }
 
-pub fn found(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    city: CityId,
-    first: bool,
-) {
+pub fn found(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, first: bool) {
     apply(
-        rules,
         w,
         EvalContext::for_city(owner, city),
         Event::Found(city, first),
     );
 }
 
-pub(crate) fn acquired(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
-    apply(
-        rules,
-        w,
-        EvalContext::for_city(owner, city),
-        Event::Acquired(city),
-    );
+pub(crate) fn acquired(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+    apply(w, EvalContext::for_city(owner, city), Event::Acquired(city));
 }
 
-pub(crate) fn conquered(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    city: CityId,
-) {
-    apply(
-        rules,
-        w,
-        EvalContext::for_city(owner, city),
-        Event::Conquered,
-    );
+pub(crate) fn conquered(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+    apply(w, EvalContext::for_city(owner, city), Event::Conquered);
 }
 
 pub(crate) fn route_started(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     origin: CityId,
@@ -143,44 +115,24 @@ pub(crate) fn route_started(
 ) {
     let mut ctx = EvalContext::for_city(owner, origin);
     ctx.plot.id = w.state().cities().get(destination).map(|c| c.plot);
-    apply(rules, w, ctx, Event::Route(destination));
+    apply(w, ctx, Event::Route(destination));
 }
 
-pub(crate) fn trader_moved(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    unit: UnitId,
-    plot: PlotId,
-) {
+pub(crate) fn trader_moved(w: &mut WorldMut<'_>, owner: PlayerId, unit: UnitId, plot: PlotId) {
     apply(
-        rules,
         w,
         EvalContext::for_unit(owner, unit, plot),
         Event::TraderMoved(plot),
     );
 }
 
-pub(crate) fn dedicated(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    d: c6_rules::Dedication,
-) {
-    apply(
-        rules,
-        w,
-        EvalContext::for_player(owner),
-        Event::Dedication(d),
-    );
+pub(crate) fn dedicated(w: &mut WorldMut<'_>, owner: PlayerId, d: c6_rules::Dedication) {
+    apply(w, EvalContext::for_player(owner), Event::Dedication(d));
 }
 
 /// Future-era upgrades also apply to robots trained after research.
-pub(crate) fn grant_researched_promotions(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    unit: UnitId,
-) {
+pub(crate) fn grant_researched_promotions(world: &mut WorldMut<'_>, unit: UnitId) {
+    let rules = world.rules();
     let u = world.state().units().get(unit).unwrap();
     let def = rules.unit(u.kind);
     let owner = u.owner;
@@ -188,18 +140,14 @@ pub(crate) fn grant_researched_promotions(
         let known = world.state().players().get(owner).unwrap().techs;
         for tech in known.iter_ones() {
             if let Some(promo) = rules.techs[tech].grants_promotion {
-                crate::progression::choices::grant(rules, world, unit, promo);
+                crate::progression::choices::grant(world, unit, promo);
             }
         }
     }
 }
 
-pub(crate) fn researched(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    tech: TechKind,
-) {
+pub(crate) fn researched(w: &mut WorldMut<'_>, owner: PlayerId, tech: TechKind) {
+    let rules = w.rules();
     if let Some(promo) = rules.tech(tech).grants_promotion {
         for id in w.state().players().get(owner).unwrap().units.clone() {
             if let Some(u) = w.state().units().get(id)
@@ -209,28 +157,23 @@ pub(crate) fn researched(
                     .ability_tags
                     .matches(c6_rules::AbilityTags::ROBOT)
             {
-                crate::progression::choices::grant(rules, w, id, promo);
+                crate::progression::choices::grant(w, id, promo);
             }
         }
     }
     if rules.tech(tech).urban_defenses > 0 {
-        crate::economy::defenses::research(rules, w, owner);
+        crate::economy::defenses::research(w, owner);
     }
-    apply(
-        rules,
-        w,
-        EvalContext::for_player(owner),
-        Event::Research(tech),
-    );
+    apply(w, EvalContext::for_player(owner), Event::Research(tech));
 }
 
-pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+    let rules = w.rules();
     let victor = w.state().units().get(winner).unwrap();
     let defeated = w.state().units().get(loser).unwrap();
     let victim = rules.unit(defeated.kind);
     if victim.is_combat() {
         apply(
-            rules,
             w,
             EvalContext::for_unit(victor.owner, winner, defeated.plot),
             Event::Kill(
@@ -244,7 +187,6 @@ pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: 
 }
 
 pub(crate) fn camp(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     plot: c6_core::PlotId,
@@ -253,30 +195,27 @@ pub(crate) fn camp(
     let mut ctx = EvalContext::for_player(owner);
     ctx.plot.id = Some(plot);
     ctx.unit.id = unit;
-    apply(rules, w, ctx, Event::Camp(unit));
+    apply(w, ctx, Event::Camp(unit));
 }
 
 pub(crate) fn foreign_settlement(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
     plot: PlotId,
 ) {
     apply(
-        r,
         w,
         EvalContext::for_city(owner, city),
         Event::NewContinent(city, plot),
     );
 }
 
-pub(crate) fn golden_age(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    apply(r, w, EvalContext::for_player(owner), Event::GoldenAge);
+pub(crate) fn golden_age(w: &mut WorldMut<'_>, owner: PlayerId) {
+    apply(w, EvalContext::for_player(owner), Event::GoldenAge);
 }
 
 pub(crate) fn district_completed(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
@@ -285,7 +224,7 @@ pub(crate) fn district_completed(
 ) {
     let mut ctx = EvalContext::for_city(owner, city);
     ctx.plot.id = Some(plot);
-    apply(r, w, ctx, Event::District(city, kind, plot));
+    apply(w, ctx, Event::District(city, kind, plot));
 }
 
 #[derive(Clone, Copy)]
@@ -305,7 +244,8 @@ enum Event {
     Camp(Option<UnitId>),
 }
 
-fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
+fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
+    let rules = w.rules();
     let owner = ctx.player;
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let hook = match event {
@@ -337,22 +277,22 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 p.set_trade_capacity(p.trade_capacity.saturating_add(n));
             }
             (Event::NewContinent(city, plot), Grant::ForeignContinentUnit(class)) => {
-                crate::economy::construction::grant_best_unit(rules, w, city, plot, |u| {
+                crate::economy::construction::grant_best_unit(w, city, plot, |u| {
                     u.promotion_class == class
                 });
             }
             (Event::District(city, kind, plot), Grant::DistrictNavalUnit(needed)) => {
                 if needed == kind {
-                    crate::economy::construction::grant_best_unit(rules, w, city, plot, |u| {
+                    crate::economy::construction::grant_best_unit(w, city, plot, |u| {
                         u.domain == c6_rules::Domain::Sea
                     });
                 }
             }
             (Event::Conquered, Grant::CaptureEureka) => {
-                crate::movement::villages::eurekas(rules, w, owner, 1)
+                crate::movement::villages::eurekas(w, owner, 1)
             }
             (Event::Conquered, Grant::CaptureInspiration) => {
-                crate::movement::villages::inspirations(rules, w, owner, 1)
+                crate::movement::villages::inspirations(w, owner, 1)
             }
             (Event::Conquered, Grant::CaptureHeal(amount)) => {
                 for id in w.state().players().get(owner).unwrap().units.clone() {
@@ -368,7 +308,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
                 if d == required && w.state().world_era() == era {
-                    crate::progression::boost_tech(rules, w, owner, tech);
+                    crate::progression::boost_tech(w, owner, tech);
                 }
             }
             (Event::Dedication(d), Grant::CapitalUnit(UnitTrigger::Dedication(required), kind)) => {
@@ -379,23 +319,23 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         .get(owner)
                         .and_then(|p| p.capital.into_option())
                 {
-                    crate::economy::construction::grant_exact_in_city(rules, w, capital, kind);
+                    crate::economy::construction::grant_exact_in_city(w, capital, kind);
                 }
             }
             (Event::Start, Grant::StartBoost(k)) => {
-                crate::progression::boost_tech(rules, w, owner, k);
+                crate::progression::boost_tech(w, owner, k);
             }
             (Event::Route(city), Grant::TradingPost(_)) => {
-                crate::economy::trade::route_post(rules, w, owner, city, true);
+                crate::economy::trade::route_post(w, owner, city, true);
             }
             (Event::Acquired(city), Grant::TradingPost(_)) => {
-                crate::economy::trade::establish_post(rules, w, owner, city);
+                crate::economy::trade::establish_post(w, owner, city);
             }
             (Event::Acquired(city), Grant::CapitalRoad) => {
-                crate::economy::trade::connect_capital(rules, w, owner, city)
+                crate::economy::trade::connect_capital(w, owner, city)
             }
             (Event::TraderMoved(plot), Grant::AnnexTradePlot(radius)) => {
-                crate::economy::trade::annex(rules, w, owner, plot, radius)
+                crate::economy::trade::annex(w, owner, plot, radius)
             }
             (
                 Event::Research(tech),
@@ -420,7 +360,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                     // GrantYieldBasedOnCurrentYieldRate truncates only after scaling.
                     let rate = crate::economy::treasury::science_rate_q8(rules, w.state(), owner);
                     let culture = (rate * i64::from(science_multiplier) / 256) as i32;
-                    crate::progression::instant_culture(rules, w, owner, culture * 100);
+                    crate::progression::instant_culture(w, owner, culture * 100);
                 }
             }
             (Event::Research(tech), Grant::CapitalUnit(UnitTrigger::Research(required), kind)) => {
@@ -431,22 +371,20 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         .get(owner)
                         .and_then(|p| p.capital.into_option())
                 {
-                    crate::economy::construction::grant_exact_in_city(rules, w, capital, kind);
+                    crate::economy::construction::grant_exact_in_city(w, capital, kind);
                 }
             }
             (Event::Found(city, _), Grant::FoundUnit(k)) => {
-                crate::economy::construction::grant_in_city(rules, w, city, k);
+                crate::economy::construction::grant_in_city(w, city, k);
             }
             (Event::Found(city, _), Grant::FoundBuilding(b)) => {
-                crate::economy::construction::create_building(rules, w, city, b)
+                crate::economy::construction::create_building(w, city, b)
             }
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
-                crate::progression::religion::benefits::change(rules, w, city, |c| {
-                    c.population += n
-                });
+                crate::progression::religion::benefits::change(w, city, |c| c.population += n);
             }
             (Event::Found(city, true), Grant::CapitalUnit(UnitTrigger::CapitalFounded, kind)) => {
-                crate::economy::construction::grant_exact_in_city(rules, w, city, kind);
+                crate::economy::construction::grant_exact_in_city(w, city, kind);
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(..)) => {}
             (Event::Kill(unit, ..), Grant::Heal(_, amount))
@@ -475,10 +413,10 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         }
                     }
                     RewardYield::Culture => {
-                        crate::progression::instant_culture(rules, w, owner, amount);
+                        crate::progression::instant_culture(w, owner, amount);
                     }
                     RewardYield::Science => {
-                        crate::progression::instant_science(rules, w, owner, amount);
+                        crate::progression::instant_science(w, owner, amount);
                     }
                     RewardYield::Faith => {
                         if let Some(mut p) = w.player_mut(owner) {

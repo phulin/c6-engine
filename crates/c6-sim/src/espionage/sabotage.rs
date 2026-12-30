@@ -49,13 +49,9 @@ pub(super) fn can_continue(
     }
 }
 
-pub(super) fn pillage_buildings(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    mission: Mission,
-) {
+pub(super) fn pillage_buildings(world: &mut WorldMut<'_>, city: CityId, mission: Mission) {
+    let rules = world.rules();
     while let Some(kind) = next_building(rules, world.state(), city, mission) {
-        crate::progression::government::pillage_building(rules, world, city, kind);
+        crate::progression::government::pillage_building(world, city, kind);
     }
 }

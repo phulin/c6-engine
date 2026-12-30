@@ -44,18 +44,11 @@ impl Site {
         };
         let owner = player();
         let defender = player();
-        traits::initialize(r, &mut w, owner, r.leader(Some(leader)).unwrap());
+        traits::initialize(&mut w, owner, r.leader(Some(leader)).unwrap());
         w.set_feature(self.plot, Feature::Floodplains);
-        let settler = world::spawn_unit(r, &mut w, defender, ids.settler, self.plot, None);
-        let city = lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            defender,
-            settler,
-            self.plot,
-            String::new(),
-        );
+        let settler = world::spawn_unit(&mut w, defender, ids.settler, self.plot, None);
+        let city =
+            lifecycle::apply_found_city(ids, &mut w, defender, settler, self.plot, String::new());
         w.set_turn(self.turn);
         w.edit_city(city, |c| c.population = 7);
         w.set_war(owner, defender, true);
@@ -69,9 +62,9 @@ impl Site {
             .geometry()
             .neighbor(self.plot, Direction::East)
             .unwrap();
-        let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, from, None);
+        let unit = world::spawn_unit(&mut w, owner, ids.warrior, from, None);
         w.edit_unit(unit, |u| u.formation = rank);
-        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+        assert_eq!(super::take_city(&mut w, unit, city), Some(city));
         let formed = w.state().units().get(unit).unwrap().formation;
         w.move_unit(unit, self.plot);
         let rt = SimRuntime::rebuild(w.state());
@@ -182,15 +175,14 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             ))
         });
         let recipient = r.leader(Some(leader)).unwrap();
-        traits::initialize(r, &mut w, owner, recipient);
-        let settler = world::spawn_unit(r, &mut w, defender, ids.settler, center, None);
+        traits::initialize(&mut w, owner, recipient);
+        let settler = world::spawn_unit(&mut w, defender, ids.settler, center, None);
         let city =
-            lifecycle::apply_found_city(r, ids, &mut w, defender, settler, center, String::new());
+            lifecycle::apply_found_city(ids, &mut w, defender, settler, center, String::new());
         w.set_turn(175);
         w.edit_city(city, |c| c.population = 13);
         w.claim_plot_for_city(city, camp);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -200,7 +192,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         );
         for key in ["barracks", "armory", "military_academy"] {
             let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
-            economy::create_building(r, &mut w, city, k);
+            economy::create_building(&mut w, city, k);
         }
         let capacity = |s: &GameState, player| {
             economy::stockpile::capacity(r, s, s.players().get(player).unwrap())
@@ -208,8 +200,8 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         assert_eq!([owner, defender].map(|p| capacity(w.state(), p)), [50, 80]);
         w.complete_wonder(ids.oracle, city, oracle);
         w.set_war(owner, defender, true);
-        let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
-        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+        let unit = world::spawn_unit(&mut w, owner, ids.warrior, PlotId::new(1236), None);
+        assert_eq!(super::take_city(&mut w, unit, city), Some(city));
         let c = w.state().cities().get(city).unwrap();
         assert_eq!((c.owner, c.population), (owner, 9));
         let district = w.state().board().district(camp).unwrap();
@@ -218,7 +210,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             recipient.district(ids.encampment)
         );
         let points = |w: &mut crate::WorldMut<'_>| {
-            settle_great_people(r, ids, w, owner);
+            settle_great_people(ids, w, owner);
             w.state().players().get(owner).unwrap().gp_earned[G::General as usize]
         };
         assert_eq!([owner, defender].map(|p| capacity(w.state(), p)), [80, 50]);
@@ -232,13 +224,13 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             .kind;
         w.pillage_building(city, academy);
         assert_eq!(capacity(w.state(), owner), 70);
-        economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(academy));
+        economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(academy));
         assert_eq!(capacity(w.state(), owner), 80);
         // Each of the three operating buildings contributes one point.
         assert_eq!(points(&mut w), (3 + base + 2) * 100);
-        economy::wonders::set_damage(r, &mut w, oracle, true);
+        economy::wonders::set_damage(&mut w, oracle, true);
         assert_eq!(points(&mut w), (3 + base) * 100);
-        economy::wonders::set_damage(r, &mut w, oracle, false);
+        economy::wonders::set_damage(&mut w, oracle, false);
         w.edit_district(district, |d| d.pillaged = true);
         assert_eq!(points(&mut w), 300);
     }
@@ -275,11 +267,11 @@ fn captured_capital_pressure_and_surviving_buildings() {
             ids.chiefdom,
         ))
     });
-    traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+    traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
     let mut found = |player, index, pop| {
         let plot = PlotId::new(index);
-        let settler = world::spawn_unit(r, &mut w, player, ids.settler, plot, None);
-        let id = lifecycle::apply_found_city(r, ids, &mut w, player, settler, plot, String::new());
+        let settler = world::spawn_unit(&mut w, player, ids.settler, plot, None);
+        let id = lifecycle::apply_found_city(ids, &mut w, player, settler, plot, String::new());
         w.edit_city(id, |c| c.population = pop);
         id
     };
@@ -300,7 +292,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     ] {
         let plot = PlotId::new(site);
         w.claim_plot_for_city(city, plot);
-        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
     }
     for key in [
         "monument",
@@ -320,7 +312,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         "renaissance_walls",
     ] {
         let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
-        economy::create_building(r, &mut w, city, k);
+        economy::create_building(&mut w, city, k);
     }
     let preview =
         |s: &GameState| captured_identity_pressure_q8(r, s, s.cities().get(city).unwrap(), owner);
@@ -334,8 +326,8 @@ fn captured_capital_pressure_and_surviving_buildings() {
         .dominant_over
         .insert(defender.index());
     assert_eq!(preview(w.state()), 2760);
-    let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
-    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+    let unit = world::spawn_unit(&mut w, owner, ids.warrior, PlotId::new(1236), None);
+    assert_eq!(super::take_city(&mut w, unit, city), Some(city));
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.population, c.loyalty_q8()), (9, 50 * 256));
     assert_eq!(c.buildings.iter_ones().count(), 12);

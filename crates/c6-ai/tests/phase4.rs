@@ -55,9 +55,9 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
 }
 
 fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let settler = spawn(w, owner, ids.settler, x);
-    lifecycle::apply_found_city(rules, ids, w, owner, settler, plot(x), format!("City {x}"))
+    lifecycle::apply_found_city(ids, w, owner, settler, plot(x), format!("City {x}"))
 }
 
 fn scenario<T>(
@@ -97,7 +97,7 @@ fn scenario_at_speed<T>(
         ));
     }
     let out = setup(&mut w);
-    c6_sim::visibility::refresh_all(rules, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(state).with_runtime_verification(true),
         out,
@@ -319,7 +319,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         let culture_ticks = 332 * (100 + pct) / 100;
         expected.culture = culture_ticks * 100 / 256;
         assert_eq!(economy::city_yields(sim.rules(), w.state(), city), expected);
-        economy::settle_city_activation(sim.rules(), &mut w, city);
+        economy::settle_city_activation(&mut w, city);
         assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);
     }
 }
@@ -506,7 +506,6 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             let far = found(w, A, 14);
             found(w, B, 20);
             economy::complete_item(
-                rules,
                 w,
                 home,
                 District {
@@ -541,7 +540,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
         };
         let base = strength(w.state());
         let unpowered = economy::city_yields(rules, w.state(), home);
-        economy::power::settle(rules, &mut w, A);
+        economy::power::settle(&mut w, A);
         assert_eq!(strength(w.state()), base);
         assert_eq!(
             w.state().players().get(A).unwrap().strategic_amount(fuel),
@@ -553,7 +552,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
         );
         assert_eq!(w.state().cities().get(near).unwrap().power_supplied, 2);
         assert_eq!(w.state().cities().get(far).unwrap().power_supplied, 0);
-        economy::power::settle(rules, &mut w, A);
+        economy::power::settle(&mut w, A);
         assert_eq!(strength(w.state()), base - 20);
         assert_eq!(economy::city_yields(rules, w.state(), home), unpowered);
     }
@@ -561,7 +560,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
 
 #[test]
 fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, (army, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let army = (1..=5)
             .map(|x| spawn(w, A, ids.infantry, x))
@@ -574,7 +573,7 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     let mut s = sim.snapshot();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    economy::power::settle(rules, &mut w, B);
+    economy::power::settle(&mut w, B);
     assert_eq!(
         w.state()
             .players()
@@ -584,14 +583,14 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
         1
     );
     assert_eq!(w.state().units().get(minor).unwrap().fuel_penalty, 0);
-    economy::power::settle(rules, &mut w, A);
+    economy::power::settle(&mut w, A);
     for &id in &army {
         assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 3);
     }
     let fresh = spawn(&mut w, A, ids.infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
     w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 6;
-    economy::power::settle(rules, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert!(
         army.iter()
             .all(|&id| w.state().units().get(id).unwrap().fuel_penalty == 0)
@@ -638,7 +637,6 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         let city = found(w, A, 2);
         found(w, B, 14);
         economy::complete_item(
-            rules,
             w,
             city,
             District {
@@ -788,7 +786,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    diplomacy::settle_influence_with_rules(r, &mut w, A);
+    diplomacy::settle_influence(&mut w, A);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(
         (p.envoys_available, p.influence_points, p.diplomatic_favor),
@@ -796,7 +794,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         (2, 550, 2)
     );
     assert_eq!(
-        progression::credit_culture(r, &mut w, A, 1_000_000),
+        progression::credit_culture(&mut w, A, 1_000_000),
         Some(civic("ideology"))
     );
     // The civic marks the card obsolete. The next culture phase removes it.
@@ -838,7 +836,7 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
             .find(|b| b.key == "gov_tall")
             .unwrap()
             .kind;
-        economy::complete_item(r, w, home, ProductionItem::Building(plaza));
+        economy::complete_item(w, home, ProductionItem::Building(plaza));
     });
     let policy = Command::Progression(ProgressionOrder::SetPolicies {
         policies: vec![ids.oligarchic_legacy],

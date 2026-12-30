@@ -98,7 +98,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         );
         assert_eq!(score(w), 6);
         dedicate(w, Age::Normal, &[WishYouWereHere]);
-        ages::quests::artifact_extracted(r, w, A);
+        ages::quests::artifact_extracted(w, A);
         assert_eq!(score(w), 7);
         use c6_sim::state::EraQuest;
         let scores = w.state().players().get(A).unwrap().ages.scores();
@@ -155,7 +155,7 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         let first = w.state().players().get(A).unwrap().ages;
         assert_eq!(first.previous_scores[0], scores);
         assert!(!first.dedications.contains(WishYouWereHere as usize));
-        ages::quests::artifact_extracted(r, w, A);
+        ages::quests::artifact_extracted(w, A);
         assert_eq!(score(w), 7);
         ages::record(w, A, ages::Moment::Veteran);
         ages::advance(w, Medieval);
@@ -168,15 +168,15 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
 
 #[test]
 fn golden_quests_require_the_georgian_trait() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
                 w.player_mut(A).unwrap().set_leader(leader);
                 dedicate(w, age, &[FreeInquiry]);
-                assert!(!progression::boost_tech(r, w, A, ids.mining));
-                assert!(progression::boost_tech(r, w, A, ids.archery));
-                assert!(!progression::boost_tech(r, w, A, ids.archery));
+                assert!(!progression::boost_tech(w, A, ids.mining));
+                assert!(progression::boost_tech(w, A, ids.archery));
+                assert!(!progression::boost_tech(w, A, ids.archery));
                 assert_eq!(score(w), u32::from(!age.is_golden() || leader.is_some()));
                 assert_eq!(
                     w.state().players().get(A).unwrap().tech_progress[ids.archery.index()],
@@ -286,7 +286,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
                 MovementPoints::from_whole(6)
             );
         }
-        progression::great_people::settle_great_people(r, ids, w, A);
+        progression::great_people::settle_great_people(ids, w, A);
         assert_eq!(
             w.state().players().get(A).unwrap().gp_points
                 [c6_rules::GreatPersonClass::Prophet as usize],
@@ -297,7 +297,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
 
 #[test]
 fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -313,7 +313,7 @@ fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
     w.set_continent(plot(10), 2);
     spawn(&mut w, A, ids.scout, 10);
     for _ in 0..2 {
-        c6_sim::visibility::refresh_all(r, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         assert_eq!(score(&w), 16); // Another quest event plus world-first continent discovery.
     }
 }
@@ -365,7 +365,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }
-        economy::collect_strategic_resources(r, &mut w, A);
+        economy::collect_strategic_resources(&mut w, A);
         let stock = &w.state().players().get(A).unwrap().strategic_stock;
         assert_eq!(
             stock[ids.uranium.index()],
@@ -619,7 +619,7 @@ fn shared_alliance_sight_awards_a_new_continent_once() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     assert_eq!(score(&w), 3);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     assert_eq!(score(&w), 3);
 }
 
@@ -723,7 +723,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     check(&s, 0, false);
     s.world_mut(&mut context).set_resource(sea, fish);
     check(&s, 0, false);
-    c6_sim::visibility::refresh_all(r, &mut s.world_mut(&mut context));
+    c6_sim::visibility::refresh_all(&mut s.world_with_rules(r, &mut context));
     check(&s, 100, true);
     let mut w = s.world_mut(&mut context);
     w.update_player_sight(A, |p, _, _| {

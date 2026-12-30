@@ -74,7 +74,6 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     // Only the Tourism hosts and their attractions matter to this control.
     for &(id, c) in cities {
         let host = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -205,7 +204,7 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
             assert!(!economy::power::fully_powered(r, w.state(), city));
             assert_eq!(income(w.state()) - before, 5);
         }
-        culture::settle_tourism(r, &mut w, A);
+        culture::settle_tourism(&mut w, A);
         if let Some(&(_, era)) = transitions.iter().find(|(turn, _)| *turn == t) {
             w.player_mut(A).unwrap().set_era(era);
         }

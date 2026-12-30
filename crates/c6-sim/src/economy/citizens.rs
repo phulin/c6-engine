@@ -150,8 +150,8 @@ pub fn swap(
 }
 
 impl PlotSwap {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
-        super::borders::annex(r, w, self.destination, self.plot);
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>) {
+        super::borders::annex(w, self.destination, self.plot);
     }
 }
 
@@ -225,7 +225,7 @@ pub fn next_lock(
     })
 }
 
-pub(crate) fn lock(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
+pub(crate) fn lock(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
     let Some(c) = w.state().cities().get(id) else {
         return;
     };
@@ -238,7 +238,7 @@ pub(crate) fn lock(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, plot: Pl
         c.locked_plots.retain(|&p| p != plot);
         c.locked_plots.extend(std::iter::repeat_n(plot, n as usize));
     });
-    reassign_after_change(r, w, id, plot, free);
+    reassign_after_change(w, id, plot, free);
 }
 
 pub(super) fn ordinary(c: &City, plot: PlotId) -> u8 {
@@ -335,26 +335,15 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
     }
 }
 
-pub fn reassign_citizens(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
-    assign(r, w, id, None, None);
+pub fn reassign_citizens(w: &mut WorldMut<'_>, id: CityId) {
+    assign(w, id, None, None);
 }
 
-pub(super) fn reassign_after_change(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    plot: PlotId,
-    previous: u8,
-) {
-    assign(r, w, id, None, Some((plot, previous)));
+pub(super) fn reassign_after_change(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, previous: u8) {
+    assign(w, id, None, Some((plot, previous)));
 }
 
-pub(crate) fn population_changed(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    previous: u16,
-) {
+pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16) {
     let Some(c) = w.state().cities().get(id) else {
         return;
     };
@@ -363,20 +352,20 @@ pub(crate) fn population_changed(
     // idle pool. Growth can therefore fill another job before a full reset.
     let idle = usize::from(previous).saturating_sub(c.worked_plots.len());
     let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
-    crate::diplomacy::agendas::districts::changed(r, w, c.owner);
+    crate::diplomacy::agendas::districts::changed(w, c.owner);
     if available != Some(0) {
-        assign(r, w, id, available, None);
+        assign(w, id, available, None);
     }
 }
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
 fn assign(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
     additional: Option<usize>,
     changed: Option<(PlotId, u8)>,
 ) {
+    let r = w.rules();
     let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {

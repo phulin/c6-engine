@@ -1,10 +1,9 @@
 //! Contacts, discoveries and commercial networks.
-use super::{Moment, record_with_rules as record};
+use super::{Moment, record};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, MomentKey, PlayerKind};
 use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
-use c6_rules::CompiledRules;
 
 fn major(s: &GameState, id: PlayerId) -> bool {
     s.players()
@@ -12,7 +11,7 @@ fn major(s: &GameState, id: PlayerId) -> bool {
         .is_some_and(|p| p.kind == PlayerKind::Major)
 }
 
-pub(crate) fn contact(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+pub(crate) fn contact(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     let s = w.state();
     if !major(s, a) || !major(s, b) {
         return;
@@ -40,17 +39,11 @@ pub(crate) fn contact(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: P
         } else {
             Moment::MetMajor
         };
-        record(r, w, actor, moment);
+        record(w, actor, moment);
     }
 }
 
-pub(crate) fn post(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    city: CityId,
-    owner: PlayerId,
-) {
+pub(crate) fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, owner: PlayerId) {
     let s = w.state();
     if owner == actor
         || s.players()
@@ -85,7 +78,7 @@ pub(crate) fn post(
     } else {
         MomentKey::ForeignPost(owner)
     };
-    record(r, w, actor, Moment::First(key));
+    record(w, actor, Moment::First(key));
 }
 
 /// Plot contents are inspected after diplomatic contact on that plot,
@@ -101,14 +94,15 @@ pub(crate) struct Discovery {
 }
 
 impl Discovery {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
+        let r = w.rules();
         // Naming consumes a synchronized draw. Process it in sight order,
         // after contact on this tile (Standard 44, 253608).
         if let Some(plot) = self.geography {
-            crate::world::geography::discover(r, w, actor, plot);
+            crate::world::geography::discover(w, actor, plot);
         }
         let quest = |w: &mut WorldMut<'_>| {
-            super::quests::award(r, w, actor, crate::state::EraQuest::MapDiscovery)
+            super::quests::award(w, actor, crate::state::EraQuest::MapDiscovery)
         };
         if let Some(id) = self.continent {
             let key = MomentKey::DiscoveredContinent(id);
@@ -127,10 +121,10 @@ impl Discovery {
                 quest(w);
                 if !first {
                     if world_first {
-                        record(r, w, actor, Moment::NewContinent);
+                        record(w, actor, Moment::NewContinent);
                     }
                     if let Some(b) = &r.boosts {
-                        crate::progression::boost_civic(r, w, actor, b.continent);
+                        crate::progression::boost_civic(w, actor, b.continent);
                     }
                 }
             }
@@ -148,20 +142,19 @@ impl Discovery {
             let is_major = major(w.state(), actor);
             if is_major {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
-                record(r, w, actor, Moment::First(key));
+                record(w, actor, Moment::First(key));
                 quest(w);
             } else {
                 w.remember_moment(actor, key);
             }
             if let Some(b) = &r.boosts {
-                crate::progression::boost_tech(r, w, actor, b.natural_wonder);
+                crate::progression::boost_tech(w, actor, b.natural_wonder);
             }
             if is_major
                 && w.state()
                     .has_city_state_bonus(actor, c6_rules::CityState::Kandy)
             {
                 crate::progression::works::relic(
-                    r,
                     w,
                     actor,
                     UnitId::NONE,
@@ -171,11 +164,11 @@ impl Discovery {
             // Unit sight checks the feature transition after visibility
             // changes return, independently of major-only history rewards.
             if let Some(unit) = self.witness {
-                crate::progression::experience::recon(r, w, unit, 10);
+                crate::progression::experience::recon(w, unit, 10);
             }
         }
         if self.circumnavigated {
-            record(r, w, actor, Moment::First(MomentKey::Circumnavigated));
+            record(w, actor, Moment::First(MomentKey::Circumnavigated));
         }
     }
 }
@@ -273,9 +266,9 @@ impl Discoveries {
     }
 
     #[cfg(test)]
-    pub(crate) fn finish(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    pub(crate) fn finish(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         for found in self.pending {
-            found.apply(r, w, actor);
+            found.apply(w, actor);
         }
     }
 }

@@ -91,52 +91,49 @@ pub(super) fn exempt(def: &UnitDef, s: &GameState, id: UnitId) -> bool {
         || def.flags.spy
 }
 
-pub(crate) fn war_change(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+pub(crate) fn war_change(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     if ![a, b]
         .iter()
         .all(|&id| w.state().players().get(id).is_some_and(|p| p.alive))
     {
         return;
     }
-    expulsion::visit(r, w, a, b, false);
-    expulsion::visit(r, w, b, a, false);
+    expulsion::visit(w, a, b, false);
+    expulsion::visit(w, b, a, false);
 }
 
-pub(crate) fn closed(r: &CompiledRules, w: &mut WorldMut<'_>, host: PlayerId, guest: PlayerId) {
+pub(crate) fn closed(w: &mut WorldMut<'_>, host: PlayerId, guest: PlayerId) {
     if !w.state().is_at_war(host, guest) && !w.state().diplomacy().has_open_borders(host, guest) {
-        expulsion::visit(r, w, guest, host, false);
+        expulsion::visit(w, guest, host, false);
     }
 }
 
-pub(crate) fn enforce(r: &CompiledRules, w: &mut WorldMut<'_>, host: PlayerId) {
+pub(crate) fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
+    let r = w.rules();
     if !enforces(r, w.state(), host) {
         return;
     }
     for i in 0..w.state().players().slot_count() {
         let guest = PlayerId::from_index(i);
         if !can_enter(r, w.state(), guest, Some(host)) {
-            expulsion::visit(r, w, guest, host, false);
+            expulsion::visit(w, guest, host, false);
         }
     }
 }
 
-pub(crate) fn liberated(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
+pub(crate) fn liberated(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let c = w.state().cities().get(city).unwrap();
     if w.state().players().get(c.owner).unwrap().kind == PlayerKind::Major {
-        closed(r, w, c.owner, actor);
+        closed(w, c.owner, actor);
     } else {
-        expulsion::tile(r, w, c.plot, Some(actor));
+        expulsion::tile(w, c.plot, Some(actor));
     }
 }
 
 /// Maintain a single grant for a city-state even when suzerainty and
 /// Gunboat Diplomacy overlap. Only loss of the last grant closes the border.
-pub(crate) fn minor(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    host: PlayerId,
-    patron: Option<PlayerId>,
-) {
+pub(crate) fn minor(w: &mut WorldMut<'_>, host: PlayerId, patron: Option<PlayerId>) {
+    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let guest = PlayerId::from_index(i);
         let s = w.state();
@@ -153,13 +150,13 @@ pub(crate) fn minor(
         if s.diplomacy().has_open_borders(host, guest) != grant {
             w.set_open_borders(host, guest, grant);
             if !grant {
-                closed(r, w, host, guest);
+                closed(w, host, guest);
             }
         }
     }
 }
 
-pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn policies(w: &mut WorldMut<'_>, actor: PlayerId) {
     for i in 0..w.state().players().slot_count() {
         let host = PlayerId::from_index(i);
         if w.state()
@@ -167,11 +164,11 @@ pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
             .get(host)
             .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
         {
-            minor(r, w, host, w.state().suzerain(host));
+            minor(w, host, w.state().suzerain(host));
         }
     }
     if has_flag(
-        r,
+        w.rules(),
         w.state(),
         RuleFlag::BlockRockBands,
         &EvalContext::for_player(actor),
@@ -179,11 +176,11 @@ pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
         for i in 0..w.state().players().slot_count() {
             let guest = PlayerId::from_index(i);
             if guest != actor {
-                expulsion::visit(r, w, guest, actor, true);
+                expulsion::visit(w, guest, actor, true);
             }
         }
     }
 }
-pub(crate) fn transfer_center(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    expulsion::tile(r, w, p, None)
+pub(crate) fn transfer_center(w: &mut WorldMut<'_>, p: PlotId) {
+    expulsion::tile(w, p, None)
 }

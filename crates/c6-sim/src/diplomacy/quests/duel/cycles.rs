@@ -36,7 +36,7 @@ fn step(sim: &mut Simulator, command: Command) {
 
 #[test]
 fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -53,7 +53,7 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
         p.discovered.insert(target.index());
     });
     let plot = w.state().cities().get(capital(&w, BOLOGNA)).unwrap().plot;
-    spawn_unit(r, &mut w, BOLOGNA, ids.archer, plot, None);
+    spawn_unit(&mut w, BOLOGNA, ids.archer, plot, None);
     w.player_mut(ROME).unwrap().set_gold(1_000_000);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
     w.schedule_era_transition(w.state().turn() + 1);
@@ -125,7 +125,6 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
 
 #[test]
 fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
-    let (r, _) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -133,8 +132,8 @@ fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
     let religion = papal_primacy(&mut w);
     // The first draw is zero for every nonempty family count.
     *w.gameplay_rng() = c6_core::StockRng::from_seed(0);
-    progression::boosts::met(r, &mut w, ROME, MOHENJO);
-    progression::boosts::met(r, &mut w, MOHENJO, ROME);
+    progression::boosts::met(&mut w, ROME, MOHENJO);
+    progression::boosts::met(&mut w, MOHENJO, ROME);
     // The additional token expands the city-state border by one plot.
     assert_eq!(w.state().rng().gameplay.call_count(), 2);
     assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 2);
@@ -199,7 +198,7 @@ fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
 
 #[test]
 fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -215,7 +214,7 @@ fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites
         district.pillaged = i == 0;
         w.insert_district(district);
     }
-    lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, city, ROME, 100);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 1);
     assert_eq!(w.state().quest(ROME, BOLOGNA), None);
     assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 0);
@@ -242,7 +241,7 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
         .kind;
     let plot = ring(&w, ROME)[0];
     let city = capital(&w, ROME);
-    economy::complete_item(r, &mut w, city, ProductionItem::Wonder { kind, plot });
+    economy::complete_item(&mut w, city, ProductionItem::Wonder { kind, plot });
     let prophet = w
         .state()
         .units()
@@ -255,7 +254,7 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
     assert!(prophet.has_moved);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 1);
     assert_eq!(w.state().quest(CHINA, MOHENJO), Some(recruit));
-    assert!(progression::great_people::free_prophet(r, &mut w, CHINA));
+    assert!(progression::great_people::free_prophet(&mut w, CHINA));
     assert!(
         w.state()
             .great_people()
@@ -268,7 +267,7 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
 
 #[test]
 fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_era() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for known in [false, true] {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
@@ -278,23 +277,15 @@ fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_e
             objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(ids.archer));
         }
         let city = capital(&w, MOHENJO);
-        lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+        lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
         assert!(w.state().quests().active().is_empty());
-        diplomacy::war::declare_agreed(
-            r,
-            ids,
-            &mut w,
-            ROME,
-            CHINA,
-            WarCause::Surprise,
-            &mut vec![],
-        );
-        lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
-        lifecycle::ownership::resolve(r, &mut w, city, crate::CaptureDisposition::Liberate);
+        diplomacy::war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+        lifecycle::ownership::transfer(&mut w, city, ROME, 100);
+        lifecycle::ownership::resolve(&mut w, city, crate::CaptureDisposition::Liberate);
         assert_eq!(w.state().quest(ROME, MOHENJO).is_none(), known);
         assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 2);
         let before = w.state().rng().gameplay;
-        progression::boosts::met(r, &mut w, MOHENJO, ROME);
+        progression::boosts::met(&mut w, MOHENJO, ROME);
         assert_eq!(w.state().rng().gameplay, before);
         let initial = w.state().quest(ROME, MOHENJO);
         progression::ages::advance(&mut w, Era::Classical);
@@ -338,14 +329,14 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
         p.discovered.insert(target.index());
     });
     let mut context = crate::SimRuntime::setup();
-    diplomacy::give_free_envoy(r, &mut state.world_mut(&mut context), ROME, MOHENJO);
+    diplomacy::give_free_envoy(&mut state.world_with_rules(r, &mut context), ROME, MOHENJO);
     assert_eq!(state.effective_envoys(ROME, MOHENJO), 4);
     assert!(state.quests().active().is_empty());
 }
 
 #[test]
 fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -368,7 +359,7 @@ fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
         assert_eq!(w.state().quest(major, minor), Some(quest));
     }
     assert_eq!(w.state().rng().gameplay.call_count(), 7);
-    progression::grant_civic(r, &mut w, CHINA, ids.c_state_workforce);
+    progression::grant_civic(&mut w, CHINA, ids.c_state_workforce);
     assert_eq!(w.state().quest(CHINA, MOHENJO), None);
     assert_eq!(w.state().quests().previous(CHINA, MOHENJO), None);
     assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 0);
@@ -387,7 +378,6 @@ fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
 
 #[test]
 fn recruiting_the_last_general_pays_the_recruiter_and_cancels_the_rival_assignment() {
-    let (r, _) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -397,9 +387,7 @@ fn recruiting_the_last_general_pays_the_recruiter_and_cancels_the_rival_assignme
     // An old offer can persist into Future. The replacement cannot
     // precede the world era and no Future General exists.
     w.set_world_era(Era::Future);
-    assert!(progression::great_people::free_person(
-        r, &mut w, ROME, class
-    ));
+    assert!(progression::great_people::free_person(&mut w, ROME, class));
     assert!(w.state().great_people().offer(class).is_none());
     assert!(w.state().quests().active().is_empty());
     w.edit_quests(|context| context.cleanup());

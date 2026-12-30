@@ -105,9 +105,9 @@ fn gotm_218_vietnam_research_during_secret_access() {
     // technology competes with the same-turn civic.
     for (turn, tech) in [(119, ids.castles), (123, ids.stirrups), (126, education)] {
         w.set_turn(turn);
-        progression::grant_technology(r, &mut w, host, tech);
+        progression::grant_technology(&mut w, host, tech);
         if turn == 119 {
-            progression::grant_civic(r, &mut w, host, humanism);
+            progression::grant_civic(&mut w, host, humanism);
             assert_eq!(w.state().intelligence().pending.len(), 2);
         }
         gossip::flush(&mut w);
@@ -125,6 +125,6 @@ fn gotm_218_vietnam_research_during_secret_access() {
         Some(ids.castles),
         None
     ));
-    progression::grant_technology(r, &mut w, host, ids.mathematics);
+    progression::grant_technology(&mut w, host, ids.mathematics);
     assert!(w.state().intelligence().pending.is_empty());
 }

@@ -219,8 +219,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
         assert_eq!(view.trade_tourism_q8(), [ledger[0].rate_q8]);
         assert!(base >= 4);
         settle_tourism(
-            sim.rules(),
-            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+            &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
             actor,
         );
         assert_eq!(
@@ -272,7 +271,7 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
         preview.closing_income_q8.gold - preview.opening_income_q8.gold,
         4 * 256
     );
-    c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
+    c6_sim::progression::culture::settle_tourism(&mut w, A);
     let sim = Simulator::from_snapshot(s);
     assert_eq!(income(&sim, start), old.0 + Yields::whole(0, 0, 4, 0, 0, 0));
     assert_eq!(income(&sim, dest), old.1);

@@ -166,7 +166,7 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
 
 #[test]
 fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for landing in [true, false] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -176,7 +176,6 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
             for (x, kind) in [(4, i.campus), (5, i.harbor)] {
                 w.claim_plot_for_city(city, plot(x));
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     c6_sim::state::ProductionItem::District {

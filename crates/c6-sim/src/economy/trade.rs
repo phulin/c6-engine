@@ -39,14 +39,8 @@ pub const SEA_TRADE_RANGE: u32 = 30;
 
 /// StartRoute and ExpireRoute notify the sender after the post's effects.
 /// Automatic posts from acquiring a city have no route notification.
-pub(crate) fn route_post(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    player: PlayerId,
-    city: CityId,
-    immediate: bool,
-) {
-    let Some(plot) = establish_post(r, w, player, city) else {
+pub(crate) fn route_post(w: &mut WorldMut<'_>, player: PlayerId, city: CityId, immediate: bool) {
+    let Some(plot) = establish_post(w, player, city) else {
         return;
     };
     w.report_trading_post(crate::state::reports::TradingPostReport {
@@ -58,7 +52,6 @@ pub(crate) fn route_post(
 }
 
 pub(crate) fn establish_post(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     city: CityId,
@@ -77,7 +70,7 @@ pub(crate) fn establish_post(
     w.edit_city(city, |c| {
         c.trading_posts.insert(actor.index());
     });
-    crate::progression::ages::exploration::post(r, w, actor, city, owner);
+    crate::progression::ages::exploration::post(w, actor, city, owner);
     Some(plot)
 }
 
@@ -94,11 +87,11 @@ pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
 /// reduction or an increase entirely used by active routes is remembered.
 /// Idle Traders and current training orders only reserve training slots.
 pub(crate) fn check_capacity_notification(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     player: PlayerId,
     events: &mut Vec<crate::GameEvent>,
 ) {
+    let rules = world.rules();
     let state = world.state();
     let previous = state.players().get(player).unwrap().last_trade_capacity as usize;
     let current = trade_capacity(rules, state, player);
@@ -333,12 +326,8 @@ pub(crate) fn protected(
 
 /// PlunderTrader values both ends of the route. Truncate to whole gold
 /// before applying plunder modifiers and again when crediting the treasury.
-pub(crate) fn plunder(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    unit: &crate::state::Unit,
-    trader: UnitId,
-) -> i32 {
+pub(crate) fn plunder(world: &mut WorldMut<'_>, unit: &crate::state::Unit, trader: UnitId) -> i32 {
+    let rules = world.rules();
     let mut gold = 50;
     // The route ends before the reward and delayed death. A plundered
     // trader is never recalled and its directed itinerary remains usable.

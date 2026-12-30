@@ -91,7 +91,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
         let mut w = s.world_mut(&mut context);
         w.set_turn(start + step - 1);
         crate::diplomacy::deals::settle(&mut w, &mut vec![]);
-        trade::settle_routes(r, &mut w, ROME);
+        trade::settle_routes(&mut w, ROME);
         let s = w.state();
         let alliance = step <= 16;
         let offer = market.offer(r, s, ROME, &[]).unwrap();
@@ -126,7 +126,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     let mut w = s.world_mut(&mut context);
     w.set_turn(start + 34);
     w.edit_unit(trader, |u| u.movement = u.movement_start);
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
@@ -159,7 +159,7 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         unlock(&mut w);
-        trade::establish_post(r, &mut w, ROME, port);
+        trade::establish_post(&mut w, ROME, port);
         let market = observe(&mut w, origin, port);
         w.transfer_city(port, PlayerId::new(2));
         assert_eq!(
@@ -181,7 +181,7 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
                 p.visible.remove(row(10).index());
             });
         } else {
-            visibility::survey_world(r, &mut w, ROME);
+            visibility::survey_world(&mut w, ROME);
         }
         let sim = checkpoint(w.state());
         let s = sim.state();

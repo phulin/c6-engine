@@ -13,7 +13,7 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
         w.set_met(ROME, BOLOGNA);
         w.set_met(CHINA, BOLOGNA);
         w.set_feature(blocker, Feature::Woods);
-        let donor = spawn_unit(r, &mut w, BOLOGNA, i.scout, away, None);
+        let donor = spawn_unit(&mut w, BOLOGNA, i.scout, away, None);
         let guard = camouflaged(&mut w, target);
         let mut cold = replay(&sim);
 
@@ -21,7 +21,6 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
             game.world_mut().move_unit(donor, at);
 
             diplomacy::influence::grant(
-                r,
                 &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
                 ROME,
                 BOLOGNA,
@@ -94,14 +93,14 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
 
 #[test]
 fn closing_a_ray_before_a_transient_arrival_preserves_the_stationary_rivals_view() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for close_first in [true, false] {
         let (mut sim, at) = field();
         let blocker = shift(at, 1);
         let target = shift(at, 2);
         let mut w = sim.world_mut();
-        let scout = spawn_unit(r, &mut w, ROME, i.scout, shift(at, -3), None);
-        let rival = spawn_unit(r, &mut w, CHINA, i.warrior, target, None);
+        let scout = spawn_unit(&mut w, ROME, i.scout, shift(at, -3), None);
+        let rival = spawn_unit(&mut w, CHINA, i.warrior, target, None);
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
             let mut w = game.world_mut();
@@ -135,7 +134,7 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
         diplomacy::{Deal, Terms},
         espionage::{Assignment, Mission, Spy, Station},
     };
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for share_first in [false, true] {
         let (mut sim, at) = field();
         let city = capital(sim.state(), CHINA);
@@ -144,7 +143,6 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
         w.set_met(ROME, CHINA);
         w.claim_plot_for_city(city, at);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -225,13 +223,13 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
     let mut w = sim.world_mut();
     w.set_met(ROME, BOLOGNA);
     w.set_feature(shift(at, 1), Feature::Woods);
-    let scout = spawn_unit(r, &mut w, BOLOGNA, i.scout, at, None);
+    let scout = spawn_unit(&mut w, BOLOGNA, i.scout, at, None);
     let guard = camouflaged(&mut w, target);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         let mut w = game.world_mut();
         w.set_feature(shift(at, 1), Feature::None);
-        diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 3);
+        diplomacy::influence::grant(&mut w, ROME, BOLOGNA, 3);
         assert!(!seen(game, ROME, target));
         assert!(!game.state.diplomacy().has_met(ROME, CHINA));
         assert!(!seen(game, ROME, target));
@@ -256,13 +254,12 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
 
 #[test]
 fn construction_after_departure_refreshes_only_the_improvement_report() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, at) = field();
     let mut cold = replay(&sim);
 
     for game in [&mut sim, &mut cold] {
         let scout = spawn_unit(
-            r,
             &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
             ROME,
             i.scout,

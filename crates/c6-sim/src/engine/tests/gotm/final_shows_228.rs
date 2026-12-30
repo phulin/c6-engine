@@ -47,7 +47,7 @@ fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
     let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(1882);
     let id = w.state().board().district(plot).unwrap();
-    let unit = spawn_unit(r, &mut w, USA, kind, plot, None);
+    let unit = spawn_unit(&mut w, USA, kind, plot, None);
     w.edit_unit(unit, |u| {
         for key in band["promotions"].as_array().unwrap() {
             let promotion = r.promotions.iter().find(|p| *key == p.key).unwrap();
@@ -146,7 +146,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
         });
         let host = PlayerId::new(num(&show["host"]));
         assert_eq!(w.state().board().owner(plot), Some(host));
-        let unit = spawn_unit(r, &mut w, USA, kind, plot, None);
+        let unit = spawn_unit(&mut w, USA, kind, plot, None);
         let mut b = Band {
             unit,
             name: name.into(),
@@ -179,7 +179,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
         let q = concerts::prepare(r, w.state(), USA, unit).unwrap();
         let result = ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
         let visitors = culture::visiting_tourists(w.state(), USA);
-        let event = concerts::resolve(r, &mut w, q, result);
+        let event = concerts::resolve(&mut w, q, result);
         let crate::GameEvent::ConcertPerformed {
             tourism, retired, ..
         } = event

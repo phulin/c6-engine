@@ -13,9 +13,8 @@ fn opening_at(speed: GameSpeed) -> GameState {
     let (r, ids) = stock_rules();
     let mut state = field(speed);
     participants(
-        r,
         ids,
-        &mut state.world_mut(&mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
         StockSetup {
             leaders: &[Leader::Ambiorix],
             difficulty: Deity,
@@ -54,9 +53,8 @@ fn gaesatae_replace_the_guard_and_train_before_iron_working() {
         kind
     ));
     let city = apply_found_city(
-        r,
         ids,
-        &mut state.world_mut(&mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
         A,
         settler,
         at(3, 4),
@@ -75,11 +73,11 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
     let guard = state.players().get(A).unwrap().units[1];
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let city = apply_found_city(r, ids, &mut w, b, settler, at(9, 4), "Target".into());
-    let warrior = spawn_unit(r, &mut w, b, ids.warrior, at(1, 4), None);
+    let city = apply_found_city(ids, &mut w, b, settler, at(9, 4), "Target".into());
+    let warrior = spawn_unit(&mut w, b, ids.warrior, at(1, 4), None);
     w.edit_unit(warrior, |u| u.formation = c6_rules::MilitaryFormation::Army);
-    let archer = spawn_unit(r, &mut w, b, ids.archer, at(1, 3), None);
-    let sword = spawn_unit(r, &mut w, b, ids.swordsman, at(1, 5), None);
+    let archer = spawn_unit(&mut w, b, ids.archer, at(1, 3), None);
+    let sword = spawn_unit(&mut w, b, ids.swordsman, at(1, 5), None);
     let rt = SimRuntime::rebuild(&state);
     for attacking in [true, false] {
         for (target, plot, mode, bonus) in [
@@ -222,17 +220,17 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let home = at(6, 7);
-        let id = spawn_unit(r, &mut w, A, kind, home, None);
+        let id = spawn_unit(&mut w, A, kind, home, None);
         let before = SimRuntime::rebuild(w.state());
         let rating = |s: &GameState, rt: &SimRuntime, attacking| {
             evaluate_unit_strength(r, s, rt, id, attacking, mode, None, home, home)
         };
         let base = [true, false].map(|atk| rating(w.state(), &before, atk));
-        spawn_unit(r, &mut w, A, i.scout, at(5, 7), None);
-        spawn_unit(r, &mut w, A, i.builder, at(5, 7), None);
-        spawn_unit(r, &mut w, A, i.battering_ram, at(5, 7), None);
-        spawn_unit(r, &mut w, PlayerId::new(1), i.archer, at(7, 7), None);
-        spawn_unit(r, &mut w, A, i.spearman, at(8, 7), None);
+        spawn_unit(&mut w, A, i.scout, at(5, 7), None);
+        spawn_unit(&mut w, A, i.builder, at(5, 7), None);
+        spawn_unit(&mut w, A, i.battering_ram, at(5, 7), None);
+        spawn_unit(&mut w, PlayerId::new(1), i.archer, at(7, 7), None);
+        spawn_unit(&mut w, A, i.spearman, at(8, 7), None);
         let rt = SimRuntime::rebuild(w.state());
         for (atk, value) in [true, false].into_iter().zip(base) {
             assert_eq!(
@@ -254,9 +252,8 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     // The Deity computer gets five guards. The second seat's ordinary
     // Warriors do not earn a moment. The human gets just one guard.
     participants(
-        r,
         ids,
-        &mut state.world_mut(&mut context),
+        &mut state.world_with_rules(r, &mut context),
         StockSetup {
             leaders: &[Leader::Ambiorix, Leader::Trajan, Leader::Ambiorix],
             difficulty: Deity,
@@ -293,10 +290,10 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let settler = w.state().players().get(A).unwrap().units[0];
-    let city = apply_found_city(r, i, &mut w, A, settler, at(3, 4), "Aduatuca".into());
+    let city = apply_found_city(i, &mut w, A, settler, at(3, 4), "Aduatuca".into());
     let item = ProductionItem::Unit(kind);
     if purchase {
-        crate::economy::purchase(r, &mut w, city, item);
+        crate::economy::purchase(&mut w, city, item);
     } else {
         let cost = construction::production_cost_hundredths(r, w.state(), A, item);
         let order = crate::state::ProductionOrder {
@@ -305,9 +302,9 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
             fraction: 0,
             cost,
         };
-        crate::economy::queue::place_order(r, &mut w, city, order, false);
+        crate::economy::queue::place_order(&mut w, city, order, false);
         assert_eq!(
-            crate::economy::credit_production(r, &mut w, city, cost + 500),
+            crate::economy::credit_production(&mut w, city, cost + 500),
             Some(item)
         );
     }
@@ -368,7 +365,6 @@ fn training_adds_culture_to_existing_inspiration_progress() {
     p.insert_civic(i.c_code_of_laws);
     p.set_current_civic(Some(i.c_craftsmanship));
     assert!(crate::progression::boost_civic(
-        r,
         &mut w,
         A,
         i.c_craftsmanship
@@ -399,18 +395,18 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         let mut w = state.world_mut(&mut context);
         w.player_mut(A).unwrap().set_leader(leader);
         w.player_mut(A).unwrap().insert_tech(i.mining);
-        let home = apply_found_city(r, i, &mut w, A, UnitId::NONE, at(3, 4), String::new());
-        let foreign = apply_found_city(r, i, &mut w, b, UnitId::NONE, at(9, 4), String::new());
+        let home = apply_found_city(i, &mut w, A, UnitId::NONE, at(3, 4), String::new());
+        let foreign = apply_found_city(i, &mut w, b, UnitId::NONE, at(9, 4), String::new());
         let site = at(6, 4);
         w.claim_plot_for_city(home, site);
         w.claim_plot_for_city(foreign, at(5, 4));
         w.set_terrain(site, Terrain::Grassland, kind == i.mine);
-        let builder = spawn_unit(r, &mut w, A, i.builder, site, None);
+        let builder = spawn_unit(&mut w, A, i.builder, site, None);
         assert_eq!(
             construction::can_build_improvement(r, w.state(), A, builder, kind),
             Ok(site)
         );
-        construction::apply_build_improvement(r, i, &mut w, builder, site, kind);
+        construction::apply_build_improvement(i, &mut w, builder, site, kind);
         let board = w.state().board();
         assert_eq!(board.city_owner(at(5, 4)), Some(foreign));
         for y in [3, 5] {
@@ -433,7 +429,6 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     participants(
-        r,
         i,
         &mut w,
         StockSetup {
@@ -445,19 +440,19 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
         &[at(3, 4), at(9, 4)],
     );
     let settler = w.state().players().get(minor).unwrap().units[0];
-    let host = apply_found_city(r, i, &mut w, minor, settler, at(9, 4), String::new());
+    let host = apply_found_city(i, &mut w, minor, settler, at(9, 4), String::new());
     w.set_met(A, minor);
     w.add_envoys(A, minor, 3);
     w.player_mut(A).unwrap().insert_tech(i.mining);
     let site = at(8, 4);
     w.set_terrain(site, Terrain::Grassland, true);
-    let builder = spawn_unit(r, &mut w, A, i.builder, site, None);
+    let builder = spawn_unit(&mut w, A, i.builder, site, None);
     assert_eq!(
         construction::can_build_improvement(r, w.state(), A, builder, i.mine),
         Ok(site)
     );
     assert_eq!(w.state().board().owner(at(7, 4)), None);
-    construction::apply_build_improvement(r, i, &mut w, builder, site, i.mine);
+    construction::apply_build_improvement(i, &mut w, builder, site, i.mine);
     assert_eq!(w.state().board().city_owner(at(7, 4)), Some(host));
     assert_eq!(w.state().board().owner(at(7, 4)), Some(minor));
 }

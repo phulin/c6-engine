@@ -10,8 +10,7 @@ use c6_rules::Terrain;
 
 fn ready(mut state: GameState) -> Simulator {
     visibility::refresh_all(
-        stock_rules().0,
-        &mut state.world_mut(&mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules().0, &mut crate::SimRuntime::setup()),
     );
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -119,8 +118,8 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     w.set_active_player(CHINA);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    visibility::survey_world(r, &mut w, CHINA);
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, plot, None);
+    visibility::survey_world(&mut w, CHINA);
+    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -139,7 +138,6 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         c.hp = 1;
     });
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -148,24 +146,23 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         },
     );
     for kind in [i.shrine, i.temple] {
-        economy::create_building(r, &mut w, city, kind);
+        economy::create_building(&mut w, city, kind);
     }
     w.player_mut(CHINA).unwrap().set_trade_capacity(1);
     w.player_mut(CHINA)
         .unwrap()
         .set_pantheon(Some(i.belief_religious_settlements));
-    let prophet = spawn_unit(r, &mut w, CHINA, i.great_prophet, site, None);
+    let prophet = spawn_unit(&mut w, CHINA, i.great_prophet, site, None);
     works::relic(
-        r,
         &mut w,
         CHINA,
         prophet,
         crate::state::works::RelicSource::ReligiousUnit,
     );
     let relic = w.state().cities().get(city).unwrap().works[0];
-    let trader = spawn_unit(r, &mut w, CHINA, i.trader, plot, None);
-    let galley = spawn_unit(r, &mut w, ROME, i.galley, water, None);
-    let replacement = spawn_unit(r, &mut w, ROME, i.settler, approach, None);
+    let trader = spawn_unit(&mut w, CHINA, i.trader, plot, None);
+    let galley = spawn_unit(&mut w, ROME, i.galley, water, None);
+    let replacement = spawn_unit(&mut w, ROME, i.settler, approach, None);
     w.set_route(approach, RouteTier::Ancient);
     let mut sim = ready(s);
     replay(
@@ -339,14 +336,14 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     w.player_mut(CHINA).unwrap().set_envoys_available(1);
     w.set_war(CHINA, minor, true);
     w.complete_wonder(i.pyramids, city, monument);
-    economy::wonders::set_damage(r, &mut w, monument, true);
+    economy::wonders::set_damage(&mut w, monument, true);
     w.player_mut(minor).unwrap().insert_tech(i.masonry);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| {
         c.population = 6;
         c.hp = 1;
     });
-    let warrior = spawn_unit(r, &mut w, CHINA, i.warrior, a, None);
+    let warrior = spawn_unit(&mut w, CHINA, i.warrior, a, None);
     // The second assault must clear the half-health city in one hit.
     let assault = r
         .units
@@ -355,7 +352,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         .max_by_key(|u| u.melee)
         .unwrap()
         .kind;
-    let attacker = spawn_unit(r, &mut w, ROME, assault, b, None);
+    let attacker = spawn_unit(&mut w, ROME, assault, b, None);
     let mut sim = ready(s);
     replay(&mut sim, attack(warrior, plot));
     assert!(!sim.state().players().get(minor).unwrap().alive);
@@ -452,14 +449,14 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
         .collect();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| c.hp = 1);
-    let ship = spawn_unit(r, &mut w, ROME, i.galley, water[1], None);
-    spawn_unit(r, &mut w, ROME, i.galley, water[0], None);
+    let ship = spawn_unit(&mut w, ROME, i.galley, water[1], None);
+    spawn_unit(&mut w, ROME, i.galley, water[0], None);
     let mut sim = ready(s);
     replay(&mut sim, attack(ship, plot));
     assert_eq!(sim.state().units().get(ship).unwrap().plot, plot);
@@ -470,7 +467,7 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
         let mut w = s.world_mut(&mut context);
         for &p in &water[1..] {
             let kind = if blocked { i.galley } else { i.warrior };
-            let unit = spawn_unit(r, &mut w, ROME, kind, p, None);
+            let unit = spawn_unit(&mut w, ROME, kind, p, None);
             w.edit_unit(unit, |u| u.embarked = !blocked);
         }
         let mut branch = ready(s);

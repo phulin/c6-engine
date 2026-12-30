@@ -60,13 +60,8 @@ pub fn routes<'a>(
     })
 }
 
-fn police(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    index: u16,
-    route: DistrictKind,
-) -> bool {
+fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: DistrictKind) -> bool {
+    let rules = world.rules();
     let turns = |k| u32::from(rules.district(k).spy_travel_turns.unwrap_or_default());
     let max = rules
         .spy_routes
@@ -93,7 +88,6 @@ fn police(
 }
 
 pub(super) fn resolve(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -101,6 +95,7 @@ pub(super) fn resolve(
     route: DistrictKind,
     events: &mut Vec<GameEvent>,
 ) {
+    let rules = world.rules();
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
@@ -123,7 +118,7 @@ pub(super) fn resolve(
         }
     };
     let capital = p.capital;
-    let covered = police(rules, world, actor, index, route);
+    let covered = police(world, actor, index, route);
     let bonus = effects(rules, agent)
         .map(|e| match e {
             Effect::Escape(n) => i32::from(n),
@@ -145,21 +140,21 @@ pub(super) fn resolve(
             Escape::FailedMission | Escape::Applied | Escape::InterruptedPartisans { .. } => false,
             Escape::Gold => {
                 if let Some(job) = station.assignment.filter(|job| job.siphon > 0) {
-                    super::reward(rules, world, actor, station, job, agent);
+                    super::reward(world, actor, station, job, agent);
                     true
                 } else {
                     false
                 }
             }
             Escape::Tech(t) => {
-                progression::boost_tech(rules, world, actor, t);
+                progression::boost_tech(world, actor, t);
                 true
             }
-            Escape::Work(work) => heist::deliver(rules, world, actor, work),
+            Escape::Work(work) => heist::deliver(world, actor, work),
         };
         if promote {
-            super::spy_report(rules, world, actor, station, mission, true);
-            offer_promotion(rules, world, actor, ids, &mut agent);
+            super::spy_report(world, actor, station, mission, true);
+            offer_promotion(world, actor, ids, &mut agent);
         }
         let time = rules.district(route).spy_travel_turns.unwrap_or_default();
         agent.station = Some(Station {
@@ -203,7 +198,7 @@ pub(super) fn resolve(
         outcome,
         Outcome::Captured | Outcome::SuccessCaptured | Outcome::Killed | Outcome::SuccessKilled
     ) {
-        super::counter_yield(rules, world, station.owner, agent.rank);
+        super::counter_yield(world, station.owner, agent.rank);
         super::notices::intercepted(
             world,
             station,

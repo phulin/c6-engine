@@ -46,7 +46,6 @@ pub(crate) fn apply_siphon_losses(
 }
 
 pub fn settle(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     net_gold: i64,
@@ -54,7 +53,6 @@ pub fn settle(
     events: &mut Vec<GameEvent>,
 ) {
     settle_precise(
-        rules,
         world,
         actor,
         net_gold.saturating_mul(CENT),
@@ -64,13 +62,13 @@ pub fn settle(
 }
 
 pub(crate) fn settle_precise(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     net: i64,
     discount: i32,
     events: &mut Vec<GameEvent>,
 ) {
+    let rules = world.rules();
     let p = world.state().players().get(actor).unwrap();
     let balance = crate::state::income::balance_after(p.gold_precise(), net);
     let deficit = balance.saturating_neg().max(0).saturating_add(CENT - 1) / CENT;
@@ -281,11 +279,8 @@ fn excluding_trade(gross_q8: i64, incoming: i64, outgoing: i64) -> i64 {
 
 /// Gold::Enact and the payer's Gold::DoTurn refresh both parties at this
 /// item, before subsequent exchanges. Neither settles a second tax.
-pub(crate) fn agreement_changed(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    parties: [PlayerId; 2],
-) {
+pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]) {
+    let rules = world.rules();
     for actor in parties {
         let s = world.state();
         let Some(p) = s.players().get(actor) else {

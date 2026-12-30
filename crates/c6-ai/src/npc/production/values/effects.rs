@@ -311,15 +311,8 @@ pub(super) mod tests {
             ids.chiefdom,
         ));
         let center = PlotId::new(55);
-        let city = lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            actor,
-            UnitId::NONE,
-            center,
-            "Minor".into(),
-        );
+        let city =
+            lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, "Minor".into());
         let [a, b, c, d, e, f] = w.state().board().geometry().neighbors_raw(center);
         for x in [a, b] {
             w.set_resource(x, ids.wheat);
@@ -335,7 +328,7 @@ pub(super) mod tests {
         w.edit_city(city, |c| c.worked_plots.clear());
         setup(&mut w, actor, city);
         let rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w);
+        visibility::refresh_all(&mut w);
         let v = PlayerView::new(r, ids, &state, &rt, actor).unwrap();
         let c = v.own_city(city).unwrap();
         let mut prior = c6_core::BitMask128::default();
@@ -567,12 +560,7 @@ pub(super) mod tests {
             with_city(
                 |w, actor, city| {
                     if retained {
-                        c6_sim::economy::complete_item(
-                            rules,
-                            w,
-                            city,
-                            ProductionItem::Unit(ids.warrior),
-                        );
+                        c6_sim::economy::complete_item(w, city, ProductionItem::Unit(ids.warrior));
                     }
                     w.player_mut(actor).unwrap().insert_tech(ids.gunpowder);
                 },

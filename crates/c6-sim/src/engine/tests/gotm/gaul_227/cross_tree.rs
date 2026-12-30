@@ -92,7 +92,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
         record(139, Gossip::Civic(enlightenment)) + 1,
         record(139, Gossip::Technology(theory))
     );
-    progression::grant_civic(r, &mut w, A, enlightenment);
+    progression::grant_civic(&mut w, A, enlightenment);
     assert_eq!(
         reports(&mut w),
         [
@@ -116,7 +116,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     w.set_turn(204);
     w.player_mut(A).unwrap().set_era(Era::Information);
     record(204, Gossip::Civic(global));
-    progression::grant_civic(r, &mut w, A, global);
+    progression::grant_civic(&mut w, A, global);
     assert_eq!(
         reports(&mut w),
         [
@@ -133,7 +133,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     );
     w.set_turn(207);
     record(207, Gossip::Technology(robotics));
-    progression::grant_technology(r, &mut w, A, robotics);
+    progression::grant_technology(&mut w, A, robotics);
     assert_eq!(
         reports(&mut w),
         [
@@ -150,7 +150,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     );
     w.set_turn(208);
     record(208, Gossip::Civic(synthetic));
-    progression::grant_civic(r, &mut w, A, synthetic);
+    progression::grant_civic(&mut w, A, synthetic);
     assert_eq!(
         reports(&mut w),
         [GameEvent::CivicCompleted {
@@ -179,8 +179,8 @@ fn gotm_227_cross_tree_research_before_the_launches() {
             record(turn, Gossip::Technology(t)) + 1,
             record(turn, Gossip::Civic(c))
         );
-        progression::grant_technology(r, &mut w, A, t);
-        progression::grant_civic(r, &mut w, A, c);
+        progression::grant_technology(&mut w, A, t);
+        progression::grant_civic(&mut w, A, c);
         assert_eq!(
             reports(&mut w),
             [
@@ -220,7 +220,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     // Three untouched boosts at ahead-of-world prices reproduce the
     // residual balances. This does not date their sources.
     let telecom = tech("telecommunications");
-    assert!(progression::boost_tech(r, &mut w, A, telecom));
+    assert!(progression::boost_tech(&mut w, A, telecom));
     assert_eq!(
         pair["tech_progress_q8"]["TECH_TELECOMMUNICATIONS"],
         w.state()
@@ -232,7 +232,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     );
     for key in ["class_struggle", "corporate_libertarianism"] {
         let c = civic(key);
-        assert!(progression::boost_civic(r, &mut w, A, c));
+        assert!(progression::boost_civic(&mut w, A, c));
         assert_eq!(
             pair["civic_progress_q8"][format!("CIVIC_{}", key.to_uppercase())],
             w.state()
@@ -273,7 +273,7 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
     p.set_civic_progress_precise(synthetic.index(), (3000 * 120 - 100) * CENT);
     p.set_civic_progress_precise(global.index(), (2880 * 120 - 100) * CENT);
     p.set_culture_overflow_precise(3 * TICK);
-    assert!(progression::boost_civic(r, &mut w, player, global));
+    assert!(progression::boost_civic(&mut w, player, global));
     let p = w.state().players().get(player).unwrap();
     assert_eq!(p.government_review, GovernmentReview::None);
     assert!(p.policy_unlocked_this_turn);

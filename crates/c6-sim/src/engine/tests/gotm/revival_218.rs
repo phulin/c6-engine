@@ -79,7 +79,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     w.player_mut(a).unwrap().set_leader(Some(Leader::Gitarja));
     w.set_active_player(a);
     let found = |w: &mut crate::WorldMut<'_>, p, x| {
-        lifecycle::apply_found_city(r, ids, w, p, UnitId::NONE, PlotId::new(x), String::new())
+        lifecycle::apply_found_city(ids, w, p, UnitId::NONE, PlotId::new(x), String::new())
     };
     // Additional seats control the position in the roster. The reversed
     // seating and the still-living founder are independent controls.
@@ -95,17 +95,17 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     let city = found(&mut w, b, 1882);
     w.edit_city(city, |c| c.population = 2);
     if !alive {
-        ownership::transfer(r, &mut w, original, a, 50);
+        ownership::transfer(&mut w, original, a, 50);
     }
-    ownership::transfer(r, &mut w, city, a, 50);
+    ownership::transfer(&mut w, city, a, 50);
     if !alive {
         w.mark_defeated(b);
     }
     w.set_turn(135);
     w.set_met(a, b);
-    ownership::resolve(r, &mut w, city, CaptureDisposition::Liberate);
+    ownership::resolve(&mut w, city, CaptureDisposition::Liberate);
     let gift = found(&mut w, a, 2332);
-    ownership::transfer(r, &mut w, gift, b, 100);
+    ownership::transfer(&mut w, gift, b, 100);
     let bytes = serde_json::to_vec(&state).unwrap();
     let mut sim = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
         .with_runtime_verification(true);

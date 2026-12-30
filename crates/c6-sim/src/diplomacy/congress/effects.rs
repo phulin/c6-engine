@@ -2,11 +2,11 @@
 use crate::WorldMut;
 use crate::progression::government::Layout;
 use crate::state::congress::{Resolution, Target};
-use c6_rules::CompiledRules;
 
 // Removing the old wildcard and adding a new one are separate BuildSlots
 // calls, even if exactly the same government wins both sessions.
-fn layouts(r: &CompiledRules, w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
+fn layouts(w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
+    let r = w.rules();
     let Target::Government(gov) = target else {
         return Vec::new();
     };
@@ -18,14 +18,14 @@ fn layouts(r: &CompiledRules, w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
         .collect()
 }
 
-pub(super) fn expire(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Resolution> {
+pub(super) fn expire(w: &mut WorldMut<'_>) -> Vec<Resolution> {
     let old = w
         .state()
         .congress()
         .resolutions
         .iter()
         .find(|x| matches!(x.target, Target::Government(_)))
-        .map(|x| layouts(r, w, x.target))
+        .map(|x| layouts(w, x.target))
         .unwrap_or_default();
     let mut previous = Vec::new();
     w.edit_congress(|c| previous = std::mem::take(&mut c.resolutions));
@@ -38,13 +38,13 @@ pub(super) fn expire(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Resolution>
         }
     }
     for layout in old {
-        layout.rebuild(r, w);
+        layout.rebuild(w);
     }
     previous
 }
 
-pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, winner: Resolution) {
-    let old = layouts(r, w, winner.target);
+pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
+    let old = layouts(w, winner.target);
     match winner.target {
         Target::Player(id) => {
             w.player_mut(id)
@@ -86,9 +86,9 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, winner: Resolution)
     if let Target::PowerPlant(plant) = winner.target
         && winner.support
     {
-        crate::economy::congress::ban_plant(r, w, plant);
+        crate::economy::congress::ban_plant(w, plant);
     }
     for layout in old {
-        layout.rebuild(r, w);
+        layout.rebuild(w);
     }
 }

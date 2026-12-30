@@ -25,7 +25,6 @@ pub(super) fn setup(
                 .unwrap()
                 .kind;
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -34,7 +33,7 @@ pub(super) fn setup(
                 },
             );
         }
-        great_people::initialize(r, w);
+        great_people::initialize(w);
         w.edit_great_people(|gp| gp.current[class as usize].as_mut().unwrap().person = person);
         let cost = w.state().great_people().offer(class).unwrap().cost;
         w.change_person_points(A, class, cost * 100);
@@ -623,8 +622,7 @@ fn trade_merchants_change_the_correct_endpoints() {
         if name == "john_rockefeller" {
             let mut state = sim.snapshot();
             economy::collect_strategic_resources(
-                r,
-                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+                &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
                 A,
             );
             assert_eq!(
@@ -733,7 +731,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
 
 #[test]
 fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, cities) = scenario(&[PlayerKind::Major; 2], |w| {
         let cities = [1, 5, 9, 13, 17, 21].map(|x| found(w, A, x));
         for (i, &city) in cities.iter().enumerate() {
@@ -741,8 +739,8 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
         }
         let mut p = w.player_mut(A).unwrap();
         *p.free_luxuries_mut() = vec![(ids.jeans, 2), (ids.perfume, 2)];
-        economy::reconcile_luxury_amenities(r, w);
-        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(w);
+        economy::reconcile_luxury_amenities(w);
         cities
     });
     assert_eq!(

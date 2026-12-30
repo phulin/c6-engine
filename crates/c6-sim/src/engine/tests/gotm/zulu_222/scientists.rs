@@ -20,7 +20,6 @@ fn gotm_222_scientists_after_transfer() {
         let plot = num(&c["plot"]);
         let owner = PlayerId::new(num(&rows[plot.to_string()]["original"]));
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -41,7 +40,7 @@ fn gotm_222_scientists_after_transfer() {
     ] {
         for &(city, row) in &cities {
             if row["founded"].is_null() && (lo..=hi).contains(&num(&row["appeared"])) {
-                crate::lifecycle::ownership::transfer(r, &mut w, city, a, 100);
+                crate::lifecycle::ownership::transfer(&mut w, city, a, 100);
             }
         }
         if let Some(k) = bonus {
@@ -77,7 +76,6 @@ fn gotm_222_scientists_after_transfer() {
     let plot = PlotId::new(2033);
     w.transfer_territory(city, plot);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -86,14 +84,14 @@ fn gotm_222_scientists_after_transfer() {
         },
     );
     for k in [i.library, i.university] {
-        economy::create_building(r, &mut w, city, k);
+        economy::create_building(&mut w, city, k);
     }
     let cards = ratings["policies"]["slots"].as_array().unwrap();
     for key in ["five_year_plan", "rationalism", "military_research"] {
         assert!(cards.iter().any(|card| card["key"] == key));
         let k = r.policies.iter().find(|d| d.key == key).unwrap().kind;
         w.player_mut(a).unwrap().active_policies_mut().push(k);
-        economy::building_policies::attach(r, &mut w, a, k);
+        economy::building_policies::attach(&mut w, a, k);
     }
     assert_eq!(
         economy::district_adjacency_yields(r, w.state(), i.campus, plot).science,
@@ -104,7 +102,7 @@ fn gotm_222_scientists_after_transfer() {
     for t in ["210", "211"] {
         let mut jobs = vec![];
         if t == "211" {
-            economy::create_building(r, &mut w, city, i.research_lab);
+            economy::create_building(&mut w, city, i.research_lab);
             assert_eq!(
                 ratings["production"]["power"]["2180"]["loads"],
                 serde_json::json!([])
@@ -157,7 +155,6 @@ fn gotm_222_building_changes_after_slot_restoration() {
         let plot = num(&c["plot"]);
         let owner = PlayerId::new(num(&rows[plot.to_string()]["original"]));
         let city = lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -173,7 +170,7 @@ fn gotm_222_building_changes_after_slot_restoration() {
         let mut p = w.player_mut(a).unwrap();
         p.insert_civic(d.prereq_civic.unwrap());
         p.active_policies_mut().push(d.kind);
-        economy::building_policies::attach(r, w, a, d.kind);
+        economy::building_policies::attach(w, a, d.kind);
     };
     // Supply effect states at the transfer boundaries. Recorded policy
     // occurrences cover only part of the active deck.
@@ -192,7 +189,6 @@ fn gotm_222_building_changes_after_slot_restoration() {
                 let plot = PlotId::new(2237);
                 w.transfer_territory(city, plot);
                 economy::complete_item(
-                    r,
                     &mut w,
                     city,
                     ProductionItem::District {
@@ -204,7 +200,7 @@ fn gotm_222_building_changes_after_slot_restoration() {
                     economy::district_adjacency_yields(r, w.state(), i.campus, plot).science >= 400
                 );
                 for k in [i.library, i.university] {
-                    economy::create_building(r, &mut w, city, k);
+                    economy::create_building(&mut w, city, k);
                 }
                 attach(&mut w, "rationalism");
             }
@@ -247,9 +243,9 @@ fn gotm_222_building_changes_after_slot_restoration() {
             let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
             let layout = Layout::before(r, w.state(), owner);
             w.complete_wonder(kind, city, PlotId::new(*site));
-            layout.rebuild(r, &mut w);
+            layout.rebuild(&mut w);
         }
-        lifecycle::ownership::transfer(r, &mut w, city, a, 100);
+        lifecycle::ownership::transfer(&mut w, city, a, 100);
     }
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);

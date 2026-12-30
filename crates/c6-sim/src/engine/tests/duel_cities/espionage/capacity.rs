@@ -32,7 +32,7 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
         .unwrap();
     for item in [plaza, Building(building("gov_tall")), Building(agency)] {
         economy::can_produce(r, w.state(), city, item).unwrap();
-        economy::complete_item(r, w, city, item);
+        economy::complete_item(w, city, item);
     }
     assert_eq!(slots(w.state(), ROME), (1, 1));
     assert_eq!(agent(w.state(), ROME, 0).station.unwrap().city, city);
@@ -41,7 +41,7 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
         economy::gold_purchase_cost_hundredths(r, w.state(), city, Building(agency)),
         None
     );
-    visibility::refresh_all(r, w);
+    visibility::refresh_all(w);
     agency
 }
 
@@ -107,7 +107,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
         c.queue[0].progress = 29999;
     });
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, home),
+        economy::settle_city_activation(&mut w, home),
         Some(Unit(ids.spy))
     );
     let replaced = loaded(w.state());
@@ -159,7 +159,7 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
     w.pillage_building(other, agency);
     assert_eq!(slots(w.state(), ROME), (1, 1));
     w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    assert_eq!(economy::settle_city_activation(r, &mut w, home), None);
+    assert_eq!(economy::settle_city_activation(&mut w, home), None);
     assert!(
         w.state()
             .cities()
@@ -168,10 +168,10 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
             .active_order()
             .is_none()
     );
-    economy::complete_item(r, &mut w, other, RepairBuilding(agency));
+    economy::complete_item(&mut w, other, RepairBuilding(agency));
     assert_eq!(slots(w.state(), ROME), (1, 2));
     economy::can_produce(r, w.state(), home, Unit(ids.spy)).unwrap();
-    lifecycle::ownership::transfer(r, &mut w, other, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, other, CHINA, 100);
     let sim = loaded(w.state());
     assert!(
         !sim.state()
@@ -215,7 +215,7 @@ fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment
     let mut w = state.world_mut(&mut context);
     w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, other),
+        economy::settle_city_activation(&mut w, other),
         Some(Unit(ids.warrior))
     );
     assert!(

@@ -22,7 +22,8 @@ fn acquired_kind(rules: &CompiledRules, p: &Player, kind: DistrictKind) -> Optio
     Some(leader.map_or(kind, |l| l.district(kind)))
 }
 
-fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+fn districts(w: &mut WorldMut<'_>, city: CityId) {
+    let rules = w.rules();
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -37,7 +38,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             // Transfer creates a new center through Placement::Set.
             // Only its defense damage is copied, unlike the other sites.
             w.forget_district_grants(id);
-            crate::economy::routes::automatic(rules, w, owner, d.plot);
+            crate::economy::routes::automatic(w, owner, d.plot);
             w.edit_district(id, |d| {
                 d.pillaged = false;
                 d.construction_cost = 0;
@@ -54,7 +55,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .and_then(|p| acquired_kind(rules, p, d.kind))
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
-            crate::progression::archaeology::district_completed(rules, w, owner, d.plot);
+            crate::progression::archaeology::district_completed(w, owner, d.plot);
             // GameSummary counts SetComplete even when original construction
             // is false. Transfer restores pillage after this signal.
             if rules.district(kind).specialty {
@@ -98,15 +99,16 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         }
     }
     w.discard_transferred_districts(city, &discarded);
-    crate::economy::building_policies::transfer(rules, w, city);
-    transferred_requirements(rules, w, city);
+    crate::economy::building_policies::transfer(w, city);
+    transferred_requirements(w, city);
 }
 
 // Each restored district fires construction before receiving its old damage.
 // SetPillaged suppresses the pillage signal during transfer. Only the final
 // construction can therefore leave a stale requirement. City religion is restored
 // later. Only already attached player effects see that construction.
-fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+fn transferred_requirements(w: &mut WorldMut<'_>, city: CityId) {
+    let rules = w.rules();
     use c6_rules::{ModifierSource, Predicate};
     let s = w.state();
     let c = s.cities().get(city).unwrap();
@@ -164,12 +166,8 @@ fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: C
     }
 }
 
-fn building(
-    rules: &CompiledRules,
-    w: &WorldMut<'_>,
-    city: CityId,
-    kind: BuildingKind,
-) -> Option<BuildingKind> {
+fn building(w: &WorldMut<'_>, city: CityId, kind: BuildingKind) -> Option<BuildingKind> {
+    let rules = w.rules();
     let state = w.state();
     let c = state.cities().get(city)?;
     let p = state.players().get(c.owner)?;
@@ -180,13 +178,8 @@ fn building(
         .then_some(replacement)
 }
 
-fn relocate(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    from: CityId,
-    building: BuildingKind,
-    targets: &[CityId],
-) {
+fn relocate(w: &mut WorldMut<'_>, from: CityId, building: BuildingKind, targets: &[CityId]) {
+    let rules = w.rules();
     let Some(c) = w.state().cities().get(from) else {
         return;
     };
@@ -214,14 +207,14 @@ fn relocate(
         }) {
             work.slot = slot;
             w.edit_works(slot.city, |works| works.push(work));
-            crate::progression::works::inspire_if_themed(rules, w, slot);
+            crate::progression::works::inspire_if_themed(w, slot);
         }
     }
 }
 
 /// Manager::MoveCapital preserves both cities, moving only the Palace
 /// collection and the player's capital designations.
-pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
+pub(crate) fn move_capital(w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
     let Some(p) = w.state().players().get(owner) else {
         return;
     };
@@ -232,18 +225,24 @@ pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
     {
         return;
     }
-    let Some(palace) = r.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
+    let Some(palace) = w
+        .rules()
+        .buildings
+        .iter()
+        .find(|b| b.palace)
+        .map(|b| b.kind)
+    else {
         return;
     };
     // MoveCapital destroys the old Palace but only relocates its site.
-    crate::diplomacy::agendas::structure(r, w, from);
+    crate::diplomacy::agendas::structure(w, from);
     w.remove_city_building(from, palace);
     w.add_city_building(to, palace);
     w.edit_city(to, |c| {
         c.building_plots.push((palace, c.plot));
         c.venues.push(crate::state::works::Venue::Building(palace));
     });
-    relocate(r, w, from, palace, &[to]);
+    relocate(w, from, palace, &[to]);
 
     // The native governor lookup uses the former capital, not the destination.
     let foreign: Vec<_> = w
@@ -265,14 +264,19 @@ pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
 }
 
 fn palaces(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     old: PlayerId,
     recipient: PlayerId,
     lost_capital: bool,
 ) {
-    let Some(palace) = rules.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
+    let Some(palace) = w
+        .rules()
+        .buildings
+        .iter()
+        .find(|b| b.palace)
+        .map(|b| b.kind)
+    else {
         return;
     };
     w.clear_building_location(city, palace);
@@ -288,22 +292,17 @@ fn palaces(
                 .get(capital)
                 .is_some_and(|c| !c.has_building(palace))
         {
-            crate::economy::create_building(rules, w, capital, palace);
+            crate::economy::create_building(w, capital, palace);
         }
         if pid == old && lost_capital {
-            relocate(rules, w, city, palace, &[capital]);
+            relocate(w, city, palace, &[capital]);
         }
     }
 }
 
-pub(super) fn transfer(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    old: PlayerId,
-    lost_capital: bool,
-) {
-    districts(rules, w, city);
+pub(super) fn transfer(w: &mut WorldMut<'_>, city: CityId, old: PlayerId, lost_capital: bool) {
+    let rules = w.rules();
+    districts(w, city);
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -321,7 +320,7 @@ pub(super) fn transfer(
         // Both map effects attach on construction before transfer replays
         // pillage. Neither rolls back the changes on removal.
         if rules.wonder(kind).bridge {
-            crate::economy::wonders::bridge_approaches(rules, w, plot);
+            crate::economy::wonders::bridge_approaches(w, plot);
         }
     }
     let c = w.state().cities().get(city).unwrap();
@@ -331,9 +330,9 @@ pub(super) fn transfer(
             .wonder(p)
             .is_some_and(|k| rules.wonder(k).canal)
     }) {
-        crate::economy::wonder_construction::complete_connections(rules, w, city, plot);
+        crate::economy::wonder_construction::complete_connections(w, city, plot);
     }
-    palaces(rules, w, city, old, owner, lost_capital);
+    palaces(w, city, old, owner, lost_capital);
     for i in buildings.iter_ones() {
         let def = &rules.buildings[i];
         if def.palace {
@@ -355,7 +354,7 @@ pub(super) fn transfer(
             w.clear_building_location(city, kind);
             continue;
         }
-        let replacement = building(rules, w, city, kind);
+        let replacement = building(w, city, kind);
         if replacement == Some(kind) {
             if def.blocks_coastal_flooding {
                 // Transfer calls OnConstructionComplete even for a damaged
@@ -409,8 +408,8 @@ pub(super) fn transfer(
                 .get(owner)
                 .map(|p| p.cities_in_slot_order().collect::<Vec<_>>())
                 .unwrap_or_default();
-            relocate(rules, w, city, kind, &targets);
+            relocate(w, city, kind, &targets);
         }
     }
-    crate::progression::boosts::restored(rules, w, city);
+    crate::progression::boosts::restored(w, city);
 }

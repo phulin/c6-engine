@@ -31,10 +31,10 @@ fn jenne(with_grants: bool) {
     // Keep the fourth founding and its Honey. Supply a Builder directly
     // since this local control does not reconstruct Niani's building orders.
     let site = PlotId::new(num(&pair["cities"][3]["plot"]));
-    let settler = crate::world::spawn_unit(r, &mut w, ACTOR, i.settler, site, None);
-    crate::lifecycle::apply_found_city(r, i, &mut w, ACTOR, settler, site, String::new());
-    economy::reconcile_luxury_amenities(r, &mut w);
-    crate::world::spawn_unit(r, &mut w, ACTOR, i.builder, site, None);
+    let settler = crate::world::spawn_unit(&mut w, ACTOR, i.settler, site, None);
+    crate::lifecycle::apply_found_city(i, &mut w, ACTOR, settler, site, String::new());
+    economy::reconcile_luxury_amenities(&mut w);
+    crate::world::spawn_unit(&mut w, ACTOR, i.builder, site, None);
     honey(&pair, &mut w, site);
     w.player_mut(ACTOR)
         .unwrap()
@@ -109,7 +109,7 @@ fn jenne(with_grants: bool) {
             // the other two into overflow before Campus amenities apply.
             w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 300);
         }
-        economy::settle_city_activation(r, &mut w, city);
+        economy::settle_city_activation(&mut w, city);
         match turn {
             68 if !with_grants => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
             68 => {
@@ -118,7 +118,6 @@ fn jenne(with_grants: bool) {
                 economy::can_produce(r, w.state(), city, grants).unwrap();
                 let cost = economy::city_production_cost_hundredths(r, w.state(), c, grants);
                 economy::queue::place_order(
-                    r,
                     &mut w,
                     city,
                     crate::state::ProductionOrder {
@@ -156,17 +155,17 @@ fn jenne(with_grants: bool) {
                         economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
                         Some(price)
                     );
-                    economy::purchase(r, &mut w, city, item);
+                    economy::purchase(&mut w, city, item);
                 }
             }
             71 => {
-                economy::citizens::lock(r, &mut w, city, PlotId::new(3050), 0);
+                economy::citizens::lock(&mut w, city, PlotId::new(3050), 0);
                 lock(&mut w, city, 3135);
             }
             72 => {
                 assert_eq!(pair["end"]["plots"][2882]["oc"], entry["id"]);
-                crate::climate::coast::claim(r, &mut w, city, PlotId::new(2882));
-                economy::citizens::lock(r, &mut w, city, PlotId::new(3049), 0);
+                crate::climate::coast::claim(&mut w, city, PlotId::new(2882));
+                economy::citizens::lock(&mut w, city, PlotId::new(3049), 0);
                 lock(&mut w, city, 2882);
             }
             _ => {}

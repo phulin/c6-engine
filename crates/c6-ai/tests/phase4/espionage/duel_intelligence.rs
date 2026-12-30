@@ -30,7 +30,7 @@ fn setup() -> GameState {
             .find_map(|(id, u)| (u.owner == owner && u.kind == ids.settler).then_some(id))
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
-        let city = lifecycle::apply_found_city(r, ids, &mut w, owner, unit, site, String::new());
+        let city = lifecycle::apply_found_city(ids, &mut w, owner, unit, site, String::new());
         for actor in [A, B] {
             if actor != owner {
                 w.set_met(actor, owner);
@@ -61,9 +61,9 @@ fn setup() -> GameState {
         p.set_current_tech(Some(ids.rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(100000);
-        economy::complete_item(r, &mut w, city, ProductionItem::Unit(ids.spy));
+        economy::complete_item(&mut w, city, ProductionItem::Unit(ids.spy));
     }
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     state
 }
 
@@ -271,12 +271,7 @@ fn district(w: &mut WorldMut<'_>, kind: c6_core::DistrictKind) -> PlotId {
             b.is_passable_land(p) && b.district(p).is_none() && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
     plot
 }
 

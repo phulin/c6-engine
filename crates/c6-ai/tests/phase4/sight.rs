@@ -113,7 +113,7 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
     let mut w = state.world_mut(&mut context);
 
     w.remove_unit(ship);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -189,7 +189,7 @@ fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
     let mut rt = SimRuntime::rebuild(&state);
     let mut w = state.world_mut(&mut rt);
     w.add_envoys(B, C, 3);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let p = state.players().get(A).unwrap();
     assert!(!p.visible.contains(plot(8).index()));
     assert!(p.discovered.contains(plot(8).index()));

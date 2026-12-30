@@ -103,15 +103,8 @@ mod tests {
             ))
         });
         w.set_active_player(barb);
-        let city = lifecycle::apply_found_city(
-            r,
-            ids,
-            &mut w,
-            enemy,
-            UnitId::NONE,
-            plot(18),
-            "Base".into(),
-        );
+        let city =
+            lifecycle::apply_found_city(ids, &mut w, enemy, UnitId::NONE, plot(18), "Base".into());
         w.set_war(enemy, barb, true);
         spawn(&mut w, enemy, ids.warrior, 8);
         let guard = spawn(&mut w, barb, ids.warrior, 9);
@@ -146,7 +139,7 @@ mod tests {
     fn restore(mut state: GameState) -> Simulator {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        visibility::refresh_all(stock_rules().0, &mut w);
+        visibility::refresh_all(&mut w);
         Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         )

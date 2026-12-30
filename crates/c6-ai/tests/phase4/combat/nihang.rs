@@ -215,7 +215,7 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
         35
     );
     spawn(&mut w, C, ids.warrior, 6);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     assert_eq!(
         forecast(&Simulator::from_snapshot(w.state().clone()), id),
         42

@@ -56,7 +56,7 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
             .unwrap();
         let mut trader = *w.state().units().get(settler).unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        let city = lifecycle::apply_found_city(r, ids, &mut w, actor, settler, plot, String::new());
+        let city = lifecycle::apply_found_city(ids, &mut w, actor, settler, plot, String::new());
         w.player_mut(actor).unwrap().set_trade_capacity(1);
         trader.kind = ids.trader;
         trader.plot = plot;

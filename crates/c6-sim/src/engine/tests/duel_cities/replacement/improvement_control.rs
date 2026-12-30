@@ -70,7 +70,7 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
     war(&mut w);
     for (p, k) in [(d, i.fort), (a, i.airstrip), (c, i.airstrip), (b, i.fort)] {
         install(&mut w, p, k, CHINA);
-        spawn_unit(r, &mut w, ROME, i.warrior, p, None);
+        spawn_unit(&mut w, ROME, i.warrior, p, None);
         w.damage_improvement(p);
     }
     let mut sim = ready(s);
@@ -103,7 +103,7 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
 
 #[test]
 fn an_intervening_city_improvement_counts_but_a_foreign_one_does_not() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let [a, b, c, other] = sites(&s);
     let city = s.cities().get(capital(&s, CHINA)).unwrap();
@@ -127,7 +127,7 @@ fn an_intervening_city_improvement_counts_but_a_foreign_one_does_not() {
     let tunnel = sites::<5>(w.state())[4];
     install(&mut w, tunnel, i.mountain_tunnel, CHINA);
     for p in [a, b, c] {
-        spawn_unit(r, &mut w, ROME, i.warrior, p, None);
+        spawn_unit(&mut w, ROME, i.warrior, p, None);
     }
     let mut sim = ready(s);
     replay(&mut sim, Command::ForceEndTurn);
@@ -141,7 +141,7 @@ fn an_intervening_city_improvement_counts_but_a_foreign_one_does_not() {
 
 #[test]
 fn an_overrun_aircraft_can_reach_a_second_overrun_strip_before_capture() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let [first] = sites(&s);
     let b = s.board();
@@ -161,9 +161,9 @@ fn an_overrun_aircraft_can_reach_a_second_overrun_strip_before_capture() {
     war(&mut w);
     for p in [first, second] {
         install(&mut w, p, i.airstrip, CHINA);
-        spawn_unit(r, &mut w, ROME, i.warrior, p, None);
+        spawn_unit(&mut w, ROME, i.warrior, p, None);
     }
-    let plane = spawn_unit(r, &mut w, CHINA, i.fighter, first, None);
+    let plane = spawn_unit(&mut w, CHINA, i.fighter, first, None);
     w.base_aircraft(plane, Base::Airstrip(first));
     let mut sim = ready(s);
     replay(&mut sim, Command::ForceEndTurn);
@@ -236,13 +236,13 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
         (t, i.mountain_tunnel),
     ] {
         install(&mut w, p, k, CHINA);
-        disasters::damage_structures(r, &mut w, p);
+        disasters::damage_structures(&mut w, p);
     }
     let board = w.state().board();
     assert!(board.is_improvement_pillaged(a) && board.is_improvement_pillaged(b));
     assert!(!board.is_improvement_pillaged(remote) && !board.is_improvement_pillaged(t));
     assert_eq!(combat::terrain_defense_bonus(r, w.state(), a), 0);
-    let unit = spawn_unit(r, &mut w, CHINA, i.military_engineer, a, None);
+    let unit = spawn_unit(&mut w, CHINA, i.military_engineer, a, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -274,7 +274,7 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
 
 #[test]
 fn submergence_releases_remote_sight_and_preserves_the_other_site() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let [a, b, c] = sites(&s);
     let mut context = crate::SimRuntime::setup();
@@ -290,7 +290,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             },
         );
     }
-    climate::consume(r, &mut w, ROME, i.coal, 768, climate::Usage::Power);
+    climate::consume(&mut w, ROME, i.coal, 768, climate::Usage::Power);
     let mut sim = ready(s);
     for phase in 1..=4 {
         let mut copy = Simulator::from_snapshot(
@@ -299,7 +299,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
         for game in [&mut sim, &mut copy] {
             let mut w = game.world_mut();
             w.set_turn(300 + phase);
-            climate::advance(r, &mut w, &mut Vec::new());
+            climate::advance(&mut w, &mut Vec::new());
 
             game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
@@ -331,8 +331,8 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
     war(&mut w);
     install(&mut w, fort, i.fort, CHINA);
     install(&mut w, other, i.airstrip, CHINA);
-    let unit = spawn_unit(r, &mut w, ROME, i.warrior, fort, None);
-    let builder = spawn_unit(r, &mut w, ROME, i.military_engineer, fort, None);
+    let unit = spawn_unit(&mut w, ROME, i.warrior, fort, None);
+    let builder = spawn_unit(&mut w, ROME, i.military_engineer, fort, None);
     let mut sim = ready(s);
     let work = |action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     replay(&mut sim, Command::Combat(CombatOrder::Pillage { unit }));
@@ -372,7 +372,7 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
 
 #[test]
 fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let c = s.cities().get(city).unwrap();
@@ -401,7 +401,7 @@ fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
     }
     // Child creation order is deliberately the reverse of site order.
     let [second, first] = [outside, inside].map(|p| {
-        let plane = spawn_unit(r, &mut w, CHINA, i.fighter, p, None);
+        let plane = spawn_unit(&mut w, CHINA, i.fighter, p, None);
         w.base_aircraft(plane, Base::Airstrip(p));
         plane
     });
@@ -414,7 +414,7 @@ fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
 
 #[test]
 fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city, ring) = settlement();
     let home = capital(&s, CHINA);
     let center = s.cities().get(city).unwrap().plot;
@@ -422,9 +422,9 @@ fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
     let mut w = s.world_mut(&mut context);
     war(&mut w);
     install(&mut w, ring[0], i.airstrip, CHINA);
-    let bomber = spawn_unit(r, &mut w, CHINA, i.bomber, ring[0], None);
+    let bomber = spawn_unit(&mut w, CHINA, i.bomber, ring[0], None);
     w.base_aircraft(bomber, Base::Airstrip(ring[0]));
-    let patrol = spawn_unit(r, &mut w, CHINA, i.fighter, center, None);
+    let patrol = spawn_unit(&mut w, CHINA, i.fighter, center, None);
     w.base_aircraft(patrol, Base::Center(city));
     w.patrol(patrol, Some(ring[2]));
     let mut sim = assault(s, city, ring[5], ROME);
@@ -438,7 +438,7 @@ fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
 
 #[test]
 fn razing_can_relay_a_fighter_via_an_intact_city_strip_to_a_remote_strip() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city, ring) = settlement();
     let center = s.cities().get(city).unwrap().plot;
     let home = capital(&s, ROME);
@@ -471,9 +471,9 @@ fn razing_can_relay_a_fighter_via_an_intact_city_strip_to_a_remote_strip() {
     let mut w = s.world_mut(&mut context);
     install(&mut w, remote, i.airstrip, ROME);
     let capital_plot = w.state().cities().get(home).unwrap().plot;
-    let guard = spawn_unit(r, &mut w, ROME, i.bomber, capital_plot, None);
+    let guard = spawn_unit(&mut w, ROME, i.bomber, capital_plot, None);
     w.base_aircraft(guard, Base::Center(home));
-    let fighter = spawn_unit(r, &mut w, ROME, i.fighter, center, None);
+    let fighter = spawn_unit(&mut w, ROME, i.fighter, center, None);
     w.base_aircraft(fighter, Base::Center(city));
     let mut sim = ready(s);
     replay(&mut sim, decide(city, CaptureDisposition::Raze));

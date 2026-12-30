@@ -13,12 +13,8 @@ pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'stat
     Ok(())
 }
 
-pub(crate) fn complete(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    mission: SpaceProject,
-) {
+pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpaceProject) {
+    let rules = world.rules();
     let state = world.state();
     let owner = state.cities().get(city).unwrap().owner;
     let player = state.players().get(owner).unwrap();
@@ -48,14 +44,14 @@ pub(crate) fn complete(
             });
             return;
         }
-        SpaceProject::EarthSatellite => visibility::survey_world(rules, world, owner),
+        SpaceProject::EarthSatellite => visibility::survey_world(world, owner),
         SpaceProject::MoonLanding => {
             // GrantYieldBasedOnCurrentYieldRate converts to whole culture
             // only after multiplying the live fixed-point science rate.
             let science = economy::treasury::science_rate_q8(rules, world.state(), owner);
             let culture = science * 10 / 256;
             if culture > 0 {
-                super::instant_culture_q8(rules, world, owner, culture * 256);
+                super::instant_culture_q8(world, owner, culture * 256);
             }
         }
         SpaceProject::MarsColony | SpaceProject::Expedition => {}
@@ -67,7 +63,7 @@ pub(crate) fn complete(
         .iter()
         .any(|(_, p)| p.space.space_stage >= stage);
     world.player_mut(owner).unwrap().space_mut().space_stage = stage;
-    ages::record_with_rules(rules, world, owner, Moment::SpaceMilestone { world_first });
+    ages::record(world, owner, Moment::SpaceMilestone { world_first });
 }
 
 /// CITY_IS_POWERED is the only ongoing requirement on ground lasers.
@@ -94,12 +90,8 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
 
 /// Player Stats credits the entire rate before city turns. The victory
 /// requirement compares against the threshold without capping points.
-pub(crate) fn advance(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    let rules = world.rules();
     let speed = speed(rules, world.state(), actor);
     if speed == 0 {
         return;

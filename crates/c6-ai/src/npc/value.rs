@@ -358,7 +358,6 @@ mod appeal_tests {
             ));
             let center = PlotId::new(55);
             let city = lifecycle::apply_found_city(
-                r,
                 ids,
                 &mut w,
                 actor,
@@ -378,7 +377,7 @@ mod appeal_tests {
                 }
             }
             let rt = SimRuntime::rebuild(w.state());
-            visibility::refresh_all(r, &mut w);
+            visibility::refresh_all(&mut w);
             let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
             // An undiscounted two-turn horizon minus the turn-zero principal.
             let value = |k| improvement(&v, site, k, 0, 0, 2, 0).unwrap();

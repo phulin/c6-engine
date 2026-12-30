@@ -230,15 +230,15 @@ mod tests {
 
     #[test]
     fn city_scores_use_farthest_nearby_major_and_lowest_human_handicap() {
-        let (r, ids) = stock_rules();
+        let (_, ids) = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let major = PlayerId::new(1);
         for i in [103, 114] {
             let p = PlotId::new(i);
-            let uid = crate::world::spawn_unit(r, &mut w, major, ids.settler, p, None);
-            crate::lifecycle::apply_found_city(r, ids, &mut w, major, uid, p, String::new());
+            let uid = crate::world::spawn_unit(&mut w, major, ids.settler, p, None);
+            crate::lifecycle::apply_found_city(ids, &mut w, major, uid, p, String::new());
         }
         assert_eq!(score(w.state(), PlotId::new(106), 4), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));

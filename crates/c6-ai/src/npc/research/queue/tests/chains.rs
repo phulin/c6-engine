@@ -41,7 +41,7 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     p.set_tech_progress_precise(robotics.index(), (2155 * 120 - 100) * CENT);
     p.set_civic_progress_precise(global.index(), (2880 * 120 - 100) * CENT);
     drop(p);
-    assert!(progression::boost_civic(r, &mut w, me, global));
+    assert!(progression::boost_civic(&mut w, me, global));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let reports = &sim.state().players().get(me).unwrap().research_reports;
     assert_eq!(

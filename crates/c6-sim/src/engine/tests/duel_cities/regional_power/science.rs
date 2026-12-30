@@ -30,7 +30,7 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         p.insert_tech(r.project(k).prereq_tech.unwrap());
     }
     drop(p);
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     for (k, fuel, opening, after, demand, missing) in [
         (i.exoplanet, 2, 0, 1, 5, 0),
         (i.lagrange_laser, 2, 1, 2, 5, 0),
@@ -40,7 +40,7 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         let mut s = seed.clone();
         let mut w = s.world_mut(&mut context);
         if k != i.exoplanet {
-            economy::complete_item(r, &mut w, home, Project(i.exoplanet));
+            economy::complete_item(&mut w, home, Project(i.exoplanet));
         }
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = fuel;
         let item = Project(k);
@@ -65,7 +65,6 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
             if k == i.lagrange_laser { 0 } else { 30 }
         );
         economy::queue::place_order(
-            r,
             &mut w,
             home,
             ProductionOrder {

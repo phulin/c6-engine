@@ -10,9 +10,9 @@ use c6_sim::state::{
 };
 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    economy::complete_item(r, w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(w, home, ProductionItem::Unit(ids.spy));
 }
 
 fn slot(sim: &Simulator, owner: PlayerId, index: u16) -> usize {
@@ -221,7 +221,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
     let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
     w.transfer_city(city, A);
-    assert!(lifecycle::reconcile_defeats(r, &mut w).contains(&B));
+    assert!(lifecycle::reconcile_defeats(&mut w).contains(&B));
     let mut sim = restore(&state);
     assert!(slot(&sim, A, 1) < slot(&sim, A, 0));
     assert_eq!(
@@ -244,7 +244,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
         1
     );
     assert!(w.state().players().get(B).unwrap().espionage.spies[0].is_none());
-    espionage::settle(r, ids, &mut w, A, &mut vec![]);
+    espionage::settle(ids, &mut w, A, &mut vec![]);
     assert_eq!(
         w.state()
             .players()
@@ -346,7 +346,6 @@ fn second_roman_city() -> GameState {
 
 #[test]
 fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
-    let (r, _) = stock_rules();
     let mut state = second_roman_city();
     let mut context = c6_sim::SimRuntime::setup();
     let old = capital(&state, A);
@@ -367,7 +366,7 @@ fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
             w.remove_city(old).unwrap();
         }
         w.set_active_player(B);
-        c6_sim::visibility::refresh_all(r, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let mut branch = restore(&state);
         assert_eq!(view(&branch, B).deal_assets(B, A).unwrap().captives, [0]);
         command(&mut branch, Command::Deal(Accept { from: A }));

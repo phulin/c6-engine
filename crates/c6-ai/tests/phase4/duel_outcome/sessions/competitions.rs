@@ -161,7 +161,6 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
         let mut state = sim.snapshot();
         assert_eq!(
             economy::credit_production(
-                sim.rules(),
                 &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                 city,
                 20000
@@ -217,7 +216,7 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
 }
 
 fn eliminate(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let settler = w
         .state()
         .units()
@@ -225,7 +224,7 @@ fn eliminate(w: &mut WorldMut<'_>, actor: PlayerId) {
         .find_map(|(id, u)| (u.owner == actor && u.kind == ids.settler).then_some(id))
         .unwrap();
     w.remove_unit(settler);
-    assert_eq!(lifecycle::reconcile_defeats(rules, w), [actor]);
+    assert_eq!(lifecycle::reconcile_defeats(w), [actor]);
 }
 
 #[test]
@@ -338,7 +337,6 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         .kind;
     w.player_mut(A).unwrap().set_government(gov);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -367,7 +365,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
             economy::production_turns(r, w.state(), c, item, 1000),
             Some((900 * 256 + 10 * scale - 1) / (10 * scale))
         );
-        economy::credit_production(r, &mut w, city, 25600);
+        economy::credit_production(&mut w, city, 25600);
         assert_eq!(
             w.state().cities().get(city).unwrap().queue[0].progress,
             100 * scale

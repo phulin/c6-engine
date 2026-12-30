@@ -5,13 +5,12 @@ use c6_sim::state::ProductionItem;
 
 #[test]
 fn city_and_encampment_have_independent_origins_and_cooldowns() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, (city, district, near, far)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        economy::complete_item(r, w, city, ProductionItem::Building(ids.ancient_walls));
+        economy::complete_item(w, city, ProductionItem::Building(ids.ancient_walls));
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -52,7 +51,7 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
             .validate(A, &shot)
             .is_err()
     );
-    economy::settle_city_activation(r, &mut world, city);
+    economy::settle_city_activation(&mut world, city);
     assert!(
         Simulator::from_snapshot(world.state().clone())
             .validate(A, &shot)

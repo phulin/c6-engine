@@ -29,14 +29,14 @@ fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind
         assert_eq!((rows[0].visitors, rows[1].visitors), (1, 0));
         (rows[0].plot, rows[0].lifetime, rows[1].lifetime)
     };
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     assert_eq!(leader(w.state()), (second, 2, 2));
     w.set_wonder_pillaged(second, true);
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     assert_eq!(leader(w.state()), (first, 4, 2));
     w.set_wonder_pillaged(second, false);
     w.destroy_wonder(first);
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     // The historical leader wins this small tie even after destruction.
     assert_eq!(leader(checkpoint(w.state()).state()), (first, 4, 4));
 }
@@ -56,7 +56,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
         .find(|b| b.collection == Collection::Dedicated(WorkKind::Art))
         .unwrap()
         .kind;
-    economy::create_building(r, &mut w, city, museum);
+    economy::create_building(&mut w, city, museum);
     let artist = individuals()
         .find(|(p, _)| {
             p.works()
@@ -91,7 +91,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
     assert_eq!(output(w.state()), (base, 2 + 2 + 1));
     w.pillage_building(city, museum);
     assert_eq!(output(w.state()), (base, 5));
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     assert_eq!(
         w.state()
             .players()
@@ -136,7 +136,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         w.set_terrain(p, Terrain::Coast, false);
     }
     let district = |w: &mut WorldMut<'_>, kind, plot| {
-        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(w, city, ProductionItem::District { kind, plot });
     };
     let start = |w: &mut WorldMut<'_>, kind, plot| {
         w.place_wonder_site(WonderSite {
@@ -151,8 +151,8 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     w.edit_district(d, |d| d.pillaged = true);
     start(&mut w, i.pyramids, first);
     district(&mut w, pool.district, port);
-    economy::create_building(r, &mut w, city, wheel.kind);
-    economy::create_building(r, &mut w, city, pool.kind);
+    economy::create_building(&mut w, city, wheel.kind);
+    economy::create_building(&mut w, city, pool.kind);
     let slot = |s: &GameState, owner, plot| {
         s.players()
             .get(owner)
@@ -186,7 +186,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
             .collect::<Vec<_>>()
     };
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 10);
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     assert_eq!(
         history(w.state(), CHINA),
         [
@@ -207,7 +207,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 8);
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
-    lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, city, ROME, 100);
     assert!(w.state().board().wonder_site(abandoned).is_none());
     let center = w.state().cities().get(city).unwrap().plot;
     assert_eq!(
@@ -215,7 +215,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         slot(w.state(), ROME, center) + 2
     );
     assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 6);
-    settle_tourism(r, &mut w, ROME);
+    settle_tourism(&mut w, ROME);
     let sim = checkpoint(w.state());
     assert_eq!(
         history(sim.state(), ROME),

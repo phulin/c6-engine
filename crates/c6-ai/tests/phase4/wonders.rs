@@ -7,7 +7,6 @@ fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
     let rules = stock_rules().0;
     let kind = rules.wonders.iter().find(|d| d.key == key).unwrap().kind;
     economy::complete_item(
-        rules,
         w,
         city,
         ProductionItem::Wonder {
@@ -137,7 +136,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
                 legal
             );
         }
-        economy::complete_item(r, w, city, item);
+        economy::complete_item(w, city, item);
         for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
             assert_eq!(
                 c6_sim::modifiers::sum_yields(
@@ -152,8 +151,8 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
             );
         }
         for stock in [6, 12] {
-            economy::collect_strategic_resources(r, w, A);
-            economy::collect_strategic_resources(r, w, B);
+            economy::collect_strategic_resources(w, A);
+            economy::collect_strategic_resources(w, B);
             assert_eq!(
                 w.state().players().get(A).unwrap().strategic_stock[i.iron.index()],
                 stock
@@ -224,7 +223,6 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
     let old = amenities(&s);
     assert_eq!(
         economy::credit_production(
-            r,
             &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100000
@@ -432,7 +430,6 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
         found(w, B, 16);
         let rel = religion(w, A, home);
         economy::complete_item(
-            r,
             w,
             home,
             ProductionItem::District {
@@ -651,7 +648,6 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
                 .unwrap()
                 .kind;
             economy::complete_item(
-                stock_rules().0,
                 w,
                 city,
                 ProductionItem::Wonder {
@@ -759,12 +755,11 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
 #[test]
 fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
     use c6_rules::GreatPersonClass as G;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 16);
         economy::complete_item(
-            r,
             w,
             home,
             ProductionItem::District {
@@ -777,7 +772,7 @@ fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
         w.claim_plot_for_city(home, plot(6));
         build(w, home, "terracotta_army", 5);
         build(w, home, "sydney_opera_house", 6);
-        c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+        c6_sim::progression::great_people::settle_great_people(i, w, A);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(
             [G::Writer, G::Artist, G::Musician, G::General].map(|g| p.gp_earned[g as usize]),
@@ -813,7 +808,7 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
             .collect::<Vec<_>>();
         assert_eq!(new, [Era::Atomic]);
         w.player_mut(A).unwrap().set_gold(1_000_000);
-        initialize(r, w);
+        initialize(w);
     });
     let boosts = |sim: &Simulator| {
         sim.state()
@@ -904,7 +899,6 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
             .neighbor(plot(3), c6_core::Direction::NorthWest)
             .unwrap();
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {

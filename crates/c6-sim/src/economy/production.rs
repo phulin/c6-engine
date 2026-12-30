@@ -44,23 +44,16 @@ pub(super) fn scaled_value(base: i32, percent: u16, progress: i32) -> i32 {
 }
 
 pub(super) fn award_points(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: c6_core::PlayerId,
     activity: &c6_rules::DistrictActivity,
     settlement: crate::progression::great_people::Settlement,
 ) {
+    let rules = w.rules();
     let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
     for &(class, base) in &activity.points {
         let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
-        crate::progression::great_people::project_points(
-            rules,
-            w,
-            owner,
-            class,
-            points * 100,
-            settlement,
-        );
+        crate::progression::great_people::project_points(w, owner, class, points * 100, settlement);
     }
 }
 
@@ -443,14 +436,10 @@ impl Completion {
 
 /// AddProgress applies item bonuses to the current credit plus any previous
 /// overflow. Only this credit, before item bonuses, can overflow again.
-pub(super) fn invest(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    gain: Credit<'_>,
-) -> Option<Completion> {
+pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit<'_>) -> Option<Completion> {
+    let rules = w.rules();
     use super::successors::{Progress, update_front};
-    let replacement = match update_front(rules, w, id) {
+    let replacement = match update_front(w, id) {
         Progress::Normal => None,
         Progress::Upgrade(target) => Some(target),
         Progress::NoCredit => {
@@ -535,7 +524,7 @@ pub(super) fn invest(
     // current credit still enters that district's progress account.
     let district_plot = zoning_plot(state, item);
     if district_plot.is_some_and(|plot| super::wonder_sites::occupied(rules, state, owner, plot)) {
-        pause_after_credit(rules, w, id, *order, progress + credit);
+        pause_after_credit(w, id, *order, progress + credit);
         return None;
     }
     let funded = match gain {
@@ -568,7 +557,7 @@ pub(super) fn invest(
         let mut source = *city.active_order().unwrap();
         (source.progress, source.fraction) = Precise(-credit).clamped_parts(i32::MIN);
         (target.progress, target.fraction) = Precise(progress + credit).clamped_parts(i32::MIN);
-        super::successors::upgrade(rules, w, id, source, target)
+        super::successors::upgrade(w, id, source, target)
     } else {
         Some(*order)
     };
@@ -578,14 +567,7 @@ pub(super) fn invest(
         progress <= 0
     };
     if charge {
-        super::stockpile::spend(
-            rules,
-            w,
-            owner,
-            id,
-            item,
-            super::stockpile::Funding::FirstCredit,
-        );
+        super::stockpile::spend(w, owner, id, item, super::stockpile::Funding::FirstCredit);
         // Only a first investment starts a MaxPlayerInstances project.
         if let ProductionItem::Project(kind) = item
             && rules.project(kind).once_per_player
@@ -615,7 +597,7 @@ pub(super) fn invest(
     if completed && matches!(item, ProductionItem::Project(_)) {
         // CheckIfProjectFinished clears the project account before
         // JustPopFront, so the major's removal release applies again.
-        super::stockpile::release(rules, w, id, item);
+        super::stockpile::release(w, id, item);
     }
     let cost = if repair && !completed {
         super::defenses::cost(w.state(), w.state().cities().get(id).unwrap())
@@ -670,7 +652,6 @@ pub(super) fn invest(
 }
 
 fn pause_after_credit(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
     mut paused: crate::state::ProductionOrder,
@@ -683,7 +664,7 @@ fn pause_after_credit(
         c.production_overflow = 0;
         c.overflow_fraction = 0;
     });
-    super::queue::activate_front(rules, w, id);
+    super::queue::activate_front(w, id);
 }
 
 fn project_conversion(

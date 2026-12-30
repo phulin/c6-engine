@@ -18,11 +18,11 @@ fn replay(sim: &mut Simulator, order: MovementOrder) {
 
 #[test]
 fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placement() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for linked in [false, true] {
         let (mut sim, p, (guard, worker)) = duel(|w, p| {
             let settler = spawn_at(w, A, i.settler, p.beach);
-            lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+            lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
             spawn_at(w, A, i.warrior, p.beach);
             for plot in [p.inland, p.beach] {
                 w.set_route(plot, c6_core::RouteTier::Railroad);
@@ -68,11 +68,11 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
 
 #[test]
 fn embarkation_prices_the_departure_domain_and_locks_in_the_arrival_domain() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for landing in [false, true] {
         let (mut sim, p, unit) = duel(|w, p| {
             let settler = spawn_at(w, A, i.settler, p.beach);
-            lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+            lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
             let unit = spawn_at(w, A, i.builder, if landing { p.sea } else { p.beach });
             w.edit_unit(unit, |u| u.embarked = landing);
             let guard = if landing {

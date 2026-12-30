@@ -9,9 +9,8 @@ use crate::{
 use c6_core::CityId;
 
 fn site(w: &mut WorldMut<'_>, seat: u32, q: u32) -> CityId {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     lifecycle::apply_found_city(
-        r,
         ids,
         w,
         PlayerId::new(seat),
@@ -119,7 +118,7 @@ fn gotm_228_free_city_identity_ledgers() {
                     .unwrap()
                     .insert_tech(r.urban_defenses.unwrap().0);
             }
-            let free = lifecycle::ownership::rebel(r, &mut w, id, Rebellion::Free).unwrap();
+            let free = lifecycle::ownership::rebel(&mut w, id, Rebellion::Free).unwrap();
             assert!(w.state().players().get(free).unwrap().capital.is_none());
             active.push(id);
         }
@@ -127,7 +126,7 @@ fn gotm_228_free_city_identity_ledgers() {
             // Only source population affects accumulated totals. Hold
             // the destination at its final size to test the closing rate.
             w.edit_city(id, |c| c.population = num(&row["population"]) as u16);
-            loyalty::settle_city_loyalty(r, &mut w, id);
+            loyalty::settle_city_loyalty(&mut w, id);
         }
     }
     assert_eq!(active.len(), 2);
@@ -178,10 +177,10 @@ fn gotm_228_empty_assault_is_still_active() {
     let objective = site(&mut w, attacker, num(&first["plot"]));
     site(&mut w, 1, 3522);
     let home = site(&mut w, attacker, start);
-    let free = lifecycle::ownership::rebel(r, &mut w, home, Rebellion::Free).unwrap();
+    let free = lifecycle::ownership::rebel(&mut w, home, Rebellion::Free).unwrap();
     let other = site(&mut w, 1, num(&saved[1]["plot"]));
     assert_eq!(
-        lifecycle::ownership::rebel(r, &mut w, other, Rebellion::Free),
+        lifecycle::ownership::rebel(&mut w, other, Rebellion::Free),
         Some(free)
     );
     w.record_aggressor(PlotId::new(start), PlayerId::new(attacker));
@@ -226,7 +225,6 @@ fn gotm_228_empty_assault_is_still_active() {
         .unwrap()
         .kind;
     let survivor = crate::world::spawn_unit(
-        r,
         &mut w,
         free,
         cannon,
@@ -236,7 +234,7 @@ fn gotm_228_empty_assault_is_still_active() {
     w.edit_unit(survivor, |u| {
         u.movement = MovementPoints::from_q8(num(&raid["moves"]))
     });
-    lifecycle::free_cities::activate(r, &mut w, free);
+    lifecycle::free_cities::activate(&mut w, free);
     let reloaded: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let city = reloaded.cities().get(home).unwrap();
@@ -283,7 +281,7 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     let city = site(&mut w, 1, num(&row["plot"]));
     let steel = r.urban_defenses.unwrap().0;
     w.player_mut(PlayerId::new(1)).unwrap().insert_tech(steel);
-    let free = lifecycle::ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = lifecycle::ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     // Restore the prerequisite at the queue check. The original date of
     // construction is unknown. The former owner's Steel is not transferred.
@@ -299,7 +297,7 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].item, item);
-    crate::economy::create_building(r, &mut w, city, ids.medieval_walls);
+    crate::economy::create_building(&mut w, city, ids.medieval_walls);
     let c = w.state().cities().get(city).unwrap();
     assert!(c.has_building(ids.medieval_walls));
     assert_eq!((c.outer_max_hp, c.outer_hp), (400, 400));

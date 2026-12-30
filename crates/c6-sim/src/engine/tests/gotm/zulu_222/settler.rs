@@ -29,12 +29,12 @@ pub(super) fn compare(state: &GameState, id: CityId) {
             });
             if purchase {
                 // Isolate the purchase callbacks without assuming a transaction.
-                economy::purchases::purchase_with_payment(r, &mut w, id, item, |w| {
+                economy::purchases::purchase_with_payment(&mut w, id, item, |w| {
                     let c = w.state().cities().get(id).unwrap();
                     assert_eq!((c.population, stored(c)), (5, stored(original)));
                 });
             } else {
-                assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(item));
+                assert_eq!(economy::settle_city_activation(&mut w, id), Some(item));
             }
             let c = w.state().cities().get(id).unwrap();
             assert_eq!(c.population, 4);

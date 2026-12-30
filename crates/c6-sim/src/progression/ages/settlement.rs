@@ -1,12 +1,12 @@
 //! Historic moments triggered by founding, growth and construction.
 //! Transfers, repairs and later changes to adjacency do not trigger them.
-use super::{Moment, record_with_rules as record};
+use super::{Moment, record};
 use crate::WorldMut;
 use crate::state::{MomentKey as Key, PlayerKind};
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId, PlotId};
-use c6_rules::{CompiledRules, DistrictRole, Terrain};
+use c6_rules::{DistrictRole, Terrain};
 
-pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
+pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     let s = w.state();
     let owner = s.players().get(actor).unwrap();
     if owner.kind != PlayerKind::Major {
@@ -73,11 +73,11 @@ pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
     .into_iter()
     .flatten()
     {
-        record(r, w, actor, event);
+        record(w, actor, event);
     }
 }
 
-pub(crate) fn growth(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, old: u16) {
+pub(crate) fn growth(w: &mut WorldMut<'_>, city: CityId, old: u16) {
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -86,11 +86,12 @@ pub(crate) fn growth(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, old:
         .into_iter()
         .find(|&k| old < k && c.population >= k)
     {
-        record(r, w, c.owner, Moment::First(Key::CitySize(size)));
+        record(w, c.owner, Moment::First(Key::CitySize(size)));
     }
 }
 
-pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
+pub(crate) fn building(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
+    let r = w.rules();
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;
@@ -108,20 +109,15 @@ pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, ki
             .filter_map(|&id| s.districts().get(id))
             .any(|d| d.completed && r.district(d.kind).replaces.unwrap_or(d.kind) == base.district);
     if unique {
-        record(r, w, owner, Moment::First(Key::UniqueBuilding(kind)));
+        record(w, owner, Moment::First(Key::UniqueBuilding(kind)));
     }
     if full {
-        record(r, w, owner, Moment::First(Key::FullDistrict(base.district)));
+        record(w, owner, Moment::First(Key::FullDistrict(base.district)));
     }
 }
 
-pub(crate) fn district(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: DistrictKind,
-    plot: PlotId,
-) {
+pub(crate) fn district(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind, plot: PlotId) {
+    let r = w.rules();
     use DistrictRole::*;
     let d = r.district(kind);
     let s = w.state();
@@ -160,10 +156,11 @@ pub(crate) fn district(
             _ => return,
         }
     };
-    record(r, w, owner, Moment::First(key));
+    record(w, owner, Moment::First(key));
 }
 
-pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn improvement(w: &mut WorldMut<'_>, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let b = s.board();
     let (Some(kind), Some(owner)) = (b.improvement(plot), b.improvement_owner(plot)) else {
@@ -180,10 +177,10 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId)
             .into_iter()
             .any(|n| n > 0);
     if unique {
-        record(r, w, owner, Moment::First(Key::UniqueImprovement(kind)));
+        record(w, owner, Moment::First(Key::UniqueImprovement(kind)));
     }
     if fertile {
-        record(r, w, owner, Moment::First(Key::DisasterFertility));
+        record(w, owner, Moment::First(Key::DisasterFertility));
     }
     let key = if r.industry.as_ref().is_some_and(|i| i.kind == kind) {
         Key::Industry
@@ -198,5 +195,5 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId)
     } else {
         return;
     };
-    record(r, w, owner, Moment::First(key));
+    record(w, owner, Moment::First(key));
 }

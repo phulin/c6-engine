@@ -17,7 +17,7 @@ fn layout(seed: u64) -> GameState {
         Board::new(8, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    progression::research::initialize(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
+    progression::research::initialize(&mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()));
     s
 }
 
@@ -68,7 +68,9 @@ fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
             assert!(d.random_costs.is_some_and(|pair| pair.contains(&n.cost)) || n.cost == d.cost);
         }
         let before = s.clone();
-        progression::research::initialize(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
+        progression::research::initialize(
+            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+        );
         assert_eq!(s, before);
     }
     assert!(different && empty);
@@ -133,10 +135,10 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     assert_eq!(
-        progression::credit_science(r, &mut w, A, node.cost * 120 - 1),
+        progression::credit_science(&mut w, A, node.cost * 120 - 1),
         None
     );
-    assert_eq!(progression::credit_science(r, &mut w, A, 1), Some(tech));
+    assert_eq!(progression::credit_science(&mut w, A, 1), Some(tech));
 }
 
 #[test]
@@ -158,7 +160,7 @@ fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites(
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_research(tree);
-    assert!(progression::boost_tech(r, &mut w, A, tech));
+    assert!(progression::boost_tech(&mut w, A, tech));
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.technology_cost(tech), Some(276000));
@@ -213,8 +215,8 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    assert_eq!(progression::credit_culture(r, &mut w, A, 329999), None);
-    assert_eq!(progression::credit_culture(r, &mut w, A, 1), Some(civic));
+    assert_eq!(progression::credit_culture(&mut w, A, 329999), None);
+    assert_eq!(progression::credit_culture(&mut w, A, 1), Some(civic));
 }
 
 #[test]
@@ -244,11 +246,11 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         w.player_mut(A).unwrap().set_current_tech(Some(tech.kind));
         w.player_mut(A).unwrap().set_current_civic(Some(civic.kind));
         assert_eq!(
-            progression::credit_science(r, &mut w, A, 260007),
+            progression::credit_science(&mut w, A, 260007),
             Some(tech.kind)
         );
         assert_eq!(
-            progression::credit_culture(r, &mut w, A, 350011),
+            progression::credit_culture(&mut w, A, 350011),
             Some(civic.kind)
         );
         let p = w.state().players().get(A).unwrap();
@@ -295,14 +297,8 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
     let initial = w.state().players().get(A).unwrap().envoys_available;
     w.player_mut(A).unwrap().set_current_tech(Some(t.kind));
     w.player_mut(A).unwrap().set_current_civic(Some(civic));
-    assert_eq!(
-        progression::credit_science(r, &mut w, A, 300000),
-        Some(t.kind)
-    );
-    assert_eq!(
-        progression::credit_culture(r, &mut w, A, 400000),
-        Some(civic)
-    );
+    assert_eq!(progression::credit_science(&mut w, A, 300000), Some(t.kind));
+    assert_eq!(progression::credit_culture(&mut w, A, 400000), Some(civic));
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.diplomatic_victory_points, 2);
     assert_eq!(p.envoys_available, initial + 3);

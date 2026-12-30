@@ -23,7 +23,7 @@ fn choose(w: &mut WorldMut<'_>, leader: Leader) {
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]

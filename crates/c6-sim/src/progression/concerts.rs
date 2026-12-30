@@ -354,7 +354,7 @@ fn details(
     }
 }
 
-pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
+pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
     let weights = plan.weights;
     let mut roll = w.gameplay_rng().below(weights.iter().sum());
     let mut index = 0;
@@ -362,17 +362,13 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         roll -= weights[index];
         index += 1;
     }
-    resolve(r, w, plan, ConcertResult::STOCK[index])
+    resolve(w, plan, ConcertResult::STOCK[index])
 }
 
 // Keep the recorded result independent of the random draw. Replay
 // controls can verify the consequences without reconstructing a seed.
-pub(crate) fn resolve(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plan: Concert,
-    result: ConcertResult,
-) -> GameEvent {
+pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) -> GameEvent {
+    let r = w.rules();
     let Concert {
         unit,
         owner,
@@ -403,7 +399,7 @@ pub(crate) fn resolve(
         }
     }
     if result.advances && !capped {
-        super::choices::offer(r, w, unit);
+        super::choices::offer(w, unit);
     }
     // Post-show effects have their own sequence, independent of the
     // promotion collection order. Each has one stock source.
@@ -415,7 +411,7 @@ pub(crate) fn resolve(
             Effect::Venue(..) => {}
             Effect::Loyalty(n) => {
                 w.edit_city(city, |c| c.change_loyalty_q8(256 * n));
-                crate::diplomacy::loyalty::refresh_trend(r, w, city);
+                crate::diplomacy::loyalty::refresh_trend(w, city);
             }
             Effect::Share { range, percent } => share = Some((range, percent)),
             Effect::Convert => convert = true,
@@ -443,7 +439,7 @@ pub(crate) fn resolve(
     }
     if convert {
         if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
-            super::religion::benefits::change(r, w, city, |c| {
+            super::religion::benefits::change(w, city, |c| {
                 if c.majority_religion() != Some(rel) && c.population > 0 {
                     c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
                 }
@@ -466,8 +462,7 @@ pub(crate) fn resolve(
             stars: result.stars,
         },
     );
-    crate::progression::ages::record_with_rules(
-        r,
+    crate::progression::ages::record(
         w,
         owner,
         crate::progression::ages::Moment::Concert { unit: u.kind, plot },
@@ -475,7 +470,7 @@ pub(crate) fn resolve(
     if retired {
         // TourismBomb kills retiring bands before FinishMoves. Refresh
         // the remaining formation without spending the band's balance.
-        crate::movement::change_escort(r, w, unit, None);
+        crate::movement::change_escort(w, unit, None);
         w.delay_unit_death(unit);
     } else {
         crate::movement::finish_preserving_activity(w, unit);

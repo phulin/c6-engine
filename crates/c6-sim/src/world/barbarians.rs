@@ -15,20 +15,21 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::PlayerKind;
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, barbarians::ResearchSharing};
+use c6_rules::barbarians::ResearchSharing;
 pub(crate) use recruitment::{activate, combat_loss};
 
 /// TurnManager samples the era even for barbarians, before AI control
 /// adopts free and shared research. Newly acquired knowledge affects
 /// the next activation, including the target era saved for archaeology.
-pub(crate) fn activate_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-    crate::progression::activate_era(rules, w, actor);
-    share_research(rules, w, actor);
+pub(crate) fn activate_research(w: &mut WorldMut<'_>, actor: PlayerId) {
+    crate::progression::activate_era(w, actor);
+    share_research(w, actor);
 }
 
 /// XP2 Barbarian::Manager::AcquireTechsAndCivics, on first activation.
 /// Only knowledge gained since the previous activation needs counting.
-fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
         return;
     };
@@ -86,7 +87,7 @@ fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     // update formations and the resource layer on previously explored land.
     // No orders intervene and the movement flags only change to moved.
     if !added_techs.is_empty() {
-        crate::movement::technology_updated(rules, w, actor);
+        crate::movement::technology_updated(w, actor);
     }
     for resource in &rules.resources {
         if (resource
@@ -102,35 +103,31 @@ fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
                 .reveal_civic
                 .is_none_or(|k| civics.contains(k.index()))
         {
-            crate::visibility::reveal_resource(rules, w, actor, resource);
+            crate::visibility::reveal_resource(w, actor, resource);
         }
     }
 }
 
-pub(crate) fn enter_camp(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plot: PlotId,
-    id: UnitId,
-) -> bool {
+pub(crate) fn enter_camp(world: &mut WorldMut<'_>, plot: PlotId, id: UnitId) -> bool {
+    let rules = world.rules();
     if world.state().clan_claim_counter().is_some() || !world.state().board().has_camp(plot) {
         return false;
     }
     let Some(unit) = crate::movement::activating_unit(rules, world.state(), id) else {
         return false;
     };
-    disperse(rules, world, unit.owner, plot, Some(unit.id))
+    disperse(world, unit.owner, plot, Some(unit.id))
 }
 
 /// XP2 UnitActivateImprovement has separate unit and annexation paths.
 /// Only a clearing unit earns the destruction moment and the inspiration.
 pub(super) fn disperse(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plot: PlotId,
     unit: Option<UnitId>,
 ) -> bool {
+    let rules = world.rules();
     let Some(p) = world.state().players().get(actor) else {
         return false;
     };
@@ -145,7 +142,7 @@ pub(super) fn disperse(
         .then(|| interaction::tribe(world.state(), plot))
         .flatten();
     if unit.is_none() {
-        recruitment::transfer_camp(rules, world, plot);
+        recruitment::transfer_camp(world, plot);
     }
     if !world.remove_camp(plot) {
         return false;
@@ -166,12 +163,12 @@ pub(super) fn disperse(
         gossip::notify(world, Gossip::CampCleared(kind), actor, None);
     }
     if !clan_clear {
-        crate::traits::camp(rules, world, actor, plot, unit);
+        crate::traits::camp(world, actor, plot, unit);
     }
     // OnImprovementDestroyedByUnit measures from the ship during a raid.
     if let Some(plot) = unit.and_then(|id| world.state().units().get(id).map(|u| u.plot)) {
-        crate::diplomacy::quests::dispersed(rules, world, actor, plot);
-        ages::record_with_rules(rules, world, actor, ages::Moment::Camp { plot });
+        crate::diplomacy::quests::dispersed(world, actor, plot);
+        ages::record(world, actor, ages::Moment::Camp { plot });
         crate::progression::archaeology::remember(
             world,
             actor,
@@ -180,12 +177,12 @@ pub(super) fn disperse(
             None,
         );
         if let Some(civic) = rules.camp_inspiration {
-            boost_civic(rules, world, actor, civic);
+            boost_civic(world, actor, civic);
         }
     }
     if clan_clear && let Some(id) = unit {
-        interaction::rewards(rules, world, actor, id, tribe);
-        crate::traits::camp(rules, world, actor, plot, unit);
+        interaction::rewards(world, actor, id, tribe);
+        crate::traits::camp(world, actor, plot, unit);
     }
     true
 }
@@ -214,11 +211,11 @@ mod tests {
     fn direct_grants_refresh_only_new_reports_and_spent_formations() {
         use super::scenarios::{BARB, CAMP, setup};
         use c6_core::MovementPoints;
-        let (r, i) = stock_rules();
+        let (_, i) = stock_rules();
         let mut state = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let unit = crate::world::spawn_unit(r, &mut w, BARB, i.warrior, CAMP, None);
+        let unit = crate::world::spawn_unit(&mut w, BARB, i.warrior, CAMP, None);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.has_moved = false;
@@ -232,7 +229,7 @@ mod tests {
                 p.surveyed_without_resources.insert(j);
             }
         });
-        share_research(r, &mut w, BARB);
+        share_research(&mut w, BARB);
         let p = w.state().players().get(BARB).unwrap();
         assert_eq!(p.remembered[1].resource, i.iron);
         assert!(!p.surveyed_without_resources.contains(1));
@@ -244,10 +241,10 @@ mod tests {
         let major = PlayerId::new(1);
         w.edit_unit(unit, |u| u.has_moved = false);
         w.player_mut(major).unwrap().insert_civic(i.c_foreign_trade);
-        share_research(r, &mut w, BARB);
+        share_research(&mut w, BARB);
         assert!(!w.state().units().get(unit).unwrap().has_moved);
         w.player_mut(major).unwrap().insert_tech(i.animal_husbandry);
-        share_research(r, &mut w, BARB);
+        share_research(&mut w, BARB);
         assert!(w.state().units().get(unit).unwrap().has_moved);
         let p = w.state().players().get(BARB).unwrap();
         assert_eq!(p.remembered[2].resource, i.horses);
@@ -273,7 +270,7 @@ mod tests {
             major.insert_civic(d.kind);
         }
         for _ in 0..2 {
-            share_research(r, &mut w, BARB);
+            share_research(&mut w, BARB);
             let p = w.state().players().get(BARB).unwrap();
             assert_eq!((p.diplomatic_victory_points, p.diplomatic_favor), (2, 50));
             assert_eq!((p.envoys_available, p.governor_titles), (3, 0));
@@ -319,12 +316,12 @@ mod tests {
             p.insert_civic(ids.c_foreign_trade);
             p.set_district_discounts(None);
         }
-        share_research(r, &mut w, barb);
+        share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert_eq!(p.techs, r.barbarian_research.free_techs);
         assert!(!p.has_civic(ids.c_foreign_trade));
         w.player_mut(c).unwrap().set_alive(false);
-        share_research(r, &mut w, barb);
+        share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert!(p.has_tech(ids.writing));
         assert!(p.has_civic(ids.c_foreign_trade));
@@ -333,7 +330,7 @@ mod tests {
         w.player_mut(c).unwrap().set_alive(true);
         let before = state.players().get(barb).unwrap().techs;
         context.clear_reports();
-        share_research(r, &mut state.world_mut(&mut context), barb);
+        share_research(&mut state.world_with_rules(r, &mut context), barb);
         assert_eq!(state.players().get(barb).unwrap().techs, before);
         assert!(state.players().get(barb).unwrap().has_tech(ids.writing));
     }

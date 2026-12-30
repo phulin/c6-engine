@@ -59,13 +59,8 @@ mod notices;
 use crate::state::espionage::{Escape, NoticeKind};
 
 /// Refresh known forces, including support units that count toward border warnings.
-pub(crate) fn survey(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    actor: PlayerId,
-    activation: bool,
-) {
+pub(crate) fn survey(world: &mut WorldMut<'_>, actor: PlayerId, activation: bool) {
+    let rules = world.rules();
     let mut seen = std::mem::take(&mut world.runtime_mut().scratch.spotted);
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
@@ -222,9 +217,9 @@ fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Cha
     )
 }
 
-fn counter_yield(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
+fn counter_yield(world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
     let science = bonus(
-        rules,
+        world.rules(),
         world.state(),
         owner,
         Channel::CounterspySciencePerLevel,
@@ -232,7 +227,7 @@ fn counter_yield(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerI
     if science > 0 {
         let amount =
             world.state().game_speed().adjust_q8(science * 256) * (1 + i32::from(rank)) * 100 / 256;
-        crate::progression::instant_science(rules, world, owner, amount);
+        crate::progression::instant_science(world, owner, amount);
     }
 }
 
@@ -279,24 +274,22 @@ fn mission_duration(
 }
 
 pub(crate) fn apply(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     order: Order,
     events: &mut Vec<GameEvent>,
 ) {
+    let rules = world.rules();
     let turn = world.state().turn();
     match order {
-        Order::Escape { spy, route } => {
-            escape::resolve(rules, ids, world, actor, spy, route, events)
-        }
+        Order::Escape { spy, route } => escape::resolve(ids, world, actor, spy, route, events),
         Order::Promote { spy, promotion } => {
             let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
                 .unwrap()
                 .rank;
             crate::diplomacy::intelligence::gossip::promotion_earned(
-                rules, world, actor, ids.spy, rank, promotion,
+                world, actor, ids.spy, rank, promotion,
             );
             world.edit_spies(actor, |agents| {
                 if let Some(s) = &mut agents[spy as usize] {
@@ -307,16 +300,11 @@ pub(crate) fn apply(
                 }
             });
             if rank == 2 {
-                progression::ages::record_with_rules(
-                    rules,
-                    world,
-                    actor,
-                    progression::ages::Moment::MasterSpy,
-                );
+                progression::ages::record(world, actor, progression::ages::Moment::MasterSpy);
             }
             progression::choices::selected(world, actor, promotion);
         }
-        Order::Dispatch { spy, city } => dispatch(rules, world, actor, spy, city),
+        Order::Dispatch { spy, city } => dispatch(world, actor, spy, city),
         Order::Operate { spy, mission } => {
             let state = world.state();
             let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
@@ -342,7 +330,7 @@ pub(crate) fn apply(
                     agents[spy as usize].as_mut().unwrap().station = Some(post);
                 });
             } else {
-                dispatch(rules, world, actor, spy, player.capital);
+                dispatch(world, actor, spy, player.capital);
             }
         }
         Order::Release { owner, spy } => {
@@ -355,7 +343,7 @@ pub(crate) fn apply(
                     })
                 })
                 .unwrap_or(spy);
-            return_captive(rules, world, owner, usize::from(first));
+            return_captive(world, owner, usize::from(first));
             if let Some(name) = name {
                 // GetCapturedSpy picks the first matching prison record.
                 // RemoveCapturedSpy and RemoveOffMapSpy erase all matches.
@@ -376,13 +364,8 @@ pub(crate) fn apply(
     }
 }
 
-fn dispatch(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    spy: u16,
-    city: CityId,
-) {
+fn dispatch(world: &mut WorldMut<'_>, actor: PlayerId, spy: u16, city: CityId) {
+    let rules = world.rules();
     let state = world.state();
     let turn = state.turn();
     let target = state.cities().get(city).unwrap();
@@ -406,11 +389,11 @@ fn dispatch(
 /// Deal::Item::Captive and ReturnAllCapturedSpies build a fresh returning
 /// record from the jailer's name, level and earned promotions. Unlike regular
 /// travel, the record has neither the old unit ID nor unspent experience.
-fn return_captive(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
+fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let player = world.state().players().get(owner).unwrap();
     let capital = player.capital;
     let mut returning = player.espionage.spies[index].unwrap();
-    restore_promotions(rules, world, owner, returning);
+    restore_promotions(world, owner, returning);
     returning.captured_by = None;
     returning.moves_spent = false;
     returning.choices = Default::default();
@@ -429,14 +412,8 @@ fn effects(rules: &CompiledRules, spy: Spy) -> impl Iterator<Item = Effect> + '_
         .filter_map(move |p| p.spy.filter(|_| spy.promotions.contains(p.kind.index())))
 }
 
-fn reward(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    s: Station,
-    job: Assignment,
-    spy: Spy,
-) {
+fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment, spy: Spy) {
+    let rules = world.rules();
     let rank = spy.rank;
     let m = job.mission;
     match m {
@@ -453,13 +430,13 @@ fn reward(
         Mission::NeutralizeGovernor => {
             // Experience starts at level one, before this mission can earn a promotion.
             let turns = briefing::neutralization(world.state(), rank);
-            crate::economy::power::posting_change(rules, world, s.owner, |w| {
+            crate::economy::power::posting_change(world, s.owner, |w| {
                 w.neutralize_governor(s.owner, s.city, turns);
             });
-            crate::diplomacy::loyalty::refresh_trend(rules, world, s.city);
+            crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }
-        Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
-        Mission::FabricateScandal => scandal::resolve(rules, world, actor, s, rank),
+        Mission::GreatWorkHeist => heist::transfer(world, actor, s),
+        Mission::FabricateScandal => scandal::resolve(world, actor, s, rank),
         Mission::FomentUnrest => {
             let level = i32::from(rank) + 1;
             let free = world
@@ -477,7 +454,7 @@ fn reward(
                     );
                 }
             });
-            crate::diplomacy::loyalty::refresh_trend(rules, world, s.city);
+            crate::diplomacy::loyalty::refresh_trend(world, s.city);
         }
         Mission::SiphonFunds => {
             if job.siphon > 0 {
@@ -493,7 +470,7 @@ fn reward(
                 let Some(tech) = sabotage::best_boost(rules, world.state(), actor, s.owner) else {
                     break;
                 };
-                progression::boost_tech(rules, world, actor, tech);
+                progression::boost_tech(world, actor, tech);
                 world.spy_notice(
                     actor,
                     s.city,
@@ -507,10 +484,10 @@ fn reward(
         }
         Mission::BreachDam => {
             if let Some(id) = district(rules, world.state(), s.city, m) {
-                crate::disasters::breach_dam(rules, world, id);
+                crate::disasters::breach_dam(world, id);
             }
         }
-        Mission::SabotageProduction => sabotage::pillage_buildings(rules, world, s.city, m),
+        Mission::SabotageProduction => sabotage::pillage_buildings(world, s.city, m),
         Mission::DisruptRocketry | Mission::RecruitPartisans => {
             // Districts::SetPillaged resolves by the unit location even
             // when the operation definition still specifies Neighborhood.
@@ -518,14 +495,14 @@ fn reward(
             if m == Mission::RecruitPartisans
                 && let Some(plot) = site
             {
-                partisans::spawn(rules, world, s, plot);
+                partisans::spawn(world, s, plot);
                 if s.assignment.is_some() {
-                    sabotage::pillage_buildings(rules, world, s.city, m);
+                    sabotage::pillage_buildings(world, s.city, m);
                 }
             }
             if let Some(id) = site.and_then(|plot| world.state().board().district(plot)) {
                 world.edit_district(id, |d| d.pillaged = true);
-                economy::queue::prioritize_repair(rules, world, s.city, id);
+                economy::queue::prioritize_repair(world, s.city, id);
             }
         }
     }
@@ -533,8 +510,9 @@ fn reward(
 
 /// The roster excludes off-map records. A travelling agent is restored at
 /// its destination and a captive when released by the holding player.
-pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let Some(kind) = rules
+pub(crate) fn promote_roster(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(kind) = world
+        .rules()
         .units
         .iter()
         .find(|u| u.flags.spy && u.earns_experience())
@@ -551,7 +529,7 @@ pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, ac
         .filter_map(|(i, spy)| (spy.choices.count() == 0).then_some(usize::from(i)))
         .collect();
     for index in eligible {
-        let choices = progression::choices::spy(rules, world, actor, kind);
+        let choices = progression::choices::spy(world, actor, kind);
         world.edit_spies(actor, |agents| {
             agents[index].as_mut().unwrap().choices = choices
         });
@@ -559,17 +537,17 @@ pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, ac
 }
 
 /// AddReturningSpy grants existing promotions without replacing a pending offer.
-fn restore_promotions(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
+fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
     for p in spy.promotions.iter_ones() {
         let promotion = c6_core::PromotionKind::new(p as u16);
         progression::choices::selected(world, owner, promotion);
         // AddReturningSpy sets the level before GrantPromotion signals each
         // restored promotion, including when a prisoner is released.
         if spy.rank >= 2
-            && let Some(unit) = rules.units.iter().find(|u| u.flags.spy)
+            && let Some(unit) = world.rules().units.iter().find(|u| u.flags.spy)
         {
             crate::diplomacy::intelligence::gossip::promotion_earned(
-                rules, world, owner, unit.kind, spy.rank, promotion,
+                world, owner, unit.kind, spy.rank, promotion,
             );
         }
     }
@@ -579,7 +557,7 @@ fn restore_promotions(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: Pl
 /// removes this player's captives from every foreign prison. Prisoners
 /// held by the defeated player return immediately, before a liberation
 /// can put their former jailer back into the game.
-pub(crate) fn defeated(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated: PlayerId) {
+pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
     use c6_core::EntityId;
     for slot in 0..world.state().players().slot_count() {
         let owner = PlayerId::from_index(slot);
@@ -615,7 +593,7 @@ pub(crate) fn defeated(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated
             let i = usize::from(id);
             world.strand_spy_record(owner, i);
             if can_return {
-                return_captive(rules, world, owner, i);
+                return_captive(world, owner, i);
             } else {
                 world.edit_spies(owner, |spies| spies[i] = None);
             }
@@ -623,26 +601,19 @@ pub(crate) fn defeated(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated
     }
 }
 
-fn offer_promotion(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    ids: StockIds,
-    spy: &mut Spy,
-) {
+fn offer_promotion(world: &mut WorldMut<'_>, actor: PlayerId, ids: StockIds, spy: &mut Spy) {
     if spy.rank < 3 && spy.choices.count() == 0 {
-        spy.choices = progression::choices::spy(rules, world, actor, ids.spy);
+        spy.choices = progression::choices::spy(world, actor, ids.spy);
     }
 }
 
 pub fn settle(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    return_spies(rules, world, actor, events);
+    return_spies(world, actor, events);
     let mut cursor = 0;
     while let Some((slot, instance)) = world
         .state()
@@ -653,19 +624,14 @@ pub fn settle(
     {
         cursor = slot + 1;
         if let crate::state::UnitInstance::Spy(index) = instance {
-            check_operation(rules, ids, world, actor, index, events);
+            check_operation(ids, world, actor, index, events);
         }
     }
 }
 
 /// Player::Espionage returns every off-map agent before any on-map operation.
 /// XP2 processes the off-map list in departure order, independent of roster ID.
-pub(crate) fn return_spies(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId, events: &mut Vec<GameEvent>) {
     let turn = world.state().turn();
     world.expire_spy_sources(actor);
     let away = world
@@ -706,7 +672,7 @@ pub(crate) fn return_spies(
                 .get(actor)
                 .map_or(CityId::NONE, |p| p.capital);
             if capital.is_some() {
-                restore_promotions(rules, world, actor, spy);
+                restore_promotions(world, actor, spy);
                 world.spy_notice(
                     actor,
                     capital,
@@ -725,7 +691,7 @@ pub(crate) fn return_spies(
             });
             continue;
         };
-        restore_promotions(rules, world, actor, spy);
+        restore_promotions(world, actor, spy);
         s.city = city;
         s.assignment = None;
         spy.station = Some(s);
@@ -759,13 +725,13 @@ pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index:
 
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
 pub(crate) fn check_operation(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     index: u16,
     events: &mut Vec<GameEvent>,
 ) {
+    let rules = world.rules();
     let turn = world.state().turn();
     let index = usize::from(index);
     let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
@@ -847,7 +813,7 @@ pub(crate) fn check_operation(
         spy.station = Some(s);
     }
     let outcome = if valid || interrupted {
-        resolution::result(rules, ids, world, actor, spy, s, mission)
+        resolution::result(ids, world, actor, spy, s, mission)
     } else {
         Outcome::Aborted
     };
@@ -878,14 +844,14 @@ pub(crate) fn check_operation(
         )
     {
         let notice = notices::prepare_success(rules, world.state(), actor, s, job, spy.rank);
-        reward(rules, world, actor, spy.station.unwrap(), job, spy);
+        reward(world, actor, spy.station.unwrap(), job, spy);
         if mission == Mission::FabricateScandal {
-            crate::diplomacy::war::align_minors(rules, world, events);
-            crate::diplomacy::levy::settle_with_rules(rules, world);
+            crate::diplomacy::war::align_minors(world, events);
+            crate::diplomacy::levy::settle(world);
         }
         if mission.base_roll().is_some() {
-            spy_report(rules, world, actor, s, mission, escaping);
-            offer_promotion(rules, world, actor, ids, &mut spy);
+            spy_report(world, actor, s, mission, escaping);
+            offer_promotion(world, actor, ids, &mut spy);
         }
         if let Some(kind) = notice {
             notices::send_success(world, actor, spy, s, kind);
@@ -917,7 +883,6 @@ pub(crate) fn check_operation(
 /// Undetected successes deliberately leave the agent's civilization unknown.
 /// Portable rewards are only reported on successful escape.
 fn spy_report(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     at: Station,
@@ -926,7 +891,7 @@ fn spy_report(
 ) {
     use crate::diplomacy::intelligence::gossip::{self, Gossip};
     // Game::Eras subscribes to the success signal, after the payout.
-    crate::progression::ages::quests::award(rules, w, actor, crate::state::EraQuest::SpyMission);
+    crate::progression::ages::quests::award(w, actor, crate::state::EraQuest::SpyMission);
     let host = at.owner;
     if !w
         .state()

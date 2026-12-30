@@ -21,12 +21,7 @@ fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     p.unique_buildings_mut().insert(barracks.index());
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot: p },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
 }
 #[test]
 fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_disposition() {
@@ -172,7 +167,7 @@ fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
 
 #[test]
 fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promotion() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (infantry, cavalry, b) = army();
     for (kind, purchase, pillaged, science, xp) in [
         (infantry, false, false, 2500, 25),
@@ -220,7 +215,6 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
         if !purchase {
             assert_eq!(
                 economy::credit_production(
-                    r,
                     &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                     city,
                     10000

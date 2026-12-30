@@ -125,7 +125,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
             .unwrap()
             .0;
         let plot = lifecycle::can_found_city(rules, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(rules, i, &mut w, actor, settler, plot, String::new())
+        lifecycle::apply_found_city(i, &mut w, actor, settler, plot, String::new())
     });
     for (from, to) in [(A, B), (B, C), (A, C)] {
         w.set_met(from, to);
@@ -147,8 +147,8 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     let attached = authored(&mut w, slot(city, i.palace, 0), "donatello", 1);
     captive(&mut w, B, A);
     w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 3;
-    economy::reconcile_luxury_amenities(rules, &mut w);
-    c6_sim::visibility::refresh_all(rules, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut terms = view(&sim, A).peace_terms(B).unwrap();
     terms.give = Payment {

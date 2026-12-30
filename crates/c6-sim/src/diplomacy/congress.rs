@@ -123,11 +123,8 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     });
 }
 
-pub(crate) fn resolve(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    let rules = world.rules();
     let speed = world.state().game_speed();
     let mut ballots = Vec::new();
     world.edit_congress(|session| std::mem::swap(&mut ballots, &mut session.ballots));
@@ -153,7 +150,7 @@ pub(crate) fn resolve(
         Issue::Competition(k) => Some(*k),
         _ => None,
     });
-    let previous = effects::expire(rules, world);
+    let previous = effects::expire(world);
     let winners: Vec<Resolution> = agenda
         .into_iter()
         .filter(|issue| !matches!(issue, Issue::Competition(_)))
@@ -165,13 +162,12 @@ pub(crate) fn resolve(
     let turn = world.state().turn();
     for winner in winners {
         let issue = winner.target.issue();
-        effects::apply(rules, world, winner);
+        effects::apply(world, winner);
         // Ordinary matching ballots award VP without the VictoryResolution flag.
         if winner.support
             && let crate::state::congress::Target::Player(id) = winner.target
         {
-            crate::progression::ages::record_with_rules(
-                rules,
+            crate::progression::ages::record(
                 world,
                 id,
                 crate::progression::ages::Moment::DiplomaticVictoryResolution,
@@ -210,21 +206,14 @@ pub(crate) fn resolve(
         world.edit_congress(|c| c.record_decision(turn, winner, &ballots));
         events.push(GameEvent::ResolutionPassed(winner));
     }
-    crate::economy::congress::update_orders(rules, world, &previous);
+    crate::economy::congress::update_orders(world, &previous);
     if let Some(kind) = competition {
         competitions::decide(world, kind, &ballots, events);
     }
 }
 
 pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    advance_with_rules(c6_rules::stock_rules().0, world, events)
-}
-
-pub(crate) fn advance_with_rules(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+    let rules = world.rules();
     let turn = world.state().turn();
     let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
     let era = world.state().world_era();
@@ -245,8 +234,8 @@ pub(crate) fn advance_with_rules(
     if turn < world.state().congress().next_session.max(interval) {
         return;
     }
-    let mut selection = agenda::select(rules, world);
-    selection.extend(competitions::propose(rules, world));
+    let mut selection = agenda::select(world);
+    selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {
         let kinds = targets::map_luxuries(rules, world.state()).collect();
         world.edit_congress(|session| session.luxury_targets = Some(kinds));

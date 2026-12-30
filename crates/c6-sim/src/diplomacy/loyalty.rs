@@ -50,11 +50,10 @@ pub fn apply_assign_governor(
     governor: GovernorKind,
     city: CityId,
 ) {
-    assign_governor(c6_rules::stock_rules().0, world, actor, governor, city);
+    assign_governor(world, actor, governor, city);
 }
 
 pub(crate) fn assign_governor(
-    r: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     governor: GovernorKind,
@@ -73,19 +72,17 @@ pub(crate) fn assign_governor(
         && let Some(before) = Influence::ambassador(world.state(), actor)
     {
         world.unassign_governor(actor, previous);
-        before.resolve(r, world, actor);
+        before.resolve(world, actor);
     }
     let posting = Influence::posting(world.state(), city, actor);
-    economy::power::posting_change(r, world, actor, |w| {
-        w.assign_governor(actor, governor, city)
-    });
+    economy::power::posting_change(world, actor, |w| w.assign_governor(actor, governor, city));
     if let Some(before) = posting {
-        before.arrive(r, world, actor);
+        before.arrive(world, actor);
     }
     if previous.is_some() && previous != city {
-        refresh_trend(r, world, previous);
+        refresh_trend(world, previous);
     }
-    refresh_trend(r, world, city);
+    refresh_trend(world, city);
 }
 
 /// True if `city_id` has any assigned Governor.
@@ -587,12 +584,13 @@ impl Guarantees {
             .unwrap_or_default()
     }
 
-    pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(crate) fn resolve(self, w: &mut WorldMut<'_>) {
+        let r = w.rules();
         for (id, prior) in self.0 {
             if let Some(c) = w.state().cities().get(id)
                 && loyalty_floor(r, w.state(), c) != prior
             {
-                refresh_trend(r, w, id);
+                refresh_trend(w, id);
             }
         }
     }
@@ -600,7 +598,8 @@ impl Guarantees {
 
 /// XP2 caches the direction and timer on city events. Pressure changes
 /// elsewhere can alter the live rate without updating this forecast.
-pub(crate) fn refresh_trend(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
+pub(crate) fn refresh_trend(w: &mut WorldMut<'_>, id: CityId) {
+    let r = w.rules();
     let s = w.state();
     let Some(c) = s.cities().get(id) else { return };
     let trend = if loyalty_floor(r, s, c) == 100 {
@@ -617,12 +616,12 @@ pub(crate) fn refresh_trend(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId)
 }
 
 pub(crate) fn settle(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     id: CityId,
     opening: economy::OpeningYields,
 ) -> Option<Rebellion> {
+    let rules = world.rules();
     let state = world.state();
     let city = state.cities().get(id)?;
     let free = state.players().get(city.owner)?.kind == PlayerKind::FreeCities;
@@ -719,7 +718,7 @@ pub(crate) fn settle(
     Some(target)
 }
 
-pub fn settle_city_loyalty(rules: &CompiledRules, world: &mut WorldMut<'_>, id: CityId) -> bool {
-    let yields = opening(rules, world.state(), id);
-    settle(rules, world, id, yields).is_some()
+pub fn settle_city_loyalty(world: &mut WorldMut<'_>, id: CityId) -> bool {
+    let yields = opening(world.rules(), world.state(), id);
+    settle(world, id, yields).is_some()
 }

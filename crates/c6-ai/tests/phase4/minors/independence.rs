@@ -16,7 +16,7 @@ fn restore(sim: &Simulator) -> Simulator {
 
 #[test]
 fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_walls() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[CityState, Major, Major], |w| {
         found(w, A, 21);
         let city = found(w, B, 10);
@@ -31,8 +31,8 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         p.insert_tech(ids.iron_working);
         p.insert_tech(ids.masonry);
         p.insert_tech(ids.castles);
-        assert_eq!(credit_science(r, w, B, 2500), Some(ids.mining));
-        assert_eq!(credit_culture(r, w, B, 2000), Some(ids.c_code_of_laws));
+        assert_eq!(credit_science(w, B, 2500), Some(ids.mining));
+        assert_eq!(credit_culture(w, B, 2000), Some(ids.c_code_of_laws));
         w.set_world_era(c6_rules::Era::Classical);
         city
     });
@@ -118,7 +118,7 @@ fn policies() -> Vec<Box<dyn Policy>> {
 
 #[test]
 fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -148,12 +148,12 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
         })
         .unwrap();
     let settler = spawn_at(&mut w, A, ids.settler, site);
-    let city = lifecycle::apply_found_city(r, ids, &mut w, A, settler, site, "Frontier".into());
+    let city = lifecycle::apply_found_city(ids, &mut w, A, settler, site, "Frontier".into());
     w.set_met(A, B);
     w.player_mut(A).unwrap().insert_tech(ids.iron_working);
     w.edit_city(city, |c| c.loyalty = 1);
     w.edit_city(cap, |c| c.population = 30);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut run = MatchRunner::new(
         Simulator::from_snapshot(state).with_runtime_verification(true),
         policies(),

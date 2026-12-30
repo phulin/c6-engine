@@ -30,11 +30,11 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
         let p = w.state().players().get(ROME).unwrap();
         let (settler, warrior) = (p.units[0], p.units[1]);
         let site = lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-        lifecycle::apply_found_city(r, i, &mut w, ROME, settler, site, String::new());
+        lifecycle::apply_found_city(i, &mut w, ROME, settler, site, String::new());
         w.move_unit(warrior, plot);
         let city = capital(w.state(), ROME);
         let center = w.state().board().district(plot).unwrap();
-        let attacker = spawn_unit(r, &mut w, barb, i.galley, PlotId::new(from), None);
+        let attacker = spawn_unit(&mut w, barb, i.galley, PlotId::new(from), None);
         let mut rng = StockRng::from_seed(1);
         for _ in 0..calls {
             rng.advance();

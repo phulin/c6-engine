@@ -184,7 +184,6 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
             economy::complete_item(
-                r,
                 w,
                 relay,
                 ProductionItem::District {
@@ -207,7 +206,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 religion::city_pressure_q8(r, w.state(), relay, last),
                 Some((faith, 512))
             );
-            religion::settle_pressure(r, w, A);
+            religion::settle_pressure(w, A);
             let s = w.state();
             assert_eq!(s.suzerain(C), Some(A));
             assert_eq!(s.diplomacy().get(A, C).envoys_sent, 4);
@@ -263,7 +262,7 @@ fn follower_only_change_rechecks_six_cities_without_another_initiation() {
 #[test]
 fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_before_victory() {
     let (sim, _, ostia, china) = start();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -276,7 +275,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     w.player_mut(A).unwrap().set_trade_capacity(1);
     let trader = spawn_at(&mut w, A, i.trader, PlotId::new(498));
     spawn_at(&mut w, A, i.scout, PlotId::new(495));
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(
         &mut sim,
@@ -353,7 +352,7 @@ fn captured_holy_city_reuses_a_slot_and_relays_the_winning_vote() {
 
 #[test]
 fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for builder in [A, B] {
         let (sim, (city, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -369,7 +368,6 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
             w.edit_city(city, |c| c.found_religion(faith));
             w.claim_plot_for_city(victim, plot(5));
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

@@ -59,7 +59,8 @@ pub(super) fn valid(s: &GameState, e: &Emergency) -> bool {
             && city.owner != city.owner_before_occupation.unwrap_or(city.owner))
 }
 
-pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
+pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let city = s.cities().get(id).unwrap();
     let plot = city.plot;
@@ -202,7 +203,6 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
 }
 
 pub(super) fn activate(
-    r: &CompiledRules,
     ids: c6_rules::StockIds,
     w: &mut WorldMut<'_>,
     index: usize,
@@ -213,20 +213,21 @@ pub(super) fn activate(
     let members = e.entrants.clone();
     for (i, p) in members.iter().enumerate() {
         for q in &members[i + 1..] {
-            war::peace(r, w, p.player, q.player, events)
+            war::peace(w, p.player, q.player, events)
         }
     }
     for p in members {
         if !w.state().is_at_war(p.player, target) {
-            war::emergency(r, ids, w, p.player, target, events);
+            war::emergency(ids, w, p.player, target, events);
         }
     }
-    war::align_minors(r, w, events);
+    war::align_minors(w, events);
 }
 
 /// A second emergency can keep a pair's shared sight and access alive.
 /// Treaty rights remain independent of this grant.
-pub(super) fn access(r: &CompiledRules, w: &mut WorldMut<'_>) {
+pub(super) fn access(w: &mut WorldMut<'_>) {
+    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let a = PlayerId::from_index(i);
         for j in 0..i {
@@ -241,10 +242,10 @@ pub(super) fn access(r: &CompiledRules, w: &mut WorldMut<'_>) {
             if open != s.diplomacy().get(a, b).shared_emergency {
                 let shared = crate::visibility::allied_sight(r, s, a, b);
                 w.set_emergency_access(a, b, open);
-                crate::visibility::grant_pair(r, w, a, b, shared);
+                crate::visibility::grant_pair(w, a, b, shared);
                 if !open {
-                    crate::movement::borders::closed(r, w, a, b);
-                    crate::movement::borders::closed(r, w, b, a);
+                    crate::movement::borders::closed(w, a, b);
+                    crate::movement::borders::closed(w, b, a);
                 }
             }
         }
@@ -330,13 +331,12 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
 }
 
 pub(super) fn reward(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     key: EmergencyKey,
     members: Vec<Entrant>,
     success: bool,
 ) {
-    use crate::progression::ages::{Moment, record_with_rules};
+    use crate::progression::ages::{Moment, record};
     if !success && key.kind == Kind::Religious {
         let sources = w
             .state()
@@ -345,35 +345,34 @@ pub(super) fn reward(
             .unwrap()
             .cities_in_slot_order()
             .collect::<Vec<_>>();
-        burst(r, w, key.target, &members, sources);
+        burst(w, key.target, &members, sources);
     }
     if success {
         for m in members.iter().filter(|m| m.score != 0) {
             if key.kind == Kind::Religious {
                 crate::progression::works::relic(
-                    r,
                     w,
                     m.player,
                     UnitId::NONE,
                     crate::state::works::RelicSource::Unspecified,
                 )
             }
-            super::super::rewards::favor(r, w, m.player, 100);
+            super::super::rewards::favor(w, m.player, 100);
         }
     } else {
-        super::super::rewards::favor(r, w, key.target, 200);
+        super::super::rewards::favor(w, key.target, 200);
     }
     if key.kind.armed() {
-        access(r, w);
+        access(w);
     }
     // OnEmergencyEnded follows modifier application and border closure.
     // All surviving winners receive the moment, even with zero score.
     if success {
         for m in &members {
-            record_with_rules(r, w, m.player, Moment::EmergencyMember);
+            record(w, m.player, Moment::EmergencyMember);
         }
     } else {
-        record_with_rules(r, w, key.target, Moment::EmergencyTarget);
+        record(w, key.target, Moment::EmergencyTarget);
     }
     w.edit_congress(|c| {
         c.emergency_rewards.push(EmergencyReward {
@@ -399,11 +398,11 @@ pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
 
 // EmergencyCities keeps observing new settlements after the incident
 // expires. Only the new target city becomes a source. Transfers are ignored.
-pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+pub(crate) fn founded(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     for i in 0..w.state().congress().emergency_rewards.len() {
         let reward = &w.state().congress().emergency_rewards[i];
         if !reward.success && reward.key.kind == Kind::Religious && reward.key.target == owner {
-            burst(r, w, owner, &reward.members.clone(), [city]);
+            burst(w, owner, &reward.members.clone(), [city]);
         }
     }
 }
@@ -411,7 +410,6 @@ pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
 // GrantReligiousPressureVersusEmergencyMembers is attached to every target
 // city. Overlapping nine-tile radii each apply a separate pressure change.
 fn burst(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     target: PlayerId,
     members: &[Entrant],
@@ -440,9 +438,9 @@ fn burst(
                 .get(city)
                 .is_some_and(|c| s.board().geometry().distance(plot, c.plot) <= 9)
             {
-                benefits::change(r, w, city, |c| c.add_religion_pressure(faith, 250));
+                benefits::change(w, city, |c| c.add_religion_pressure(faith, 250));
                 for &other in &religions {
-                    benefits::attributed_change(r, w, city, target, |c| {
+                    benefits::attributed_change(w, city, target, |c| {
                         c.remove_pressure_q8(other, 250 * 256)
                     });
                 }

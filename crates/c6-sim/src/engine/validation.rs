@@ -175,7 +175,7 @@ impl<'a> Dispatch<'a> {
             Command::Combat(order) => self.combat(actor, order),
             Command::GreatPerson(order) => {
                 progression::great_people::validate(r, s, actor, *order)?;
-                self.edit(|r, w, _| progression::great_people::apply(r, w, actor, *order))
+                self.edit(|w, _| progression::great_people::apply(w, actor, *order))
             }
             Command::Launch(strike) => {
                 combat::weapons::validate(r, ids, s, &sim.runtime, actor, *strike)?;
@@ -183,21 +183,19 @@ impl<'a> Dispatch<'a> {
             }
             Command::Air(order) => {
                 let plan = combat::air::prepare(r, s, actor, *order)?;
-                self.edit(|r, w, _| combat::air::apply(r, w, plan))
+                self.edit(|w, _| combat::air::apply(w, plan))
             }
             Command::Espionage(order) => {
                 crate::espionage::validate(r, s, actor, *order)?;
-                self.edit(|r, w, events| crate::espionage::apply(r, ids, w, actor, *order, events))
+                self.edit(|w, events| crate::espionage::apply(ids, w, actor, *order, events))
             }
             Command::GreatWork(order) => {
                 progression::works::validate(r, s, actor, *order)?;
-                self.edit(|r, w, events| progression::works::apply(r, w, *order, events))
+                self.edit(|w, events| progression::works::apply(w, *order, events))
             }
             Command::Congress(order) => {
                 let op = diplomacy::congress::operations::prepare(r, s, actor, *order)?;
-                self.edit(|_, w, events| {
-                    diplomacy::congress::operations::apply(w, actor, op, events)
-                })
+                self.edit(|w, events| diplomacy::congress::operations::apply(w, actor, op, events))
             }
             Command::Vote(vote) => {
                 diplomacy::congress::validate_with_rules(r, s, actor, *vote)?;
@@ -212,14 +210,14 @@ impl<'a> Dispatch<'a> {
             }
             Command::Deal(order) => {
                 let plan = diplomacy::deals::prepare(r, ids, s, actor, order.clone())?;
-                self.edit(|r, w, events| diplomacy::deals::apply(r, ids, w, plan, events))
+                self.edit(|w, events| diplomacy::deals::apply(ids, w, plan, events))
             }
             Command::OneMoreTurn => Err("no victory to continue".into()),
             Command::ConsiderGovernors | Command::ConsiderEnvoys => {
                 if player.human_difficulty.is_none() {
                     return Err("review requires a human seat".into());
                 }
-                self.edit(|_, w, _| {
+                self.edit(|w, _| {
                     let mut player = w.player_mut(actor).unwrap();
                     if matches!(command, Command::ConsiderGovernors) {
                         player.consider_governors();

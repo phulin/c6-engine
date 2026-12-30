@@ -10,7 +10,7 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 fn settle(sim: &Simulator, city: CityId) -> GameState {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    economy::settle_city_activation(sim.rules(), &mut state.world_mut(&mut context), city);
+    economy::settle_city_activation(&mut state.world_with_rules(sim.rules(), &mut context), city);
     state
 }
 
@@ -140,7 +140,6 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
             w.set_met(A, B);
             w.add_envoys(A, B, 1);
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -198,8 +197,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
     queue(&mut sim, city, Train(i.warrior));
     let mut state = sim.snapshot();
     economy::complete_item(
-        r,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         rival,
         oracle_at(18),
     );
@@ -242,7 +240,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().insert_tech(i.mining);
     assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
-    economy::credit_production(r, &mut w, city, 100);
+    economy::credit_production(&mut w, city, 100);
     let order = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (quote * 100, 150));
 }

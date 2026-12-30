@@ -10,7 +10,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(stock_rules().0, &mut state.world_mut(&mut context));
+    visibility::refresh_all(&mut state.world_with_rules(stock_rules().0, &mut context));
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 type Fixture = (Simulator, CityId, [ProductionItem; 2], [UnitId; 2]);
@@ -41,9 +41,9 @@ fn stage_in(outpost: bool) -> Fixture {
             .unwrap();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let unit = spawn_unit(r, &mut w, ROME, i.settler, plot, None);
+        let unit = spawn_unit(&mut w, ROME, i.settler, plot, None);
         lifecycle::can_found_city(r, w.state(), ROME, unit).unwrap();
-        city = lifecycle::apply_found_city(r, i, &mut w, ROME, unit, plot, String::new());
+        city = lifecycle::apply_found_city(i, &mut w, ROME, unit, plot, String::new());
     }
     let c = s.cities().get(city).unwrap();
     let plots = c
@@ -77,7 +77,7 @@ fn stage_in(outpost: bool) -> Fixture {
             w.set_river(p, dir);
         }
         w.set_floodplain(p, 1 + n as u32, 0x3f);
-        spawn_unit(r, &mut w, ROME, i.military_engineer, p, None)
+        spawn_unit(&mut w, ROME, i.military_engineer, p, None)
     });
     (
         checkpoint(w.state()),
@@ -97,7 +97,7 @@ fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let result = economy::credit_production(stock_rules().0, &mut w, city, amount);
+    let result = economy::credit_production(&mut w, city, amount);
     *sim = checkpoint(w.state());
     result
 }
@@ -179,9 +179,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         Command::City(CityOrder::CancelProduction { city, index: 0 }),
     )
     .unwrap();
-    let (r, _) = stock_rules();
     disasters::pillage_district(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         id,
     );
@@ -200,7 +198,6 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         Some(RepairDistrict(id))
     );
     disasters::pillage_district(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         id,
     );
@@ -220,7 +217,7 @@ fn two_pillaged_dams_repair_in_creation_order_and_floods_gate_the_type() {
     let [one, two] = [a, b].map(|x| site(sim.state(), x));
     let mut w = sim.world_mut();
     for id in [two, one] {
-        disasters::pillage_district(stock_rules().0, &mut w, id);
+        disasters::pillage_district(&mut w, id);
     }
     let p = w.state().districts().get(one).unwrap().plot;
     w.set_lowland(p, crate::state::climate::Lowland::OneMeter);
@@ -270,7 +267,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     assert_eq!(credit(&mut sim, city, price), Some(a));
     let id = site(sim.state(), a);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    disasters::pillage_district(r, &mut w, id);
+    disasters::pillage_district(&mut w, id);
     let center = w.state().cities().get(city).unwrap().plot;
     w.player_mut(CHINA)
         .unwrap()
@@ -323,7 +320,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     w.remove_unit(other);
     w.remove_unit(engineer);
     w.set_active_player(CHINA);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let mut sim = checkpoint(w.state());
     let board = sim.state().board();
     assert_eq!(board.improvement_owner(p), Some(CHINA));
@@ -340,7 +337,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     w.player_mut(CHINA)
         .unwrap()
         .insert_tech(r.district(kind).prereq_tech.unwrap());
-    let unit = spawn_unit(r, &mut w, CHINA, i.military_engineer, p, None);
+    let unit = spawn_unit(&mut w, CHINA, i.military_engineer, p, None);
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, Command::Unit(UnitOrder::RepairRoute { unit }))
         .unwrap();
@@ -357,7 +354,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     sim.execute(ROME, charge(one)).unwrap();
     sim.execute(ROME, order(city, b)).unwrap();
     let [first, second] = [a, b].map(|item| site(sim.state(), item));
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let backup = ProductionItem::Unit(i.scout);
     sim.execute(
         ROME,
@@ -370,10 +367,10 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     w.remove_unit(one);
     w.set_lowland(p, crate::state::climate::Lowland::OneMeter);
     w.set_lowland(q, crate::state::climate::Lowland::ThreeMeters);
-    crate::climate::consume(r, &mut w, ROME, i.coal, 768, crate::climate::Usage::Power);
+    crate::climate::consume(&mut w, ROME, i.coal, 768, crate::climate::Usage::Power);
     for phase in 1..=4 {
         w.set_turn(300 + phase);
-        crate::climate::advance(r, &mut w, &mut Vec::new());
+        crate::climate::advance(&mut w, &mut Vec::new());
     }
     let sim = checkpoint(w.state());
     assert!(sim.state().board().is_submerged(p));
@@ -388,14 +385,12 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
 #[test]
 fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     let (mut sim, city, [a, b], [_, worker]) = stage();
-    let (r, _) = stock_rules();
     sim.execute(ROME, order(city, a)).unwrap();
     let full = front(&sim, city).cost;
     assert_eq!(credit(&mut sim, city, full), Some(a));
     let dam = site(sim.state(), a);
     // A new construction order can spend existing repair progress.
     disasters::pillage_district(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         dam,
     );
@@ -414,7 +409,6 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     // Submerging the unfinished sibling removes all orders of the type.
     // The first surviving instance is complete and keeps its repair work.
     economy::district_loss::submerged(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         unfinished,
     );
@@ -442,9 +436,9 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         };
         let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
         let item = District { plot, kind: d.kind };
-        economy::complete_item(r, &mut w, city, item);
+        economy::complete_item(&mut w, city, item);
         let id = site(w.state(), item);
-        disasters::pillage_district(r, &mut w, id);
+        disasters::pillage_district(&mut w, id);
         let repair = order(city, RepairDistrict(id));
         assert!(checkpoint(w.state()).validate(ROME, &repair).is_err());
         w.player_mut(ROME)

@@ -268,7 +268,7 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
 
 #[test]
 fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = military_city(w, None);
         w.add_city_building(city, building("military_academy"));
@@ -299,7 +299,6 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     );
     assert_eq!(
         economy::credit_production(
-            r,
             &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100
@@ -327,7 +326,6 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     let mut state = sim.snapshot();
     assert_eq!(
         economy::credit_production(
-            r,
             &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             13400

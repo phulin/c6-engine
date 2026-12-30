@@ -89,7 +89,7 @@ fn duel_on<T>(
         w.set_feature(p, Feature::None);
     }
     let out = setup(&mut w, row);
-    visibility::refresh_all(stock_rules().0, &mut w);
+    visibility::refresh_all(&mut w);
     (restore(&s), out)
 }
 

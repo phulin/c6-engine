@@ -41,7 +41,8 @@ fn estimate(city: &City, rates: &[i64]) -> NextReligion {
     NextReligion::Conversion { religion, turns }
 }
 
-pub(crate) fn update_forecasts(rules: &CompiledRules, w: &mut WorldMut<'_>) {
+pub(crate) fn update_forecasts(w: &mut WorldMut<'_>) {
+    let rules = w.rules();
     let s = w.state();
     let targets: Vec<_> = s
         .cities()

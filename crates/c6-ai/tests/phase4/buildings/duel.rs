@@ -370,7 +370,7 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
         .find(|&id| w.state().units().get(id).unwrap().kind == i.settler)
         .unwrap();
     let center = w.state().units().get(settler).unwrap().plot;
-    let home = lifecycle::apply_found_city(r, i, &mut w, B, settler, center, String::new());
+    let home = lifecycle::apply_found_city(i, &mut w, B, settler, center, String::new());
     let vacant: Vec<_> = w
         .state()
         .cities()

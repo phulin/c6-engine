@@ -162,7 +162,8 @@ fn destinations<'a>(
     districts.chain(carriers).chain(strips).filter_map(attempt)
 }
 
-fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
+fn evacuate(w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
+    let r = w.rules();
     let Some(u) = w.state().units().get(unit) else {
         return;
     };
@@ -173,7 +174,6 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
         .unwrap_or(u.plot);
     if let Some((base, destination)) = destination(r, w.state(), u, origin, exclude) {
         super::apply(
-            r,
             w,
             Plan {
                 order: Order::Rebase { unit, base },
@@ -187,13 +187,7 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
 
 // Snapshot one parent at a time. Arrivals from an earlier base are
 // appended after existing children and participate when this base is visited.
-fn evacuate_base(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    base: Base,
-    exclude: Option<Loss>,
-) {
+fn evacuate_base(w: &mut WorldMut<'_>, actor: PlayerId, base: Base, exclude: Option<Loss>) {
     let s = w.state();
     let children: Vec<_> = s
         .flights()
@@ -202,7 +196,7 @@ fn evacuate_base(
         .map(|f| f.unit)
         .collect();
     for id in children {
-        evacuate(r, w, id, exclude)
+        evacuate(w, id, exclude)
     }
 }
 
@@ -217,15 +211,15 @@ pub(super) fn district_base(r: &CompiledRules, d: &crate::state::District) -> Op
 /// The transfer's removed airstrips can still have children. Walk those
 /// parents after districts, without offering any removed strip as a target.
 pub(crate) fn evacuate_city(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     strips: impl Iterator<Item = PlotId>,
 ) {
-    evacuate_sites(r, w, city, Loss::Transfer(city), strips)
+    evacuate_sites(w, city, Loss::Transfer(city), strips)
 }
 
-pub(crate) fn evacuate_razed_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn evacuate_razed_city(w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -241,16 +235,16 @@ pub(crate) fn evacuate_razed_city(r: &CompiledRules, w: &mut WorldMut<'_>, city:
         .filter(|&p| is_strip(r, s, c.owner, p))
         .collect();
     strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
-    evacuate_sites(r, w, city, Loss::Raze(city), strips.into_iter())
+    evacuate_sites(w, city, Loss::Raze(city), strips.into_iter())
 }
 
 fn evacuate_sites(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     loss: Loss,
     strips: impl Iterator<Item = PlotId>,
 ) {
+    let r = w.rules();
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -265,11 +259,11 @@ fn evacuate_sites(
         .filter_map(|&id| district_base(r, s.districts().get(id)?))
         .collect();
     for base in districts.into_iter().chain(strips.map(Base::Airstrip)) {
-        evacuate_base(r, w, actor, base, Some(loss))
+        evacuate_base(w, actor, base, Some(loss))
     }
 }
 
-pub(crate) fn annexed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn annexed(w: &mut WorldMut<'_>, plot: PlotId) {
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -287,11 +281,12 @@ pub(crate) fn annexed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
         .map(|f| f.unit)
         .collect();
     for id in children {
-        evacuate(r, w, id, None)
+        evacuate(w, id, None)
     }
 }
 
-pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     if s.board().outside_improvements().is_empty() && s.flights().is_empty() {
         return;
@@ -327,15 +322,16 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             .into_iter()
             .chain(detached.into_iter().map(Base::Airstrip))
         {
-            evacuate_base(r, w, actor, base, None)
+            evacuate_base(w, actor, base, None)
         }
     }
-    improvements::opening(r, w, actor);
+    improvements::opening(w, actor);
 }
 
 /// Aircraft are checked after their carriers. Carrier children return
 /// without spending movement. Others rebase from the current patrol hex.
-pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
+pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
+    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     if let Some(f) = s.flight(id)
@@ -349,14 +345,13 @@ pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: b
             let base = f.base;
             w.move_formation(id, to);
             w.base_aircraft(id, base);
-            crate::movement::placement::finish_placement(r, w, id);
+            crate::movement::placement::finish_placement(w, id);
         } else {
             w.base_aircraft(id, f.base);
         }
         crate::movement::orders::clear(w, id, true);
     } else if let Some((base, destination)) = destination(r, s, u, position(r, s, u), None) {
         super::apply(
-            r,
             w,
             Plan {
                 order: Order::Rebase { unit: id, base },

@@ -38,7 +38,7 @@ fn stage<T>(
         for id in units {
             if w.state().units().get(id).unwrap().kind == i.settler {
                 let p = lifecycle::can_found_city(r, w.state(), owner, id).unwrap();
-                lifecycle::apply_found_city(r, i, &mut w, owner, id, p, String::new());
+                lifecycle::apply_found_city(i, &mut w, owner, id, p, String::new());
             } else if owner == A || owner == B {
                 w.remove_unit(id);
             }
@@ -71,9 +71,8 @@ fn stage<T>(
             .unwrap()
             .insert_tech(r.building(wall).prereq_tech.unwrap());
     }
-    economy::complete_item(r, &mut w, city, Building(walls[0]));
+    economy::complete_item(&mut w, city, Building(walls[0]));
     economy::complete_item(
-        r,
         &mut w,
         city,
         District {
@@ -84,7 +83,7 @@ fn stage<T>(
     let fort = w.state().board().district(target).unwrap();
     for level in 1..=tiers {
         if level > 1 {
-            economy::complete_item(r, &mut w, city, Building(walls[level - 1]));
+            economy::complete_item(&mut w, city, Building(walls[level - 1]));
         }
         let d = w.state().districts().get(fort).unwrap();
         assert_eq!(
@@ -100,7 +99,7 @@ fn stage<T>(
         support,
     };
     let data = setup(&mut w, &front);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (checkpoint(s), front, data)
 }
 
@@ -229,7 +228,7 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
 fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildings() {
     let (r, i) = stock_rules();
     let (mut sim, f, (unit, guard)) = stage(2, |w, f| {
-        economy::complete_item(r, w, f.city, Building(i.barracks));
+        economy::complete_item(w, f.city, Building(i.barracks));
         w.edit_district(f.fort, |d| {
             d.hp = 1;
             d.outer_hp = 0;
@@ -283,7 +282,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         assert_eq!(
-            economy::credit_production(r, &mut w, f.city, 50000),
+            economy::credit_production(&mut w, f.city, 50000),
             Some(item)
         );
         if item == repair {
@@ -317,7 +316,7 @@ fn steel_replaces_both_wall_pools_preserving_distinct_damage_for_the_owner() {
         let tech = r.urban_defenses.unwrap().0;
         w.player_mut(B).unwrap().set_current_tech(Some(tech));
         assert_eq!(
-            c6_sim::progression::credit_science(r, w, B, 1_000_000),
+            c6_sim::progression::credit_science(w, B, 1_000_000),
             Some(tech)
         );
         spawn_at(w, A, i.siege_tower, f.support);

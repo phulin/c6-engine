@@ -11,7 +11,7 @@ fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
     let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     w.set_turn(turn);
-    visibility::refresh_all(stock_rules().0, &mut w);
+    visibility::refresh_all(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -39,9 +39,9 @@ fn outpost(w: &mut WorldMut<'_>) -> CityId {
                     .any(|q| q != p && b.is_passable_land(q))
         })
         .unwrap();
-    let settler = spawn_unit(r, w, ROME, ids.settler, site, None);
+    let settler = spawn_unit(w, ROME, ids.settler, site, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-    lifecycle::apply_found_city(r, ids, w, ROME, settler, site, String::new())
+    lifecycle::apply_found_city(ids, w, ROME, settler, site, String::new())
 }
 
 fn declare() -> (Simulator, CityId) {
@@ -80,7 +80,7 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let attacker = spawn_unit(r, &mut w, actor, ids.warrior, from, None);
+    let attacker = spawn_unit(&mut w, actor, ids.warrior, from, None);
     w.edit_city(city, |c| c.hp = hp);
     *sim = resume(&s, actor, s.turn());
     let mode = AttackMode::Melee;
@@ -267,7 +267,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
         economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
     sim = resume(w.state(), ROME, 11);
     diplomacy::weariness::settle(&mut w, CHINA);
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     let after =
         economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
@@ -333,7 +333,6 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     let id = capital(w.state(), CHINA);
     let item = ProductionItem::Building(ids.monument);
     economy::queue::place_order(
-        r,
         &mut w,
         id,
         ProductionOrder {
@@ -352,7 +351,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
         economy::treasury::income_with_production(r, ids, w.state(), CHINA, |_, _, _, _| {});
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     let mut production = 0;
     let after = economy::treasury::income_with_production(
         r,
@@ -426,7 +425,7 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     let mut w = s.world_mut(&mut context);
     let city = capital(w.state(), CHINA);
     *w.player_mut(CHINA).unwrap().free_luxuries_mut() = vec![(ids.jeans, 1), (ids.toys, 1)];
-    economy::allocate_luxuries(r, &mut w, CHINA);
+    economy::allocate_luxuries(&mut w, CHINA);
     w.set_met(CHINA, ROME);
     w.change_weariness(CHINA, ROME, 600);
     diplomacy::weariness::settle(&mut w, CHINA);

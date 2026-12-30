@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{Board, GameState, PlayerKind};
 use c6_core::{BitSet, Direction, EntityId, PlayerId, PlotId};
 use c6_rules::{
-    CompiledRules, Feature,
+    Feature,
     disasters::Source,
     weather::{Weather, winds},
 };
@@ -185,11 +185,11 @@ fn nearest(s: &GameState, p: PlotId) -> Option<PlayerId> {
 
 /// NameManager selects uniformly among least-used citizen names. Store the
 /// catalog index so display localization is independent of gameplay.
-pub(super) fn name(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) -> Option<(PlayerId, u8)> {
+pub(super) fn name(w: &mut WorldMut<'_>, p: PlotId) -> Option<(PlayerId, u8)> {
     let s = w.state();
     let player = nearest(s, p)?;
     Some((
         player,
-        crate::diplomacy::intelligence::citizen(r, w, player, false).0,
+        crate::diplomacy::intelligence::citizen(w, player, false).0,
     ))
 }

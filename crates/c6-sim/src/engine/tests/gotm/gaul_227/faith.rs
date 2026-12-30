@@ -58,7 +58,6 @@ fn check_forecasts(include_neighbors: bool) {
             .unwrap();
         let owner = PlayerId::new(num(&entity["owner"]));
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -124,7 +123,6 @@ fn check_forecasts(include_neighbors: bool) {
                 8 + minors.iter().position(|c| c["center"] == plot).unwrap() as u32
             };
             let id = crate::lifecycle::apply_found_city(
-                r,
                 i,
                 &mut w,
                 PlayerId::new(owner),
@@ -143,7 +141,6 @@ fn check_forecasts(include_neighbors: bool) {
                 let plot = PlotId::new(site as u32);
                 w.transfer_territory(id, plot);
                 economy::complete_item(
-                    r,
                     &mut w,
                     id,
                     ProductionItem::District {
@@ -195,7 +192,7 @@ fn check_forecasts(include_neighbors: bool) {
                 "{from} to {to}"
             );
         }
-        religion::update_forecasts(r, &mut w);
+        religion::update_forecasts(&mut w);
         for (plot, turns) in [
             (3131, 76),
             (4335, 222),
@@ -238,7 +235,7 @@ fn check_forecasts(include_neighbors: bool) {
             (3479, (buddhism, 256))
         ]
     );
-    religion::update_forecasts(r, &mut w);
+    religion::update_forecasts(&mut w);
     let record = &pair["religion"]["3471"];
     assert_eq!(record["turns"], 395);
     assert_eq!(
@@ -277,7 +274,6 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
     }
     let [home, target, rival, far] = [62, 67, 72, 87].map(|p| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -290,18 +286,18 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
     let b = register(&mut w, 1, rival);
     w.edit_city(home, |c| c.found_religion(a));
     let read = |w: &WorldMut<'_>, id| w.state().cities().get(id).unwrap().next_religion;
-    religion::update_forecasts(r, &mut w);
+    religion::update_forecasts(&mut w);
     let estimate = NextReligion::Conversion {
         religion: a,
         turns: 13,
     };
     assert_eq!(read(&w, target), estimate);
     // A direct change without a new follower leaves the last reading.
-    religion::benefits::change(r, &mut w, target, |c| c.add_religion_pressure(a, 2));
+    religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(a, 2));
     assert_eq!(read(&w, target), estimate);
-    religion::settle_pressure(r, &mut w, A);
+    religion::settle_pressure(&mut w, A);
     assert_eq!(read(&w, target), NextReligion::Pending);
-    religion::update_forecasts(r, &mut w);
+    religion::update_forecasts(&mut w);
     assert_eq!(
         read(&w, target),
         NextReligion::Conversion {
@@ -309,11 +305,11 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
             turns: 12
         }
     );
-    religion::benefits::change(r, &mut w, rival, |c| c.found_religion(b));
+    religion::benefits::change(&mut w, rival, |c| c.found_religion(b));
     assert_eq!(read(&w, target), NextReligion::Pending);
-    religion::update_forecasts(r, &mut w);
+    religion::update_forecasts(&mut w);
     assert_eq!(read(&w, target), NextReligion::None);
-    religion::benefits::change_population(r, &mut w, target, 2);
+    religion::benefits::change_population(&mut w, target, 2);
     assert_eq!(read(&w, home), NextReligion::Pending);
     assert_eq!(read(&w, far), NextReligion::None);
 }
@@ -348,7 +344,6 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
     let b = PlayerId::new(1);
     let cities = [66, 71, 76, 81, 86, 91].map(|plot| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             if plot == 91 { b } else { A },
@@ -370,9 +365,9 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
     });
     let mut conversion = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut conversion);
-    religion::benefits::change(r, &mut w, target, |c| c.add_religion_pressure(faith, 100));
+    religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 100));
     // Further pressure with unchanged leading followers is silent.
-    religion::benefits::change(r, &mut w, target, |c| c.add_religion_pressure(faith, 1));
+    religion::benefits::change(&mut w, target, |c| c.add_religion_pressure(faith, 1));
     let progress = w.take_progress().collect::<Vec<_>>();
     assert!(
         matches!(

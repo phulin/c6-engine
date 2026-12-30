@@ -42,7 +42,6 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let plot = PlotId::new(site);
         w.set_feature(plot, Feature::None);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -50,7 +49,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 plot,
             },
         );
-        economy::create_building(r, &mut w, city, amphitheater);
+        economy::create_building(&mut w, city, amphitheater);
         (city, plot)
     };
     let (first_display, _) = theater(2888, 2971);
@@ -59,8 +58,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let (joplin, music) = theater(3649, 3648);
     let broadcast = building("broadcast_center");
     let museum = building("museum_art");
-    economy::create_building(r, &mut w, first_display, museum);
-    economy::create_building(r, &mut w, first_display, broadcast);
+    economy::create_building(&mut w, first_display, museum);
+    economy::create_building(&mut w, first_display, broadcast);
     w.add_city_building(joplin, broadcast);
     // Serial 2081 fixes Gold patronage, city and score. Supply a sufficient
     // treasury and zero points. Neither balance follows from the Moment.
@@ -81,7 +80,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
     let initial = score(w.state());
     great_people::validate(r, w.state(), actor, patronize).unwrap();
-    great_people::apply(r, &mut w, actor, patronize);
+    great_people::apply(&mut w, actor, patronize);
     assert_eq!(score(w.state()) - initial, 4);
     let past = w.state().great_people().past.last().unwrap();
     assert_eq!((past.turn, past.person, past.cost), (234, id, 660));
@@ -104,11 +103,11 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     refresh(&mut w);
     let rt = SimRuntime::rebuild(w.state());
     let step = crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).unwrap();
-    crate::movement::apply_step(r, &mut w, step);
+    crate::movement::apply_step(&mut w, step);
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, composer)
         .unwrap()
-        .apply(r, i, &mut w, actor, &mut vec![]);
+        .apply(i, &mut w, actor, &mut vec![]);
     let first = w.state().cities().get(joplin).unwrap().works[0];
     assert_eq!(
         first.authorship,
@@ -195,13 +194,13 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     }
     // Retain the T234 musician. Supply Wells's arrival at his final venue.
     w.set_turn(240);
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(r, &mut w, transfer, &mut Vec::new());
+    works::apply(&mut w, transfer, &mut Vec::new());
     refresh(&mut w);
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
-    let author = spawn_unit(r, &mut w, actor, kind, writing, None);
+    let author = spawn_unit(&mut w, actor, kind, writing, None);
     w.edit_great_people(|g| {
         g.past.push(Past {
             cost: 1245,
@@ -222,7 +221,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, creator)
             .unwrap()
-            .apply(r, i, &mut w, actor, &mut vec![]);
+            .apply(i, &mut w, actor, &mut vec![]);
         assert!(
             w.state()
                 .cities()
@@ -267,7 +266,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         building("temple"),
         building("cathedral"),
     ] {
-        economy::create_building(r, &mut w, first_display, b);
+        economy::create_building(&mut w, first_display, b);
     }
     w.player_mut(actor).unwrap().insert_civic(
         r.civics
@@ -321,7 +320,6 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let class = person.definition().unwrap().class;
     let site = PlotId::new(2971);
     let unit = spawn_unit(
-        r,
         &mut w,
         actor,
         r.great_people_units[class as usize].unwrap(),
@@ -369,10 +367,10 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, unit)
             .unwrap()
-            .apply(r, i, &mut w, actor, &mut vec![]);
+            .apply(i, &mut w, actor, &mut vec![]);
         assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
         w.set_turn(241 + u32::from(ordinal));
-        culture::settle_tourism(r, &mut w, actor);
+        culture::settle_tourism(&mut w, actor);
         assert_eq!(ledger(w.state()), lifetime);
         let rate = culture::city_tourism_per_turn(r, w.state(), first_display).unwrap();
         assert_eq!(rate, [63, 66, 69][ordinal as usize]);
@@ -418,7 +416,6 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let merchant = person("giovanni_de_medici");
     let def = merchant.definition().unwrap();
     let unit = spawn_unit(
-        r,
         &mut w,
         actor,
         r.great_people_units[def.class as usize].unwrap(),
@@ -437,7 +434,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, unit)
         .unwrap()
-        .apply(r, i, &mut w, actor, &mut vec![]);
+        .apply(i, &mut w, actor, &mut vec![]);
     // A Gold or Faith grant cannot publish on its recruitment turn.
     let id = person("dimitrie_cantemir");
     let class = id.definition().unwrap().class;
@@ -452,7 +449,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     });
     let recruit = great_people::Order::Recruit(id);
     great_people::validate(r, w.state(), actor, recruit).unwrap();
-    great_people::apply(r, &mut w, actor, recruit);
+    great_people::apply(&mut w, actor, recruit);
     let composer = w
         .state()
         .great_people()
@@ -480,7 +477,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     for ordinal in 0..3u8 {
         if ordinal > 0 {
             w.set_turn(172 + u32::from(ordinal));
-            culture::settle_tourism(r, &mut w, actor);
+            culture::settle_tourism(&mut w, actor);
             w.edit_unit(composer, |u| {
                 u.movement = u.movement_start;
                 u.has_moved = false;
@@ -490,7 +487,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, composer)
             .unwrap()
-            .apply(r, i, &mut w, actor, &mut vec![]);
+            .apply(i, &mut w, actor, &mut vec![]);
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
@@ -502,7 +499,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
                 },
             };
             works::validate(r, w.state(), actor, transfer).unwrap();
-            works::apply(r, &mut w, transfer, &mut Vec::new());
+            works::apply(&mut w, transfer, &mut Vec::new());
             assert!(works::creation(r, w.state(), actor, composer).is_none());
         }
     }
@@ -546,7 +543,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         if turn == 237 {
             w.player_mut(actor).unwrap().insert_civic(environmentalism);
         }
-        culture::settle_tourism(r, &mut w, actor);
+        culture::settle_tourism(&mut w, actor);
         if turn == 217 {
             recorded_policy(&mut w, "satellite_broadcasts", None);
         }
@@ -582,7 +579,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         building("broadcast_center"),
         building("cathedral"),
     ] {
-        economy::create_building(r, &mut w, city, b);
+        economy::create_building(&mut w, city, b);
     }
     for (venue, index, key, ordinal, origin, turn) in [
         ("amphitheater", 0, "qu_yuan", 1, 4, 93),
@@ -653,7 +650,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         .unwrap();
     let rate = culture::city_tourism_per_turn(r, w.state(), city).unwrap();
     assert_eq!(row["Tourism"]["243"], rate);
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     assert_eq!(bank_total(w.state()) - before, 36);
     let ledger = &w.state().players().get(actor).unwrap().tourism.locations;
     for (plot, value) in [
@@ -695,7 +692,6 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     let plot = PlotId::new(3857);
     assert_eq!(pair["end"]["plots"][3857]["saved_owner"], 7);
     economy::complete_item(
-        r,
         &mut w,
         other,
         ProductionItem::District {
@@ -703,7 +699,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
             plot,
         },
     );
-    economy::create_building(r, &mut w, other, temple);
+    economy::create_building(&mut w, other, temple);
     // Supply a remote activation next to the second city's Temple to
     // distinguish the two search origins. Only recruitment is located.
     let person = individuals()
@@ -713,7 +709,6 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     let class = person.definition().unwrap().class;
     w.set_turn(133);
     let unit = spawn_unit(
-        r,
         &mut w,
         actor,
         r.great_people_units[class as usize].unwrap(),
@@ -736,7 +731,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, unit)
         .unwrap()
-        .apply(r, i, &mut w, actor, &mut vec![]);
+        .apply(i, &mut w, actor, &mut vec![]);
     let s = w.state();
     assert!(s.units().get(unit).is_none());
     let work = s.cities().get(capital).unwrap().works[0];

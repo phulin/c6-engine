@@ -84,13 +84,13 @@ impl Dispatch<'_> {
             } => {
                 let meeting = diplomacy::meetings::prepare(s, actor, sender, stage, positive)
                     .ok_or("first meeting response unavailable")?;
-                self.edit(|r, w, _| diplomacy::meetings::answer(r, w, meeting, positive))
+                self.edit(|w, _| diplomacy::meetings::answer(w, meeting, positive))
             }
             DiplomacyOrder::OfferMission { target, mission } => {
                 diplomacy::missions::available(ids, s, actor, target)
                     .filter(|kind| *kind == mission)
                     .ok_or("diplomatic mission unavailable")?;
-                self.edit(|_, w, events| {
+                self.edit(|w, events| {
                     w.set_representation(actor, target, Representation::Proposed(mission));
                     events.push(GameEvent::MissionOffered {
                         sender: actor,
@@ -102,9 +102,9 @@ impl Dispatch<'_> {
             DiplomacyOrder::AnswerMission { sender, accept } => {
                 let mission = diplomacy::missions::pending(s, actor, sender)
                     .ok_or("no proposed diplomatic mission")?;
-                self.edit(|r, w, events| {
+                self.edit(|w, events| {
                     let established =
-                        diplomacy::missions::answer(r, w, sender, actor, mission, accept);
+                        diplomacy::missions::answer(w, sender, actor, mission, accept);
                     events.push(GameEvent::MissionResolved {
                         sender,
                         host: actor,
@@ -117,15 +117,13 @@ impl Dispatch<'_> {
                 if !diplomacy::congress::emergency::proposals(s, actor).any(|e| e == key) {
                     return Err("emergency request unavailable".into());
                 }
-                self.edit(|_, w, events| {
-                    diplomacy::congress::emergency::submit(w, actor, key, events)
-                })
+                self.edit(|w, events| diplomacy::congress::emergency::submit(w, actor, key, events))
             }
             DiplomacyOrder::Denounce { target } => {
                 if !diplomacy::statements::can_denounce(s, actor, target) {
                     return Err("cannot denounce".into());
                 }
-                self.edit(|_, w, events| diplomacy::statements::denounce(w, actor, target, events))
+                self.edit(|w, events| diplomacy::statements::denounce(w, actor, target, events))
             }
             DiplomacyOrder::DeclareWar { target }
             | DiplomacyOrder::DeclareWarWithCause { target, .. } => {
@@ -135,15 +133,15 @@ impl Dispatch<'_> {
                     None
                 };
                 let cause = diplomacy::casus::select(r, ids, s, actor, target, requested)?;
-                self.edit(|r, w, events| {
-                    diplomacy::war::declare_with_cause(r, ids, w, actor, target, cause, events);
+                self.edit(|w, events| {
+                    diplomacy::war::declare_with_cause(ids, w, actor, target, cause, events);
                 })
             }
             DiplomacyOrder::RequestPromise { target, kind } => {
                 if !diplomacy::statements::can_request_kind(s, actor, target, kind) {
                     return Err("cannot request promise".into());
                 }
-                self.edit(|_, w, events| {
+                self.edit(|w, events| {
                     diplomacy::statements::request(kind, w, actor, target, events)
                 })
             }
@@ -151,7 +149,7 @@ impl Dispatch<'_> {
                 if !diplomacy::statements::can_request(s, actor, target) {
                     return Err("cannot request promise".into());
                 }
-                self.edit(|_, w, events| {
+                self.edit(|w, events| {
                     diplomacy::statements::request(
                         crate::state::diplomacy::PromiseKind::Conversion,
                         w,
@@ -169,7 +167,7 @@ impl Dispatch<'_> {
                 if !diplomacy::statements::can_answer_kind(s, actor, requester, kind) {
                     return Err("no promise request".into());
                 }
-                self.edit(|_, w, events| {
+                self.edit(|w, events| {
                     diplomacy::statements::answer(kind, w, actor, requester, accept, events)
                 })
             }
@@ -177,7 +175,7 @@ impl Dispatch<'_> {
                 if !diplomacy::statements::can_answer(s, actor, requester) {
                     return Err("no conversion request".into());
                 }
-                self.edit(|_, w, events| {
+                self.edit(|w, events| {
                     diplomacy::statements::answer(
                         crate::state::diplomacy::PromiseKind::Conversion,
                         w,
@@ -198,17 +196,17 @@ impl Dispatch<'_> {
                         actor,
                         diplomacy::deals::Order::Offer { to: target, terms },
                     )?;
-                    self.edit(|r, w, events| diplomacy::deals::apply(r, ids, w, plan, events))
+                    self.edit(|w, events| diplomacy::deals::apply(ids, w, plan, events))
                 } else {
-                    self.edit(|r, w, events| {
-                        diplomacy::war::peace(r, w, actor, target, events);
+                    self.edit(|w, events| {
+                        diplomacy::war::peace(w, actor, target, events);
                     })
                 }
             }
             DiplomacyOrder::Levy { city_state } => {
                 let cost = diplomacy::levy::prepare(r, s, actor, city_state)?;
-                self.edit(|r, w, _| {
-                    diplomacy::levy::apply(r, w, actor, city_state, cost);
+                self.edit(|w, _| {
+                    diplomacy::levy::apply(w, actor, city_state, cost);
                 })
             }
             DiplomacyOrder::DismissUsurpation {
@@ -221,20 +219,20 @@ impl Dispatch<'_> {
                 {
                     return Err("no matching usurpation notice".into());
                 }
-                self.edit(|_, w, _| {
+                self.edit(|w, _| {
                     w.dismiss_usurpation(actor, city_state, location);
                 })
             }
             DiplomacyOrder::ReturnLevy { city_state } => {
                 s.players().get(city_state).ok_or("unknown levy subject")?;
-                self.edit(|r, w, _| {
-                    diplomacy::levy::return_units(r, w, actor, city_state);
+                self.edit(|w, _| {
+                    diplomacy::levy::return_units(w, actor, city_state);
                 })
             }
             DiplomacyOrder::SendEnvoy { city_state } => {
                 diplomacy::can_send_envoy(s, actor, city_state)?;
-                self.edit(|r, w, _| {
-                    diplomacy::send_envoy(r, w, actor, city_state);
+                self.edit(|w, _| {
+                    diplomacy::send_envoy(w, actor, city_state);
                 })
             }
         }

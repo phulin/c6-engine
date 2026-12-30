@@ -103,40 +103,40 @@ impl Dispatch<'_> {
                     Action::Plunder
                 };
                 action.validate(r, s, rt, actor, unit)?;
-                return self.edit(|r, w, events| action.apply(r, w, actor, unit, events));
+                return self.edit(|w, events| action.apply(w, actor, unit, events));
             }
             CoastalRaid { unit, plot } => {
                 let plan = economy::coastal_raid::prepare(r, s, rt, actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
-                return self.edit(|r, w, _| plan.apply(r, w));
+                return self.edit(|w, _| plan.apply(w));
             }
             ClanDeal { camp, deal } => {
                 let plan =
                     deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
-                return self.edit(|r, w, _| plan.apply(r, w));
+                return self.edit(|w, _| plan.apply(w));
             }
             RaidClan { unit } | DisperseClan { unit } => {
                 let plan =
                     interaction::prepare(r, s, actor, unit, matches!(command, RaidClan { .. }))
                         .ok_or("cannot perform clan action")?;
-                return self.edit(|r, w, _| plan.apply(r, w));
+                return self.edit(|w, _| plan.apply(w));
             }
             PillageRoute { unit } => {
                 let plan = economy::routes::pillage(r, s, actor, unit)?;
-                return self.edit(|r, w, _| plan.apply(r, w));
+                return self.edit(|w, _| plan.apply(w));
             }
             Pillage { unit } => {
                 let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
-                return self.edit(|r, w, _| {
-                    economy::actions::apply_pillage(r, w, actor, plan);
+                return self.edit(|w, _| {
+                    economy::actions::apply_pillage(w, actor, plan);
                 });
             }
         };
         let plan = strikes::prepare(r, s, rt, actor, site, target)?;
-        self.edit(|r, w, events| {
+        self.edit(|w, events| {
             let target_plot = w.state().units().get(plan.target).unwrap().plot;
 
-            let outcome = strikes::apply(r, w, plan);
+            let outcome = strikes::apply(w, plan);
             events.push(GameEvent::CombatResolved {
                 attacker: UnitId::NONE,
                 target_plot,
@@ -166,7 +166,7 @@ impl Dispatch<'_> {
             return Ok(true);
         }
         let resume_patrol = air && sim.state.flight(unit).is_some_and(|f| f.patrol.is_some());
-        self.edit(|_, w, _| {
+        self.edit(|w, _| {
             if resume_patrol {
                 w.suspend_patrol(unit);
             }
@@ -185,8 +185,8 @@ impl Dispatch<'_> {
     }
 
     fn attack(self, actor: PlayerId, atk_plan: combat::AttackPlan) -> Result<(), CommandError> {
-        self.edit(|r, w, events| {
-            let outcome = combat::apply_unit_attack(r, w, atk_plan);
+        self.edit(|w, events| {
+            let outcome = combat::apply_unit_attack(w, atk_plan);
             events.push(GameEvent::CombatResolved {
                 attacker: atk_plan.attacker,
                 target_plot: atk_plan.target_plot,

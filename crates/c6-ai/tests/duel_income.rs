@@ -29,7 +29,7 @@ fn start() -> GameState {
         .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
         .unwrap();
     let plot = lifecycle::can_found_city(r, w.state(), QIN, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, i, &mut w, QIN, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(i, &mut w, QIN, settler, plot, String::new());
     w.edit_city(city, |c| c.project_yields_q8 = [1, 1, 1, 1]);
     s
 }

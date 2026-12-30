@@ -23,7 +23,6 @@ fn indonesia(w: &mut WorldMut<'_>) {
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
     economy::complete_item(
-        stock_rules().0,
         w,
         city,
         c6_sim::state::ProductionItem::District {
@@ -147,7 +146,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
             economy::can_build_improvement(r, w.state(), A, builder, ids.kampung).is_ok()
         };
         w.set_resource(plot(5), ids.fish);
-        c6_sim::visibility::refresh_all(r, w);
+        c6_sim::visibility::refresh_all(w);
         assert!(!legal(w));
         w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         assert!(legal(w));
@@ -621,7 +620,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
     assert!(w.state().promotion_notice(A).eq([old]));
     let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
     assert_eq!(plan.next_kind, jong);
-    let new = economy::actions::apply_upgrade(r, &mut w, A, plan);
+    let new = economy::actions::apply_upgrade(&mut w, A, plan);
     assert!(w.state().promotion_notice(A).next().is_none());
     w.check_promotion_notification(new);
     assert!(w.state().promotion_notice(A).eq([new]));

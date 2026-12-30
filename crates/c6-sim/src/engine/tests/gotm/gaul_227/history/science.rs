@@ -7,10 +7,10 @@ const MIN: i64 = 2512;
 const LIMIT: i64 = 8768;
 
 fn prepare(w: &mut WorldMut<'_>, prior: i64) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     // The saved flag does not identify the source. Assume the Masonry
     // Eureka came in the Classical world era, before this queue.
-    assert!(progression::boost_tech(r, w, A, i.masonry));
+    assert!(progression::boost_tech(w, A, i.masonry));
     let mut p = w.player_mut(A).unwrap();
     assert_eq!(p.tech_progress_precise(i.masonry.index()), 25 * 256 * TICK);
     // The supplied third Mine on T20 already boosted Apprenticeship.
@@ -25,7 +25,7 @@ fn prepare(w: &mut WorldMut<'_>, prior: i64) {
 }
 
 pub(super) fn start(pair: &Value, w: &mut WorldMut<'_>, second: CityId, capital: CityId) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let boosts = pair["eurekas"].as_array().unwrap();
     assert_eq!(boosts.len(), 54);
     for key in [
@@ -47,7 +47,7 @@ pub(super) fn start(pair: &Value, w: &mut WorldMut<'_>, second: CityId, capital:
             let rate = pair["graphs"]["SCIENCEPERTURN"][turn - 1][1]
                 .as_f64()
                 .unwrap();
-            let done = progression::credit_science_q8(r, &mut probe, A, (rate * 256.) as i64);
+            let done = progression::credit_science_q8(&mut probe, A, (rate * 256.) as i64);
             if turn == 68 {
                 volcanoes::start_route(&mut probe, second, capital);
                 assert_eq!(
@@ -59,7 +59,7 @@ pub(super) fn start(pair: &Value, w: &mut WorldMut<'_>, second: CityId, capital:
                 }
             }
             if turn == 76 {
-                assert!(progression::boost_tech(r, &mut probe, A, i.construction));
+                assert!(progression::boost_tech(&mut probe, A, i.construction));
             }
             assert_eq!(
                 done,
@@ -91,7 +91,7 @@ pub(super) fn settle(pair: &Value, w: &mut WorldMut<'_>, t: usize, rate: i64) {
     let (r, i) = stock_rules();
     let tech = w.state().players().get(A).unwrap().current_tech.unwrap();
     assert!(progression::can_research_tech(r, w.state(), A, tech));
-    let done = progression::credit_science_q8(r, w, A, rate);
+    let done = progression::credit_science_q8(w, A, rate);
     let expected = match t {
         69 => Some((i.currency, 3356)),
         74 => Some((i.apprenticeship, 1338)),
@@ -122,5 +122,5 @@ pub(super) fn settle(pair: &Value, w: &mut WorldMut<'_>, t: usize, rate: i64) {
     if t == 77 {
         assert_eq!(p.current_tech, None);
     }
-    progression::activate_era(r, w, A);
+    progression::activate_era(w, A);
 }

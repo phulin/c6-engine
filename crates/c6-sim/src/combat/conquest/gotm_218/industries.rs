@@ -55,7 +55,6 @@ fn gotm_218_final_industries() {
                 .any(|c| c["plot"] == center && c["id"] == row["oc"])
         );
         let city = lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             owner,
@@ -116,7 +115,7 @@ fn gotm_218_final_industries() {
                 .unwrap()
                 .0;
             let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
-            let unit = world::spawn_unit(r, &mut w, owner, merchant, p, None);
+            let unit = world::spawn_unit(&mut w, owner, merchant, p, None);
             w.edit_great_people(|g| {
                 g.past.push(crate::state::great_people::Past {
                     person,
@@ -132,7 +131,7 @@ fn gotm_218_final_industries() {
             w.damage_improvement(p);
             assert_eq!(economy::plot_yields(r, w.state(), p, Some(owner)), base);
             let plan = repair(w.state()).unwrap();
-            apply_builder_action(r, &mut w, owner, plan);
+            apply_builder_action(&mut w, owner, plan);
             let u = w.state().units().get(unit).unwrap();
             assert!(u.movement.is_zero());
             assert_eq!((u.charges, u.build_charges(r)), (1, 1));
@@ -154,7 +153,7 @@ fn gotm_218_final_industries() {
             0
         );
     }
-    crate::progression::great_people::settle_great_people(r, ids, &mut w, owner);
+    crate::progression::great_people::settle_great_people(ids, &mut w, owner);
     assert_eq!(
         w.state().players().get(owner).unwrap().gp_earned[GreatPersonClass::Merchant as usize],
         500
@@ -176,7 +175,6 @@ fn gotm_218_industry_construction_and_transfer() {
     let (owner, recipient) = (PlayerId::new(1), PlayerId::new(0));
     let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
         lifecycle::apply_found_city(
-            r,
             ids,
             w,
             owner,
@@ -221,12 +219,12 @@ fn gotm_218_industry_construction_and_transfer() {
     assert!(site(w.state()).is_err());
     w.set_improvement_pillaged(other, false);
     assert_eq!(site(w.state()), Ok(p));
-    let unit = world::spawn_unit(r, &mut w, owner, ids.builder, p, None);
+    let unit = world::spawn_unit(&mut w, owner, ids.builder, p, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), owner, unit, industry.kind),
         Ok(p)
     );
-    economy::apply_build_improvement(r, ids, &mut w, unit, p, industry.kind);
+    economy::apply_build_improvement(ids, &mut w, unit, p, industry.kind);
     assert_eq!(supply(w.state(), owner), 2);
     assert_eq!(w.state().board().feature(p), Feature::Rainforest);
     assert!(economy::improvement_site(r, w.state(), owner, other, industry.kind).is_err());
@@ -252,7 +250,7 @@ fn gotm_218_industry_construction_and_transfer() {
     w.damage_improvement(p);
     assert_eq!(ticks(w.state()), -2);
     assert_eq!(supply(w.state(), owner), 1);
-    lifecycle::ownership::transfer(r, &mut w, city, recipient, 50);
+    lifecycle::ownership::transfer(&mut w, city, recipient, 50);
     assert!(w.state().board().is_improvement_pillaged(p));
     assert_eq!(growth(w.state(), recipient), 0);
     // Transfer rebuilds the site intact before replaying its pillage.
@@ -264,7 +262,7 @@ fn gotm_218_industry_construction_and_transfer() {
     let duplicate = PlotId::new(2483);
     w.set_resource(duplicate, k);
     w.set_improvement(duplicate, industry.kind);
-    lifecycle::ownership::transfer(r, &mut w, city, owner, 50);
+    lifecycle::ownership::transfer(&mut w, city, owner, 50);
     assert_eq!(w.state().board().improvement(p), None);
     assert_eq!(
         w.state().board().improvement(duplicate),
@@ -286,15 +284,7 @@ fn industry_mode_and_water_site() {
     let mut w = s.world_with_rules(&r, &mut context);
     let owner = PlayerId::new(0);
     let found = |w: &mut crate::WorldMut<'_>, n| {
-        lifecycle::apply_found_city(
-            &r,
-            ids,
-            w,
-            owner,
-            UnitId::NONE,
-            PlotId::new(n),
-            String::new(),
-        )
+        lifecycle::apply_found_city(ids, w, owner, UnitId::NONE, PlotId::new(n), String::new())
     };
     let city = found(&mut w, 3733);
     let target = found(&mut w, 3737);
@@ -337,7 +327,6 @@ fn gotm_218_industry_foreign_sites() {
     // The map gives foreign seats but no purchased-city IDs. Use one
     // controlled city for the modifier check, one deposit at a time.
     let city = lifecycle::apply_found_city(
-        &r,
         ids,
         &mut w,
         owner,
@@ -393,7 +382,6 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
         let owner = PlayerId::new(0);
         let p = PlotId::new(3908);
         lifecycle::apply_found_city(
-            &r,
             ids,
             &mut w,
             owner,
@@ -404,7 +392,7 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
         w.set_improvement(p, ids.mine);
         w.damage_improvement(p);
         let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
-        let unit = world::spawn_unit(&r, &mut w, owner, merchant, p, None);
+        let unit = world::spawn_unit(&mut w, owner, merchant, p, None);
         // Crassus has three activations. Even after one is used, Repair
         // has no HasUsedActionCharges test like new construction does.
         w.edit_unit(unit, |u| u.charges = 2);
@@ -419,7 +407,7 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
         let plan = action(w.state(), RepairImprovement);
         assert_eq!(plan.is_ok(), r.industry.is_some());
         if let Ok(plan) = plan {
-            apply_builder_action(&r, &mut w, owner, plan);
+            apply_builder_action(&mut w, owner, plan);
             let u = w.state().units().get(unit).unwrap();
             assert_eq!((u.charges, u.build_charges(&r)), (2, 1));
             assert!(w.state().board().is_route_pillaged(p));
@@ -446,7 +434,6 @@ fn gotm_218_local_unit_production_after_site_loss() {
     let [home, other] =
         [(3319, tobacco, "tobacco"), (568, furs, "furs")].map(|(center, site, key)| {
             let city = lifecycle::apply_found_city(
-                &r,
                 i,
                 &mut w,
                 a,
@@ -499,7 +486,6 @@ fn gotm_218_local_unit_production_after_site_loss() {
         Some(3)
     );
     economy::queue::place_order(
-        &r,
         &mut w,
         home,
         ProductionOrder {
@@ -510,7 +496,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
         },
         false,
     );
-    economy::credit_production(&r, &mut w, home, 100);
+    economy::credit_production(&mut w, home, 100);
     let order = w
         .state()
         .cities()
@@ -525,7 +511,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
     check(w.state(), home, 151, 0);
     w.damage_improvement(tobacco);
     check(w.state(), home, -3, 0);
-    lifecycle::ownership::transfer(&r, &mut w, home, b, 50);
+    lifecycle::ownership::transfer(&mut w, home, b, 50);
     check(w.state(), home, -1, 0);
     w.set_improvement_pillaged(tobacco, false);
     check(w.state(), home, 152, 0);

@@ -206,7 +206,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for p in [610, 743, 828, 451] {
-        geography::discover(r, &mut w, PlayerId::new(1), PlotId::new(p));
+        geography::discover(&mut w, PlayerId::new(1), PlotId::new(p));
     }
     assert_eq!(at(state.rng().gameplay), (910, 3747147131));
 

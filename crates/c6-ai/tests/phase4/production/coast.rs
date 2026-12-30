@@ -108,7 +108,6 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
     let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
         economy::complete_item(
-            r,
             w,
             city,
             District {
@@ -275,11 +274,10 @@ fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_lay
 #[test]
 fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() {
     use c6_sim::state::espionage::{Assignment, Mission, Spy, Station};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 3);
         economy::complete_item(
-            r,
             w,
             city,
             District {
@@ -371,7 +369,6 @@ fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
         let city = rising(w, 3);
         w.set_terrain(plot(4), Terrain::Coast, false);
         economy::complete_item(
-            r,
             w,
             city,
             District {

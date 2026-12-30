@@ -19,7 +19,6 @@ fn gotm_227_harvest_lasers_and_power() {
     let row = &pair["cities"][12];
     assert_eq!(row["plot"], 3131);
     let host = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -37,7 +36,6 @@ fn gotm_227_harvest_lasers_and_power() {
     );
     w.complete_wonder(biosphere.kind, host, PlotId::new(3291));
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -120,7 +118,7 @@ fn gotm_227_harvest_lasers_and_power() {
             continue;
         };
         w.transfer_territory(city, plot);
-        let unit = crate::world::spawn_unit(r, &mut w, A, i.builder, plot, None);
+        let unit = crate::world::spawn_unit(&mut w, A, i.builder, plot, None);
         let plan = prepare_builder_action(r, w.state(), A, unit, action).unwrap();
         assert_eq!(plan.yields.production, 18900);
         sites.push((unit, action));
@@ -175,7 +173,7 @@ fn gotm_227_harvest_lasers_and_power() {
         }
         let plan = prepare_builder_action(r, w.state(), A, unit, action).unwrap();
         assert_eq!(plan.yields.production, 28300);
-        let done = apply_builder_action(r, &mut w, A, plan);
+        let done = apply_builder_action(&mut w, A, plan);
         assert_eq!(done, (n % 3 != 0).then_some(item));
         let c = w.state().cities().get(city).unwrap();
         let overflow = i64::from(c.production_overflow) * 64 + i64::from(c.overflow_fraction);
@@ -208,7 +206,7 @@ fn gotm_227_harvest_lasers_and_power() {
         w.transfer_territory(city, plot);
         w.set_improvement(plot, imp.kind);
     }
-    power::settle(r, &mut w, A);
+    power::settle(&mut w, A);
     let current = power(&w);
     assert_eq!(
         pair["city_power"]["3131"],
@@ -244,7 +242,6 @@ fn gotm_227_factory_shortage_at_824() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -283,7 +280,7 @@ fn gotm_227_factory_shortage_at_824() {
             w.add_city_building(city, i.coal_plant);
         }
         w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
-        power::dispatch_with_notices(r, &mut w, A, None, |e| events.push((turn, e)));
+        power::dispatch_with_notices(&mut w, A, None, |e| events.push((turn, e)));
     }
     assert_eq!(
         events,

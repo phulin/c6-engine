@@ -22,10 +22,9 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         });
         let spy = ProductionItem::Unit(ids.spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
-        economy::complete_item(rules, w, home, spy);
+        economy::complete_item(w, home, spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_err());
         economy::complete_item(
-            rules,
             w,
             target,
             ProductionItem::District {
@@ -46,11 +45,11 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
 pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut events = vec![];
     w.set_turn(turn);
-    espionage::settle(rules, ids, &mut w, A, &mut events);
-    c6_sim::visibility::refresh_all(rules, &mut w);
+    espionage::settle(ids, &mut w, A, &mut events);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         events,
@@ -186,7 +185,7 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut w = state.world_mut(&mut context);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
     w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
-    c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
+    c6_sim::progression::culture::settle_tourism(&mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
     let station = sim.state().players().get(A).unwrap().espionage.spies[0]
@@ -294,13 +293,12 @@ pub(super) fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
 #[test]
 fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_missions() {
     let (sim, city) = training();
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for (disguise, expected) in [(false, 6), (true, 3)] {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         economy::complete_item(
-            rules,
             &mut w,
             city,
             ProductionItem::District {
@@ -494,7 +492,7 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
 
 fn heist() -> (Simulator, CityId, CityId) {
     use c6_sim::state::works::{Slot, Work};
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
@@ -504,7 +502,6 @@ fn heist() -> (Simulator, CityId, CityId) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     economy::complete_item(
-        rules,
         &mut w,
         city,
         ProductionItem::District {
@@ -713,7 +710,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     assert_eq!(capacity(&w), 0);
     w.player_mut(A).unwrap().set_current_tech(Some(ids.castles));
     assert_eq!(
-        c6_sim::progression::credit_science(rules, &mut w, A, 200000),
+        c6_sim::progression::credit_science(&mut w, A, 200000),
         Some(ids.castles)
     );
     assert_eq!(capacity(&w), 1);
@@ -723,7 +720,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
         .find(|b| b.key == "gov_spies")
         .unwrap()
         .kind;
-    economy::complete_item(rules, &mut w, home, ProductionItem::Building(agency));
+    economy::complete_item(&mut w, home, ProductionItem::Building(agency));
     assert_eq!(capacity(&w), 2);
     let agents = &w.state().players().get(A).unwrap().espionage.spies;
     assert_eq!(agents.len(), 2);
@@ -735,7 +732,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     );
     w.pillage_building(home, agency);
     assert_eq!(capacity(&w), 1);
-    economy::complete_item(rules, &mut w, home, ProductionItem::RepairBuilding(agency));
+    economy::complete_item(&mut w, home, ProductionItem::RepairBuilding(agency));
     assert_eq!(capacity(&w), 2);
     assert_eq!(w.state().players().get(A).unwrap().espionage.spies.len(), 2);
 }

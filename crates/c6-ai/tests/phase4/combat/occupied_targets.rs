@@ -297,7 +297,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
                 w.player_mut(A).unwrap().strategic_stock_mut()[k.index()] +=
                     i32::from(def.resource_cost);
             }
-            economy::complete_item(r, w, home, c6_sim::state::ProductionItem::Unit(i.fighter));
+            economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(i.fighter));
             let plane = w.state().flights().last().unwrap().unit;
             w.set_war(A, B, true);
             (carrier, plane, attacker)

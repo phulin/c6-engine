@@ -29,7 +29,7 @@ fn moksha(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     });
 }
 fn produce(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]

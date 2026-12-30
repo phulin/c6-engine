@@ -184,7 +184,8 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
 
 /// Stats::DoTurnActivate follows the turn-start comparison. These are
 /// summed city yields, excluding empire-level income and overflow.
-pub(crate) fn stats(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     // Industrialist can first attach at Nationalism. Its initial comparison
@@ -218,7 +219,8 @@ fn happiness(r: &CompiledRules, s: &GameState, player: PlayerId) -> Option<i64> 
 
 /// Only building construction, destruction, pillage changes and district
 /// construction/destruction invalidate the cached happiness comparison.
-pub(crate) fn structure(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn structure(w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     let Some(player) = w.state().cities().get(city).map(|c| c.owner) else {
         return;
     };

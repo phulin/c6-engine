@@ -21,7 +21,7 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     let base = economy::city_net_amenities(rules, w.state(), city);
     let mut events = vec![];
     for (net, loss) in [(-900, 1), (-901, 2), (100, 0)] {
-        economy::treasury::settle(rules, &mut w, A, net, 0, &mut events);
+        economy::treasury::settle(&mut w, A, net, 0, &mut events);
         assert_eq!(
             economy::city_net_amenities(rules, w.state(), city),
             base - loss

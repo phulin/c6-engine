@@ -21,13 +21,13 @@ pub(crate) enum Usage {
 }
 
 pub(crate) fn consume(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     resource: ResourceKind,
     amount: i32,
     usage: Usage,
 ) {
+    let rules = world.rules();
     let rate = rules.resource(resource).co2_per_resource;
     if rate <= 0
         || amount <= 0
@@ -171,20 +171,13 @@ fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, change: i3
     }
 }
 
-pub(crate) fn advance(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
-    warming(rules, world);
-    advance_events(rules, world, events);
+pub(crate) fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    warming(world);
+    advance_events(world, events);
 }
 
-pub(crate) fn advance_events(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn advance_events(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    let rules = world.rules();
     let turn = world.state().turn();
     let c = world.state().climate();
     let phase = c.phase;
@@ -196,11 +189,11 @@ pub(crate) fn advance_events(
     let forced =
         enabled && phase < 7 && c.level(rules, world.state().game_speed()) >= i32::from(phase) + 2;
     if enabled {
-        crate::disasters::advance(rules, world, forced, events);
+        crate::disasters::advance(world, forced, events);
     }
     if forced {
         let phase = phase + 1;
-        coast::apply_with_events(rules, world, phase, events);
+        coast::apply_with_events(world, phase, events);
         world.edit_climate(|c| {
             c.phase = phase;
             c.disasters
@@ -228,7 +221,8 @@ pub(crate) fn advance_events(
     }
 }
 
-pub(crate) fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+pub(crate) fn warming(world: &mut WorldMut<'_>) {
+    let rules = world.rules();
     let state = world.state();
     let climate = state.climate();
     if climate.initial_removable.is_none() {

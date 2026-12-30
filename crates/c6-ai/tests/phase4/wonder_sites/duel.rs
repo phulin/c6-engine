@@ -19,7 +19,7 @@ fn stage<T>(sim: &mut Simulator, actor: PlayerId, f: impl FnOnce(&mut WorldMut<'
     let mut w = s.world_mut(&mut context);
     w.set_active_player(actor);
     let result = f(&mut w);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     *sim = checkpoint(&s);
     result
 }
@@ -40,7 +40,7 @@ fn duel() -> (Simulator, CityId, CityId) {
                 .unwrap()
                 .0;
             let plot = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-            lifecycle::apply_found_city(r, i, w, owner, settler, plot, String::new())
+            lifecycle::apply_found_city(i, w, owner, settler, plot, String::new())
         })
     });
     (sim, rome, china)

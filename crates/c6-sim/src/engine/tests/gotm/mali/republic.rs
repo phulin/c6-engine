@@ -47,7 +47,7 @@ pub(super) fn import(w: &mut WorldMut<'_>, source: PlotId) {
         active: true,
         expires: w.state().turn() + 30,
     });
-    economy::reconcile_resource_changes(stock_rules().0, w);
+    economy::reconcile_resource_changes(w);
 }
 
 pub(super) fn district(
@@ -58,7 +58,6 @@ pub(super) fn district(
     kind: DistrictKind,
     name: &str,
 ) {
-    let (r, _) = stock_rules();
     let plot = PlotId::new(n as u32);
     let owner = w.state().cities().get(id).unwrap().plot;
     let entry = pair["cities"]
@@ -74,7 +73,7 @@ pub(super) fn district(
             .iter()
             .any(|d| d["plot"] == n && d["type"] == name)
     );
-    economy::complete_item(r, w, id, ProductionItem::District { kind, plot });
+    economy::complete_item(w, id, ProductionItem::District { kind, plot });
 }
 
 pub(super) fn hub() -> DistrictKind {
@@ -139,7 +138,7 @@ fn lock(w: &mut WorldMut<'_>, city: CityId, n: u32) {
         economy::citizens::next_lock(r, w.state(), ACTOR, city, plot),
         Some(1)
     );
-    economy::citizens::lock(r, w, city, plot, 1);
+    economy::citizens::lock(w, city, plot, 1);
 }
 
 pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[CityId]) {
@@ -151,7 +150,7 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
             // Earlier access to Copper and the two existing mines account for
             // the third city's 16 Gold without an extra food from wooded hills.
             assert_eq!(pair["start"]["plots"][3049]["r"], "RESOURCE_COPPER");
-            crate::climate::coast::claim(r, w, cities[2], PlotId::new(3049));
+            crate::climate::coast::claim(w, cities[2], PlotId::new(3049));
             for n in [3049, 3052, 2966] {
                 lock(w, cities[2], n);
             }
@@ -161,8 +160,8 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
             assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
             import(w, PlotId::new(3145));
         }
-        62 => economy::create_building(r, w, home, i.market),
-        64 => economy::create_building(r, w, cities[1], i.market),
+        62 => economy::create_building(w, home, i.market),
+        64 => economy::create_building(w, cities[1], i.market),
         66 => {
             assert_eq!(
                 pair["graphs"]["GOVERNORTITLES"][3],
@@ -178,7 +177,7 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
                 .find(|b| b.key == "gov_wide")
                 .unwrap()
                 .kind;
-            economy::complete_item(r, w, home, ProductionItem::Building(hall));
+            economy::complete_item(w, home, ProductionItem::Building(hall));
             w.promote_governor(ACTOR, c6_rules::GovernorPromotion::Connoisseur);
             envoy(w, CityState::Geneva);
             envoy(w, CityState::Jerusalem);
@@ -210,7 +209,7 @@ pub(super) fn honey(pair: &Value, w: &mut WorldMut<'_>, site: PlotId) {
         economy::can_build_improvement(r, w.state(), ACTOR, builder, i.camp),
         Ok(honey)
     );
-    economy::apply_build_improvement(r, i, w, builder, honey, i.camp);
+    economy::apply_build_improvement(i, w, builder, honey, i.camp);
 }
 
 #[test]
@@ -236,9 +235,9 @@ fn gotm_226_unit_yield_precedes_investment() {
         329
     );
     // The harvest receives only Agoge. The next turn invests floor(615 * 1.5) ticks.
-    economy::credit_production(r, &mut w, city, 100);
+    economy::credit_production(&mut w, city, 100);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 150);
-    economy::settle_city_activation(r, &mut w, city);
+    economy::settle_city_activation(&mut w, city);
     let q = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((q.progress, q.fraction), (510, 10));
 }

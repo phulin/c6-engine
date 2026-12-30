@@ -49,18 +49,18 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
     assign(&mut w, A, Quest::ConvertCapital(faith));
     w.set_met(B, M);
     // Three previous envoys have already annexed the available entitlement.
-    diplomacy::influence::grant(r, &mut w, B, M, 3);
+    diplomacy::influence::grant(&mut w, B, M, 3);
     w.remove_envoys(B, M, 3);
     w.add_envoys(A, M, 1);
     *w.player_mut(M).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
     observe(&mut w);
     let mut projected = w.state().clone();
     let mut context = crate::SimRuntime::setup();
-    religion::project_pressure(r, &mut projected.world_mut(&mut context), A).unwrap();
+    religion::project_pressure(&mut projected.world_with_rules(r, &mut context), A).unwrap();
     let prediction =
         economy::power::forecast(r, ids, w.state(), &SimRuntime::rebuild(w.state()), A, None)
             .unwrap();
-    religion::settle_pressure(r, &mut w, A);
+    religion::settle_pressure(&mut w, A);
     assert_eq!(w.state(), &projected);
     assert_eq!(
         w.state().cities().get(host).unwrap().majority_religion(),
@@ -139,14 +139,14 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
     w.set_met(A, B);
     w.add_envoys(A, M, 2);
     w.add_envoys(B, M, 3);
-    spawn_unit(r, &mut w, M, ids.warrior, CAPITAL, None);
+    spawn_unit(&mut w, M, ids.warrior, CAPITAL, None);
     let cost = diplomacy::levy::cost(r, w.state(), B, M).unwrap();
-    diplomacy::levy::apply(r, &mut w, B, M, cost);
+    diplomacy::levy::apply(&mut w, B, M, cost);
     w.set_war(A, B, true);
-    diplomacy::war::align_minors(r, &mut w, &mut vec![]);
+    diplomacy::war::align_minors(&mut w, &mut vec![]);
     assert!(w.state().is_at_war(A, M));
     assert_eq!(w.state().diplomacy().levies().len(), 1);
-    religion::settle_pressure(r, &mut w, A);
+    religion::settle_pressure(&mut w, A);
     assert_eq!(w.state().effective_envoys(A, M), 3);
     assert_eq!(w.state().suzerain(M), None);
     assert!(w.state().diplomacy().levies().is_empty());
@@ -165,7 +165,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
         1
     );
     let mut events = vec![];
-    diplomacy::war::align_minors(r, &mut w, &mut events);
+    diplomacy::war::align_minors(&mut w, &mut events);
     assert!(events.is_empty());
 }
 
@@ -180,7 +180,7 @@ fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
     let src = home(&w, A);
     let dest = home(&w, M);
     let before = w.state().cities().get(src).unwrap().pressure_q8(faith);
-    let trader = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
+    let trader = spawn_unit(&mut w, A, ids.trader, HOME, None);
     w.add_trade_route(crate::state::TradeRoute {
         origin: src,
         destination: dest,
@@ -192,11 +192,10 @@ fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
     });
     let mut expected = w.state().clone();
     religion::settle_pressure(
-        r,
-        &mut expected.world_mut(&mut crate::SimRuntime::setup()),
+        &mut expected.world_with_rules(r, &mut crate::SimRuntime::setup()),
         A,
     );
-    religion::project_pressure(r, &mut w, A).unwrap();
+    religion::project_pressure(&mut w, A).unwrap();
     assert_eq!(w.state(), &expected);
     assert_eq!(
         w.state().cities().get(dest).unwrap().pressure_q8(faith),

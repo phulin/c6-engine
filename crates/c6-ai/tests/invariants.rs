@@ -220,8 +220,8 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
         };
         let set0 = w.spawn_unit(mk(p0, ids.settler, s0));
         let set1 = w.spawn_unit(mk(p1, ids.settler, s1));
-        c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Rome".into());
-        c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Athens".into());
+        c6_sim::lifecycle::apply_found_city(ids, &mut w, p0, set0, s0, "Rome".into());
+        c6_sim::lifecycle::apply_found_city(ids, &mut w, p1, set1, s1, "Athens".into());
 
         // Place p0 warrior inside own territory (upgrade test) and another p0 warrior on p1's mine (pillage test).
         let u_warrior = w.spawn_unit(mk(p0, ids.warrior, s0));
@@ -395,10 +395,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         };
         let set0 = w.spawn_unit(mk(p0, ids.settler, s0, 1));
         let set1 = w.spawn_unit(mk(p1, ids.settler, s1, 1));
-        let c0 =
-            c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Madrid".into());
-        let c1 =
-            c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Paris".into());
+        let c0 = c6_sim::lifecycle::apply_found_city(ids, &mut w, p0, set0, s0, "Madrid".into());
+        let c1 = c6_sim::lifecycle::apply_found_city(ids, &mut w, p1, set1, s1, "Paris".into());
 
         // Give Madrid a completed Holy Site.
         let hs_plot = w

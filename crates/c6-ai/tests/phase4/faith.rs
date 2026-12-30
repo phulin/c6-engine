@@ -77,7 +77,6 @@ fn evangelization_controls_worship_and_faith_purchases() {
         let home = found(w, A, 2);
         found(w, B, 18);
         economy::complete_item(
-            r,
             w,
             home,
             ProductionItem::District {
@@ -269,7 +268,6 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
         let city = found(w, A, 3);
         found(w, B, 14);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -458,7 +456,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = branch.world_mut(&mut context);
     w.complete_wonder(basil, capital, plot(18));
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut branch = Simulator::from_snapshot(branch).with_runtime_verification(true);
     branch
         .execute(

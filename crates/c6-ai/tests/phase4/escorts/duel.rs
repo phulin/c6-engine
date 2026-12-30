@@ -62,7 +62,7 @@ fn shore(s: &GameState) -> Shore {
 }
 
 fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Shore, T) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -75,7 +75,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     w.set_war(A, B, true);
     w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
     let data = setup(&mut w, shore);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         shore,
@@ -98,12 +98,11 @@ fn step(sim: &mut Simulator, unit: UnitId, to: PlotId) {
 
 #[test]
 fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for landing in [false, true] {
         let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
             let settler = spawn_at(w, B, i.settler, p.inland);
-            let city =
-                lifecycle::apply_found_city(r, i, w, B, settler, p.inland, "Chang'an".into());
+            let city = lifecycle::apply_found_city(i, w, B, settler, p.inland, "Chang'an".into());
             w.edit_city(city, |c| {
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
@@ -174,7 +173,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
         let (mut sim, p, units) = duel(|w, p| {
             let site = if canal { p.inland } else { p.beach };
             let settler = spawn_at(w, A, i.settler, site);
-            let city = lifecycle::apply_found_city(r, i, w, A, settler, site, "Rome".into());
+            let city = lifecycle::apply_found_city(i, w, A, settler, site, "Rome".into());
             if canal {
                 let kind = r
                     .districts
@@ -183,7 +182,6 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
                     .unwrap()
                     .kind;
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     c6_sim::state::ProductionItem::District {
@@ -314,12 +312,11 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
 
 #[test]
 fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_harbor() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, p, (admiral, guard, ship)) = duel(|w, p| {
         let settler = spawn_at(w, A, i.settler, p.beach);
-        let city = lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+        let city = lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
         economy::complete_item(
-            r,
             w,
             city,
             c6_sim::state::ProductionItem::District {
@@ -366,7 +363,7 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
                 .insert_civic(r.flanking_civic.unwrap());
             if center {
                 let settler = spawn_at(w, A, i.settler, p.beach);
-                lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+                lifecycle::apply_found_city(i, w, A, settler, p.beach, "Rome".into());
             }
             let ship = spawn_at(w, A, i.galley, p.sea);
             let unit = spawn_at(w, A, i.warrior, p.sea);

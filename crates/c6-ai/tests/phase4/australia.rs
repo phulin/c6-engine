@@ -43,7 +43,6 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
             found(w, B, 18);
             w.set_terrain(plot(2), Terrain::Coast, false);
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

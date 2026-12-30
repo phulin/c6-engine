@@ -10,7 +10,7 @@ fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
         .find(|(_, d)| d.key == key && d.class == Merchant)
         .unwrap()
         .0;
-    gp::initialize(r, w);
+    gp::initialize(w);
     w.edit_great_people(|g| {
         let offer = g.current[Merchant as usize].as_mut().unwrap();
         offer.person = person;
@@ -19,7 +19,7 @@ fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
     w.change_person_points(ACTOR, Merchant, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), ACTOR, order).unwrap();
-    gp::apply(r, w, ACTOR, order);
+    gp::apply(w, ACTOR, order);
     w.state()
         .great_people()
         .past
@@ -36,7 +36,7 @@ fn use_charge(w: &mut WorldMut<'_>, unit: UnitId, plot: PlotId) {
     let rt = SimRuntime::rebuild(w.state());
     gp::actions::prepare(i, r, w.state(), &rt, ACTOR, unit)
         .unwrap()
-        .apply(r, i, w, ACTOR, &mut vec![]);
+        .apply(i, w, ACTOR, &mut vec![]);
 }
 
 pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32) {
@@ -61,14 +61,14 @@ pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32)
 
 #[test]
 fn gotm_226_crassus_resolves_two_equal_distance_cities_after_replacement() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut state, _) = synthetic_capital();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, n| {
         let site = PlotId::new(n);
-        let unit = spawn_unit(r, w, ACTOR, i.settler, site, None);
-        crate::lifecycle::apply_found_city(r, i, w, ACTOR, unit, site, String::new())
+        let unit = spawn_unit(w, ACTOR, i.settler, site, None);
+        crate::lifecycle::apply_found_city(i, w, ACTOR, unit, site, String::new())
     };
     let old = found(&mut w, 11);
     let later = found(&mut w, 15);
@@ -94,7 +94,7 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
             assert_eq!(pair["end"]["plots"][3056]["oc"], pair["cities"][0]["id"]);
             economy::citizens::swap(r, w.state(), ACTOR, origin, PlotId::new(3056))
                 .unwrap()
-                .apply(r, w);
+                .apply(w);
             assert_eq!(
                 trade::city_trade_route_yields(r, w.state(), origin).gold,
                 2700
@@ -114,12 +114,12 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
                 .position(|d| d.expires == 90)
                 .unwrap();
             w.remove_deal(n);
-            economy::reconcile_resource_changes(r, w);
+            economy::reconcile_resource_changes(w);
         }
         91 => {
             // Two Markets, Foreign Trade and Zhang Qian.
             w.player_mut(ACTOR).unwrap().set_trade_capacity(2);
-            trade::establish_post(r, w, ACTOR, w.state().players().get(ACTOR).unwrap().capital);
+            trade::establish_post(w, ACTOR, w.state().players().get(ACTOR).unwrap().capital);
             egypt(
                 pair,
                 w,
@@ -177,11 +177,10 @@ fn egypt(
         assert_eq!(pair["end"]["plots"][n]["saved_owner"], 3);
         assert_eq!(pair["end"]["plots"][n]["placed"], true);
     }
-    let settler = spawn_unit(r, w, owner, i.settler, center, None);
+    let settler = spawn_unit(w, owner, i.settler, center, None);
     let destination =
-        crate::lifecycle::apply_found_city(r, i, w, owner, settler, center, String::new());
+        crate::lifecycle::apply_found_city(i, w, owner, settler, center, String::new());
     economy::complete_item(
-        r,
         w,
         destination,
         ProductionItem::District {
@@ -190,7 +189,7 @@ fn egypt(
         },
     );
     if post {
-        trade::establish_post(r, w, ACTOR, destination);
+        trade::establish_post(w, ACTOR, destination);
     }
     w.update_player_sight(ACTOR, |s, _, _| {
         for p in &path {
@@ -198,10 +197,10 @@ fn egypt(
         }
     });
     w.remember_itinerary(origin, destination, path.clone());
-    let trader = spawn_unit(r, w, ACTOR, i.trader, path[0], None);
+    let trader = spawn_unit(w, ACTOR, i.trader, path[0], None);
     let route = trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap();
     assert_eq!(route.path, path);
-    trade::apply_establish_route(r, i, w, route);
+    trade::apply_establish_route(i, w, route);
 }
 
 // Independent Egyptian route experiment. Start with the T90 control,
@@ -221,8 +220,8 @@ fn gotm_226_tawdenni_egyptian_routes() {
     let mut w = state.world_mut(&mut context);
     for turn in 90..100 {
         w.set_turn(turn);
-        assert_eq!(economy::settle_city_activation(r, &mut w, origin), None);
-        trade::settle_routes(r, &mut w, ACTOR);
+        assert_eq!(economy::settle_city_activation(&mut w, origin), None);
+        trade::settle_routes(&mut w, ACTOR);
         changes(&pair, &mut w, origin, turn);
         w.set_turn(turn + 1);
         if turn == 90 {

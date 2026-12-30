@@ -3,12 +3,11 @@ use super::*;
 use c6_rules::Era;
 
 fn grant<K>(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     n: Option<u8>,
     mut choices: Vec<(Era, u16, K)>,
-    apply: fn(&CompiledRules, &mut WorldMut<'_>, PlayerId, K) -> bool,
+    apply: fn(&mut WorldMut<'_>, PlayerId, K) -> bool,
 ) {
     choices.sort_unstable_by_key(|c| (c.0, c.1));
     for _ in 0..n.map_or(choices.len(), usize::from).min(choices.len()) {
@@ -17,20 +16,14 @@ fn grant<K>(
         } else {
             0
         };
-        apply(r, w, owner, choices.remove(i).2);
+        apply(w, owner, choices.remove(i).2);
     }
 }
 
-pub(crate) fn eurekas(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    lo: Era,
-    hi: Era,
-    n: Option<u8>,
-) {
+pub(crate) fn eurekas(w: &mut WorldMut<'_>, actor: PlayerId, lo: Era, hi: Era, n: Option<u8>) {
     let p = w.state().players().get(actor).unwrap();
-    let choices = r
+    let choices = w
+        .rules()
         .techs
         .iter()
         .filter(|d| {
@@ -41,18 +34,12 @@ pub(crate) fn eurekas(
         })
         .map(|d| (d.era, d.collection_index, d.kind))
         .collect();
-    grant(r, w, actor, n, choices, boost_tech);
+    grant(w, actor, n, choices, boost_tech);
 }
-pub(crate) fn inspirations(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    lo: Era,
-    hi: Era,
-    n: Option<u8>,
-) {
+pub(crate) fn inspirations(w: &mut WorldMut<'_>, actor: PlayerId, lo: Era, hi: Era, n: Option<u8>) {
     let p = w.state().players().get(actor).unwrap();
-    let choices = r
+    let choices = w
+        .rules()
         .civics
         .iter()
         .filter(|d| {
@@ -63,5 +50,5 @@ pub(crate) fn inspirations(
         })
         .map(|d| (d.era, d.collection_index, d.kind))
         .collect();
-    grant(r, w, actor, n, choices, boost_civic);
+    grant(w, actor, n, choices, boost_civic);
 }

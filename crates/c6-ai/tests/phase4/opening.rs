@@ -72,7 +72,7 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
 
 #[test]
 fn opening_deity_grants_one_per_type_per_founding_after_reload_without_population_or_payment() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut sim = Simulator::new_stock_with_setup(
         MatchConfig::default(),
         StockSetup {
@@ -145,7 +145,7 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
             })
             .unwrap();
         w.move_unit(settler, plot);
-        lifecycle::apply_found_city(r, ids, &mut w, A, settler, plot, n.to_string());
+        lifecycle::apply_found_city(ids, &mut w, A, settler, plot, n.to_string());
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.founding_grants, FoundingGrants::default());
         let units: Vec<_> = p

@@ -247,7 +247,6 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         w.set_representation(A, B, Representation::Present(Mission::Embassy));
         let city = found(w, B, 12);
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {
@@ -309,7 +308,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         });
         *w.gameplay_rng() = crate::espionage::roll_seed(108..135);
         let mut events = Vec::new();
-        c6_sim::espionage::settle(r, ids, &mut w, C, &mut events);
+        c6_sim::espionage::settle(ids, &mut w, C, &mut events);
         if trained {
             let spy = w.state().players().get(C).unwrap().espionage.spies[0].unwrap();
             assert_eq!(spy.choices.count(), if rank == 3 { 0 } else { 3 });

@@ -27,7 +27,7 @@ fn poland(w: &mut WorldMut<'_>) {
         .insert(l.building(ids.market).index());
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 fn found_faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
     let ids = stock_rules().1;

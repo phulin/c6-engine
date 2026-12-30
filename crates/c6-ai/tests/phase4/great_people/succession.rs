@@ -27,7 +27,7 @@ fn duel() -> GameState {
             .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(r, i, &mut w, actor, settler, plot, String::new());
+        lifecycle::apply_found_city(i, &mut w, actor, settler, plot, String::new());
         w.player_mut(actor)
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Prince));
@@ -63,7 +63,7 @@ fn wrap(mut s: GameState) -> Simulator {
 
 #[test]
 fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -75,7 +75,7 @@ fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
     w.add_city_building(china, i.library);
     w.change_person_points(A, G::Scientist, 4800);
     w.change_person_points(B, G::Scientist, 5900);
-    settle_great_people(r, i, &mut w, B);
+    settle_great_people(i, &mut w, B);
     let normal = ages::thresholds(w.state().players().get(A).unwrap()).0;
     w.edit_age(A, |a| a.era_score = normal - 1);
     let first = w.state().great_people().offer(G::Scientist).unwrap();
@@ -175,15 +175,7 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
     let capital = w.state().players().get(A).unwrap().capital;
     let target = PlotId::new(498);
     let settler = spawn_at(&mut w, A, i.settler, target);
-    let host = lifecycle::apply_found_city(
-        stock_rules().0,
-        i,
-        &mut w,
-        A,
-        settler,
-        target,
-        "Ostia".into(),
-    );
+    let host = lifecycle::apply_found_city(i, &mut w, A, settler, target, "Ostia".into());
     let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
     w.edit_great_people(|g| g.current[G::Engineer as usize].as_mut().unwrap().person = person);
     w.player_mut(A).unwrap().set_gold(200000);
@@ -246,7 +238,7 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
         let (mut sim, (guard, extra)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 15);
-            settle_great_people(stock_rules().0, i, w, A);
+            settle_great_people(i, w, A);
             if class == G::Engineer {
                 let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
                 w.edit_great_people(|g| {
@@ -327,7 +319,6 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         .unwrap()
         .kind;
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -366,7 +357,7 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
 
 #[test]
 fn simultaneous_port_candidates_break_population_ties_by_district_order() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, older_city) = scenario(&[PlayerKind::Major; 2], |w| {
         let capital = found(w, A, 2);
         let second = found(w, A, 9);
@@ -374,7 +365,6 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
         for (city, x) in [(second, 10), (capital, 3)] {
             w.set_terrain(plot(x), Terrain::Coast, false);
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -416,7 +406,6 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {

@@ -130,7 +130,6 @@ pub(crate) use survey::{grant_map, grant_pair, reveal_capital, survey_world};
 /// Resources::RevealResourceOnVisibleTiles updates the resource layer
 /// throughout explored territory, even outside current sight.
 pub(crate) fn reveal_resource(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     resource: &c6_rules::ResourceDef,
@@ -141,9 +140,9 @@ pub(crate) fn reveal_resource(
     // A nested Eureka may itself complete another technology.
     for plot in owned {
         if resource.class == c6_rules::ResourceClass::Strategic {
-            crate::economy::stockpile::discover(r, w, actor, plot, resource.kind);
+            crate::economy::stockpile::discover(w, actor, plot, resource.kind);
         }
-        crate::progression::boosts::resource_revealed(r, w, actor, resource.kind, plot);
+        crate::progression::boosts::resource_revealed(w, actor, resource.kind, plot);
         w.report_resource_discovery(actor, plot, resource.kind);
     }
 }
@@ -680,12 +679,8 @@ fn add_rings(
 
 /// Visibility itself is unchanged for these players. Preserve the old
 /// snapshot under fog, and apply each observer's resource reveal rules.
-pub(crate) fn refresh_memory(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    observers: BitMask64,
-    plots: &[PlotId],
-) {
+pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plots: &[PlotId]) {
+    let rules = world.rules();
     for i in observers.iter_ones() {
         let player = PlayerId::from_index(i);
         world.update_player_sight(player, |p, b, districts| {
@@ -699,22 +694,14 @@ pub(crate) fn refresh_memory(
 }
 
 /// Full refresh for structural changes and fresh runtimes.
-pub fn refresh_player_mask(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    player_mask: BitMask64,
-) {
-    refresh_changed(rules, world, player_mask, player_mask);
+pub fn refresh_player_mask(world: &mut WorldMut<'_>, player_mask: BitMask64) {
+    refresh_changed(world, player_mask, player_mask);
 }
 
 /// Rebuild the affected footprints. Warm observers with unchanged reveal
 /// techs only need snapshots of new sight and edited, still-visible plots.
-pub(crate) fn refresh_changed(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    player_mask: BitMask64,
-    rescan: BitMask64,
-) {
+pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, rescan: BitMask64) {
+    let rules = world.rules();
     let (state, runtime) = world.split();
     let plots = state.board().plot_count();
     runtime.unit_sight.resize(state.units().slot_count(), None);
@@ -778,10 +765,10 @@ pub(crate) fn refresh_changed(
         rt.scratch.sight_buf = visible;
         rt.scratch.detection_buf = detection;
         for district in districts_seen {
-            crate::combat::history::revealed(rules, world, pid, district);
+            crate::combat::history::revealed(world, pid, district);
         }
     }
-    batch.finish(rules, world, player_mask);
+    batch.finish(world, player_mask);
     world.runtime_mut().scratch.introductions = batch;
 }
 
@@ -925,14 +912,14 @@ pub(crate) fn verify_sight(
     }
 }
 
-pub fn refresh_all(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+pub fn refresh_all(world: &mut WorldMut<'_>) {
     let mut mask = BitMask64::EMPTY;
     for (id, p) in world.state().players().iter() {
         if p.alive {
             mask.insert(id.index());
         }
     }
-    refresh_player_mask(rules, world, mask);
+    refresh_player_mask(world, mask);
 }
 
 #[cfg(test)]

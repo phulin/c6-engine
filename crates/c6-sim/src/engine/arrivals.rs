@@ -2,11 +2,11 @@
 use super::Simulator;
 use c6_core::{EntityId, PlotId, UnitId};
 
-fn on_arrival(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut, id: UnitId, plot: PlotId) {
+fn on_arrival(w: &mut crate::WorldMut, id: UnitId, plot: PlotId) {
     let Some(unit) = w.state().units().get(id) else {
         return;
     };
-    let def = r.unit(unit.kind);
+    let def = w.rules().unit(unit.kind);
     let b = w.state().board();
     let grants = w.state().unit_grants(id);
     let current = grants.training;
@@ -43,20 +43,20 @@ fn on_arrival(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut, id: UnitId, 
 
         w.edit_unit_grants(id, |g| g.training = next);
         if next.has(Lysefjord) && !current.has(Lysefjord) {
-            crate::progression::experience::promote(r, w, id);
+            crate::progression::experience::promote(w, id);
         }
     }
     if teleport {
-        crate::movement::placement::queue_teleport(r, w, id, plot);
+        crate::movement::placement::queue_teleport(w, id, plot);
     }
 }
 pub(crate) fn arrive(
-    r: &c6_rules::CompiledRules,
     w: &mut crate::WorldMut,
     unit: Option<(UnitId, c6_core::PlayerId)>,
     from: Option<PlotId>,
     plot: PlotId,
 ) {
+    let r = w.rules();
     // CityHasGarrisonUnit listens to OnUnitMoved before either
     // district refresh. A qualifying move anywhere clears the
     // previous center's priority, even away from districts.
@@ -83,13 +83,13 @@ pub(crate) fn arrive(
         if let Some(d) = w.state().board().district(q)
             && let Some(city) = w.state().districts().get(d).map(|d| d.city)
         {
-            crate::diplomacy::loyalty::refresh_trend(r, w, city);
+            crate::diplomacy::loyalty::refresh_trend(w, city);
         }
     }
     if let Some((id, owner)) = unit
         && w.state().units().get(id).is_some_and(|u| u.owner == owner)
     {
-        on_arrival(r, w, id, plot);
+        on_arrival(w, id, plot);
     }
 }
 impl Simulator {
@@ -120,9 +120,9 @@ impl Simulator {
                 w.complete_operation(id);
                 continue;
             }
-            placement::relocate_prefix(w.rules(), &mut w, id, to, Some(usize::MAX));
+            placement::relocate_prefix(&mut w, id, to, Some(usize::MAX));
             if !w.state().flights().is_empty() {
-                crate::combat::air::carrier_moved(w.rules(), &mut w, id, to);
+                crate::combat::air::carrier_moved(&mut w, id, to);
             }
             if u.movement.is_zero() {
                 w.edit_unit(id, |u| u.standing_order = StandingOrder::HeldTeleport);
@@ -138,7 +138,6 @@ impl Simulator {
             if let Some(u) = self.state.units().get(id) {
                 let plot = u.plot;
                 on_arrival(
-                    &self.rules,
                     &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     id,
                     plot,
@@ -202,7 +201,6 @@ mod tests {
 
     fn spawn(sim: &mut Simulator, p: PlotId) -> UnitId {
         crate::world::spawn_unit(
-            &sim.rules,
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             A,
             sim.stock_ids.galley,
@@ -311,7 +309,7 @@ mod tests {
     #[test]
     fn bermuda_waits_for_the_remaining_route_across_checkpoint_and_cancellation() {
         use crate::{Command, MovementOrder};
-        let (r, ids) = stock_rules();
+        let (_, ids) = stock_rules();
         let mut sim = fixture().with_runtime_verification(true);
         let g = sim.state.board().geometry();
         let start = PlotId::new(11);
@@ -323,9 +321,9 @@ mod tests {
         let mut w = sim.world_mut();
         w.set_active_player(A);
         w.set_terrain(start, Terrain::Coast, false);
-        crate::world::spawn_unit(r, &mut w, B, ids.warrior, distant, None);
-        crate::world::spawn_unit(r, &mut w, B, ids.settler, PlotId::new(0), None);
-        crate::world::spawn_unit(r, &mut w, A, ids.settler, PlotId::new(95), None);
+        crate::world::spawn_unit(&mut w, B, ids.warrior, distant, None);
+        crate::world::spawn_unit(&mut w, B, ids.settler, PlotId::new(0), None);
+        crate::world::spawn_unit(&mut w, A, ids.settler, PlotId::new(95), None);
         let ship = spawn(&mut sim, start);
         sim.world_mut().edit_unit(ship, |u| {
             u.movement = c6_core::MovementPoints::from_whole(1)

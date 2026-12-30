@@ -23,10 +23,7 @@ pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simul
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, city, cost),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, city, cost), Some(item));
     checkpoint(&Simulator::from_snapshot(s))
 }
 
@@ -164,7 +161,7 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let builder = spawn_at(&mut w, B, i.builder, target);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut game = checkpoint(&Simulator::from_snapshot(state));
     game.execute(
         B,
@@ -446,7 +443,6 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         let staging = strip_site(w.state(), target, 4, 7);
         w.transfer_territory(qin, camp);
         economy::complete_item(
-            r,
             w,
             qin,
             ProductionItem::District {

@@ -118,12 +118,11 @@ fn predict(
         let owns = (owner == other) == foreign;
         let center = owns && tile.city;
         let plot = PlotId::new(if center { 27 } else { home });
-        let settler = world::spawn_unit(r, &mut w, owner, ids.settler, plot, None);
+        let settler = world::spawn_unit(&mut w, owner, ids.settler, plot, None);
         let claim = owns && (has("logistics") || has("future_victory_domination"));
         let lighthouse = owner == actor && has("great_lighthouse");
         if center || claim || lighthouse {
             let city = crate::lifecycle::apply_found_city(
-                r,
                 ids,
                 &mut w,
                 owner,
@@ -176,7 +175,7 @@ fn predict(
             GreatPersonClass::Admiral => ids.great_admiral,
             _ => continue,
         };
-        let id = world::spawn_unit(r, &mut w, actor, source, PlotId::new(25), None);
+        let id = world::spawn_unit(&mut w, actor, source, PlotId::new(25), None);
         w.edit_great_people(|g| {
             g.past.push(crate::state::great_people::Past {
                 person,
@@ -205,7 +204,7 @@ fn predict(
     };
     w.set_terrain(PlotId::new(27), terrain, tile.terrain.ends_with("_HILLS"));
     w.set_feature(PlotId::new(27), feature);
-    let unit = world::spawn_unit(r, &mut w, actor, kind, PlotId::new(27), None);
+    let unit = world::spawn_unit(&mut w, actor, kind, PlotId::new(27), None);
     for source in bonuses {
         match source.as_str() {
             "military_organization" | "logistics" | "future_victory_domination" => {
@@ -223,7 +222,7 @@ fn predict(
                     "supply_convoy"
                 };
                 let support = r.units.iter().find(|d| d.key == key).unwrap().kind;
-                let id = world::spawn_unit(r, &mut w, actor, support, PlotId::new(26), None);
+                let id = world::spawn_unit(&mut w, actor, support, PlotId::new(26), None);
                 if source == "near_guru" {
                     w.edit_unit_grants(id, |g| g.training.insert(Training::GuruGuidance));
                 }
@@ -231,7 +230,7 @@ fn predict(
             "cybernetics" => {
                 let tech = r.techs.iter().find(|d| d.key == "cybernetics").unwrap();
                 w.player_mut(actor).unwrap().insert_tech(tech.kind);
-                crate::traits::grant_researched_promotions(r, &mut w, unit);
+                crate::traits::grant_researched_promotions(&mut w, unit);
             }
             name if name.starts_with("promotion_") => {
                 let key = name.strip_prefix("promotion_").unwrap();
@@ -264,7 +263,7 @@ fn predict(
         } else {
             ids.warrior
         };
-        let other = world::spawn_unit(r, &mut w, actor, partner, PlotId::new(27), None);
+        let other = world::spawn_unit(&mut w, actor, partner, PlotId::new(27), None);
         w.link_escort(unit, other);
     }
     w.edit_unit(unit, |u| {

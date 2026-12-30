@@ -37,7 +37,6 @@ fn independent(
     let actor = add(PlayerKind::FreeCities);
     let mut found = |q| {
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             actor,
@@ -90,7 +89,7 @@ fn independent(
         }
     }
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
     test(&v, &s, first, second, major);
 }

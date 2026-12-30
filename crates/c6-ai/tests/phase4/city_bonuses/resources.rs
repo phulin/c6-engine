@@ -18,7 +18,7 @@ fn imports(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
 }
 
 fn amenities(w: &mut WorldMut<'_>, id: PlayerId) -> i32 {
-    economy::reconcile_luxury_amenities(stock_rules().0, w);
+    economy::reconcile_luxury_amenities(w);
     w.state()
         .players()
         .get(id)
@@ -42,19 +42,19 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
         effect(w, C, CityState::Hattusa);
         w.set_resource(plot(2), iron);
         w.set_resource(plot(10), iron);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 0);
         w.player_mut(A).unwrap().insert_revealed_resource(iron);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), deposit + 2);
         w.set_improvement(plot(10), i.mine);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 3 * deposit + 2);
         w.set_improvement_pillaged(plot(10), true);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 4 * deposit + 4);
         w.add_envoys(B, C, 3);
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
         assert_eq!(stock(w.state(), A, iron), 5 * deposit + 4);
     });
 }
@@ -157,7 +157,7 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     let mut w = state.world_mut(&mut context);
     let stocks = |s: &GameState| [A, B, C].map(|p| stock(s, p, i.iron));
     assert_eq!(imports(w.state(), A, i.diamonds), 1);
-    economy::collect_strategic_resources(r, &mut w, C);
+    economy::collect_strategic_resources(&mut w, C);
     let reported = |s: &GameState, id| {
         economy::stockpile::balances(r, s, s.players().get(id).unwrap())
             .into_iter()
@@ -171,12 +171,12 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     assert_eq!(w.state().suzerain(C), Some(A));
     assert_eq!(imports(w.state(), A, i.diamonds), 2);
     assert_eq!(imports(w.state(), B, i.diamonds), 0);
-    economy::collect_strategic_resources(r, &mut w, C);
+    economy::collect_strategic_resources(&mut w, C);
     assert_eq!(stocks(w.state()), [3 * gain, gain, 0]);
     assert_eq!([A, B].map(|id| reported(w.state(), id)), [2 * gain, 0]);
     w.unassign_governor(A, host);
     assert_eq!(imports(w.state(), A, i.diamonds), 0);
-    economy::collect_strategic_resources(r, &mut w, C);
+    economy::collect_strategic_resources(&mut w, C);
     assert_eq!(stocks(w.state()), [3 * gain, 2 * gain, 0]);
 }
 
@@ -207,8 +207,7 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
     assert_eq!(remembered(sim.state()), ResourceKind::NONE);
     let mut state = sim.snapshot();
     economy::collect_strategic_resources(
-        r,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         C,
     );
     assert_eq!(stock(&state, C, i.iron), 7);

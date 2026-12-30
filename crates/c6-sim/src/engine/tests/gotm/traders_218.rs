@@ -5,7 +5,7 @@ use super::*;
 fn gotm_218_route_71_reaches_its_destination_before_orders() {
     let path = std::env::var("C6_GOTM_218").unwrap();
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -23,12 +23,12 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
             num(&pair["end"]["plots"][plot.index()]["saved_owner"]),
             p.index() as u32
         );
-        crate::lifecycle::apply_found_city(r, ids, &mut w, p, UnitId::NONE, plot, String::new())
+        crate::lifecycle::apply_found_city(ids, &mut w, p, UnitId::NONE, plot, String::new())
     });
     w.set_turn(146);
     w.set_met(actor, partner);
     w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
-    let trader = crate::world::spawn_unit(r, &mut w, actor, ids.trader, path[11], None);
+    let trader = crate::world::spawn_unit(&mut w, actor, ids.trader, path[11], None);
     w.add_trade_route(crate::state::TradeRoute {
         owner: actor,
         origin,

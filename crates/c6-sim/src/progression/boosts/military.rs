@@ -13,24 +13,14 @@ fn matches_base(r: &CompiledRules, kind: UnitKind, base: UnitKind) -> bool {
                 .any(|l| l.unlocks.contains(&Unlock::Unit(kind, Some(base)))))
 }
 
-pub(crate) fn unit_created(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: UnitKind,
-) {
-    crate::diplomacy::quests::complete(r, w, owner, crate::state::quests::Quest::TrainUnit(kind));
-    check_units(r, w, owner, Some(kind), None);
+pub(crate) fn unit_created(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind) {
+    crate::diplomacy::quests::complete(w, owner, crate::state::quests::Quest::TrainUnit(kind));
+    check_units(w, owner, Some(kind), None);
 }
 
 /// Forming a corps or army emits only the corresponding rank event.
-pub(crate) fn formations(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    formed: MilitaryFormation,
-) {
-    check_units(r, w, owner, None, Some(formed));
+pub(crate) fn formations(w: &mut WorldMut<'_>, owner: PlayerId, formed: MilitaryFormation) {
+    check_units(w, owner, None, Some(formed));
 }
 
 // Boost::Manager uses Units::GetNumUnitsOfType for individual types.
@@ -47,12 +37,12 @@ fn has_copies(s: &GameState, owner: PlayerId, kind: UnitKind, need: u8) -> bool 
 }
 
 fn check_units(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     created: Option<UnitKind>,
     formed: Option<MilitaryFormation>,
 ) {
+    let r = w.rules();
     let Some(b) = &r.boosts else { return };
     let s = w.state();
     let p = s.players().get(owner).unwrap();
@@ -102,16 +92,17 @@ fn check_units(
             }
         };
         if earned {
-            fire(r, w, owner, reward);
+            fire(w, owner, reward);
         }
     }
 }
 
-pub(super) fn steel(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(super) fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let Some(b) = &r.boosts else { return };
     for &(trigger, reward) in &b.unit {
         if combined(r, w.state(), owner, trigger, reward) {
-            fire(r, w, owner, reward);
+            fire(w, owner, reward);
         }
     }
 }
@@ -134,8 +125,8 @@ fn combined(r: &CompiledRules, s: &GameState, owner: PlayerId, trigger: U, rewar
         })
 }
 
-pub(crate) fn recruited(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    if let Some(b) = &r.boosts
+pub(crate) fn recruited(w: &mut WorldMut<'_>, owner: PlayerId) {
+    if let Some(b) = &w.rules().boosts
         && w.state()
             .great_people()
             .past
@@ -144,20 +135,20 @@ pub(crate) fn recruited(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId
             .nth(2)
             .is_some()
     {
-        boost_civic(r, w, owner, b.recruitment);
+        boost_civic(w, owner, b.recruitment);
     }
 }
 
 /// An attacker can earn a kill against a district at maximum damage.
 /// A defending unit can earn kill-with, but never kill-specific-target.
 pub(crate) fn kill(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     winner: Option<UnitId>,
     victim: Option<UnitId>,
     attacking: bool,
 ) {
+    let r = w.rules();
     let Some(b) = &r.boosts else { return };
     let s = w.state();
     let winner = winner.and_then(|id| s.units().get(id)).map(|u| u.kind);
@@ -184,7 +175,7 @@ pub(crate) fn kill(
             }
         };
         if earned {
-            fire(r, w, owner, reward);
+            fire(w, owner, reward);
         }
     }
 }

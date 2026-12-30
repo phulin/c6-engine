@@ -45,7 +45,6 @@ fn gotm_222_final_builder_operations() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             actor,
@@ -76,7 +75,7 @@ fn gotm_222_final_builder_operations() {
                 index: 0,
             },
         }]);
-        let builder = crate::world::spawn_unit(r, &mut w, actor, i.builder, plot, None);
+        let builder = crate::world::spawn_unit(&mut w, actor, i.builder, plot, None);
         let moves = crate::movement::max_movement(r, w.state(), builder);
         assert_eq!(moves, MovementPoints::from_whole(3));
         w.edit_unit(builder, |u| {
@@ -168,10 +167,10 @@ fn gotm_222_final_builder_captures() {
         w.set_war(actor, previous, true);
         // Isolate the inherited grant by giving Sailing to the previous owner alone.
         w.player_mut(previous).unwrap().insert_tech(i.sailing);
-        let old = spawn_unit(r, &mut w, previous, i.builder, plot, None);
+        let old = spawn_unit(&mut w, previous, i.builder, plot, None);
         w.edit_unit(old, |u| u.charges = charges);
-        let guard = spawn_unit(r, &mut w, actor, i.warrior, plot, None);
-        let id = movement::capture::replace(r, &mut w, guard, old).unwrap();
+        let guard = spawn_unit(&mut w, actor, i.warrior, plot, None);
+        let id = movement::capture::replace(&mut w, guard, old).unwrap();
         let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let s = sim.state();
         let u = s.units().get(id).unwrap();

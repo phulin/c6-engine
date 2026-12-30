@@ -36,7 +36,8 @@ fn eligible(
     }
 }
 
-pub(crate) fn constructed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn constructed(w: &mut WorldMut<'_>, plot: PlotId) {
+    let r = w.rules();
     let Some(mode) = &r.industry else { return };
     let s = w.state();
     let b = s.board();
@@ -73,7 +74,8 @@ pub(crate) fn constructed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId)
     }
 }
 
-pub(crate) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) {
+pub(crate) fn researched(w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) {
+    let r = w.rules();
     let Some(mode) = &r.industry else { return };
     // Both passes of XP2 OnTechResearched listen for Currency. Economics
     // gates CanHaveCorporation but does not itself initiate a scan.

@@ -668,19 +668,19 @@ pub struct StepOutcome {
     pub claimed_village: bool,
 }
 
-pub fn apply_step(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) -> StepOutcome {
-    resolve_step(rules, world, plan, true)
+pub fn apply_step(world: &mut WorldMut<'_>, plan: StepPlan) -> StepOutcome {
+    resolve_step(world, plan, true)
 }
 
 /// Airlift and Paradrop use placement followed by FinishMoves. Ordinary
 /// steps and Jump also update healing eligibility.
 pub(crate) fn resolve_step(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     plan: StepPlan,
     charge_formation: bool,
 ) -> StepOutcome {
+    let rules = world.rules();
     if plan.parked {
         for ship in world.state().escort_group(plan.unit).others(plan.unit) {
             if rules
@@ -690,14 +690,14 @@ pub(crate) fn resolve_step(
             {
                 continue;
             }
-            change_escort(rules, world, ship, None);
+            change_escort(world, ship, None);
             world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
         }
     }
     let mut plan = plan;
-    let claimed_village = enter_plot(rules, world, plan, true);
-    let cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
-    let captured_civilians = capture::clear(rules, world, plan.unit, plan.to);
+    let claimed_village = enter_plot(world, plan, true);
+    let cleared_camp = crate::world::barbarians::enter_camp(world, plan.to, plan.unit);
+    let captured_civilians = capture::clear(world, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
     plan.triggers_zoc = is_in_enemy_zoc(
@@ -708,7 +708,7 @@ pub(crate) fn resolve_step(
         plan.to,
         plan.next_embarked,
     );
-    spend_move(rules, world, plan, charge_formation, false);
+    spend_move(world, plan, charge_formation, false);
     StepOutcome {
         captured_civilians,
         cleared_camp,
@@ -716,13 +716,12 @@ pub(crate) fn resolve_step(
     }
 }
 
-pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
-    enter_plot(rules, world, plan, false);
+pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
+    enter_plot(world, plan, false);
     // Combat advances pay MovementCost directly. They do not run the
     // formation MoveTo operation or acquire a new movement lock.
     let exhaust = plan.triggers_zoc;
     spend_move(
-        rules,
         world,
         StepPlan {
             triggers_zoc: false,
@@ -733,12 +732,8 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
     );
 }
 
-fn enter_plot(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plan: StepPlan,
-    visit: bool,
-) -> bool {
+fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) -> bool {
+    let rules = world.rules();
     let group = world.state().escort_group(plan.unit);
     // Standard 44, 142577. The warrior's sight and village reward precede
     // the second member's discovery of a sea, which consumes a naming draw.
@@ -746,7 +741,7 @@ fn enter_plot(
     for id in group.members() {
         world.move_one(id, plan.to);
         if visit && world.board().has_goody(plan.to) {
-            claimed |= villages::enter(rules, world, plan.to, id);
+            claimed |= villages::enter(world, plan.to, id);
         }
     }
     for id in group.members() {
@@ -758,21 +753,16 @@ fn enter_plot(
         } else {
             plan.next_embarked
         };
-        placement::change_domain(rules, world, id, embarked);
+        placement::change_domain(world, id, embarked);
         if !world.state().flights().is_empty() {
-            crate::combat::air::carrier_moved(rules, world, id, plan.to);
+            crate::combat::air::carrier_moved(world, id, plan.to);
         }
     }
     claimed
 }
 
-fn spend_move(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plan: StepPlan,
-    charge_formation: bool,
-    exhaust: bool,
-) {
+fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, exhaust: bool) {
+    let rules = world.rules();
     let group = world.state().escort_group(plan.unit);
     let turns = placement::fortification(rules, world.state(), plan.to);
     let spend = |u: &mut crate::state::Unit| {

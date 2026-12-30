@@ -49,7 +49,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     for _ in 0..5 {
         w.advance_governors(ROME);
     }
-    before.resolve(r, &mut w, ROME);
+    before.resolve(&mut w, ROME);
     let pressure = |s: &GameState| s.cities().get(city).unwrap().pressure_q8(religion);
     assert_eq!(pressure(w.state()), 0);
     send(&mut w, ROME, BOLOGNA, 1);
@@ -57,15 +57,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     assert_eq!(pressure(w.state()), 400 * 256);
     let mut state = reload(w.state());
     let mut w = state.world_mut(&mut context);
-    war::declare_agreed(
-        r,
-        ids,
-        &mut w,
-        ROME,
-        BOLOGNA,
-        WarCause::Surprise,
-        &mut vec![],
-    );
+    war::declare_agreed(ids, &mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(pressure(w.state()), 600 * 256);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
@@ -111,7 +103,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
         .into_iter()
         .zip(sites)
     {
-        spawn_unit(r, &mut w, BOLOGNA, unit, plot, None);
+        spawn_unit(&mut w, BOLOGNA, unit, plot, None);
     }
     let cost = levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
     assert_eq!(
@@ -128,7 +120,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
         .units_in_slot_order()
         .map(|id| w.state().units().get(id).unwrap().kind)
         .collect();
-    levy::apply(r, &mut w, ROME, BOLOGNA, cost);
+    levy::apply(&mut w, ROME, BOLOGNA, cost);
     let troops = &w.state().diplomacy().levies()[0].units;
     let by_kind = |id| w.state().units().get(id).unwrap().kind;
     assert_eq!(troops.len(), 3);
@@ -159,12 +151,12 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
             s.discovered.insert(p.index());
         }
     });
-    war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     assert!(w.state().is_at_war(BOLOGNA, MOHENJO));
     assert!(diplomacy::can_send_envoy(w.state(), CHINA, BOLOGNA).is_ok());
     // Publish the staged foundations, transferred units and border
     // changes before taking a snapshot for the envoy command.
-    crate::visibility::refresh_all(r, &mut w);
+    crate::visibility::refresh_all(&mut w);
     w.set_active_player(CHINA);
     let execute = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -205,7 +197,7 @@ fn sovereignty(w: &mut WorldMut<'_>, category: CityStateCategory, support: bool)
         congress::validate(w.state(), actor, vote).unwrap();
         congress::cast(w, actor, vote);
     }
-    congress::resolve(stock_rules().0, w, &mut vec![]);
+    congress::resolve(w, &mut vec![]);
 }
 
 #[test]
@@ -219,7 +211,7 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
     w.add_city_building(rome, ids.library);
     let housing = |w: &WorldMut<'_>| economy::city_housing(r, w.state(), rome);
     let points = |w: &mut WorldMut<'_>| {
-        progression::great_people::settle_great_people(r, ids, w, ROME);
+        progression::great_people::settle_great_people(ids, w, ROME);
         w.state().players().get(ROME).unwrap().gp_earned[GreatPersonClass::Scientist as usize]
     };
     let base = (housing(&w), points(&mut w));
@@ -228,12 +220,12 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
         send(&mut w, ROME, minor, 3);
     }
     let plot = w.state().cities().get(capital(&w, MOHENJO)).unwrap().plot;
-    spawn_unit(r, &mut w, MOHENJO, ids.warrior, plot, None);
+    spawn_unit(&mut w, MOHENJO, ids.warrior, plot, None);
     w.player_mut(ROME).unwrap().set_gold(100_000);
     sovereignty(&mut w, CityStateCategory::Cultural, false);
     assert_eq!((housing(&w), points(&mut w)), (base.0, base.1 + 100));
     let cost = levy::cost(r, w.state(), ROME, MOHENJO).unwrap();
-    levy::apply(r, &mut w, ROME, MOHENJO, cost);
+    levy::apply(&mut w, ROME, MOHENJO, cost);
     let mut state = reload(w.state());
     let mut w = state.world_mut(&mut context);
     sovereignty(&mut w, CityStateCategory::Scientific, false);
@@ -252,17 +244,17 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
 
 #[test]
 fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_met(ROME, MOHENJO);
     send(&mut w, ROME, MOHENJO, 4);
     let city = capital(&w, MOHENJO);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     assert!(!w.state().players().get(MOHENJO).unwrap().alive);
-    war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
-    lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
+    war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    lifecycle::ownership::transfer(&mut w, city, ROME, 100);
     w.set_active_player(ROME);
     for (era, count) in [
         (Era::Ancient, 2),
@@ -274,8 +266,8 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_world_era(era);
-        lifecycle::ownership::resolve(r, &mut w, city, CaptureDisposition::Liberate);
-        war::align_minors(r, &mut w, &mut vec![]);
+        lifecycle::ownership::resolve(&mut w, city, CaptureDisposition::Liberate);
+        war::align_minors(&mut w, &mut vec![]);
         assert_eq!(w.state().effective_envoys(ROME, MOHENJO), count);
         assert_eq!(w.state().suzerain(MOHENJO), (count >= 3).then_some(ROME));
         assert_eq!(w.state().is_at_war(MOHENJO, CHINA), count >= 3);
@@ -284,7 +276,7 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
 
 #[test]
 fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -303,7 +295,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         w.promote_governor(patron, c6_rules::GovernorPromotion::Puppeteer);
         assert_eq!(w.state().effective_envoys(patron, minor), 6);
     }
-    war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     let switch = |mut state: GameState, reverse: bool| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -316,7 +308,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
             w.unassign_governor(patron, capital(&w, minor));
         }
         let mut events = vec![];
-        war::align_minors(r, &mut w, &mut events);
+        war::align_minors(&mut w, &mut events);
         for (former, minor, current) in seats {
             assert_eq!(w.state().suzerain(minor), Some(current));
             assert_eq!(
@@ -329,7 +321,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         }
         assert!(w.state().is_at_war(MOHENJO, BOLOGNA));
         let mut repeat = vec![];
-        war::align_minors(r, &mut w, &mut repeat);
+        war::align_minors(&mut w, &mut repeat);
         assert!(repeat.is_empty());
         (state, events)
     };

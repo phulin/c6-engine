@@ -112,14 +112,13 @@ fn scripture_uses_city_owners_tech_and_moksha_adds_to_the_multiplier() {
 
 #[test]
 fn foreign_holy_site_spreads_two_and_receives_no_founder_scripture_bonus() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 1);
         let via = found(w, B, 8);
         let far = found(w, B, 16);
         let faith = religion(w, A, home, Some("scripture"));
         economy::complete_item(
-            r,
             w,
             via,
             ProductionItem::District {

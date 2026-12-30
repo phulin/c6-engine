@@ -4,7 +4,7 @@ use c6_rules::{Terrain, UnitClass};
 
 #[test]
 fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let center = s.cities().get(city).unwrap().plot;
@@ -25,7 +25,7 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
     };
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
-    economy::complete_item(r, &mut w, city, order);
+    economy::complete_item(&mut w, city, order);
     let s = reload(w.state());
     let c = s.cities().get(city).unwrap();
     assert!(c.has_operating_building(i.monument));
@@ -52,7 +52,6 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
     let port = plots[2];
     w.set_terrain(port, Terrain::Coast, false);
     economy::complete_item(
-        r,
         &mut w,
         city,
         District {
@@ -60,13 +59,13 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
             plot: port,
         },
     );
-    economy::complete_item(r, &mut w, city, Building(pool.kind));
+    economy::complete_item(&mut w, city, Building(pool.kind));
     for (plot, k) in [(plots[0], i.oracle), (plots[1], i.pyramids)] {
         w.set_terrain(plot, Terrain::Coast, false);
         w.complete_wonder(k, city, plot);
     }
-    economy::wonders::set_damage(r, &mut w, plots[1], true);
-    culture::settle_tourism(r, &mut w, ROME);
+    economy::wonders::set_damage(&mut w, plots[1], true);
+    culture::settle_tourism(&mut w, ROME);
     let at = |s: &GameState, p| {
         s.players()
             .get(ROME)
@@ -81,8 +80,8 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
     assert_eq!([plots[0], plots[1], port].map(|p| at(&s, p)), [4, 2, 0]);
     let mut w = s.world_mut(&mut context);
     w.pillage_building(city, pool.kind);
-    economy::wonders::set_damage(r, &mut w, plots[1], false);
-    culture::settle_tourism(r, &mut w, ROME);
+    economy::wonders::set_damage(&mut w, plots[1], false);
+    culture::settle_tourism(&mut w, ROME);
     assert_eq!(
         [plots[0], plots[1], port].map(|p| at(w.state(), p)),
         [6, 4, 0]
@@ -116,13 +115,13 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
     assert_eq!(copies(w.state(), city), double);
     assert_eq!(copies(w.state(), other), [1; 6]);
     w.set_war(ROME, CHINA, true);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let mut s = reload(w.state());
     assert_eq!(copies(&s, other), double);
     let mut w = s.world_mut(&mut context);
-    economy::wonders::set_damage(r, &mut w, site, true);
+    economy::wonders::set_damage(&mut w, site, true);
     assert_eq!(copies(w.state(), other), [1; 6]);
-    economy::wonders::set_damage(r, &mut w, site, false);
+    economy::wonders::set_damage(&mut w, site, false);
     assert_eq!(copies(w.state(), other), double);
 }
 
@@ -146,20 +145,19 @@ fn lighthouse_moves_with_its_owner_and_only_modifies_the_embarked_base() {
     let mut w = s.world_mut(&mut context);
     w.complete_wonder(kind("great_lighthouse"), city, site);
     assert_eq!(moves(w.state()), [[2, 3], [2, 2]]);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let mut s = reload(w.state());
     assert_eq!(moves(&s), [[2, 2], [2, 3]]);
     let mut w = s.world_mut(&mut context);
-    economy::wonders::set_damage(r, &mut w, site, true);
+    economy::wonders::set_damage(&mut w, site, true);
     assert_eq!(moves(w.state()), [[2, 2]; 2]);
-    economy::wonders::set_damage(r, &mut w, site, false);
+    economy::wonders::set_damage(&mut w, site, false);
     assert_eq!(moves(w.state()), [[2, 2], [2, 3]]);
 }
 
 #[test]
 fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_routes() {
     use c6_core::{Direction, RouteTier};
-    let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let site = ring(&s, city)[0];
@@ -175,11 +173,11 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
         w.set_feature(p, c6_rules::Feature::None);
     }
     w.complete_wonder(k, city, site);
-    economy::wonders::set_damage(r, &mut w, site, true);
+    economy::wonders::set_damage(&mut w, site, true);
     w.set_route(east, RouteTier::Railroad);
     w.set_route(west, RouteTier::None);
     w.set_cliff(site, Direction::East);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let b = w.state().board();
     assert!(b.wonder_pillaged(k));
     assert!(!b.crosses_cliff(site, east));
@@ -191,7 +189,7 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
     w.set_route(west, RouteTier::Ancient);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
-    economy::wonders::set_damage(r, &mut w, site, false);
+    economy::wonders::set_damage(&mut w, site, false);
     let b = w.state().board();
     assert_eq!(b.route_tier(east), RouteTier::Railroad);
     assert!(b.is_route_pillaged(east));
@@ -220,16 +218,16 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
                 && !b.has_goody(p)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, site, None);
+    let settler = spawn_unit(&mut w, CHINA, i.settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let host = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, site, String::new());
+    let host = lifecycle::apply_found_city(i, &mut w, CHINA, settler, site, String::new());
     let plot = ring(w.state(), host)[0];
     let item = Wonder {
         kind: kind("great_library"),
         plot,
     };
-    economy::complete_item(r, &mut w, host, item);
-    lifecycle::ownership::transfer(r, &mut w, host, ROME, 100);
+    economy::complete_item(&mut w, host, item);
+    lifecycle::ownership::transfer(&mut w, host, ROME, 100);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
     let boosts = |s: &GameState| s.players().get(ROME).unwrap().tech_boosts.clone();
@@ -239,15 +237,15 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
         && !before.contains(t.kind.index())));
     let class = GreatPersonClass::Scientist;
     // The owner's Scientist still triggers the normal Education Eureka.
-    assert!(free_person(r, &mut w, ROME, class));
+    assert!(free_person(&mut w, ROME, class));
     before.insert(r.building(i.university).prereq_tech.unwrap().index());
     assert_eq!(boosts(w.state()), before);
-    economy::wonders::set_damage(r, &mut w, plot, true);
-    assert!(free_person(r, &mut w, CHINA, class));
+    economy::wonders::set_damage(&mut w, plot, true);
+    assert!(free_person(&mut w, CHINA, class));
     assert_eq!(boosts(w.state()), before);
-    economy::wonders::set_damage(r, &mut w, plot, false);
+    economy::wonders::set_damage(&mut w, plot, false);
     assert_eq!(boosts(w.state()), before);
-    assert!(free_person(r, &mut w, CHINA, class));
+    assert!(free_person(&mut w, CHINA, class));
     let gained = boosts(w.state())
         .iter_ones()
         .filter(|&i| !before.contains(i))

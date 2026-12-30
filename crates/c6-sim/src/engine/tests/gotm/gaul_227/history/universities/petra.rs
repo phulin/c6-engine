@@ -14,7 +14,7 @@ fn moment<'a>(pair: &'a Value, t: u32, key: &str) -> &'a Value {
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 fn wonder(pair: &Value, w: &mut WorldMut<'_>, city: CityId, n: usize, t: u32, site: u32) {
@@ -67,7 +67,7 @@ fn grants_credit(w: &mut WorldMut<'_>, city: CityId) {
     // Industrialization adds one to each of the five worked Mines.
     opening.production_q8 = 31 * 256 * 110 / 100;
     opening.overflow_cap_q8 = opening.production_q8;
-    economy::settle_opening(r, w, city, opening).unwrap();
+    economy::settle_opening(w, city, opening).unwrap();
     w.edit_city(city, |c| c.worked_plots = jobs);
 }
 
@@ -99,7 +99,6 @@ pub(super) fn continue_history(
                 assert_eq!(num(&m["x"]) + 84 * num(&m["y"]), plot);
             }
             let city = crate::lifecycle::apply_found_city(
-                r,
                 i,
                 w,
                 A,
@@ -329,29 +328,21 @@ fn levy_control(pair: &Value, w: &mut WorldMut<'_>) {
         r.resources.len(),
         i.chiefdom,
     ));
-    crate::lifecycle::apply_found_city(
-        r,
-        i,
-        w,
-        minor,
-        UnitId::NONE,
-        PlotId::new(plot),
-        String::new(),
-    );
+    crate::lifecycle::apply_found_city(i, w, minor, UnitId::NONE, PlotId::new(plot), String::new());
     w.set_met(A, minor);
     w.add_envoys(A, minor, 3);
     for (unit, site) in [(i.swordsman, 1674), (i.swordsman, 1675), (i.archer, 1676)] {
-        crate::world::spawn_unit(r, w, minor, unit, PlotId::new(site), None);
+        crate::world::spawn_unit(w, minor, unit, PlotId::new(site), None);
     }
     let gold = i64::from(num(&pair["turns"][125]["stats"]["Gold"]));
     w.player_mut(A).unwrap().set_gold(gold * 100);
     let cost = levy::prepare(r, w.state(), A, minor).unwrap();
     assert_eq!(cost, 24000);
-    levy::apply(r, w, A, minor, cost);
+    levy::apply(w, A, minor, cost);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(pair["gold_spent_levying"], p.gold_spent_levying);
     assert_eq!(p.gold, (gold - 240) * 100);
     // Keep the subsequent economy isolated from the supplied force.
-    levy::return_units(r, w, A, minor);
+    levy::return_units(w, A, minor);
     assert_eq!(w.state().players().get(A).unwrap().gold_spent_levying, 240);
 }

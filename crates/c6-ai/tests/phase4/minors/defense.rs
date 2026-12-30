@@ -181,7 +181,7 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         spawn_at(&mut w, barb, i.musketman, plots[1].1);
         spawn_at(&mut w, actor, i.archer, plots[2].1);
         spawn_at(&mut w, actor, i.warrior, plots[3].1);
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let mut live = restore(s);
         let policy = live.snapshot().policy_rng;
         let turn = live.sim.state().turn();

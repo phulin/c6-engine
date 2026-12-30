@@ -297,7 +297,7 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
         u.has_moved = false;
         u.attacks_remaining = 1;
     });
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     let attack = Command::Combat(CombatOrder::Attack {
         attacker: returned,

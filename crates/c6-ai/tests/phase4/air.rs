@@ -13,7 +13,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
         w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
             i32::from(def.resource_cost);
     }
-    economy::complete_item(stock_rules().0, w, city, ProductionItem::Unit(kind));
+    economy::complete_item(w, city, ProductionItem::Unit(kind));
     w.state().flights().last().unwrap().unit
 }
 
@@ -111,7 +111,6 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
         w.set_war(A, B, true);
         let fighter = train(w, home, ids.fighter);
         economy::complete_item(
-            r,
             w,
             enemy,
             ProductionItem::District {
@@ -201,7 +200,6 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             found(w, B, 19);
             if district {
                 economy::complete_item(
-                    rules,
                     w,
                     city,
                     ProductionItem::District {

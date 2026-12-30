@@ -47,7 +47,7 @@ fn magnus(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for action in [RemoveFeature, HarvestResource] {
         let mut state = duel();
         let city = capital(&state, CHINA);
@@ -62,7 +62,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         w.set_terrain(site, Terrain::Tundra, false);
         w.set_feature(site, Feature::Woods);
         w.set_resource(site, i.deer);
-        let builder = spawn_unit(r, &mut w, CHINA, i.builder, site, None);
+        let builder = spawn_unit(&mut w, CHINA, i.builder, site, None);
         assert_eq!(w.state().units().get(builder).unwrap().charges, 4);
         w.edit_unit(builder, |u| u.charges = 1);
         for tech in [i.mining, i.animal_husbandry, i.masonry] {
@@ -169,7 +169,7 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(i.swordsman);
-    let unit = spawn_unit(r, &mut w, ROME, legion, site, None);
+    let unit = spawn_unit(&mut w, ROME, legion, site, None);
     w.set_terrain(site, Terrain::Tundra, false);
     w.set_feature(site, Feature::Woods);
     w.set_resource(site, i.deer);
@@ -256,14 +256,14 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
         .unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let settler = spawn_unit(r, &mut w, ROME, i.settler, outpost, None);
+    let settler = spawn_unit(&mut w, ROME, i.settler, outpost, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, i, &mut w, ROME, settler, outpost, String::new());
+    let city = lifecycle::apply_found_city(i, &mut w, ROME, settler, outpost, String::new());
     w.claim_plot_for_city(first, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::Rainforest);
     w.set_resource(plot, ResourceKind::NONE);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
     w.player_mut(ROME).unwrap().insert_tech(i.bronze_working);
     magnus(&mut w, city);
     let mut sim = load(w.state());
@@ -326,7 +326,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     w.set_resource(plot, i.deer);
     w.set_feature(plot, Feature::Woods);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
     let mut sim = load(w.state());
     let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
     let result = sim
@@ -429,7 +429,7 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         w.set_resource(p, ResourceKind::NONE);
         w.set_feature(p, Feature::None);
     }
-    let unit = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let unit = spawn_unit(&mut w, ROME, i.builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 2);
     w.edit_city(city, |c| c.worked_plots = vec![poor]);
     w.player_mut(ROME)

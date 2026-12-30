@@ -6,7 +6,6 @@ use agendas::strength::start;
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_french_opinion_bounds() {
     let (pair, mut s) = submitted_districts();
-    let r = stock_rules().0;
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [m, f] = [0, 2].map(PlayerId::new);
@@ -49,7 +48,7 @@ fn gotm_226_french_opinion_bounds() {
         w.player_mut(m)
             .unwrap()
             .set_naval_military_strength(strength);
-        start(r, &mut w, f);
+        start(&mut w, f);
         assert_eq!(scores(w.state()), [-8, expected]);
     }
     // One stronger rival leaves Mali second, two put it outside the bonus.
@@ -57,14 +56,14 @@ fn gotm_226_french_opinion_bounds() {
         w.player_mut(PlayerId::new(id))
             .unwrap()
             .set_naval_military_strength(62);
-        start(r, &mut w, f);
+        start(&mut w, f);
         assert_eq!(scores(w.state()), [-8, expected]);
     }
 }
 
 #[test]
 fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -89,41 +88,40 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     };
     w.set_turn(10);
     for id in [h, f] {
-        start(r, &mut w, id);
+        start(&mut w, id);
     }
     assert_eq!(scores(w.state()), [0, 0, 0]);
     w.set_turn(11);
     for id in [h, f] {
-        start(r, &mut w, id);
+        start(&mut w, id);
     }
     assert_eq!(scores(w.state()), [-8, 0, 0]);
     w.set_terrain(PlotId::new(66), Terrain::Coast, false);
     w.set_turn(12);
-    start(r, &mut w, h);
+    start(&mut w, h);
     assert_eq!(scores(w.state()), [-8, 0, -13]);
     w.set_turn(31);
     w.player_mut(f)
         .unwrap()
         .set_pending_civic_agenda(Some(GreatWhiteFleet));
-    crate::progression::grant_civic(r, &mut w, f, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, f, i.c_nationalism);
     assert_eq!(scores(w.state()), [-8, -10, -13]);
     w.edit_spies(m, |agents| agents[0].as_mut().unwrap().captured_by = None);
     w.player_mut(f).unwrap().set_naval_military_strength(0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     w.set_turn(32);
-    start(r, &mut w, f);
+    start(&mut w, f);
     assert_eq!(scores(w.state()), [0, -10, -13]);
     w.set_terrain(PlotId::new(66), Terrain::Grassland, false);
     w.set_turn(33);
-    start(r, &mut w, f);
+    start(&mut w, f);
     assert_eq!(scores(w.state()), [0, 0, -13]);
 }
 
 #[test]
 fn black_queen_excludes_spies_in_transit_until_they_arrive() {
     use crate::state::espionage::{Assignment, Mission, Station};
-    let r = stock_rules().0;
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -153,7 +151,7 @@ fn black_queen_excludes_spies_in_transit_until_they_arrive() {
                 a[0].as_mut().unwrap().station.as_mut().unwrap().assignment = None
             });
         }
-        start(r, &mut w, f);
+        start(&mut w, f);
         assert_eq!(
             w.state().diplomacy().opinion(f, m, BlackQueen).value,
             expected

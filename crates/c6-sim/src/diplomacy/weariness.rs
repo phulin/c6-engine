@@ -7,7 +7,7 @@ use crate::combat::{
 use crate::modifiers::{self, EvalContext};
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::{AttackMode, Channel, CompiledRules, TargetKind};
+use c6_rules::{AttackMode, Channel, TargetKind};
 
 /// Combat members retain their original players. The combat plot, on the
 /// other hand, is queried after combat and can already belong to the victor.
@@ -79,13 +79,8 @@ impl Battle {
             true,
         )
     }
-    pub(crate) fn apply(
-        self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        attacker_dead: bool,
-        defender_dead: bool,
-    ) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>, attacker_dead: bool, defender_dead: bool) {
+        let r = w.rules();
         let (a, d) = (self.attacker, self.defender);
         let home = |id| {
             w.state()

@@ -26,9 +26,8 @@ fn gotm_222_capital_construction_news() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
-    crate::traits::initialize(r, &mut w, actor, leader);
+    crate::traits::initialize(&mut w, actor, leader);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -63,7 +62,7 @@ fn gotm_222_capital_construction_news() {
     for t in 1..=114 {
         w.set_turn(t);
         policies::discoveries(&mut w, actor, t);
-        let finish = |w: &mut crate::WorldMut<'_>, item| economy::complete_item(r, w, city, item);
+        let finish = |w: &mut crate::WorldMut<'_>, item| economy::complete_item(w, city, item);
         match t {
             // Supply one current-era Archer to exercise the global gate.
             // The save does not date or locate the three Archer trainings.
@@ -115,7 +114,7 @@ fn gotm_222_capital_construction_news() {
                 );
                 let gain = num(&capital["Production"][t.to_string()]) as i32;
                 assert_eq!(
-                    economy::credit_production(r, &mut w, city, gain * 100),
+                    economy::credit_production(&mut w, city, gain * 100),
                     (t == 102).then_some(ikanda)
                 );
             }

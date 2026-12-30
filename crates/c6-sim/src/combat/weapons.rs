@@ -225,7 +225,6 @@ fn permitted(
 }
 
 pub(crate) fn apply(
-    rules: &CompiledRules,
     ids: c6_rules::StockIds,
     world: &mut WorldMut<'_>,
 
@@ -234,12 +233,12 @@ pub(crate) fn apply(
     events: &mut Vec<crate::GameEvent>,
 ) -> bool {
     let battle = crate::diplomacy::weariness::Battle::weapon(world.state(), actor, strike);
-    let result = delivery::resolve(rules, world, actor, strike);
+    let result = delivery::resolve(world, actor, strike);
     if !result.intercepted {
-        blast::detonate(rules, ids, world, actor, strike, events);
+        blast::detonate(ids, world, actor, strike, events);
     }
     if let Some(b) = battle {
-        b.apply(rules, world, result.launcher_destroyed, false);
+        b.apply(world, result.launcher_destroyed, false);
     }
     // The strike signal follows the attempt, including interception.
     gossip::notify(world, Gossip::Strike(strike.device), actor, None);
@@ -247,10 +246,10 @@ pub(crate) fn apply(
 }
 
 /// The owning player's end-turn pass checks exposure before healing.
-pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn expose(world: &mut WorldMut<'_>, id: UnitId) {
     let unit = world.state().units().get(id).unwrap();
-    let damage = fallout_damage(rules.unit(unit.kind));
-    blast::damage(rules, world, id, damage);
+    let damage = fallout_damage(world.rules().unit(unit.kind));
+    blast::damage(world, id, damage);
 }
 
 pub fn fallout_damage(def: &c6_rules::UnitDef) -> i16 {

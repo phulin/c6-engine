@@ -214,7 +214,7 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
 
 #[test]
 fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
@@ -225,7 +225,7 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
             .unwrap()
             .free_luxuries_mut()
             .push((i.silk, 2));
-        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(w);
         city
     });
     let export = |concede| Offer {

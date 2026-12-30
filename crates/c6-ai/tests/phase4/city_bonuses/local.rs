@@ -9,7 +9,6 @@ pub(super) fn district(
     x: u32,
 ) -> c6_core::DistrictId {
     economy::complete_item(
-        stock_rules().0,
         w,
         city,
         ProductionItem::District {
@@ -141,7 +140,7 @@ fn cardiff_offsets_local_demand_before_fuel_and_loses_pillaged_buildings() {
         }
         w.add_city_building(other, ids.research_lab);
         let supply = |w: &mut WorldMut<'_>| {
-            economy::power::settle(r, w, A);
+            economy::power::settle(w, A);
             [home, other].map(|id| w.state().cities().get(id).unwrap().power_supplied)
         };
         assert_eq!(supply(w), [0, 0]);
@@ -187,7 +186,7 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         w.add_city_building(home, ids.coal_plant);
         w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 10;
         let supply = |w: &mut WorldMut<'_>| {
-            economy::power::settle(r, w, A);
+            economy::power::settle(w, A);
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)
         };
         assert_eq!(supply(w), [3, 0]);

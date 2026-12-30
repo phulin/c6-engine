@@ -238,7 +238,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             posts[governor as usize] = city;
             g.sites.push((governor, city, 20));
         });
-        c6_sim::visibility::refresh_all(r, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let sim = Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         );

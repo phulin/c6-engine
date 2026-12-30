@@ -16,12 +16,7 @@ fn district(
     kind: c6_core::DistrictKind,
     plot: PlotId,
 ) -> DistrictId {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
     w.state().board().district(plot).unwrap()
 }
 
@@ -58,7 +53,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
     w.begin_war(ROME, CHINA, WarCause::Formal);
     w.set_active_player(ROME);
     w.edit_city(city, |c| c.hp = 1);
-    let unit = spawn_unit(r, &mut w, ROME, i.musketman, ring[3], None);
+    let unit = spawn_unit(&mut w, ROME, i.musketman, ring[3], None);
     let mut sim = ready(s);
     replay(&mut sim, attack(unit, center));
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
@@ -68,7 +63,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
-    economy::create_building(r, &mut w, city, i.ancient_walls);
+    economy::create_building(&mut w, city, i.ancient_walls);
     w.edit_city(city, |c| {
         c.hp = 89;
         c.outer_hp = 25;
@@ -134,12 +129,12 @@ fn a_gift_evacuation_reserves_the_last_base_and_wakes_the_expelled_guard() {
         .unwrap()
         .kind;
     let base = district(&mut w, city, field, ring[0]);
-    let lost = spawn_unit(r, &mut w, CHINA, i.bomber, ring[0], None);
+    let lost = spawn_unit(&mut w, CHINA, i.bomber, ring[0], None);
     w.base_aircraft(lost, Base::Aerodrome(base));
-    let fighter = spawn_unit(r, &mut w, CHINA, i.fighter, center, None);
+    let fighter = spawn_unit(&mut w, CHINA, i.fighter, center, None);
     w.base_aircraft(fighter, Base::Center(city));
-    let guard = spawn_unit(r, &mut w, CHINA, i.warrior, center, None);
-    let charge = spawn_unit(r, &mut w, CHINA, i.battering_ram, center, None);
+    let guard = spawn_unit(&mut w, CHINA, i.warrior, center, None);
+    let charge = spawn_unit(&mut w, CHINA, i.battering_ram, center, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -176,10 +171,10 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     w.player_mut(ROME).unwrap().set_era(Era::Modern);
     w.set_route(ring[3], RouteTier::Modern);
     assert_eq!(w.state().board().route_tier(center), RouteTier::Ancient);
-    economy::create_building(r, &mut w, city, i.ancient_walls);
-    let guard = spawn_unit(r, &mut w, ROME, i.musketman, ring[3], None);
-    let charge = spawn_unit(r, &mut w, ROME, i.siege_tower, ring[3], None);
-    let defender = spawn_unit(r, &mut w, CHINA, i.warrior, center, None);
+    economy::create_building(&mut w, city, i.ancient_walls);
+    let guard = spawn_unit(&mut w, ROME, i.musketman, ring[3], None);
+    let charge = spawn_unit(&mut w, ROME, i.siege_tower, ring[3], None);
+    let defender = spawn_unit(&mut w, CHINA, i.warrior, center, None);
     w.edit_unit(guard, |u| {
         for key in ["battlecry", "commando", "urban_warfare", "elite_guard"] {
             u.promotions.insert(
@@ -235,17 +230,17 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
 
 #[test]
 fn a_fatal_assault_leaves_the_tower_in_place_with_its_movement() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_active_player(ROME);
     w.begin_war(ROME, CHINA, WarCause::Formal);
-    economy::create_building(r, &mut w, city, i.ancient_walls);
-    let guard = spawn_unit(r, &mut w, ROME, i.warrior, ring[2], None);
-    let charge = spawn_unit(r, &mut w, ROME, i.siege_tower, ring[2], None);
-    let defender = spawn_unit(r, &mut w, CHINA, i.musketman, center, None);
+    economy::create_building(&mut w, city, i.ancient_walls);
+    let guard = spawn_unit(&mut w, ROME, i.warrior, ring[2], None);
+    let charge = spawn_unit(&mut w, ROME, i.siege_tower, ring[2], None);
+    let defender = spawn_unit(&mut w, CHINA, i.musketman, center, None);
     w.edit_unit(guard, |u| u.hp = 1);
     let mut sim = ready(s);
     replay(

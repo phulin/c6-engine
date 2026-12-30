@@ -13,12 +13,13 @@ pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 
 
 /// Placement::Set processes the improvement before reading the tile's
 /// fortification grant. A replacement never inherits the previous counter.
-pub(crate) fn finish_placement(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn finish_placement(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     let Some(u) = w.state().units().get(id) else {
         return;
     };
     let plot = u.plot;
-    crate::world::activate_site(r, w, plot, Some(id));
+    crate::world::activate_site(w, plot, Some(id));
     let turns = fortification(r, w.state(), plot);
     if w.state()
         .units()
@@ -58,7 +59,8 @@ pub(crate) fn defenses(
 
 /// Placement clamps each member before MoveTo debits the formation.
 /// A larger destination allowance never restores already spent points.
-pub(super) fn change_domain(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
+pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
+    let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
         let cap = super::allowance(r, w.state(), u, u.plot, embarked);
@@ -69,17 +71,12 @@ pub(super) fn change_domain(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId,
     }
 }
 
-pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
-    relocate_prefix(r, w, id, to, None)
+pub(crate) fn relocate(w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+    relocate_prefix(w, id, to, None)
 }
 
-pub(crate) fn relocate_prefix(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: UnitId,
-    to: PlotId,
-    prefix: Option<usize>,
-) {
+pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, prefix: Option<usize>) {
+    let r = w.rules();
     let count = prefix.unwrap_or(usize::MAX);
     let s = w.state();
     let group = s.escort_group(id);
@@ -89,7 +86,7 @@ pub(crate) fn relocate_prefix(
     for member in group.members().take(count) {
         let u = w.state().units().get(member).unwrap();
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
-        change_domain(r, w, member, embarked);
+        change_domain(w, member, embarked);
         w.edit_unit(member, |u| {
             if prefix.is_none() {
                 u.standing_order = StandingOrder::None;
@@ -123,7 +120,8 @@ pub(crate) fn alternate_for_member(
 
 /// Set checks each member without the alternate search callback. A later
 /// rejection leaves the accepted prefix at its new location.
-pub(crate) fn place_valid_prefix(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+pub(crate) fn place_valid_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let accepted = s
         .escort_group(id)
@@ -131,20 +129,15 @@ pub(crate) fn place_valid_prefix(r: &CompiledRules, w: &mut WorldMut<'_>, id: Un
         .take_while(|&m| valid_at(r, s, s.units().get(m).unwrap(), to))
         .count();
     let group = s.escort_group(id);
-    relocate_prefix(r, w, id, to, Some(accepted));
+    relocate_prefix(w, id, to, Some(accepted));
     if accepted > 0 {
-        crate::world::activate_site(r, w, to, Some(group.first()));
+        crate::world::activate_site(w, to, Some(group.first()));
     }
 }
 
 /// Trade::Manager::OnCityDestroyed, after route cancellation. A Trader
 /// passing through on a route between other cities is left in transit.
-pub(crate) fn lost_trade_center(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: c6_core::PlayerId,
-    plot: PlotId,
-) {
+pub(crate) fn lost_trade_center(w: &mut WorldMut<'_>, owner: c6_core::PlayerId, plot: PlotId) {
     let Some(player) = w.state().players().get(owner) else {
         return;
     };
@@ -157,7 +150,7 @@ pub(crate) fn lost_trade_center(
         .filter(|&id| {
             s.units()
                 .get(id)
-                .is_some_and(|u| u.plot == plot && r.unit(u.kind).flags.is_trader)
+                .is_some_and(|u| u.plot == plot && w.rules().unit(u.kind).flags.is_trader)
                 && !crate::economy::trade::is_active_trader(s, id)
         })
         .collect();
@@ -190,7 +183,8 @@ pub(super) fn cancel_active_trade(w: &mut WorldMut<'_>, id: UnitId) -> bool {
 
 /// District completion searches for the first obstructing unit, including
 /// its original plot. Only that unit participates, even in an escort group.
-pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
+pub(crate) fn founding_origin(w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
+    let r = w.rules();
     let s = w.state();
     let member = Member::resolve(r, s, u).ok()?;
     let seen = &s.players().get(u.owner).unwrap().discovered;
@@ -217,17 +211,18 @@ pub(super) fn alternate_for(
     )
 }
 
-pub(crate) fn expel_from_camp(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn expel_from_camp(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     let to = Member::resolve(r, s, u)
         .ok()
         .and_then(|m| alternate_for(r, s, u, &m, 2));
     if let Some(to) = to {
-        relocate(r, w, id, to);
+        relocate(w, id, to);
         super::finish_preserving_activity(w, id);
     } else {
-        crate::lifecycle::destroy_unit(r, w, id);
+        crate::lifecycle::destroy_unit(w, id);
     }
 }
 
@@ -448,7 +443,8 @@ pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
 
 /// XP2 UnitTeleport collects at most 37 valid ocean plots by increasing
 /// radius from the opposite side of the map. The destination need not be seen.
-pub(crate) fn queue_teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
+pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
+    let r = w.rules();
     let s = w.state();
     let b = s.board();
     let Some(u) = s.units().get(id).filter(|u| u.plot == plot) else {

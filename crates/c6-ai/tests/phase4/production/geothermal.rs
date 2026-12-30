@@ -45,7 +45,7 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let read = |w: &mut WorldMut<'_>| {
-        economy::power::settle(r, w, A);
+        economy::power::settle(w, A);
         let y = economy::plot_yields(r, w.state(), plot(2), Some(A));
         (
             w.state().cities().get(city).unwrap().power_supplied,
@@ -85,7 +85,6 @@ fn geothermal_campus_aqueduct_and_thermal_bath_have_different_ownership_checks()
         let city = found(w, A, 3);
         found(w, B, 17);
         economy::complete_item(
-            r,
             w,
             city,
             District {

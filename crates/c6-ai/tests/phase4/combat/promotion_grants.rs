@@ -207,7 +207,6 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             expected.draw_index(n);
         }
         economy::complete_item(
-            r,
             w,
             home,
             c6_sim::state::ProductionItem::Wonder {

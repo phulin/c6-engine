@@ -28,7 +28,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
         ids.c_early_empire,
         ids.c_state_workforce,
     ] {
-        progression::grant_civic(r, &mut w, ROME, civic);
+        progression::grant_civic(&mut w, ROME, civic);
     }
     let praetorium = r
         .policies
@@ -78,7 +78,6 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
 
 #[test]
 fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary() {
-    let (r, _) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -86,7 +85,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     let plot = w.state().cities().get(city).unwrap().plot;
     for actor in [ROME, CHINA] {
         w.set_met(actor, BOLOGNA);
-        visibility::reveal_capital(r, &mut w, actor, plot);
+        visibility::reveal_capital(&mut w, actor, plot);
         w.player_mut(actor).unwrap().set_governor_titles(2);
         loyalty::can_assign_governor(w.state(), actor, Amani, city).unwrap();
         w.assign_governor(actor, Amani, city);
@@ -96,7 +95,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
         }
         assert_eq!(w.state().effective_envoys(actor, BOLOGNA), 2);
     }
-    ownership::transfer(r, &mut w, city, CHINA, 50);
+    ownership::transfer(&mut w, city, CHINA, 50);
     for actor in [ROME, CHINA] {
         let p = w.state().players().get(actor).unwrap();
         assert_eq!(p.governor_title_count(Amani), 2);
@@ -106,7 +105,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     }
     assert!(!w.state().players().get(BOLOGNA).unwrap().alive);
     w.assign_governor(CHINA, Amani, city);
-    ownership::transfer(r, &mut w, city, ROME, 50);
+    ownership::transfer(&mut w, city, ROME, 50);
     w.set_pending_capture(Some(crate::state::PendingCapture {
         city,
         previous_owner: CHINA,
@@ -149,7 +148,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
 
 #[test]
 fn occupied_city_counts_a_based_fighter_only_while_on_site() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -157,7 +156,7 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
     w.edit_city(city, |c| c.occupied = true);
     let plot = w.state().cities().get(city).unwrap().plot;
     let before = rate(w.state(), city);
-    let fighter = spawn_unit(r, &mut w, CHINA, ids.fighter, plot, None);
+    let fighter = spawn_unit(&mut w, CHINA, ids.fighter, plot, None);
     w.base_aircraft(fighter, crate::state::air::Base::Center(city));
     assert_eq!(rate(w.state(), city), before + 8 * 256);
     let patrol = w.state().board().geometry().neighbors_raw(plot)[0];
@@ -186,10 +185,10 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
                 && !b.has_goody(plot)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, CHINA, ids.settler, site, None);
+    let settler = spawn_unit(&mut w, CHINA, ids.settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, site, String::new());
-    visibility::refresh_all(r, &mut w);
+    let city = lifecycle::apply_found_city(ids, &mut w, CHINA, settler, site, String::new());
+    visibility::refresh_all(&mut w);
     let b = w.state().board();
     let available: Vec<_> = b
         .geometry()
@@ -208,7 +207,6 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
         .unwrap()
         .kind;
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -220,7 +218,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     for _ in 0..3 {
         w.advance_governors(CHINA);
     }
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     let c = w.state().cities().get(city).unwrap();
     let defenders = c.identity.independent.as_ref().unwrap().roster.clone();
     assert_eq!(
@@ -244,13 +242,13 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     let mut w = state.world_mut(&mut context);
     let opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
-    let target = loyalty::settle(r, &mut w, city, opening).unwrap();
+    let target = loyalty::settle(&mut w, city, opening).unwrap();
     assert_eq!(target, Rebellion::Join(CHINA));
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.owner, free);
     assert_eq!(c.identity.accumulated.len(), 1);
     assert_eq!(c.identity.accumulated[0].0, CHINA);
-    ownership::rebel(r, &mut w, city, target).unwrap();
+    ownership::rebel(&mut w, city, target).unwrap();
     assert!(
         defenders
             .into_iter()

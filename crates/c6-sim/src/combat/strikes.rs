@@ -240,12 +240,8 @@ pub fn forecast(
     numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL, None)
 }
 
-pub(crate) fn apply(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    plan: StrikePlan,
-) -> CombatOutcome {
+pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome {
+    let rules = world.rules();
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
     let result = numbers(rules, world.state(), world.runtime(), plan, roll, None);
     match plan.site {
@@ -258,7 +254,6 @@ pub(crate) fn apply(
     let target = world.state().units().get(plan.target).unwrap();
     if super::experience::eligible(rules, target) && rules.unit(target.kind).is_combat() {
         super::experience::award(
-            rules,
             world,
             plan.target,
             2,
@@ -274,7 +269,7 @@ pub(crate) fn apply(
     if let Some(battle) =
         crate::diplomacy::weariness::Battle::strike(world.state(), plan.city, plan.target)
     {
-        battle.apply(rules, world, false, killed);
+        battle.apply(world, false, killed);
     }
     if let Some(unit) = world.state().units().get(plan.target) {
         crate::progression::archaeology::battle(
@@ -292,10 +287,10 @@ pub(crate) fn apply(
             owner,
             world.state().units().get(plan.target).unwrap().owner,
         );
-        super::history::loss(rules, world, plan.target, owner);
-        crate::progression::boosts::kill(rules, world, owner, None, Some(plan.target), true);
-        crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);
-        crate::lifecycle::destroy_unit(rules, world, plan.target);
+        super::history::loss(world, plan.target, owner);
+        crate::progression::boosts::kill(world, owner, None, Some(plan.target), true);
+        crate::progression::ages::quests::kill(world, owner, None, plan.target);
+        crate::lifecycle::destroy_unit(world, plan.target);
     } else {
         crate::movement::orders::attacked(world, plan.target);
     }
@@ -313,7 +308,6 @@ pub(crate) fn apply(
 }
 
 pub fn apply_city_strike(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
 
     actor: PlayerId,
@@ -321,14 +315,14 @@ pub fn apply_city_strike(
     target_unit: UnitId,
 ) -> Result<CombatOutcome, CombatError> {
     let plan = prepare(
-        rules,
+        world.rules(),
         world.state(),
         world.runtime(),
         actor,
         Site::City(city_id),
         target_unit,
     )?;
-    Ok(apply(rules, world, plan))
+    Ok(apply(world, plan))
 }
 
 /// Query the current defenses for a visible enemy site. District combat

@@ -53,24 +53,16 @@ pub(super) fn target(
     None
 }
 
-pub(super) fn transfer(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    station: Station,
-) {
+pub(super) fn transfer(w: &mut WorldMut<'_>, actor: PlayerId, station: Station) {
+    let rules = w.rules();
     if let Some((work, slot)) = target(rules, w.state(), actor, station) {
         move_work(w, work, slot);
-        inspire_if_themed(rules, w, slot);
+        inspire_if_themed(w, slot);
     }
 }
 
-pub(super) fn deliver(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    work: Work,
-) -> bool {
+pub(super) fn deliver(w: &mut WorldMut<'_>, actor: PlayerId, work: Work) -> bool {
+    let rules = w.rules();
     let Some(source) = w.state().cities().get(work.slot.city) else {
         return false;
     };
@@ -93,7 +85,7 @@ pub(super) fn deliver(
             .find_map(|id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
     }) {
         w.edit_works(slot.city, |items| items.push(Work { slot, ..work }));
-        inspire_if_themed(rules, w, slot);
+        inspire_if_themed(w, slot);
     }
     true
 }

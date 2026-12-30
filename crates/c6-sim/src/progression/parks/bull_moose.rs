@@ -33,13 +33,12 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
 }
 
 fn two_cities() -> (GameState, PlayerId, CityId, CityId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut game, player) = america(16, 12, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
     let [home, other] = [84, 91].map(|i| {
         apply_found_city(
-            r,
             ids,
             &mut w,
             player,
@@ -154,7 +153,7 @@ fn candidates_need_passage_and_ignore_fallout() {
         w.transfer_territory(home, q);
         w.set_terrain(q, Terrain::Mountain, false);
     }
-    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, north, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, north, None);
     assert!(prepare(r, w.state(), actor, unit, north).is_none());
     w.set_terrain(north, Terrain::Plains, false);
     w.set_fallout(north, 5);
@@ -185,7 +184,7 @@ fn rejected_overlap_cannot_block_a_third_park() {
             .sum::<i32>()
     };
     assert!(score(a) > score(b) && score(b) > score(c));
-    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, b, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, b, None);
     assert!(prepare(r, w.state(), actor, unit, b).is_none());
     w.move_unit(unit, c);
     assert!(prepare(r, w.state(), actor, unit, c).is_some());
@@ -199,7 +198,6 @@ fn park_ties_include_candidates_from_other_cities() {
     let mut w = game.world_mut(&mut context);
     let [home, other] = [364, 380].map(|i| {
         let id = apply_found_city(
-            r,
             ids,
             &mut w,
             actor,
@@ -219,7 +217,7 @@ fn park_ties_include_candidates_from_other_cities() {
         }
     }
     let shared = site(w.state(), west).unwrap()[2];
-    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, shared, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, ids.naturalist, shared, None);
     let wins =
         |s: &GameState| [west, east].map(|north| prepare(r, s, actor, unit, north).is_some());
     assert_eq!(wins(w.state()), [false, true]);
@@ -233,7 +231,7 @@ fn park_ties_include_candidates_from_other_cities() {
 
 #[test]
 fn park_amenities_reorder_large_equidistant_city_lists() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut game, actor) = america(65, 65, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -246,7 +244,6 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
         .take(29)
         .collect();
     let host = apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -264,7 +261,7 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
         plots,
     });
     for (i, q) in sites.into_iter().enumerate() {
-        apply_found_city(r, ids, &mut w, actor, UnitId::NONE, q, String::new());
+        apply_found_city(ids, &mut w, actor, UnitId::NONE, q, String::new());
         if i >= 27 {
             let grants = awards(w.state(), actor);
             assert_eq!(grants[0], (host, 2));
@@ -307,8 +304,8 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
             w.transfer_territory(home, q);
             w.set_feature(q, Feature::Woods);
         }
-        let unit = crate::world::spawn_unit(r, &mut w, actor, kind, north, None);
-        let other = crate::world::spawn_unit(r, &mut w, actor, companion, north, None);
+        let unit = crate::world::spawn_unit(&mut w, actor, kind, north, None);
+        let other = crate::world::spawn_unit(&mut w, actor, companion, north, None);
         w.link_escort(unit, other);
         let points = w.state().units().get(other).unwrap().movement;
         if logistics {
@@ -325,7 +322,7 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
         }
         assert!(!w.state().units().get(other).unwrap().has_moved);
         let park = prepare(r, w.state(), actor, unit, north).unwrap();
-        apply(r, &mut w, actor, unit, park);
+        apply(&mut w, actor, unit, park);
         let survivor = w.state().units().get(other).unwrap();
         assert_eq!(survivor.has_moved, moved);
         assert_eq!(survivor.movement, points);

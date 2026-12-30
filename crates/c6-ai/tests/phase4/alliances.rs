@@ -220,7 +220,7 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
         assert_eq!(bonus(w, &ctx), 0);
         for points in [959, 960] {
             w.set_alliance_points(A, B, points);
-            economy::construction::complete_item(rules, w, a, ProductionItem::Unit(ids.warrior));
+            economy::construction::complete_item(w, a, ProductionItem::Unit(ids.warrior));
             let id = *w.state().players().get(A).unwrap().units.last().unwrap();
             assert_eq!(
                 w.state().units().get(id).unwrap().can_promote(),

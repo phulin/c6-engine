@@ -16,7 +16,7 @@ pub(super) fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
         .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
         .unwrap()
         .kind;
-    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
     Base::Aerodrome(w.state().board().district(plot).unwrap())
 }
 
@@ -124,7 +124,7 @@ fn district_then_ordered_strip_children_compete_for_the_last_deck_slots() {
 
 #[test]
 fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for full_deck in [false, true] {
         let (mut sim, (unit, target, expected)) = duel(|w, rome, _| {
             let b = w.state().board();
@@ -147,7 +147,7 @@ fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() 
                 .unwrap()
                 .0;
             let settler = spawn_at(w, A, i.settler, p);
-            let city = lifecycle::apply_found_city(r, i, w, A, settler, p, "Port".into());
+            let city = lifecycle::apply_found_city(i, w, A, settler, p, "Port".into());
             let port = Base::Center(city);
             let deck = Base::Carrier(spawn_at(w, A, i.aircraft_carrier, p));
             let (target, expected) = if full_deck {

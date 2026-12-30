@@ -102,10 +102,7 @@ fn first_settler_loss_and_last_city_loss_use_distinct_peak_conditions() {
     let mut w = s.world_mut(&mut context);
     w.transfer_city(city, A);
     w.remove_unit(first);
-    assert_eq!(
-        lifecycle::reconcile_defeats(stock_rules().0, &mut w),
-        vec![B, C]
-    );
+    assert_eq!(lifecycle::reconcile_defeats(&mut w), vec![B, C]);
     assert!(s.units().get(spare).is_none());
 }
 
@@ -307,7 +304,7 @@ fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
             w.set_active_player(C);
             if revive {
                 w.transfer_city(a, B);
-                assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [A]);
+                assert_eq!(lifecycle::reconcile_defeats(w), [A]);
                 w.transfer_city(a, A);
             }
             w.player_mut(A).unwrap().set_diplomatic_victory_points(20);

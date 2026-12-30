@@ -30,7 +30,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     for row in &rows[..3] {
         let name = &row["name"];
         let kind = r.units.iter().find(|k| name == &k.key).unwrap().kind;
-        let id = spawn_unit(r, &mut w, A, kind, PlotId::new(num(&row["plot"])), None);
+        let id = spawn_unit(&mut w, A, kind, PlotId::new(num(&row["plot"])), None);
         let inventory = d["treasury"]["units"]
             .as_array()
             .unwrap()
@@ -68,7 +68,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
     let item = ProductionItem::Unit(kind);
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::complete_item(r, &mut w, city, item);
+    economy::complete_item(&mut w, city, item);
     let plane = w.state().flights()[0].unit;
     roster.push(plane);
     let p = w.state().players().get(A).unwrap();
@@ -84,8 +84,8 @@ fn gotm_228_alerts_and_first_aircraft() {
         sim.finish_unit_orders(A, &mut events);
         let mut w = sim.world_mut();
         w.set_turn(turn);
-        economy::power::military_upkeep(r, &mut w, A);
-        combat::history::snapshot(r, &mut w, A);
+        economy::power::military_upkeep(&mut w, A);
+        combat::history::snapshot(&mut w, A);
         sim.continue_activation(A, &mut events);
     }
     let s = sim.state();
@@ -146,11 +146,11 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
-    let unit = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(41), None);
-    let held = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(43), None);
+    let unit = spawn_unit(&mut w, actor, i.warrior, PlotId::new(41), None);
+    let held = spawn_unit(&mut w, actor, i.warrior, PlotId::new(43), None);
     w.edit_unit(held, |u| u.movement = MovementPoints::ZERO);
     let rt = crate::SimRuntime::rebuild(&state);
-    visibility::refresh_all(r, &mut state.world_mut(&mut context));
+    visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     // Isolate order processing from victory checks on the tiny map.
     for id in [unit, held] {
         assert!(orders::can_alert(r, &state, &rt, actor, id));
@@ -170,14 +170,13 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     assert_eq!(sim.state().units().get(held).unwrap().fortified_turns, 0);
     let mut state = sim.snapshot();
     spawn_unit(
-        r,
-        &mut state.world_mut(&mut context),
+        &mut state.world_with_rules(r, &mut context),
         actor,
         i.warrior,
         PlotId::new(43),
         None,
     );
-    visibility::refresh_all(r, &mut state.world_mut(&mut context));
+    visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor, &mut events);
     assert!(orders::can_wake(sim.state(), actor, unit));
@@ -193,12 +192,12 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     let mut w = state.world_mut(&mut context);
     let rival = human_and_rival(&mut w, actor);
     let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
-    let plane = spawn_unit(r, &mut w, actor, kind, PlotId::new(40), None);
+    let plane = spawn_unit(&mut w, actor, kind, PlotId::new(40), None);
     w.base_aircraft(plane, Base::Center(city));
     let target = PlotId::new(44);
-    spawn_unit(r, &mut w, rival, i.warrior, target, None);
+    spawn_unit(&mut w, rival, i.warrior, target, None);
     w.set_terrain(PlotId::new(42), Terrain::Mountain, false);
-    visibility::refresh_all(r, &mut state.world_mut(&mut context));
+    visibility::refresh_all(&mut state.world_with_rules(r, &mut context));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         actor,
@@ -237,7 +236,7 @@ fn human_and_rival(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> PlayerId {
     w.player_mut(actor)
         .unwrap()
         .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-    crate::lifecycle::apply_found_city(r, i, w, rival, UnitId::NONE, PlotId::new(0), String::new());
+    crate::lifecycle::apply_found_city(i, w, rival, UnitId::NONE, PlotId::new(0), String::new());
     rival
 }
 
@@ -262,7 +261,6 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         host,
@@ -290,7 +288,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
         .find(|u| u.key == "line_infantry")
         .unwrap()
         .kind;
-    let id = spawn_unit(r, &mut w, A, kind, site, None);
+    let id = spawn_unit(&mut w, A, kind, site, None);
     w.edit_unit(id, |u| {
         u.formation = [Single, Corps, Army][num(&h["rank"]) as usize];
         u.hp = Unit::MAX_HP - num(&h["damage"]) as i16;
@@ -298,7 +296,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     // Hold HP fixed while isolating the operation passes. The initial wound
     // and intervening payments are not recorded.
     w.set_turn(num(&h["turn"]));
-    orders::fortify(r, &mut w, id, true);
+    orders::fortify(&mut w, id, true);
     let mut sim = Simulator::from_snapshot(state);
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
@@ -323,21 +321,21 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
 
 #[test]
 fn human_held_heal_rechecks_the_stack_at_closing_only() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
     let mut units = vec![];
     for plot in [41, 43, 45] {
-        let id = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(plot), None);
+        let id = spawn_unit(&mut w, actor, i.warrior, PlotId::new(plot), None);
         w.edit_unit(id, |u| {
             u.hp = 70;
             if plot != 45 {
                 u.movement = MovementPoints::ZERO;
             }
         });
-        orders::fortify(r, &mut w, id, true);
+        orders::fortify(&mut w, id, true);
         units.push(id);
     }
     let mut sim = Simulator::from_snapshot(state);
@@ -350,7 +348,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
     }
     w.append_teleport(units[0], PlotId::new(40));
     for plot in [43, 45] {
-        spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(plot), None);
+        spawn_unit(&mut w, actor, i.warrior, PlotId::new(plot), None);
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor, &mut vec![]);
@@ -365,16 +363,16 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
 
 #[test]
 fn full_heal_clears_the_shared_path_and_only_the_healers_queue() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let site = PlotId::new(41);
-    let unit = spawn_unit(r, &mut w, actor, i.warrior, site, None);
-    let escort = spawn_unit(r, &mut w, actor, i.builder, site, None);
+    let unit = spawn_unit(&mut w, actor, i.warrior, site, None);
+    let escort = spawn_unit(&mut w, actor, i.builder, site, None);
     w.link_escort(unit, escort);
     w.edit_unit(unit, |u| u.hp = 95);
-    orders::fortify(r, &mut w, unit, true);
+    orders::fortify(&mut w, unit, true);
     let destination = PlotId::new(42);
     w.append_teleport(unit, destination);
     let order = StandingOrder::MoveTo {
@@ -468,11 +466,11 @@ fn gotm_228_unit_moments() {
         // Exercise the rank signal directly at a supplied location. The
         // Biplane's creation produces both of the last two entries.
         if let MomentKey::Formation { rank, .. } = key {
-            let id = spawn_unit(r, &mut w, A, kind, PlotId::new(2912), None);
-            combat::formations::set_rank(r, &mut w, id, rank);
+            let id = spawn_unit(&mut w, A, kind, PlotId::new(2912), None);
+            combat::formations::set_rank(&mut w, id, rank);
         } else if key != MomentKey::FirstAircraft {
-            crate::progression::ages::military::created(r, &mut w, A, kind);
-            crate::progression::ages::military::created(r, &mut w, A, kind);
+            crate::progression::ages::military::created(&mut w, A, kind);
+            crate::progression::ages::military::created(&mut w, A, kind);
         }
         let item = w.state().unit_moments(A).nth(count).unwrap();
         assert_eq!((item.key, item.unit), (key, kind));

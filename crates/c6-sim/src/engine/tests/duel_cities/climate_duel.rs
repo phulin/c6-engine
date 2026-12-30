@@ -42,7 +42,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     );
     let volcano = hazards.volcanoes[0].plot;
     let mut w = sim.world_mut();
-    visibility::survey_world(r, &mut w, ROME);
+    visibility::survey_world(&mut w, ROME);
     assert!(
         w.state()
             .players()
@@ -64,7 +64,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     let start = w.state().rng().gameplay;
     // The bank immediately east of the volcano belongs to river two.
     let p = PlotId::new(429);
-    let id = spawn_unit(r, &mut w, ROME, ids.scout, p, None);
+    let id = spawn_unit(&mut w, ROME, ids.scout, p, None);
 
     let s = sim.state();
     let hazards = &s.climate().disasters;
@@ -78,13 +78,12 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     assert_eq!(s.rng().gameplay, expected);
     let mut replay = checkpoint(s);
     let mut w = replay.world_mut();
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     visibility::verify_sight(r, w.state(), w.runtime(), BitMask64::bit(ROME.index()));
     assert_eq!(w.state().rng().gameplay, expected);
     w.remove_unit(id);
 
     spawn_unit(
-        r,
         &mut replay
             .state
             .world_with_rules(&replay.rules, &mut replay.runtime),
@@ -101,7 +100,7 @@ fn phase(sim: &mut Simulator, phase: u8) {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let mut events = Vec::new();
     w.set_turn(300 + u32::from(phase));
-    climate::advance(&sim.rules, &mut w, &mut events);
+    climate::advance(&mut w, &mut events);
     assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase }]);
     let c = w.state().climate();
     assert_eq!(c.disasters.history.last().unwrap().source, Source::SeaLevel);
@@ -132,13 +131,12 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     assert_eq!(w.state().board().lowland_order().len(), 29);
     assert_eq!(w.state().climate().melting_ice.len(), 260);
     for p in [farm, campus] {
-        climate::coast::claim(r, &mut w, city, p);
+        climate::coast::claim(&mut w, city, p);
     }
     w.player_mut(ROME).unwrap().insert_tech(ids.writing);
     w.set_improvement(farm, ids.farm);
     w.set_route(farm, RouteTier::Railroad);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -146,13 +144,13 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
             plot: campus,
         },
     );
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(ids.library));
+    economy::complete_item(&mut w, city, ProductionItem::Building(ids.library));
     let district = w.state().board().district(campus).unwrap();
     // The final two half-weight unit payments take the Duel above four
     // degrees after the 20% deforestation discount.
-    climate::consume(r, &mut w, ROME, ids.coal, 762, climate::Usage::Power);
+    climate::consume(&mut w, ROME, ids.coal, 762, climate::Usage::Power);
     for _ in 0..2 {
-        climate::consume(r, &mut w, ROME, ids.coal, 1, climate::Usage::Unit);
+        climate::consume(&mut w, ROME, ids.coal, 1, climate::Usage::Unit);
     }
     let mut sim = checkpoint(&state);
     for n in 1..=3 {
@@ -191,10 +189,10 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     let mut w = protected
         .state
         .world_with_rules(&protected.rules, &mut protected.runtime);
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(barrier));
+    economy::complete_item(&mut w, city, ProductionItem::Building(barrier));
     assert!(!w.state().board().is_flooded(farm));
     assert!(w.state().board().is_improvement_pillaged(farm));
-    let builder = spawn_unit(r, &mut w, ROME, ids.builder, farm, None);
+    let builder = spawn_unit(&mut w, ROME, ids.builder, farm, None);
     let action = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -203,9 +201,9 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
         crate::BuilderAction::RepairImprovement,
     )
     .unwrap();
-    economy::actions::apply_builder_action(r, &mut w, ROME, action);
+    economy::actions::apply_builder_action(&mut w, ROME, action);
     economy::can_produce(r, w.state(), city, ProductionItem::RepairDistrict(district)).unwrap();
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairDistrict(district));
+    economy::complete_item(&mut w, city, ProductionItem::RepairDistrict(district));
     assert_eq!(
         economy::forecast_building(
             r,
@@ -282,7 +280,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         .unwrap()
         .kind;
     for (kind, plot) in [(i.pyramids, pyramids), (writing, library)] {
-        climate::coast::claim(r, &mut w, city, plot);
+        climate::coast::claim(&mut w, city, plot);
         w.complete_wonder(kind, city, plot);
     }
     let venue = Venue::Wonder(writing);
@@ -302,9 +300,9 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
             movable_on: 0,
         })
     });
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, pyramids, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, pyramids, None);
     w.edit_unit(builder, |u| u.charges = 1);
-    climate::consume(r, &mut w, ROME, i.coal, 1000, climate::Usage::Power);
+    climate::consume(&mut w, ROME, i.coal, 1000, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
     for n in 1..=3 {
         phase(&mut sim, n);
@@ -331,7 +329,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         .unwrap()
         .kind;
     let mut w = protected.world_mut();
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(barrier));
+    economy::complete_item(&mut w, city, ProductionItem::Building(barrier));
     for n in 4..=7 {
         phase(&mut sim, n);
         phase(&mut protected, n);
@@ -372,14 +370,14 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let plot = PlotId::new(697);
-    climate::coast::claim(r, &mut w, city, plot);
+    climate::coast::claim(&mut w, city, plot);
     w.set_feature(plot, c6_rules::Feature::Woods);
     w.set_met(ROME, PlayerId::new(4));
     w.player_mut(ROME).unwrap().insert_tech(i.mining);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
     let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
     w.edit_climate(|c| c.removed_features = threshold - 2);
-    climate::consume(r, &mut w, ROME, i.coal, 150, climate::Usage::Power);
+    climate::consume(&mut w, ROME, i.coal, 150, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
@@ -407,14 +405,14 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let plot = PlotId::new(697);
-    climate::coast::claim(r, &mut w, city, plot);
+    climate::coast::claim(&mut w, city, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_resource(plot, c6_core::ResourceKind::NONE);
     w.set_feature(plot, c6_rules::Feature::None);
     w.player_mut(ROME)
         .unwrap()
         .insert_civic(r.forest_planting.unwrap());
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
     w.set_met(ROME, PlayerId::new(4));
     let before = w.state().climate().removed_features;
     let mut sim = checkpoint(w.state());
@@ -466,7 +464,7 @@ fn radiation_survives_the_clock_change_until_the_post_event_tick() {
 fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_recovery() {
     use c6_core::StockRng;
     use c6_rules::{Feature, GovernorPromotion};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let city = capital(&s, ROME);
@@ -486,7 +484,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     w.set_turn(30);
     w.set_terrain(farm, Terrain::Plains, false);
     w.set_feature(farm, Feature::None);
-    climate::coast::claim(r, &mut w, city, farm);
+    climate::coast::claim(&mut w, city, farm);
     w.set_resource(farm, ids.wheat);
     w.set_improvement(farm, ids.farm);
     let promotion = GovernorPromotion::ReinforcedMaterials;
@@ -497,7 +495,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
         gov.sites
             .push((governor, city, governor.turns_to_establish()));
     });
-    economy::reconcile_luxury_amenities(r, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
     let wheat = |s: &GameState| {
         s.players()
             .get(ROME)
@@ -529,7 +527,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     let mut sim = checkpoint(w.state());
     let mut w = sim.world_mut();
     let mut events = Vec::new();
-    climate::advance(r, &mut w, &mut events);
+    climate::advance(&mut w, &mut events);
     let [GameEvent::Disaster(event)] = events.as_slice() else {
         panic!("{events:?}")
     };
@@ -548,17 +546,17 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
 fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     use crate::state::disasters::{Drought, Occurrence};
     use crate::{BuilderAction, Command, UnitOrder};
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let plot = PlotId::new(697);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    climate::coast::claim(r, &mut w, city, plot);
+    climate::coast::claim(&mut w, city, plot);
     w.set_improvement(plot, i.farm);
     w.damage_improvement(plot);
     w.set_route(plot, RouteTier::Railroad);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, plot, None);
     let charges = w.state().units().get(builder).unwrap().charges;
     let mut event = Occurrence::new(w.state().turn(), Source::Drought, Severity::Minor, plot);
     event.end_turn += 5;
@@ -585,7 +583,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
     let sim = checkpoint(w.state());
     assert!(sim.validate(ROME, &repair).is_err());
     w.set_turn(event.end_turn);
-    crate::disasters::advance(r, &mut w, true, &mut vec![]);
+    crate::disasters::advance(&mut w, true, &mut vec![]);
     let mut recovered = checkpoint(w.state());
     recovered.execute(ROME, repair.clone()).unwrap();
     assert!(!recovered.state().board().is_improvement_pillaged(plot));
@@ -594,7 +592,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
         charges
     );
     let zone = w.state().board().lowland(plot).unwrap();
-    climate::coast::apply(r, &mut w, zone.flood_phase());
+    climate::coast::apply(&mut w, zone.flood_phase());
     let mut sim = checkpoint(w.state());
     assert!(sim.validate(ROME, &repair).is_err());
     let mut replay = checkpoint(sim.state());
@@ -620,28 +618,27 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let plot = PlotId::new(697);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    climate::coast::claim(r, &mut w, city, plot);
+    climate::coast::claim(&mut w, city, plot);
     let kind = r
         .districts
         .iter()
         .find(|d| d.role == c6_rules::DistrictRole::Canal)
         .unwrap()
         .kind;
-    economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
-    let ship = spawn_unit(r, &mut w, ROME, i.galley, plot, None);
-    let warrior = spawn_unit(r, &mut w, ROME, i.warrior, plot, None);
+    economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
+    let ship = spawn_unit(&mut w, ROME, i.galley, plot, None);
+    let warrior = spawn_unit(&mut w, ROME, i.warrior, plot, None);
     for id in [ship, warrior] {
         w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
     }
     let moves = w.state().units().get(ship).unwrap().movement;
     let zone = w.state().board().lowland(plot).unwrap();
-    climate::coast::apply(r, &mut w, zone.flood_phase());
+    climate::coast::apply(&mut w, zone.flood_phase());
     assert_eq!(w.state().units().get(ship).unwrap().plot, plot);
     let mut sim = checkpoint(w.state());
     let mut replay = checkpoint(w.state());
     for game in [&mut sim, &mut replay] {
         climate::coast::apply(
-            r,
             &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
             zone.submerge_phase(),
         );

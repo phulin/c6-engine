@@ -64,7 +64,7 @@ fn major_and_following_minor_attack_one_city_state() {
 }
 
 fn minor_progress() -> [i32; 2] {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, [patron, opponent, minor, a, b, c]) = participants();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -73,7 +73,7 @@ fn minor_progress() -> [i32; 2] {
     w.set_met(patron, minor);
     w.add_envoys(patron, minor, 3);
     for other in [a, b] {
-        boosts::met(r, &mut w, minor, other);
+        boosts::met(&mut w, minor, other);
     }
     assert!(
         !w.state()
@@ -192,7 +192,7 @@ fn gotm_222_inspirations() {
             .iter()
             .find(|d| d.collection_index == key.parse::<u16>().unwrap())
             .unwrap();
-        assert!(progression::boost_civic(r, &mut w, actor, d.kind));
+        assert!(progression::boost_civic(&mut w, actor, d.kind));
         assert_eq!(
             w.state()
                 .players()

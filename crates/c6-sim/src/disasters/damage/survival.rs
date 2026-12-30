@@ -24,7 +24,7 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
         .find(|u| u.promotion_class == UnitClass::RockBand)
         .unwrap()
         .kind;
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, BANK, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, BANK, None);
     let protected = [
         i.naturalist,
         band,
@@ -32,7 +32,7 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
         i.trader,
         i.missionary,
     ]
-    .map(|k| spawn_unit(r, &mut w, CHINA, k, BANK, None));
+    .map(|k| spawn_unit(&mut w, CHINA, k, BANK, None));
     let event = EVENTS
         .into_iter()
         .find(|e| e.source == Source::Volcano && e.severity == Severity::Extreme)
@@ -56,7 +56,7 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
         PlotId::new(428),
     );
     let mut impact = Impact::default();
-    resolve(r, &mut w, event, &[BANK], &mut record, &mut impact);
+    resolve(&mut w, event, &[BANK], &mut record, &mut impact);
     assert!(w.state().units().get(builder).is_none());
     for id in protected {
         assert_eq!(w.state().units().get(id).unwrap().hp, 100);
@@ -82,12 +82,12 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
 
 #[test]
 fn river_clears_shared_path_without_cancelling_the_surviving_builders_destination() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let soldier = spawn_unit(r, &mut w, ROME, i.warrior, BANK, None);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, BANK, None);
+    let soldier = spawn_unit(&mut w, ROME, i.warrior, BANK, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, BANK, None);
     w.link_escort(soldier, builder);
     let destination = PlotId::new(385);
     let order = StandingOrder::MoveTo {
@@ -107,7 +107,7 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
         );
     }
     let mut impact = Impact::default();
-    units(r, &mut w, BANK, Land, 30, Source::River, &mut impact);
+    units(&mut w, BANK, Land, 30, Source::River, &mut impact);
     let u = w.state().units().get(soldier).unwrap();
     assert_eq!(u.standing_order, StandingOrder::None);
     assert!((51..=70).contains(&u.hp));
@@ -123,7 +123,7 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
 
 #[test]
 fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -138,10 +138,10 @@ fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
     let mut record = Occurrence::new(w.state().turn(), Source::River, Severity::Major, BANK);
     let mut impact = Impact::default();
     for (owner, plot) in [(ROME, PlotId::new(385)), (CHINA, PlotId::new(430))] {
-        spawn_unit(r, &mut w, owner, i.builder, plot, None);
-        apply(r, &mut w, plot, Civilians, 30, &mut record, &mut impact);
+        spawn_unit(&mut w, owner, i.builder, plot, None);
+        apply(&mut w, plot, Civilians, 30, &mut record, &mut impact);
     }
-    apply(r, &mut w, BANK, Civilians, 30, &mut record, &mut impact);
+    apply(&mut w, BANK, Civilians, 30, &mut record, &mut impact);
     assert!(!w.state().players().get(ROME).unwrap().alive);
     impact.report(&mut w, &mut record);
     assert_eq!(record.units_lost, 1);
@@ -149,7 +149,7 @@ fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
 
 #[test]
 fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -157,8 +157,8 @@ fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() 
         .map(|n| PlotId::new(n as u32))
         .find(|&p| w.state().board().is_navigable_water(p))
         .unwrap();
-    let ship = spawn_unit(r, &mut w, ROME, i.galley, sea, None);
-    let soldier = spawn_unit(r, &mut w, ROME, i.warrior, sea, None);
+    let ship = spawn_unit(&mut w, ROME, i.galley, sea, None);
+    let soldier = spawn_unit(&mut w, ROME, i.warrior, sea, None);
     w.link_escort(ship, soldier);
     w.edit_unit(soldier, |u| u.embarked = true);
     w.edit_unit(ship, |u| u.hp = 60);
@@ -175,7 +175,7 @@ fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() 
     rolls.below(100);
     rolls.below(20);
     let mut impact = Impact::default();
-    weather(r, &mut w, sea, event, 100, &mut record, &mut impact);
+    weather(&mut w, sea, event, 100, &mut record, &mut impact);
     impact.report(&mut w, &mut record);
     assert_eq!(w.state().rng().gameplay, rolls);
     assert_eq!(record.units_lost, 1);

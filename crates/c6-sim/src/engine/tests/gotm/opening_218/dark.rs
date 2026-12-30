@@ -33,11 +33,12 @@ pub(super) fn evidence(pair: &Value) {
     );
 }
 
-pub(super) fn ship(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, city: CityId) {
+pub(super) fn ship(i: StockIds, w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     let price = economy::faith_purchase_cost_hundredths(r, w.state(), city, i.galley).unwrap();
     let faith = w.state().players().get(A).unwrap().faith_precise();
     assert!(faith >= price * 64, "{faith} {price}");
-    economy::purchases::purchase_with_payment(r, w, city, ProductionItem::Unit(i.galley), |w| {
+    economy::purchases::purchase_with_payment(w, city, ProductionItem::Unit(i.galley), |w| {
         w.player_mut(A)
             .unwrap()
             .set_faith_precise(faith - price * 64)
@@ -51,17 +52,11 @@ pub(super) fn plaza(i: StockIds) -> ProductionItem {
     }
 }
 
-pub(super) fn reserve(
-    r: &CompiledRules,
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    third: CityId,
-) -> UnitId {
-    pause(r, w, city, plaza(i));
+pub(super) fn reserve(i: StockIds, w: &mut WorldMut<'_>, city: CityId, third: CityId) -> UnitId {
+    pause(w, city, plaza(i));
     order(w, third, harbor(i, 3741));
     let item = ProductionItem::Unit(i.builder);
-    buy(r, w, third, item, 24500);
+    buy(w, third, item, 24500);
     *w.state().players().get(A).unwrap().units.last().unwrap()
 }
 
@@ -72,19 +67,14 @@ pub(super) fn harbor(i: StockIds, x: u32) -> ProductionItem {
     }
 }
 
-pub(super) fn pause(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    placement: ProductionItem,
-) {
+pub(super) fn pause(w: &mut WorldMut<'_>, city: CityId, placement: ProductionItem) {
+    let r = w.rules();
     let queued = w.state().cities().get(city).unwrap().queue[0].item;
     for item in [placement, queued] {
         economy::can_produce(r, w.state(), city, item).unwrap();
         let c = w.state().cities().get(city).unwrap();
         let cost = economy::city_production_cost_hundredths(r, w.state(), c, item);
         economy::queue::place_order(
-            r,
             w,
             city,
             crate::state::ProductionOrder {
@@ -98,25 +88,19 @@ pub(super) fn pause(
     }
 }
 
-pub(super) fn mine(
-    r: &CompiledRules,
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    third: CityId,
-    unit: UnitId,
-    t: usize,
-) {
+pub(super) fn mine(i: StockIds, w: &mut WorldMut<'_>, third: CityId, unit: UnitId, t: usize) {
+    let r = w.rules();
     let plot = PlotId::new(if t == 51 { 3908 } else { 3993 });
     if t == 53 {
         let cost = economy::plot_purchase_cost(r, w.state(), A, third, plot).unwrap();
         assert_eq!(cost, 6500);
-        economy::purchase_plot(r, w, third, plot, cost);
+        economy::purchase_plot(w, third, plot, cost);
     }
     w.move_unit(unit, plot);
     let moves = crate::movement::max_movement(r, w.state(), unit);
     w.edit_unit(unit, |u| u.movement = moves);
     economy::can_build_improvement(r, w.state(), A, unit, i.mine).unwrap();
-    economy::apply_build_improvement(r, i, w, unit, plot, i.mine);
+    economy::apply_build_improvement(i, w, unit, plot, i.mine);
     let player = w.state().players().get(A).unwrap();
     assert_eq!(
         economy::luxuries::monopolies::bonus(r, w.state(), player).gold,
@@ -125,17 +109,12 @@ pub(super) fn mine(
     assert!(player.tech_boosts.contains(i.wheel.index()));
 }
 
-pub(super) fn buy(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-    amount: i64,
-) {
+pub(super) fn buy(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem, amount: i64) {
+    let r = w.rules();
     let price = economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
     assert_eq!(price, amount);
     assert!(w.state().players().get(A).unwrap().gold >= price);
-    economy::purchases::purchase_with_payment(r, w, city, item, |w| {
+    economy::purchases::purchase_with_payment(w, city, item, |w| {
         w.player_mut(A).unwrap().change_gold(-price)
     });
 }
@@ -201,7 +180,8 @@ pub(super) fn score(r: &CompiledRules, s: &GameState, pair: &Value, t: usize) {
 
 // Only Charismatic Leader is reported by the era-filtered policy gossip.
 // Isolationism and Corvée are conditional choices for the wildcard.
-pub(super) fn cards(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, t: usize) {
+pub(super) fn cards(i: StockIds, w: &mut WorldMut<'_>, t: usize) {
+    let r = w.rules();
     use progression::government;
     let player = w.state().players().get(A).unwrap();
     let mut slots = government::placements(r, w.state(), player);
@@ -224,7 +204,7 @@ pub(super) fn cards(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, t: usi
     )
     .unwrap()
     .unwrap()
-    .apply(r, w, A);
+    .apply(w, A);
 }
 
 // The T88 moment proves the Industry, not when each deposit was improved.
@@ -250,9 +230,9 @@ pub(super) fn currency(
     let mut late_log = crate::SimRuntime::setup();
     let mut alt = late.world_mut(&mut late_log);
     alt.set_turn(88);
-    progression::grant_technology(r, &mut alt, A, i.currency);
+    progression::grant_technology(&mut alt, A, i.currency);
     alt.set_improvement(site, i.plantation);
-    progression::constructed_improvement(r, &mut alt, site);
+    progression::constructed_improvement(&mut alt, site);
     let mut later = Vec::new();
     crate::engine::turn::income::report_progress(&mut alt, &mut later);
     let silver = w.state().board().resource(PlotId::new(3908)).unwrap();
@@ -277,7 +257,7 @@ pub(super) fn currency(
     w.set_improvement(site, i.plantation);
     w.remember_moment(PlayerId::new(2), MomentKey::Industry);
     w.set_turn(88);
-    progression::grant_technology(r, &mut w, A, i.currency);
+    progression::grant_technology(&mut w, A, i.currency);
     let mut events = Vec::new();
     crate::engine::turn::income::report_progress(&mut w, &mut events);
     let notice = |p| GameEvent::EnterpriseOpportunity {
@@ -304,13 +284,13 @@ pub(super) fn currency(
         ]
     );
     let kind = r.industry.as_ref().unwrap().kind;
-    let unit = world::spawn_unit(r, &mut w, A, i.builder, site, None);
+    let unit = world::spawn_unit(&mut w, A, i.builder, site, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), A, unit, kind),
         Ok(site)
     );
     let before = w.state().players().get(A).unwrap().ages.era_score;
-    economy::apply_build_improvement(r, i, &mut w, unit, site, kind);
+    economy::apply_build_improvement(i, &mut w, unit, site, kind);
     assert_eq!(
         w.state().players().get(A).unwrap().ages.era_score - before,
         1
@@ -318,18 +298,18 @@ pub(super) fn currency(
 }
 
 pub(super) fn activate(
-    r: &CompiledRules,
     i: StockIds,
     w: &mut WorldMut<'_>,
     towns: &[CityId],
     t: usize,
 ) -> Option<UnitId> {
+    let r = w.rules();
     let (city, second) = (towns[0], towns[1]);
     let p = PlotId::new;
     let a = A;
     let mut trained = None;
     let before = w.state().players().get(a).unwrap().ages.era_score;
-    let result = economy::settle_city_activation(r, w, city);
+    let result = economy::settle_city_activation(w, city);
     if t == 68 {
         assert_eq!(
             w.state().players().get(a).unwrap().ages.era_score - before,
@@ -364,7 +344,7 @@ pub(super) fn activate(
         let rt = SimRuntime::rebuild(w.state());
         crate::movement::transfer::prepare(r, w.state(), &rt, a, unit, p(3653))
             .unwrap()
-            .apply(r, w);
+            .apply(w);
         order(w, city, ProductionItem::Unit(i.settler));
     }
     if t == 48 {
@@ -375,14 +355,14 @@ pub(super) fn activate(
         let mut context = crate::SimRuntime::setup();
         let mut alt = other.world_mut(&mut context);
         *alt.gameplay_rng() = StockRng::from_seed(1);
-        economy::settle_city_activation(r, &mut alt, second);
+        economy::settle_city_activation(&mut alt, second);
         assert_eq!(
             alt.state().cities().get(second).unwrap().next_culture_plot,
             Some(p(3820))
         );
         *w.gameplay_rng() = StockRng::from_seed(3);
     }
-    let completed = economy::settle_city_activation(r, w, second);
+    let completed = economy::settle_city_activation(w, second);
     if t == 48 {
         assert_eq!(
             w.state().cities().get(second).unwrap().next_culture_plot,
@@ -393,7 +373,7 @@ pub(super) fn activate(
         assert_eq!(w.state().board().city_owner(p(3484)), Some(second));
     }
     for &town in &towns[2..] {
-        assert_eq!(economy::settle_city_activation(r, w, town), None);
+        assert_eq!(economy::settle_city_activation(w, town), None);
     }
     assert_eq!(
         completed,
@@ -415,13 +395,8 @@ pub(super) fn activate(
     trained
 }
 
-pub(super) fn route(
-    r: &CompiledRules,
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    unit: UnitId,
-    city: CityId,
-) {
+pub(super) fn route(i: StockIds, w: &mut WorldMut<'_>, unit: UnitId, city: CityId) {
+    let r = w.rules();
     let a = A;
     let moves = crate::movement::max_movement(r, w.state(), unit);
     w.edit_unit(unit, |u| u.movement = moves);
@@ -432,16 +407,11 @@ pub(super) fn route(
         }
     });
     let route = economy::trade::prepare_route(r, w.state(), a, unit, city).unwrap();
-    economy::trade::apply_establish_route(r, i, w, route);
+    economy::trade::apply_establish_route(i, w, route);
 }
 
-pub(super) fn harbors(
-    r: &CompiledRules,
-    i: StockIds,
-    w: &mut WorldMut<'_>,
-    towns: &[CityId],
-    t: usize,
-) {
+pub(super) fn harbors(i: StockIds, w: &mut WorldMut<'_>, towns: &[CityId], t: usize) {
+    let r = w.rules();
     let a = A;
     let p = PlotId::new;
     let before = w.state().players().get(a).unwrap().ages.era_score;
@@ -464,7 +434,6 @@ pub(super) fn harbors(
         }
         if t != 61 {
             economy::complete_item(
-                r,
                 w,
                 towns[n],
                 ProductionItem::District {
@@ -536,9 +505,9 @@ pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usiz
     }
 }
 
-pub(super) fn capacity(r: &CompiledRules, w: &mut WorldMut<'_>, t: usize) {
+pub(super) fn capacity(w: &mut WorldMut<'_>, t: usize) {
     let mut events = Vec::new();
-    economy::trade::check_capacity_notification(r, w, A, &mut events);
+    economy::trade::check_capacity_notification(w, A, &mut events);
     if matches!(t, 31 | 70 | 73) {
         assert_eq!(
             events,
@@ -570,13 +539,13 @@ pub(super) fn seventh(r: &CompiledRules, s: &GameState, id: CityId, history: &Va
 }
 
 pub(super) fn training(
-    r: &CompiledRules,
     i: StockIds,
     w: &mut WorldMut<'_>,
     capital: CityId,
     second: CityId,
     t: usize,
 ) {
+    let r = w.rules();
     let item = ProductionItem::Unit(i.trader);
     let capacity = economy::trade::trade_capacity(r, w.state(), A);
     assert_eq!(

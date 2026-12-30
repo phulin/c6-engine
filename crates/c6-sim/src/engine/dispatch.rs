@@ -44,8 +44,7 @@ impl Simulator {
             });
             return;
         }
-        let intercepted =
-            combat::weapons::apply(world.rules(), ids, &mut world, actor, strike, events);
+        let intercepted = combat::weapons::apply(ids, &mut world, actor, strike, events);
         events.push(GameEvent::DeviceLaunched {
             player: actor,
             strike,
@@ -268,12 +267,9 @@ impl<'a> Dispatch<'a> {
     }
     pub(super) fn edit(
         self,
-        f: impl FnOnce(&c6_rules::CompiledRules, &mut crate::WorldMut<'_>, &mut Vec<GameEvent>),
+        f: impl FnOnce(&mut crate::WorldMut<'_>, &mut Vec<GameEvent>),
     ) -> Result<(), CommandError> {
-        self.apply(|sim, events| {
-            let mut w = sim.world_mut();
-            f(w.rules(), &mut w, events)
-        })
+        self.apply(|sim, events| f(&mut sim.world_mut(), events))
     }
 }
 impl Simulator {

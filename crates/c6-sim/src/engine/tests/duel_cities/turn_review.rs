@@ -65,7 +65,7 @@ fn forcing_an_idle_city_only_removes_human_unassigned_overflow() {
 
 #[test]
 fn completed_warrior_interrupts_a_held_human_fortification_only() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let base = duel();
     for human in [true, false] {
         let mut state = base.clone();
@@ -78,10 +78,9 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
                 .unwrap()
                 .set_human_difficulty(Some(Difficulty::Prince));
         }
-        let unit = spawn_unit(r, &mut w, ROME, i.warrior, center, None);
+        let unit = spawn_unit(&mut w, ROME, i.warrior, center, None);
         w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
         economy::queue::place_order(
-            r,
             &mut w,
             city,
             ProductionOrder {
@@ -149,7 +148,7 @@ fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
     let item = ProductionItem::Unit(i.builder);
     for _ in 0..2 {
         assert!(economy::construction::grant_in_city(
-            r, &mut w, city, i.builder
+            &mut w, city, i.builder
         ));
     }
     let builders: Vec<_> = w

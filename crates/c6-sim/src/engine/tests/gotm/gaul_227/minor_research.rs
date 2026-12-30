@@ -49,10 +49,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
             // The attachment serializes Free Cities before Barbarians.
             // Use the same initializer as stock setup before loading any
             // closing discoveries. Both queues in 786068 have length zero.
-            assert_eq!(
-                crate::lifecycle::ownership::free_player(r, &mut w),
-                Some(id)
-            );
+            assert_eq!(crate::lifecycle::ownership::free_player(&mut w), Some(id));
             let p = w.state().players().get(id).unwrap();
             assert!(p.cities.is_empty() && p.units.is_empty());
             assert!(p.current_tech.is_none() && p.current_civic.is_none());
@@ -105,7 +102,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
             }
             let d = r.civic(civic(key));
             if seat >= 8 && (d.envoy_grant > 0 || d.trade_routes > 0) {
-                progression::grant_civic(r, &mut w, id, d.kind);
+                progression::grant_civic(&mut w, id, d.kind);
             } else {
                 w.player_mut(id).unwrap().insert_civic(d.kind);
             }
@@ -122,9 +119,9 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         assert_eq!(owners.len(), 4);
         let actor = PlayerId::new(owners[0] as u32);
         if tree == "techs" {
-            progression::grant_technology(r, &mut w, actor, tech(key));
+            progression::grant_technology(&mut w, actor, tech(key));
         } else {
-            progression::grant_civic(r, &mut w, actor, civic(key));
+            progression::grant_civic(&mut w, actor, civic(key));
         }
         for (seat, row) in accounts.iter().enumerate().take(20).skip(8) {
             if row[tree][key] == 1 {
@@ -149,7 +146,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     assert_eq!(copied, 33);
     for _ in 0..2 {
         context.clear_reports();
-        barbarians::activate_research(r, &mut s.world_mut(&mut context), barb);
+        barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
         context.verify_matches_rebuild(&s).unwrap();
         let p = s.players().get(barb).unwrap();

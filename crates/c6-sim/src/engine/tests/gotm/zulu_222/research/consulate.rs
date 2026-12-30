@@ -19,7 +19,7 @@ fn district(w: &mut WorldMut<'_>, city: CityId, key: &str, q: u32) {
     let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
     let plot = PlotId::new(q);
     w.transfer_territory(city, plot);
-    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
 }
 
 fn amenities(w: &mut WorldMut<'_>, city: CityId, target: i16) {
@@ -53,7 +53,7 @@ fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
     for id in [faith, trade] {
         w.add_envoys(a, id, 6);
     }
-    transfer(r, &mut w, city, a, 100);
+    transfer(&mut w, city, a, 100);
     district(&mut w, city, "diplomatic_quarter", 66);
     amenities(&mut w, city, 1);
     let k = building("consulate");
@@ -67,14 +67,14 @@ fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
     );
     let revenue = |s: &GameState| economy::city_yields(r, s, city).faith;
     let base = revenue(w.state());
-    economy::create_building(r, &mut w, city, k);
+    economy::create_building(&mut w, city, k);
     assert_eq!(revenue(w.state()), base);
     w.remove_envoys(a, faith, 4);
     assert_eq!(quote(w.state()).faith, -200);
     assert_eq!(revenue(w.state()), base - 200);
     w.pillage_building(city, k);
     assert_eq!(revenue(w.state()), base);
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(k));
+    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(k));
     assert_eq!(revenue(w.state()), base - 200);
     let mut restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -83,8 +83,8 @@ fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
     w.add_envoys(a, faith, 1);
     assert_eq!(quote(w.state()).faith, 0);
     w.remove_envoys(a, faith, 1);
-    transfer(r, &mut w, city, b, 100);
-    transfer(r, &mut w, city, a, 100);
+    transfer(&mut w, city, b, 100);
+    transfer(&mut w, city, a, 100);
     amenities(&mut w, city, 1);
     w.add_envoys(a, faith, 1);
     assert_eq!(quote(w.state()).faith, 200);
@@ -141,7 +141,7 @@ fn gotm_222_consulate_grants_on_transfer() {
             _ => {}
         }
         if owner != 0 {
-            transfer(r, &mut w, city, a, 100);
+            transfer(&mut w, city, a, 100);
         }
     }
     for n in [0, 1, 5, 6, 7, 8, 12] {
@@ -179,7 +179,7 @@ fn gotm_222_consulate_grants_on_transfer() {
     district(&mut w, city, "diplomatic_quarter", 2323);
     amenities(&mut w, city, 1);
     let before = economy::city_yields(r, w.state(), city);
-    economy::create_building(r, &mut w, city, consulate);
+    economy::create_building(&mut w, city, consulate);
     let change = economy::city_yields(r, w.state(), city) - before;
     assert_eq!(change, Yields::whole(0, 0, 16, 0, 6, 6));
     for (key, n) in [("Faith", change.faith), ("Culture", change.culture)] {
@@ -223,7 +223,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     assert_eq!(route["plot"], 1510);
     assert_eq!(path[0], PlotId::new(2026));
     assert_eq!(path[7], PlotId::new(1510));
-    let trader = crate::world::spawn_unit(r, &mut w, a, i.trader, path[7], None);
+    let trader = crate::world::spawn_unit(&mut w, a, i.trader, path[7], None);
     w.add_trade_route(crate::state::TradeRoute {
         owner: a,
         origin,
@@ -249,7 +249,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
         "arena",
         "zoo",
     ] {
-        economy::create_building(r, &mut w, city, building(key));
+        economy::create_building(&mut w, city, building(key));
     }
     w.retire_person(a, Legacy::Universities);
     w.retire_person(a, Legacy::Laboratories);
@@ -281,7 +281,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
             .unwrap()
             .active_policies_mut()
             .push(card.kind);
-        economy::building_policies::attach(r, &mut w, a, card.kind);
+        economy::building_policies::attach(&mut w, a, card.kind);
     }
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), city).science,
@@ -296,8 +296,8 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
         assert_eq!(history["BuildingsConstructed"][turn], count);
         assert_eq!(history["Population"][turn], 18);
         if count == 16 {
-            economy::create_building(r, &mut w, city, i.research_lab);
-            economy::power::settle(r, &mut w, a);
+            economy::create_building(&mut w, city, i.research_lab);
+            economy::power::settle(&mut w, a);
             assert_eq!(
                 p["power"]["1510"]["loads"],
                 serde_json::json!([["research_lab", 768]])
@@ -316,8 +316,8 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
 
     // The returned governor is assigned but not yet established. This
     // restores the personal eight points while the Chamber still costs two.
-    economy::create_building(r, &mut w, origin, building("gov_tall"));
-    economy::create_building(r, &mut w, city, i.monument);
+    economy::create_building(&mut w, origin, building("gov_tall"));
+    economy::create_building(&mut w, city, i.monument);
     w.player_mut(a).unwrap().set_governor_titles(1);
     crate::diplomacy::loyalty::apply_assign_governor(&mut w, a, Pingala, city);
     w.advance_governors(a);
@@ -328,7 +328,7 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     let mut output =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
     output.food_q8 = i64::from(num(&history["Food"]["211"])) * 256;
-    assert!(crate::diplomacy::loyalty::settle(r, &mut w, city, output).is_none());
+    assert!(crate::diplomacy::loyalty::settle(&mut w, city, output).is_none());
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.identity.last_change_q8, num(&saved["last_q8"]) as i32);
     assert_eq!(c.loyalty_q8(), num(&saved["loyalty_q8"]) as i32);
@@ -348,12 +348,12 @@ fn last_envoy_loss_preserves_the_consulate_debit() {
     found(&mut w, 1, 18);
     let city = found(&mut w, 1, 65);
     w.add_envoys(a, faith, 3);
-    transfer(r, &mut w, city, a, 100);
+    transfer(&mut w, city, a, 100);
     w.remove_envoys(a, faith, 3);
     district(&mut w, city, "diplomatic_quarter", 66);
     amenities(&mut w, city, 1);
     let base = economy::city_yields(r, w.state(), city);
-    economy::create_building(r, &mut w, city, building("consulate"));
+    economy::create_building(&mut w, city, building("consulate"));
     assert_eq!(
         economy::city_yields(r, w.state(), city).faith,
         base.faith - 200
@@ -375,7 +375,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     found(&mut w, 0, 1578);
     let neighbor = found(&mut w, 0, 2026);
     let city = found(&mut w, 4, 2322);
-    transfer(r, &mut w, city, a, 100);
+    transfer(&mut w, city, a, 100);
     for kind in [
         Samarkand,
         MohenjoDaro,
@@ -409,7 +409,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     }
     w.retire_person(a, Legacy::Universities);
     for k in [i.library, i.university] {
-        economy::create_building(r, &mut w, city, k);
+        economy::create_building(&mut w, city, k);
     }
     let card = r
         .policies
@@ -503,7 +503,7 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     assert_eq!(before[1], num(&graph["Production"]["210"]) as i32);
     assert_eq!(graph["Population"]["210"], 7);
     assert_eq!(graph["Population"]["211"], 8);
-    economy::create_building(r, &mut w, city, building("consulate"));
+    economy::create_building(&mut w, city, building("consulate"));
     // The Oasis is the sole unlocked job in the submission. Supply that
     // assignment rather than reconstruct the priorities of the missing turn.
     w.edit_city(city, |c| {
@@ -558,10 +558,10 @@ fn gotm_222_consulate_war_and_peace_at_transfer() {
     found(&mut w, 0, 1578);
     let host = found(&mut w, 4, 2322);
     let late = found(&mut w, 1, 2267);
-    transfer(r, &mut w, host, a, 100);
+    transfer(&mut w, host, a, 100);
     district(&mut w, host, "diplomatic_quarter", 2323);
     let k = building("consulate");
-    economy::create_building(r, &mut w, host, k);
+    economy::create_building(&mut w, host, k);
     let [_, _, opponent] = [
         CityState::Jerusalem,
         CityState::Chinguetti,
@@ -582,15 +582,15 @@ fn gotm_222_consulate_war_and_peace_at_transfer() {
     // the defender's tokens. Only the two peaceful grants can be erased.
     w.set_war(opponent, a, true);
     assert_eq!(output(w.state(), host), 400);
-    transfer(r, &mut w, late, a, 100);
+    transfer(&mut w, late, a, 100);
     amenities(&mut w, late, 1);
     assert_eq!(output(w.state(), late), 0);
     w.set_war(opponent, a, false);
     assert_eq!(output(w.state(), late), 200);
     assert_eq!(output(w.state(), host), 600);
     // A new transfer with all three active restores the submitted balance.
-    transfer(r, &mut w, late, PlayerId::new(1), 100);
-    transfer(r, &mut w, late, a, 100);
+    transfer(&mut w, late, PlayerId::new(1), 100);
+    transfer(&mut w, late, a, 100);
     amenities(&mut w, late, 1);
     assert_eq!(
         output(w.state(), late),
@@ -631,7 +631,7 @@ fn gotm_222_production_categories_and_heartbeat() {
     let past = ratings["policies"]["enacted"].as_array().unwrap();
     assert!(past.iter().any(|k| k == "public_works") && !past.iter().any(|k| k == "ilkum"));
     w.player_mut(a).unwrap().active_policies_mut().push(works);
-    crate::progression::government::retract_policy_modifiers(r, &mut w, a, works);
+    crate::progression::government::retract_policy_modifiers(&mut w, a, works);
     w.player_mut(a).unwrap().active_policies_mut().clear();
     // The production changes fix counts at each threshold, but cannot
     // distinguish which industrial state supplies the medium grant.
@@ -769,7 +769,7 @@ fn heartbeat_stacks_with_skyscrapers_before_brussels() {
             economy::production_turns_q8(r, w.state(), c, item, 256, 0),
             Some((left + factor - 1) / factor)
         );
-        economy::credit_production(r, &mut w, city, 100);
+        economy::credit_production(&mut w, city, 100);
         let after = w.state().cities().get(city).unwrap().queue[0];
         assert_eq!(
             after.progress * 64 + i32::from(after.fraction),
@@ -804,19 +804,19 @@ fn to_arms_expiry_delays_training_until_the_next_credit() {
     ages::advance(&mut w, c6_rules::Era::Atomic);
     assert_eq!(turns(w.state(), home), Some(2));
     assert_eq!(turns(w.state(), captured), Some(2));
-    transfer(r, &mut w, captured, b, 100);
+    transfer(&mut w, captured, b, 100);
     assert_eq!(turns(w.state(), captured), Some(1));
     let new = found(&mut w, 0, 61);
     assert_eq!(turns(w.state(), new), Some(1));
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     order(&mut w, home, item);
-    economy::credit_production(r, &mut w, home, 4000);
+    economy::credit_production(&mut w, home, 4000);
     let order = w.state().cities().get(home).unwrap().queue[0];
     assert_eq!(
         order.progress * 64 + i32::from(order.fraction),
         40 * 255 * 25
     );
-    economy::credit_production(r, &mut w, home, 100);
+    economy::credit_production(&mut w, home, 100);
     assert!(w.state().cities().get(home).unwrap().queue.is_empty());
 }

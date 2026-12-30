@@ -105,7 +105,8 @@ pub fn can_escort(
 /// SetTech refreshes every formation before research completion events.
 /// Compare against the new allowance immediately. The unit keeps its
 /// current movement points.
-pub(crate) fn technology_updated(r: &CompiledRules, w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn technology_updated(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let changed: Vec<_> = s
         .players()
@@ -139,12 +140,7 @@ fn below_maximum(r: &CompiledRules, s: &GameState, u: &Unit, view: super::NavVie
 /// existing formation keeps its moved flag. A new formation starts clear.
 /// Each then tests the members against their live personal maximum, which
 /// can have changed since activation (Logistics, commanders, convoys).
-pub(crate) fn change_escort(
-    r: &CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    first: UnitId,
-    second: Option<UnitId>,
-) {
+pub(crate) fn change_escort(w: &mut crate::WorldMut<'_>, first: UnitId, second: Option<UnitId>) {
     if second.is_none() && w.state().units().get(first).unwrap().escort.is_none() {
         return;
     }
@@ -162,33 +158,23 @@ pub(crate) fn change_escort(
     }
 
     if let Some(remaining) = old.others(joining).next() {
-        refresh(r, w, remaining, Some(joining), previous);
+        refresh(w, remaining, Some(joining), previous);
     }
-    refresh(r, w, joining, Some(joining), false);
+    refresh(w, joining, Some(joining), false);
 }
 
 /// ChangeMovesRemaining debits one member without changing eligibility
 /// to heal. A zero delta skips SyncMovesRemaining entirely.
-pub(crate) fn spend_unit_moves(
-    r: &CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    id: UnitId,
-    cost: Mp,
-) {
+pub(crate) fn spend_unit_moves(w: &mut crate::WorldMut<'_>, id: UnitId, cost: Mp) {
     if cost.is_zero() || w.state().units().get(id).unwrap().movement.is_zero() {
         return;
     }
     w.edit_unit(id, |u| u.movement = u.movement.spend(cost));
-    refresh(r, w, id, None, false);
+    refresh(w, id, None, false);
 }
 
-fn refresh(
-    r: &CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    member: UnitId,
-    joining: Option<UnitId>,
-    inherited: bool,
-) {
+fn refresh(w: &mut crate::WorldMut<'_>, member: UnitId, joining: Option<UnitId>, inherited: bool) {
+    let r = w.rules();
     let group = w.state().escort_group(member);
     let moved = inherited
         || group.members().any(|id| {

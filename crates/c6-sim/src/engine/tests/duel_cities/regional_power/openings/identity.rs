@@ -42,7 +42,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
         .unwrap();
     let center = w.state().units().get(settler).unwrap().plot;
-    let home = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, center, String::new());
+    let home = lifecycle::apply_found_city(i, &mut w, CHINA, settler, center, String::new());
     let relay = found(&mut w, center, 5);
     let destination = w.state().cities().get(relay).unwrap().plot;
     let edge = found(&mut w, destination, 5);
@@ -65,7 +65,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         worship: Some(worship.id),
         enhancer: None,
     });
-    let trader = spawn_unit(r, &mut w, CHINA, i.trader, center, None);
+    let trader = spawn_unit(&mut w, CHINA, i.trader, center, None);
     w.add_trade_route(crate::state::TradeRoute {
         origin: home,
         destination: relay,
@@ -89,7 +89,7 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     let item = Building(worship.worship_building.unwrap());
     assert!(economy::can_produce(r, w.state(), edge, item).is_err());
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     unavailable(&s);
     let known = visible(&s);
     let prediction = predict(&known, None);
@@ -214,7 +214,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
         c.military_loyalty = -40;
     });
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let has_free_cities = |s: &GameState| {
         s.players()
             .iter()
@@ -263,7 +263,7 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
     w.edit_city(home, |c| c.food_stored = 1499);
     w.player_mut(CHINA).unwrap().set_gold(500000);
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let settler = Unit(i.settler);
     assert!(economy::can_produce(r, &s, home, settler).is_err());
     assert!(power::forecast_order(r, i, &s, &rt, CHINA, rome, settler).is_none());
@@ -304,7 +304,7 @@ fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() 
     let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let remote = found(&mut w, site, 5);
-    lifecycle::ownership::transfer(r, &mut w, remote, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, remote, ROME, 100);
     w.set_met(ROME, CHINA);
     w.edit_city(home, |c| {
         c.food_stored = 1499;

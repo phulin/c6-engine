@@ -285,7 +285,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let unit = spawn(&mut w, C, i.builder, 9);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(
@@ -349,7 +349,7 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
         if war {
             w.set_war(A, C, true);
         }
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let mut sim = Simulator::from_snapshot(state);
         let issued = replay(&mut sim, &mut ai.clone(), C);
         let to = issued

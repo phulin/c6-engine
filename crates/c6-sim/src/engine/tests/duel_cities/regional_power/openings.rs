@@ -9,7 +9,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
     let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     w.player_mut(CHINA).unwrap().set_gold(100000);
-    visibility::refresh_all(stock_rules().0, &mut w);
+    visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for &(city, item) in items {
         sim.execute(
@@ -135,7 +135,7 @@ fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishe
         c.population = 2;
         c.food_stored = 600;
     });
-    economy::reassign_citizens(r, &mut w, other);
+    economy::reassign_citizens(&mut w, other);
     let settler = Unit(i.settler);
     let mut s = orders(s, &[(home, wat), (other, settler)]);
     let initial = economy::city_housing(r, &s, other);

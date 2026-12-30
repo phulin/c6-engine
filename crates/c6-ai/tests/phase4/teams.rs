@@ -121,9 +121,9 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
         let mut p = w.player_mut(C).unwrap();
         p.set_current_tech(Some(tech));
         p.tech_progress_mut()[tech.index()] = cost - 1;
-        assert_eq!(progression::credit_science(r, w, A, 100000), Some(tech));
-        assert_eq!(progression::credit_culture(r, w, A, 100000), Some(civic));
-        assert!(!progression::boost_civic(r, w, C, civic));
+        assert_eq!(progression::credit_science(w, A, 100000), Some(tech));
+        assert_eq!(progression::credit_culture(w, A, 100000), Some(civic));
+        assert!(!progression::boost_civic(w, C, civic));
     });
     let c = sim.state().players().get(C).unwrap();
     assert!(c.has_tech(ids.archery));
@@ -605,7 +605,7 @@ fn teammate_population_neither_helps_nor_hurts_loyalty() {
 #[test]
 fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
     use c6_sim::espionage::Order;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, (city, attacker)) = scenario(&[MAJOR; 3], |w| {
         w.initialize_teams(&TEAMS).unwrap();
         let home = found(w, A, 2);
@@ -614,7 +614,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         w.player_mut(A)
             .unwrap()
             .insert_civic(ids.c_diplomatic_service);
-        economy::complete_item(r, w, home, c6_sim::state::ProductionItem::Unit(ids.spy));
+        economy::complete_item(w, home, c6_sim::state::ProductionItem::Unit(ids.spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);
             let religion = w.insert_religion(c6_sim::state::Religion {
@@ -675,8 +675,8 @@ fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
             let mut p = w.player_mut(A).unwrap();
             p.set_current_tech(Some(tech));
             p.set_current_civic(Some(civic));
-            assert_eq!(progression::credit_science(r, w, A, 100000), Some(tech));
-            assert_eq!(progression::credit_culture(r, w, A, 100000), Some(civic));
+            assert_eq!(progression::credit_science(w, A, 100000), Some(tech));
+            assert_eq!(progression::credit_culture(w, A, 100000), Some(civic));
         });
         let scores = [A, B, C].map(|id| sim.state().players().get(id).unwrap().ages.era_score);
         // Both nested completions see the initiator's ownership, and both

@@ -329,7 +329,7 @@ pub(super) fn decide(
     events.push(GameEvent::EmergencyVote { key, passed });
 }
 
-pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: PlayerId) {
+pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
@@ -350,16 +350,12 @@ pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: Pla
         .iter()
         .any(|(id, _)| w.state().diplomacy().get(player, id).shared_emergency)
     {
-        hostile::access(rules, w)
+        hostile::access(w)
     }
 }
 
-pub(crate) fn settle(
-    rules: &CompiledRules,
-    ids: c6_rules::StockIds,
-    w: &mut WorldMut<'_>,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn settle(ids: c6_rules::StockIds, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    let rules = w.rules();
     if w.state().congress().emergencies.is_empty() {
         return;
     }
@@ -417,8 +413,8 @@ pub(crate) fn settle(
                 e.success = false;
             });
             if key.kind.armed() {
-                hostile::activate(rules, ids, w, index, events);
-                hostile::access(rules, w);
+                hostile::activate(ids, w, index, events);
+                hostile::access(w);
             }
             let members = w.state().congress().emergencies[index].entrants.clone();
             signal(w, Some(key), &members, true);
@@ -443,14 +439,14 @@ pub(crate) fn settle(
         if key.kind.aid() {
             for member in &entrants {
                 if !w.state().congress().can_send_aid(member.player) {
-                    crate::economy::congress::revoke_projects(rules, w, member.player, None);
+                    crate::economy::congress::revoke_projects(w, member.player, None);
                 }
             }
             if success {
-                super::rewards::aid(rules, w, &entrants)
+                super::rewards::aid(w, &entrants)
             }
         } else {
-            hostile::reward(rules, w, key, entrants.clone(), success);
+            hostile::reward(w, key, entrants.clone(), success);
         }
         signal(w, Some(key), &entrants, false);
         events.push(GameEvent::EmergencyCompleted(key));

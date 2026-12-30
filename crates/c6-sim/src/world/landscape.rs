@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{Direction, EntityId, PlotId};
-use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_rules::{Feature, Terrain};
 
 pub(super) fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
@@ -159,12 +159,7 @@ pub(super) fn floodplains(w: &mut WorldMut<'_>, edges: &[(PlotId, u32, u8)]) {
     }
 }
 
-pub fn features(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    vegetation: Vec<(PlotId, Feature)>,
-    bases: &[Terrain],
-) {
+pub fn features(world: &mut WorldMut<'_>, vegetation: Vec<(PlotId, Feature)>, bases: &[Terrain]) {
     super::coast::ice(world);
     for (p, feature) in vegetation {
         let b = world.state().board();
@@ -172,7 +167,7 @@ pub fn features(
             world.set_feature(p, feature);
         }
     }
-    super::natural::place(rules, world, bases);
+    super::natural::place(world, bases);
     volcanoes(world);
 }
 fn volcanoes(world: &mut WorldMut<'_>) {

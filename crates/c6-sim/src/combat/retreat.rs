@@ -5,15 +5,15 @@ use crate::WorldMut;
 use crate::movement::{capture, placement};
 use crate::state::Unit;
 use c6_core::{EntityId, PlotId, UnitId};
-use c6_rules::{AttackMode, CompiledRules};
+use c6_rules::AttackMode;
 
 pub(super) fn prepare(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     plan: AttackPlan,
     exchange: &mut CombatForecast,
 ) -> Option<(UnitId, PlotId)> {
+    let r = w.rules();
     let CombatTarget::Unit(id) = plan.target else {
         return None;
     };
@@ -54,15 +54,8 @@ pub(super) fn prepare(
     None
 }
 
-pub(super) fn resolve(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    plan: AttackPlan,
-    defender: UnitId,
-    to: PlotId,
-) {
-    placement::relocate(r, w, defender, to);
-    placement::relocate(r, w, plan.attacker, plan.target_plot);
-    capture::clear(r, w, plan.attacker, plan.target_plot);
+pub(super) fn resolve(w: &mut WorldMut<'_>, plan: AttackPlan, defender: UnitId, to: PlotId) {
+    placement::relocate(w, defender, to);
+    placement::relocate(w, plan.attacker, plan.target_plot);
+    capture::clear(w, plan.attacker, plan.target_plot);
 }

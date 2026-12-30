@@ -100,7 +100,7 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
             let key = b.as_str().unwrap()[9..].to_ascii_lowercase();
             if let Some(b) = r.buildings.iter().find(|v| v.key == key) {
                 if !w.state().cities().get(id).unwrap().has_building(b.kind) {
-                    economy::create_building(r, w, id, b.kind);
+                    economy::create_building(w, id, b.kind);
                 }
             }
         }
@@ -220,7 +220,7 @@ fn pillage_uses_location_and_definition_order() {
     // There is no fallback to the home district for an unplaced building.
     w.add_city_building(city, ids.university);
     assert_eq!(target(w.state()), None);
-    economy::create_building(r, &mut w, city, ids.library);
+    economy::create_building(&mut w, city, ids.library);
     assert_eq!(target(w.state()), Some(ids.library));
     // A location is authoritative even if the district definition differs.
     // Reverse insertion order for two equal-cost buildings.

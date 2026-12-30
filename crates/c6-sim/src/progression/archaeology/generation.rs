@@ -6,7 +6,7 @@ use crate::state::{
     archaeology::{Record, Source},
 };
 use c6_core::{BitSet, CivicKind, EntityId, PlayerId, PlotId, RouteTier};
-use c6_rules::{CompiledRules, Era, Feature, archaeology::priority};
+use c6_rules::{Era, Feature, archaeology::priority};
 
 pub(crate) fn remember(
     w: &mut WorldMut<'_>,
@@ -217,7 +217,8 @@ fn fallback_era(era: Era, roll: impl FnOnce(usize) -> usize) -> Era {
     Era::Industrial
 }
 
-pub(crate) fn reveal(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) {
+pub(crate) fn reveal(w: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) {
+    let r = w.rules();
     let Some(def) = r.archaeology else {
         return;
     };
@@ -250,7 +251,7 @@ pub(crate) fn reveal(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, c
             continue;
         }
         if id == actor {
-            crate::visibility::reveal_resource(r, w, id, r.resource(resource));
+            crate::visibility::reveal_resource(w, id, r.resource(resource));
         } else {
             crate::visibility::refresh_resource(w, id, r.resource(resource), |_| {});
         }

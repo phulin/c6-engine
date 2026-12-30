@@ -263,7 +263,8 @@ fn duplicate_artist(
     })
 }
 
-pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: Slot) {
+pub(crate) fn inspire_if_themed(w: &mut WorldMut<'_>, slot: Slot) {
+    let r = w.rules();
     let Some(def) = r.archaeology else {
         return;
     };
@@ -271,7 +272,7 @@ pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: S
         return;
     };
     if themed(r, c, slot.venue) || automatic_theme(r, w.state(), c, slot.venue) {
-        super::boost_civic(r, w, c.owner, def.heritage);
+        super::boost_civic(w, c.owner, def.heritage);
     }
 }
 
@@ -626,55 +627,39 @@ pub fn validate(
 }
 
 /// Commit the selected work once for either activation command.
-pub(super) fn publish(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    work: Work,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn publish(world: &mut WorldMut<'_>, work: Work, events: &mut Vec<GameEvent>) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
     world.edit_great_people(|g| g.created.push(id));
     world.edit_works(slot.city, |v| v.push(work));
-    report_placement(
-        rules,
-        world,
-        slot,
-        events,
-        GameEvent::GreatWorkCreated { work },
-    );
-    super::great_people::activated(rules, world, creator);
+    report_placement(world, slot, events, GameEvent::GreatWorkCreated { work });
+    super::great_people::activated(world, creator);
     let expended = remaining_works(world.state(), id.person).next().is_none();
-    super::great_people::finish_activation(rules, world, creator, expended);
+    super::great_people::finish_activation(world, creator, expended);
 }
 
 /// CheckForThemedBuilding dispatches the boost synchronously. Any
 /// Inspiration, dedication or completion precedes the placement report.
 pub(super) fn report_placement(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     slot: Slot,
     events: &mut Vec<GameEvent>,
     report: GameEvent,
 ) {
-    inspire_if_themed(rules, world, slot);
+    inspire_if_themed(world, slot);
     crate::engine::report_progress(world, events);
     events.push(report);
 }
 
-pub(crate) fn apply(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    order: Order,
-    events: &mut Vec<GameEvent>,
-) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, order: Order, events: &mut Vec<GameEvent>) {
+    let rules = world.rules();
     match order {
         Order::Create { creator, slot } => {
             let actor = world.state().units().get(creator).unwrap().owner;
             let work = creation(rules, world.state(), actor, creator).unwrap();
             debug_assert_eq!(work.slot, slot);
-            publish(rules, world, work, events);
+            publish(world, work, events);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();
@@ -687,7 +672,6 @@ pub(crate) fn apply(
                 let work = Work { slot: from, ..b };
                 world.edit_works(from.city, |v| v.push(work));
                 report_placement(
-                    rules,
                     world,
                     from,
                     events,
@@ -696,13 +680,7 @@ pub(crate) fn apply(
             }
             let work = Work { slot: to, ..a };
             world.edit_works(to.city, |v| v.push(work));
-            report_placement(
-                rules,
-                world,
-                to,
-                events,
-                GameEvent::GreatWorkMoved { from, work },
-            );
+            report_placement(world, to, events, GameEvent::GreatWorkMoved { from, work });
         }
     }
 }
@@ -780,12 +758,12 @@ pub(crate) fn relic_slot(
 }
 
 pub(crate) fn relic(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     creator: UnitId,
     source: crate::state::works::RelicSource,
 ) {
+    let rules = world.rules();
     let state = world.state();
     // Combat uses the martyr's position. GrantRelic targets the player
     // and searches from the capital even for a remote activating unit.
@@ -814,7 +792,7 @@ pub(crate) fn relic(
     let relic = pool.iter_ones().nth(draw).unwrap() as u8;
     world.create_relic(slot, relic, creator, source);
     gossip::notify(world, Gossip::Relic(relic), owner, None);
-    inspire_if_themed(rules, world, slot);
+    inspire_if_themed(world, slot);
 }
 
 #[test]
@@ -830,15 +808,8 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
         .iter()
         .find_map(|(id, u)| (u.owner == actor && u.kind == ids.settler).then_some((id, u.plot)))
         .unwrap();
-    let city = crate::lifecycle::apply_found_city(
-        rules,
-        ids,
-        &mut world,
-        actor,
-        settler,
-        plot,
-        "Capital".into(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(ids, &mut world, actor, settler, plot, "Capital".into());
     let building = rules
         .buildings
         .iter()
@@ -880,6 +851,6 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     assert!(validate(rules, world.state(), actor, order).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    apply(rules, &mut world, order, &mut Vec::new());
+    apply(&mut world, order, &mut Vec::new());
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

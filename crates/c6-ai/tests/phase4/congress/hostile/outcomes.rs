@@ -211,7 +211,7 @@ fn new_target_settlement_reuses_each_expired_reward_only_for_the_new_source() {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    c6_sim::visibility::refresh_all(stock_rules().0, w);
+    c6_sim::visibility::refresh_all(w);
 }
 
 #[test]
@@ -599,7 +599,7 @@ fn defeated_sender_leaves_the_vote_to_remaining_invitees() {
     let sim = branch(&sim, D, |w| {
         let city = w.state().players().get(B).unwrap().capital;
         w.remove_city(city);
-        assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [B]);
+        assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         w.set_met(A, D);
     });
     let mut sim = step(&sim, 31);

@@ -99,7 +99,7 @@ fn restored() -> (Value, GameState) {
                 w.edit_city(city, |row| row.medici_bank = Some(b));
             }
             if !w.state().cities().get(city).unwrap().has_building(b) {
-                crate::economy::create_building(r, &mut w, city, b);
+                crate::economy::create_building(&mut w, city, b);
             }
         }
         w.edit_city(city, |c| c.refresh_power_demand(r));
@@ -159,7 +159,7 @@ fn gotm_228_works_city_totals_and_recorded_theaters() {
     }
     assert_eq!(centers, 15);
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), actor), 1292);
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     // In the controlled turn, the two Amphitheaters contribute 8 each
     // before Computers. The themed Art Museum on 3829 adds another 18.
     for (plot, amount, turns) in [(3829, 32, 5), (4340, 10, 1)] {
@@ -193,7 +193,7 @@ fn gotm_228_works_counterfactual_tange_theater() {
     w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(61));
     let actor = PlayerId::new(0);
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     let row = w
         .state()
         .players()
@@ -224,7 +224,7 @@ fn tange_adjacency_alone_does_not_create_a_tourist_location() {
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
     w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(4));
-    culture::settle_tourism(r, &mut w, actor);
+    culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].plot, rows[0].lifetime), (wonder, 2));
@@ -261,12 +261,12 @@ fn gotm_228_tourists_and_concert_history() {
         }
     }
     for i in 0..8 {
-        culture::settle_tourism(r, &mut w, PlayerId::new(i));
+        culture::settle_tourism(&mut w, PlayerId::new(i));
     }
     // The first pass builds departures incrementally. Sample again at
     // fixed final domestic counts, still without any additional output.
     for i in 0..8 {
-        culture::settle_tourism(r, &mut w, PlayerId::new(i));
+        culture::settle_tourism(&mut w, PlayerId::new(i));
     }
     let s = w.state();
     for (i, row) in rows.iter().enumerate() {
@@ -331,7 +331,6 @@ fn gotm_228_tourists_and_concert_history() {
             .map(|(id, _)| id)
             .unwrap_or_else(|| {
                 crate::lifecycle::apply_found_city(
-                    r,
                     ids,
                     &mut w,
                     owner,
@@ -363,7 +362,7 @@ fn gotm_228_tourists_and_concert_history() {
             w.insert_district(district);
             for key in buildings {
                 let building = r.buildings.iter().find(|b| *key == b.key).unwrap().kind;
-                crate::economy::create_building(r, &mut w, host, building);
+                crate::economy::create_building(&mut w, host, building);
                 assert_eq!(
                     w.state()
                         .cities()
@@ -399,7 +398,7 @@ fn gotm_228_tourists_and_concert_history() {
             .collect();
         played += history.len();
         let current = PlotId::new(num(&row["plot"]));
-        let unit = spawn_unit(r, &mut w, actor, kind, current, None);
+        let unit = spawn_unit(&mut w, actor, kind, current, None);
         w.edit_unit(unit, |u| {
             for key in row["promotions"].as_array().unwrap() {
                 let promotion = r.promotions.iter().find(|p| *key == p.key).unwrap();
@@ -486,7 +485,6 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
                 .any(|c| c["owner"] == 3 && c["plot"] == plot && !c["Population"]["199"].is_null())
         );
         crate::lifecycle::apply_found_city(
-            r,
             stock_rules().1,
             &mut w,
             neighbor,
@@ -512,7 +510,7 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
             });
             unit
         } else {
-            let unit = spawn_unit(r, &mut w, actor, kind, plot, None);
+            let unit = spawn_unit(&mut w, actor, kind, plot, None);
             let row = d["bands"]
                 .as_array()
                 .unwrap()
@@ -545,7 +543,7 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
         let result = c6_rules::ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
         let shared = |s: &GameState| s.players().get(actor).unwrap().cumulative_tourism[3];
         let before = shared(w.state());
-        let event = concerts::resolve(r, &mut w, q, result);
+        let event = concerts::resolve(&mut w, q, result);
         assert_eq!(
             shared(w.state()) - before,
             if name == "Epic Peacock" { 93 } else { 0 }
@@ -644,15 +642,8 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2741);
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        ids,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(ids, &mut w, actor, UnitId::NONE, center, String::new());
     w.add_city_building(city, d.museum);
     w.player_mut(actor).unwrap().insert_civic(d.history);
     let city_row = pair["cities"]
@@ -702,8 +693,8 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     }
     // Supply the arrivals, knowledge of the three sites and the final venue.
     // The save does not record travel, attribution dates or intermediate swaps.
-    let unit = spawn_unit(r, &mut w, actor, d.archaeologist, plots[0], None);
-    archaeology::assign(r, &mut w, city, d.archaeologist, unit);
+    let unit = spawn_unit(&mut w, actor, d.archaeologist, plots[0], None);
+    archaeology::assign(&mut w, city, d.archaeologist, unit);
     w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(30));
     let targets = |s: &GameState, range| {
         archaeology::activation_plots(r, s, actor, unit, range).collect::<Vec<_>>()
@@ -724,10 +715,10 @@ fn gotm_228_excavation_targets_and_classical_museum() {
         // Representative rolls among two unused definitions, one, then all five.
         *w.gameplay_rng() = c6_core::StockRng::from_seed([0, 0, 1][i]);
         let mut events = Vec::new();
-        archaeology::extract(r, &mut w, actor, unit, site, &mut events);
+        archaeology::extract(&mut w, actor, unit, site, &mut events);
         assert_eq!(targets(w.state(), None).len(), 2 - i);
         assert!(archaeology::choices(w.state(), actor).any(|p| p == expected.origin));
-        let work = archaeology::choose(r, &mut w, actor, expected.origin, &mut events).unwrap();
+        let work = archaeology::choose(&mut w, actor, expected.origin, &mut events).unwrap();
         assert_eq!(work.artifact, Some(expected));
         assert_eq!(work.slot.index as usize, i);
         assert_eq!(
@@ -835,8 +826,8 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
         from: slots[1],
         to: slots[10],
     };
-    works::apply(r, &mut w, order, &mut Vec::new());
+    works::apply(&mut w, order, &mut Vec::new());
     assert_eq!(progress(w.state(), 3329, museum).matching, 2);
-    works::apply(r, &mut w, order, &mut Vec::new());
+    works::apply(&mut w, order, &mut Vec::new());
     assert_eq!(progress(w.state(), 3329, museum).matching, 1);
 }

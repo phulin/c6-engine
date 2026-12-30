@@ -240,7 +240,6 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::Wonder {
@@ -377,14 +376,14 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
 
 #[test]
 fn review_a_civic_government_unlock_without_adopting_it() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
         let mut p = w.player_mut(A).unwrap();
         p.set_current_civic(Some(i.c_political_philosophy));
         assert_eq!(
-            c6_sim::progression::credit_culture(r, w, A, 1000000),
+            c6_sim::progression::credit_culture(w, A, 1000000),
             Some(i.c_political_philosophy)
         );
         w.player_mut(A)
@@ -436,7 +435,7 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
         .find(|b| b.key == "gov_wide")
         .unwrap()
         .kind;
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(hall));
+    economy::complete_item(&mut w, city, ProductionItem::Building(hall));
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.available_policies().contains(&i.oligarchic_legacy));
@@ -457,7 +456,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
-        c6_sim::progression::great_people::initialize(r, w);
+        c6_sim::progression::great_people::initialize(w);
         let mut p = w.player_mut(A).unwrap();
         let gov = r
             .governments

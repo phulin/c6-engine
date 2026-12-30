@@ -92,7 +92,7 @@ fn check_opening(cards: Option<&Value>) {
             r.improvement(kind).key
         );
         if w.state().board().city_owner(site) != Some(city) {
-            crate::climate::coast::claim(r, w, city, site);
+            crate::climate::coast::claim(w, city, site);
         }
         let present = w
             .state()
@@ -101,12 +101,12 @@ fn check_opening(cards: Option<&Value>) {
             .find(|(_, u)| u.plot == site && u.kind == i.builder)
             .map(|(id, _)| id);
         let builder =
-            present.unwrap_or_else(|| crate::world::spawn_unit(r, w, actor, i.builder, site, None));
+            present.unwrap_or_else(|| crate::world::spawn_unit(w, actor, i.builder, site, None));
         assert_eq!(
             economy::can_build_improvement(r, w.state(), actor, builder, kind),
             Ok(site)
         );
-        economy::apply_build_improvement(r, i, w, builder, site, kind);
+        economy::apply_build_improvement(i, w, builder, site, kind);
     };
     let policy = |name| r.policies.iter().find(|p| p.key == name).unwrap().kind;
     let hub = ProductionItem::District {
@@ -125,7 +125,7 @@ fn check_opening(cards: Option<&Value>) {
                 a.dedications.insert(Dedication::FreeInquiry as usize);
             });
         }
-        gp::begin_round(r, &mut w);
+        gp::begin_round(&mut w);
         let index = (turn - 1) as usize;
         let row = &pair["turns"][index];
         assert_eq!(row["turn"], turn);
@@ -251,7 +251,7 @@ fn check_opening(cards: Option<&Value>) {
             campus::library(&records[2], &mut w, cities[2]);
             break;
         }
-        gp::settle_great_people(r, i, &mut w, actor);
+        gp::settle_great_people(i, &mut w, actor);
         let points = |class: c6_rules::GreatPersonClass| {
             let p = w.state().players().get(actor).unwrap();
             let k = class as usize;
@@ -274,7 +274,7 @@ fn check_opening(cards: Option<&Value>) {
             let order = gp::Order::Recruit(offer.person);
             gp::validate(r, w.state(), actor, order).unwrap();
             let before = w.state().players().get(actor).unwrap().ages.scores();
-            gp::apply(r, &mut w, actor, order);
+            gp::apply(&mut w, actor, order);
             let after = w.state().players().get(actor).unwrap().ages.scores();
             assert_eq!(after.moments(), before.moments() + 1);
             assert_eq!(
@@ -303,7 +303,7 @@ fn check_opening(cards: Option<&Value>) {
             trial.move_unit(unit, PlotId::new(1651));
             let rt = SimRuntime::rebuild(trial.state());
             let action = gp::actions::prepare(i, r, trial.state(), &rt, actor, unit).unwrap();
-            action.apply(r, i, &mut trial, actor, &mut Vec::new());
+            action.apply(i, &mut trial, actor, &mut Vec::new());
             let p = trial.state().players().get(actor).unwrap();
             // Activating immediately would exceed T67's one non-moment point.
             assert_eq!(
@@ -321,7 +321,7 @@ fn check_opening(cards: Option<&Value>) {
                 1
             );
         }
-        economy::collect_strategic_resources(r, &mut w, actor);
+        economy::collect_strategic_resources(&mut w, actor);
         if turn == 56 {
             let id = cities[2];
             assert_eq!(economy::city_output_whole(r, w.state(), id)[1], 4);
@@ -340,7 +340,7 @@ fn check_opening(cards: Option<&Value>) {
                 settler::compare(w.state(), id);
             }
             let prior = w.state().players().get(actor).unwrap().ages.scores();
-            let completed = economy::settle_city_activation(r, &mut w, id);
+            let completed = economy::settle_city_activation(&mut w, id);
             let after = w.state().players().get(actor).unwrap().ages.scores();
             if id == cities[0] && (57..=65).contains(&turn) {
                 let forecast = economy::growth_forecast(r, w.state(), id).unwrap();
@@ -464,7 +464,7 @@ fn check_opening(cards: Option<&Value>) {
                 assert_eq!(entry["founded"], turn);
                 let site = PlotId::new(num(&entry["plot"]));
                 let unit = if turn == 1 {
-                    crate::world::spawn_unit(r, &mut w, actor, i.settler, site, None)
+                    crate::world::spawn_unit(&mut w, actor, i.settler, site, None)
                 } else {
                     let &(_, kind, unit) = w
                         .state()
@@ -478,28 +478,21 @@ fn check_opening(cards: Option<&Value>) {
                     w.move_unit(unit, site);
                     unit
                 };
-                let id = crate::lifecycle::apply_found_city(
-                    r,
-                    i,
-                    &mut w,
-                    actor,
-                    unit,
-                    site,
-                    String::new(),
-                );
+                let id =
+                    crate::lifecycle::apply_found_city(i, &mut w, actor, unit, site, String::new());
                 cities.push(id);
                 if turn == 1 {
                     // Supply one citizen lock to distinguish tied opening plots.
                     assert_eq!(pair["start"]["plots"][1652]["r"], "RESOURCE_BANANAS");
-                    economy::citizens::lock(r, &mut w, id, PlotId::new(1652), 1);
+                    economy::citizens::lock(&mut w, id, PlotId::new(1652), 1);
                 }
                 order(&mut w, id, monument);
                 if turn == 55 {
                     assert_eq!(pair["start"]["plots"][1649]["r"], "RESOURCE_FURS");
                     assert_eq!(w.state().board().city_owner(PlotId::new(1724)), Some(id));
                     let furs = PlotId::new(1649);
-                    crate::climate::coast::claim(r, &mut w, id, furs);
-                    economy::citizens::lock(r, &mut w, id, furs, 1);
+                    crate::climate::coast::claim(&mut w, id, furs);
+                    economy::citizens::lock(&mut w, id, furs, 1);
                 }
             }
             8 => {
@@ -509,7 +502,7 @@ fn check_opening(cards: Option<&Value>) {
                 let c = w.state().cities().get(cities[0]).unwrap();
                 assert_eq!((c.population, c.food_stored), (2, 600));
                 assert!(c.food_stored < economy::food_threshold_hundredths(c.population));
-                crate::progression::religion::benefits::change(r, &mut w, cities[0], |c| {
+                crate::progression::religion::benefits::change(&mut w, cities[0], |c| {
                     c.population += 1
                 });
             }
@@ -537,13 +530,13 @@ fn check_opening(cards: Option<&Value>) {
                     economy::plot_purchase_cost(r, w.state(), actor, cities[1], site).unwrap();
                 assert_eq!(price, 5500);
                 gold -= price as f64 / 100.;
-                crate::climate::coast::claim(r, &mut w, cities[1], site);
-                economy::reassign_citizens(r, &mut w, cities[1]);
+                crate::climate::coast::claim(&mut w, cities[1], site);
+                economy::reassign_citizens(&mut w, cities[1]);
             }
             32 => {
                 assert_eq!(pair["end"]["plots"][1508]["oc"], records[1]["id"]);
                 improve(&mut w, cities[1], 1508, i.farm);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 1);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1508), 1);
             }
             35 => improve(&mut w, cities[1], 1435, i.camp),
             37 => {
@@ -556,7 +549,7 @@ fn check_opening(cards: Option<&Value>) {
                 p.set_governor_titles(1);
                 w.appoint_governor(actor, Pingala);
                 w.assign_governor(actor, Pingala, cities[0]);
-                economy::reconcile_luxury_amenities(r, &mut w);
+                economy::reconcile_luxury_amenities(&mut w);
             }
             38 => {
                 let mut p = w.player_mut(actor).unwrap();
@@ -573,7 +566,7 @@ fn check_opening(cards: Option<&Value>) {
                 );
                 assert_eq!(records[0]["DistrictsConstructed"]["39"], 2);
                 assert_eq!(pair["cities"][0]["districts"][0]["plot"], 1651);
-                crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(1651));
+                crate::climate::coast::claim(&mut w, cities[0], PlotId::new(1651));
                 order(&mut w, cities[0], campus);
             }
             40 => {
@@ -586,20 +579,20 @@ fn check_opening(cards: Option<&Value>) {
             41 => improve(&mut w, cities[0], 1652, i.plantation),
             43 => {
                 improve(&mut w, cities[0], 1506, i.plantation);
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1724), 1);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1724), 1);
             }
             45 => {
                 order(&mut w, cities[0], settler);
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
                 w.player_mut(actor).unwrap().free_luxuries_mut().pop();
                 improve(&mut w, cities[0], 1502, i.pasture);
-                economy::reconcile_luxury_amenities(r, &mut w);
+                economy::reconcile_luxury_amenities(&mut w);
                 for n in [1431, 1358, 1650] {
-                    crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(n));
+                    crate::climate::coast::claim(&mut w, cities[0], PlotId::new(n));
                 }
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1652), 0);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1652), 0);
                 for n in [1502, 1358, 1577, 1506] {
-                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 1);
+                    economy::citizens::lock(&mut w, cities[0], PlotId::new(n), 1);
                 }
             }
             46 => {
@@ -608,26 +601,26 @@ fn check_opening(cards: Option<&Value>) {
                 assert_eq!(pair["graphs"]["GOVERNORTITLES"][1][0], turn);
                 w.player_mut(actor).unwrap().set_governor_titles(1);
                 w.promote_governor(actor, Connoisseur);
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 0);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1577), 0);
                 let site = if cards.is_some() { 1503 } else { 1650 };
-                crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(site));
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(site), 1);
-                crate::climate::coast::claim(r, &mut w, cities[1], PlotId::new(1437));
+                crate::climate::coast::claim(&mut w, cities[0], PlotId::new(site));
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(site), 1);
+                crate::climate::coast::claim(&mut w, cities[1], PlotId::new(1437));
                 if cards.is_some() {
                     improve(&mut w, cities[1], 1437, i.pasture);
                 }
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1437), 1);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1437), 1);
             }
             47 => {
                 for n in [1502, 1358, 1724, 1506] {
-                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
+                    economy::citizens::lock(&mut w, cities[0], PlotId::new(n), 0);
                 }
                 for n in [1504, 1505, 1577, 1652] {
                     let site = PlotId::new(n);
                     if w.state().board().city_owner(site).is_none() {
-                        crate::climate::coast::claim(r, &mut w, cities[0], site);
+                        crate::climate::coast::claim(&mut w, cities[0], site);
                     }
-                    economy::citizens::lock(r, &mut w, cities[0], site, 1);
+                    economy::citizens::lock(&mut w, cities[0], site, 1);
                 }
             }
             49 => {
@@ -635,7 +628,7 @@ fn check_opening(cards: Option<&Value>) {
                     .unwrap()
                     .free_luxuries_mut()
                     .push((i.wine, 1));
-                economy::reconcile_luxury_amenities(r, &mut w);
+                economy::reconcile_luxury_amenities(&mut w);
             }
             50 => {
                 assert_eq!(
@@ -650,10 +643,10 @@ fn check_opening(cards: Option<&Value>) {
                     improve(&mut w, cities[1], 1437, i.pasture);
                 }
                 for n in [1504, if cards.is_some() { 1503 } else { 1650 }] {
-                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
+                    economy::citizens::lock(&mut w, cities[0], PlotId::new(n), 0);
                 }
                 for n in [1502, 1506] {
-                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 1);
+                    economy::citizens::lock(&mut w, cities[0], PlotId::new(n), 1);
                 }
             }
             51 => {
@@ -664,14 +657,14 @@ fn check_opening(cards: Option<&Value>) {
                 let plot = PlotId::new(1653);
                 let kind = etemenanki;
                 order(&mut w, cities[0], ProductionItem::Wonder { kind, plot });
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 0);
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1505), 1);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1577), 0);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1505), 1);
             }
             56 => {
                 improve(&mut w, cities[1], 1438, i.plantation);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 0);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 1);
-                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 1);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1508), 0);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1438), 1);
+                economy::citizens::lock(&mut w, cities[0], PlotId::new(1577), 1);
             }
             57 => {
                 // The rival earned Hypatia. Supply the successor identity
@@ -686,10 +679,10 @@ fn check_opening(cards: Option<&Value>) {
             }
             63 => {
                 let plot = PlotId::new(1360);
-                crate::climate::coast::claim(r, &mut w, cities[1], plot);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 0);
+                crate::climate::coast::claim(&mut w, cities[1], plot);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1438), 0);
                 for site in [plot, PlotId::new(1511), PlotId::new(1435)] {
-                    economy::citizens::lock(r, &mut w, cities[1], site, 1);
+                    economy::citizens::lock(&mut w, cities[1], site, 1);
                 }
             }
             64 => {
@@ -710,7 +703,6 @@ fn check_opening(cards: Option<&Value>) {
                 w.set_active_player(rival);
                 w.player_mut(rival).unwrap().insert_tech(i.writing);
                 let id = crate::lifecycle::apply_found_city(
-                    r,
                     i,
                     &mut w,
                     rival,
@@ -724,7 +716,7 @@ fn check_opening(cards: Option<&Value>) {
                     plot: PlotId::new(2606),
                 };
                 order(&mut w, id, site);
-                economy::credit_production(r, &mut w, id, r.wonder(kind).cost * 100);
+                economy::credit_production(&mut w, id, r.wonder(kind).cost * 100);
                 w.set_active_player(actor);
                 let c = w.state().cities().get(cities[0]).unwrap();
                 assert!(c.queue.is_empty());
@@ -754,10 +746,10 @@ fn check_opening(cards: Option<&Value>) {
                     },
                 );
                 for n in [1435, 1511] {
-                    economy::citizens::lock(r, &mut w, cities[1], PlotId::new(n), 0);
+                    economy::citizens::lock(&mut w, cities[1], PlotId::new(n), 0);
                 }
                 for n in [1438, 1436] {
-                    economy::citizens::lock(r, &mut w, cities[1], PlotId::new(n), 1);
+                    economy::citizens::lock(&mut w, cities[1], PlotId::new(n), 1);
                 }
             }
             67 => order(&mut w, cities[2], scout),
@@ -769,7 +761,6 @@ fn check_opening(cards: Option<&Value>) {
                 p.insert_tech(i.mining);
                 let site = PlotId::new(902);
                 let id = crate::lifecycle::apply_found_city(
-                    r,
                     i,
                     &mut w,
                     rival,
@@ -777,7 +768,7 @@ fn check_opening(cards: Option<&Value>) {
                     PlotId::new(1051),
                     String::new(),
                 );
-                crate::climate::coast::claim(r, &mut w, id, site);
+                crate::climate::coast::claim(&mut w, id, site);
                 let kind = r
                     .wonders
                     .iter()
@@ -785,7 +776,7 @@ fn check_opening(cards: Option<&Value>) {
                     .unwrap()
                     .kind;
                 order(&mut w, id, ProductionItem::Wonder { kind, plot: site });
-                economy::credit_production(r, &mut w, id, r.wonder(kind).cost * 100);
+                economy::credit_production(&mut w, id, r.wonder(kind).cost * 100);
                 w.set_active_player(actor);
                 let c = w.state().cities().get(cities[0]).unwrap();
                 if cards.is_none() {
@@ -830,7 +821,7 @@ fn check_opening(cards: Option<&Value>) {
                     economy::plot_purchase_cost(r, w.state(), actor, cities[2], plot).unwrap();
                 assert_eq!(price, 12000);
                 assert_eq!(residual() + price as f64 / 100., -1.);
-                crate::climate::coast::claim(r, &mut w, cities[2], plot);
+                crate::climate::coast::claim(&mut w, cities[2], plot);
                 order(
                     &mut w,
                     cities[2],
@@ -841,13 +832,13 @@ fn check_opening(cards: Option<&Value>) {
                 );
             }
             73 => {
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 0);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1360), 0);
                 for n in [1508, 1585] {
                     let plot = PlotId::new(n);
                     if w.state().board().city_owner(plot).is_none() {
-                        crate::climate::coast::claim(r, &mut w, cities[1], plot);
+                        crate::climate::coast::claim(&mut w, cities[1], plot);
                     }
-                    economy::citizens::lock(r, &mut w, cities[1], plot, 1);
+                    economy::citizens::lock(&mut w, cities[1], plot, 1);
                 }
             }
             77 => {
@@ -857,7 +848,7 @@ fn check_opening(cards: Option<&Value>) {
                     w.state().players().get(actor).unwrap().techs.count()
                 );
                 for n in [1799, 1872, 1724] {
-                    economy::citizens::lock(r, &mut w, cities[2], PlotId::new(n), 1);
+                    economy::citizens::lock(&mut w, cities[2], PlotId::new(n), 1);
                 }
             }
             78 => {
@@ -869,12 +860,12 @@ fn check_opening(cards: Option<&Value>) {
             }
             79 => {
                 improve(&mut w, cities[2], 1797, i.mine);
-                economy::citizens::lock(r, &mut w, cities[2], PlotId::new(1799), 0);
-                economy::citizens::lock(r, &mut w, cities[2], PlotId::new(1797), 1);
+                economy::citizens::lock(&mut w, cities[2], PlotId::new(1799), 0);
+                economy::citizens::lock(&mut w, cities[2], PlotId::new(1797), 1);
             }
             81 => {
                 w.player_mut(actor).unwrap().free_luxuries_mut().pop();
-                economy::reconcile_luxury_amenities(r, &mut w);
+                economy::reconcile_luxury_amenities(&mut w);
                 campus::clear(&pair, &mut w, cities[2]);
             }
             82 => {
@@ -886,7 +877,7 @@ fn check_opening(cards: Option<&Value>) {
             83 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 assert_eq!(records[0]["BuildingsBuiltByType"]["BUILDING_WATER_MILL"], 1);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 1);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1360), 1);
             }
             84 => order(&mut w, cities[1], ProductionItem::Building(i.ancient_walls)),
             85 => {
@@ -906,7 +897,7 @@ fn check_opening(cards: Option<&Value>) {
                 let rt = SimRuntime::rebuild(w.state());
                 gp::actions::prepare(i, r, w.state(), &rt, actor, unit)
                     .unwrap()
-                    .apply(r, i, &mut w, actor, &mut Vec::new());
+                    .apply(i, &mut w, actor, &mut Vec::new());
                 let p = w.state().players().get(actor).unwrap();
                 assert_eq!(
                     p.ages.quest_scores.points(EraQuest::Eureka),
@@ -914,7 +905,7 @@ fn check_opening(cards: Option<&Value>) {
                 );
                 assert!(p.tech_boosts.contains(i.mathematics.index()));
                 assert_eq!(p.ages.era_score, before.total + 2);
-                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 0);
+                economy::citizens::lock(&mut w, cities[1], PlotId::new(1360), 0);
             }
             86 => {
                 if cards.is_some() {

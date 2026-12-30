@@ -12,7 +12,8 @@ struct Entry {
     random_prereqs: bool,
 }
 
-pub fn initialize(r: &CompiledRules, w: &mut WorldMut<'_>) {
+pub fn initialize(w: &mut WorldMut<'_>) {
+    let r = w.rules();
     if w.state().research().is_some() {
         return;
     }

@@ -11,17 +11,17 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let site = PlotId::new(16 * 44 + 32);
-    let settler = spawn_unit(r, &mut w, ROME, i.settler, site, None);
-    let city = lifecycle::apply_found_city(r, i, &mut w, ROME, settler, site, String::new());
+    let settler = spawn_unit(&mut w, ROME, i.settler, site, None);
+    let city = lifecycle::apply_found_city(i, &mut w, ROME, settler, site, String::new());
     let home = capital(w.state(), ROME);
     w.edit_city(home, |c| {
         c.population = 7;
         c.food_stored = 4000;
     });
-    economy::reassign_citizens(r, &mut w, home);
+    economy::reassign_citizens(&mut w, home);
     w.set_met(CHINA, ROME);
     w.set_war(CHINA, ROME, true);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 50);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 50);
     w.set_occupation_claim(CHINA, ROME, true);
     w.edit_city(city, |c| {
         c.occupied = true;
@@ -50,9 +50,8 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
                     .all(|(_, c)| g.distance(c.plot, p) >= 4)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, remote, None);
-    let destination =
-        lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, remote, String::new());
+    let settler = spawn_unit(&mut w, CHINA, i.settler, remote, None);
+    let destination = lifecycle::apply_found_city(i, &mut w, CHINA, settler, remote, String::new());
 
     let b = w.state().board();
     let slots: Vec<_> = b
@@ -70,10 +69,9 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
         .copied()
         .find(|&p| b.geometry().distance(site, p) == 2)
         .unwrap();
-    spawn_unit(r, &mut w, CHINA, i.missionary, first, None);
+    spawn_unit(&mut w, CHINA, i.missionary, first, None);
     w.claim_plot_for_city(city, fort);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -96,13 +94,13 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     w.assign_governor(CHINA, Victor, city);
     let rate = |s: &GameState| loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), city);
     let baseline = rate(w.state());
-    spawn_unit(r, &mut w, CHINA, i.warrior, fort, None);
+    spawn_unit(&mut w, CHINA, i.warrior, fort, None);
     assert_eq!(rate(w.state()), baseline + 10 * 256);
     w.edit_district(district, |d| d.pillaged = true);
     assert_eq!(rate(w.state()), baseline);
-    let trader = spawn_unit(r, &mut w, CHINA, i.trader, site, None);
+    let trader = spawn_unit(&mut w, CHINA, i.trader, site, None);
     w.player_mut(CHINA).unwrap().set_trade_capacity(1);
-    visibility::survey_world(r, &mut w, CHINA);
+    visibility::survey_world(&mut w, CHINA);
     w.set_active_player(CHINA);
     let mut sim = ready(s);
     replay(
@@ -204,7 +202,7 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
 // Branch on the same turn that would otherwise resolve the tie. A
 // military return from independence prompts even the founder to decide.
 fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId]) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assert_eq!(w.state().active_player(), ROME);
@@ -217,7 +215,7 @@ fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId
         .find(|&p| b.is_passable_land(p) && !w.state().units().iter().any(|(_, u)| u.plot == p))
         .unwrap();
     w.edit_city(city, |c| c.hp = 1);
-    let warrior = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
+    let warrior = spawn_unit(&mut w, ROME, i.warrior, from, None);
     let mut sim = ready(s);
     replay(&mut sim, attack(warrior, plot));
     let s = sim.state();
@@ -295,12 +293,12 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
 #[test]
 fn rebellion_copies_walls_after_rebuilding_the_pillaged_encampment() {
     let (sim, city, _, _) = occupation();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let fort = s.cities().get(city).unwrap().districts[1];
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    economy::create_building(r, &mut w, city, i.ancient_walls);
+    economy::create_building(&mut w, city, i.ancient_walls);
     w.edit_city(city, |c| c.outer_hp = 0);
     w.edit_district(fort, |d| {
         d.hp = 0;

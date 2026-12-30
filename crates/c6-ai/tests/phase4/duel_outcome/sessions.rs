@@ -96,7 +96,7 @@ fn nearby(s: &GameState, city: CityId, lo: u32, hi: u32) -> PlotId {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    c6_sim::visibility::refresh_all(stock_rules().0, w);
+    c6_sim::visibility::refresh_all(w);
 }
 
 fn no_session(s: &GameState, actor: PlayerId, key: EmergencyKey) {
@@ -474,10 +474,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         if actor == A {
-            assert_eq!(
-                economy::credit_production(sim.rules(), &mut w, city, 20000),
-                Some(item)
-            );
+            assert_eq!(economy::credit_production(&mut w, city, 20000), Some(item));
             sim = restore(&s);
             sim.execute(
                 actor,
@@ -487,7 +484,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             s = sim.snapshot();
         }
         assert_eq!(
-            economy::credit_production(sim.rules(), &mut s.world_mut(&mut context), city, 1500),
+            economy::credit_production(&mut s.world_mut(&mut context), city, 1500),
             None
         );
         sim = restore(&s);

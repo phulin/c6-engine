@@ -13,11 +13,10 @@ fn mausoleum() -> WonderKind {
 }
 
 fn harbor(w: &mut WorldMut<'_>, city: CityId) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let coast = PlotId::new(51);
     w.set_terrain(coast, Terrain::Coast, false);
     economy::complete_item(
-        r,
         w,
         city,
         ProductionItem::District {
@@ -49,8 +48,7 @@ fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
     assert!(economy::can_produce(r, sim.state(), city, item(PlotId::new(99))).is_err());
     let mut state = sim.snapshot();
     economy::complete_item(
-        r,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         city,
         item(plot(3)),
     );
@@ -153,7 +151,6 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
             w.player_mut(A).unwrap().insert_tech(i.rocketry);
             if role != DistrictRole::Spaceport {
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     ProductionItem::District {
@@ -175,8 +172,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
             .unwrap();
         let mut s = sim.snapshot();
         economy::credit_production(
-            r,
-            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
             city,
             25600,
         );
@@ -235,8 +231,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 let mut s = sim.snapshot();
                 if building == i.factory {
                     economy::power::settle(
-                        r,
-                        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+                        &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
                         A,
                     );
                     assert_eq!(
@@ -267,7 +262,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             lost,
             economy::building_output(r, w.state(), city, building).unwrap()
         );
-        economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(building));
+        economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(building));
         if building == i.factory {
             // The pillaged snapshot had no Factory demand. As with a
             // new grant, repair gets powered output until recalculation.
@@ -279,7 +274,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 economy::city_yields(r, w.state(), other).production,
                 nearby.production + 600
             );
-            economy::power::settle(r, &mut w, A);
+            economy::power::settle(&mut w, A);
             assert_eq!(
                 economy::city_yields(r, w.state(), other).production,
                 nearby.production + 300

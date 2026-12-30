@@ -24,7 +24,7 @@ fn recruit(w: &mut WorldMut<'_>, who: PlayerId) {
         .unwrap()
         .kind;
     w.player_mut(who).unwrap().insert_civic(civic);
-    economy::complete_item(r, w, city, ProductionItem::Unit(ids.spy));
+    economy::complete_item(w, city, ProductionItem::Unit(ids.spy));
 }
 
 fn contact(w: &mut WorldMut<'_>, who: PlayerId) -> CityId {
@@ -72,7 +72,7 @@ fn seed(draw: u32, prior_draws: usize) -> StockRng {
 }
 
 fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let settle = |mut state: GameState| {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -80,8 +80,8 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
         w.set_turn(turn);
         *w.gameplay_rng() = seed(draw, 0);
         let mut events = vec![];
-        spies::settle(r, ids, &mut w, ROME, &mut events);
-        visibility::refresh_all(r, &mut w);
+        spies::settle(ids, &mut w, ROME, &mut events);
+        visibility::refresh_all(&mut w);
         (state, events)
     };
     let outcome = settle(s.clone());
@@ -118,9 +118,9 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
                 && !b.has_goody(p)
         })
         .unwrap();
-    let settler = spawn_unit(r, &mut w, ROME, ids.settler, site, None);
+    let settler = spawn_unit(&mut w, ROME, ids.settler, site, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
-    let other = lifecycle::apply_found_city(r, ids, &mut w, ROME, settler, site, String::new());
+    let other = lifecycle::apply_found_city(ids, &mut w, ROME, settler, site, String::new());
     w.player_mut(ROME)
         .unwrap()
         .insert_civic(ids.c_diplomatic_service);
@@ -139,7 +139,7 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
     let base = upkeep(w.state());
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, other),
+        economy::settle_city_activation(&mut w, other),
         Some(ProductionItem::Unit(ids.spy))
     );
     let mut sim = loaded(w.state());
@@ -347,7 +347,7 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
         let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| c.military_loyalty += gain - (rate / 256) as i16);
         assert_eq!(
-            diplomacy::loyalty::settle_city_loyalty(r, &mut w, city),
+            diplomacy::loyalty::settle_city_loyalty(&mut w, city),
             gain == 0
         );
         assert_eq!(w.state().cities().get(city).unwrap().loyalty, gain);
@@ -382,7 +382,6 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     w.claim_plot_for_city(city, plot);
     w.player_mut(CHINA).unwrap().insert_tech(ids.rocketry);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -482,7 +481,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     let mut state = after.snapshot();
     let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    economy::settle_city_activation(r, &mut w, city);
+    economy::settle_city_activation(&mut w, city);
     assert!(
         w.state()
             .cities()
@@ -657,7 +656,7 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
 
 #[test]
 fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalty() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -680,7 +679,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
         .unwrap()
         .completes;
     w.set_turn(arrival);
-    spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
+    spies::settle(ids, &mut w, CHINA, &mut vec![]);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::FomentUnrest))
         .unwrap();

@@ -280,8 +280,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         if let Some(res) = res {
             let mut s = sim.snapshot();
             economy::collect_strategic_resources(
-                r,
-                &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+                &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
                 A,
             );
             assert_eq!(s.players().get(A).unwrap().strategic_stock[res.index()], 1);
@@ -291,7 +290,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
 
 #[test]
 fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formation() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, _, gp) = recruit("boudica", |_, _| {});
     assert!(
         sim.validate(
@@ -316,7 +315,7 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let far = spawn(&mut w, C, ids.slinger, 5);
     let other = spawn(&mut w, B, ids.warrior, 2);
     // Publish the staged arrivals before taking the pre-activation snapshot.
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     assert!(w.state().diplomacy().has_met(A, B));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     activate(&mut sim, gp);

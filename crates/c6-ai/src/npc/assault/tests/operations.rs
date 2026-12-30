@@ -231,7 +231,7 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
     let mut sim = edit(&sim, |w| {
         w.set_turn(sim.state().turn() + 1);
         w.move_unit(fighter, to);
-        c6_sim::visibility::refresh_all(sim.rules(), w);
+        c6_sim::visibility::refresh_all(w);
     });
     for _ in 0..65 {
         let decision = npc.decide(&sim);
@@ -298,7 +298,7 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
         w.edit_unit(id, |u| u.kind = siege.stock_ids().catapult);
         // The synthetic army was inserted outside the normal reveal pass.
         // Learn the frontier's foreign borders before projecting a rally.
-        c6_sim::visibility::refresh_all(siege.rules(), w);
+        c6_sim::visibility::refresh_all(w);
     });
     let mut dispersed = npc.clone();
     allocate(&mut dispersed, &siege, &[]);
@@ -458,7 +458,7 @@ fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
         u.kind = sim.stock_ids().catapult;
         u.plot = enemy;
         w.spawn_unit(u);
-        c6_sim::visibility::refresh_all(sim.rules(), w);
+        c6_sim::visibility::refresh_all(w);
     });
     let v = PlayerView::from_simulator(&sim, actor).unwrap();
     let mut reports = Vec::new();

@@ -15,9 +15,8 @@ fn gotm_227_launch_history_and_expedition_distance() {
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    crate::traits::initialize(r, &mut w, A, r.leader(Some(Leader::Ambiorix)).unwrap());
+    crate::traits::initialize(&mut w, A, r.leader(Some(Leader::Ambiorix)).unwrap());
     let capital = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -107,7 +106,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
         order(&mut w, capital, Project(kind));
         // Supply one point at first investment and the remaining cost on
         // completion. The save does not split credits between these dates.
-        assert_eq!(economy::credit_production(r, &mut w, capital, 100), None);
+        assert_eq!(economy::credit_production(&mut w, capital, 100), None);
         let cost = w
             .state()
             .cities()
@@ -141,7 +140,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
                 assert_eq!(row[2], format!("CIVIC_{}", name.to_uppercase()));
                 expected.push((num(&row[0]), Gossip::Civic(civic(name))));
             }
-            crate::progression::grant_civic(r, &mut w, A, civic("cold_war"));
+            crate::progression::grant_civic(&mut w, A, civic("cold_war"));
             // Supply one Culture remaining to isolate completion ordering.
             let race = civic("space_race");
             let price = crate::progression::civic_cost(w.state(), r.civic(race));
@@ -161,7 +160,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
         let score = |s: &GameState| s.players().get(A).unwrap().ages.era_score;
         let start = score(w.state());
         assert_eq!(
-            economy::credit_production(r, &mut w, capital, cost - 100),
+            economy::credit_production(&mut w, capital, cost - 100),
             Some(Project(kind))
         );
         assert_eq!(
@@ -185,7 +184,6 @@ fn gotm_227_launch_history_and_expedition_distance() {
         let row = &pair["cities"][n];
         let center = num(&row["plot"]);
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -217,7 +215,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .space
             .expedition_distance;
         assert_eq!(pair["turns"][turn - 1]["stats"]["ScienceVP"], distance);
-        space::advance(r, &mut w, A, &mut Vec::new());
+        space::advance(&mut w, A, &mut Vec::new());
         while signals.peek().is_some_and(|row| row[0] == turn) {
             let row = signals.next().unwrap();
             assert_eq!(row[1], "SPACE_RACE_PROJECT_COMPLETED");
@@ -242,7 +240,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             );
             expected.push((turn as u32, Gossip::SpaceProject(kind)));
             economy::can_produce(r, w.state(), city, Project(kind)).unwrap();
-            economy::complete_item(r, &mut w, city, Project(kind));
+            economy::complete_item(&mut w, city, Project(kind));
             w.edit_city(city, |c| c.power_supplied = c.required_power(r));
         }
     }
@@ -316,7 +314,6 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
     ] {
         let row = &pair["cities"][n];
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             A,
@@ -337,7 +334,7 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
                 .insert_tech(def.prereq_tech.unwrap());
             let item = Project(def.kind);
             economy::can_produce(r, w.state(), id, item).unwrap();
-            economy::complete_item(r, w, id, item);
+            economy::complete_item(w, id, item);
             let c = w.state().cities().get(id).unwrap();
             assert_eq!(c.building_plot(target), Some(PlotId::new(site)));
             assert_eq!(c.buildings.count(), 3);
@@ -418,7 +415,6 @@ fn gotm_227_project_rates_and_fair() {
     for (n, row) in rows.iter().enumerate() {
         let center = num(&row["plot"]);
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -480,7 +476,7 @@ fn gotm_227_project_rates_and_fair() {
         .kind;
     for _ in 0..2 {
         w.player_mut(A).unwrap().active_policies_mut().push(card);
-        government::retract_policy_modifiers(r, &mut w, A, card);
+        government::retract_policy_modifiers(&mut w, A, card);
         w.player_mut(A).unwrap().remove_policy(0);
     }
     w.add_city_building(cities[12], port);
@@ -537,7 +533,6 @@ fn fair(
 ) {
     use crate::state::congress::{Competition, Entrant, Stage};
     use c6_rules::{CompetitionKind::WorldsFair, GreatPersonClass as G};
-    let (r, _) = stock_rules();
     let earned = &pair["gaul_gp"][1];
     let last: i32 = G::TIMELINE
         .iter()
@@ -572,7 +567,7 @@ fn fair(
     }
     for &city in cities {
         order(w, city, Project(grants));
-        assert_eq!(economy::credit_production(r, w, city, 100), None);
+        assert_eq!(economy::credit_production(w, city, 100), None);
         let q = w
             .state()
             .cities()
@@ -582,7 +577,7 @@ fn fair(
             .unwrap();
         assert_eq!(i64::from(q.progress) * 64 + i64::from(q.fraction), 407 * 25);
         assert_eq!(
-            economy::credit_production(r, w, city, 50000),
+            economy::credit_production(w, city, 50000),
             Some(Project(grants))
         );
     }

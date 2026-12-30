@@ -106,7 +106,8 @@ fn weighted<T>(w: &mut WorldMut<'_>, choices: &[T], weight: impl Fn(&T) -> u32) 
         .unwrap()
 }
 
-pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover: UnitId) -> bool {
+pub(crate) fn enter(w: &mut WorldMut<'_>, plot: PlotId, mover: UnitId) -> bool {
+    let r = w.rules();
     let s = w.state();
     if !s.board().has_goody(plot) {
         return false;
@@ -117,28 +118,18 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
     // Meteor claims have their own site report. The return value is
     // reserved for the movement/combat VillageClaimed event.
     if s.board().has_meteor(plot) {
-        meteor(r, w, plot, u.owner, Some(*u));
+        meteor(w, plot, u.owner, Some(*u));
         return false;
     }
-    activate(r, w, plot, u.owner, Some(*u))
+    activate(w, plot, u.owner, Some(*u))
 }
 
-pub(crate) fn annex(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: PlotId,
-    owner: PlayerId,
-) -> bool {
-    activate(r, w, plot, owner, None)
+pub(crate) fn annex(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId) -> bool {
+    activate(w, plot, owner, None)
 }
 
-fn activate(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: PlotId,
-    owner: PlayerId,
-    unit: Option<Unit>,
-) -> bool {
+fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Unit>) -> bool {
+    let r = w.rules();
     let s = w.state();
     let p = s.players().get(owner).unwrap();
     if p.kind != PlayerKind::Major {
@@ -165,7 +156,7 @@ fn activate(
             .unwrap()
             .village_history_mut()
             .record(*category);
-        ages::record_with_rules(r, w, owner, ages::Moment::Village);
+        ages::record(w, owner, ages::Moment::Village);
         progression::archaeology::remember(
             w,
             owner,
@@ -178,13 +169,13 @@ fn activate(
             Some(u) => Some(VillageTrigger::Unit(u.id)),
             None => w.state().board().city_owner(plot).map(VillageTrigger::City),
         };
-        let nearest_city = apply(r, w, owner, unit.as_ref(), resource, reward);
+        let nearest_city = apply(w, owner, unit.as_ref(), resource, reward);
         // OnUnitTriggerGoodyHut resolves the reward (including city
         // creation callbacks for free units) before the Scout earns XP.
         if let Some(u) = unit
             && human
         {
-            experience::recon(r, w, u.id, table.recon_experience);
+            experience::recon(w, u.id, table.recon_experience);
             w.check_promotion_notification(u.id);
         }
         if let Some(trigger) = trigger {
@@ -221,7 +212,6 @@ fn nearest(s: &GameState, unit: &Unit) -> CityId {
 }
 
 fn apply(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     unit: Option<&Unit>,
@@ -249,7 +239,7 @@ fn apply(
             if let Some(resource) = resource {
                 w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
                     speed.adjust(i32::from(n));
-                crate::economy::allocate_luxuries(r, w, owner);
+                crate::economy::allocate_luxuries(w, owner);
             }
         }
         Reward::Experience(n) => experience::change(w, required_unit().id, n),
@@ -258,8 +248,8 @@ fn apply(
         }),
         Reward::Population { inspiration } => {
             let city = nearest(s, required_unit());
-            progression::religion::benefits::change(r, w, city, |c| c.population += 1);
-            progression::boosts::empire_population(r, w, owner, inspiration);
+            progression::religion::benefits::change(w, city, |c| c.population += 1);
+            progression::boosts::empire_population(w, owner, inspiration);
             return Some(city);
         }
         Reward::BestUnit(class) => {
@@ -268,7 +258,7 @@ fn apply(
             // GrantFreeUnitByClass uses the owner's trainable roster,
             // including exclusions for replaced base units.
             if let Some(id) =
-                construction::grant_best_unit(r, w, city, center, |d| d.promotion_class == class)
+                construction::grant_best_unit(w, city, center, |d| d.promotion_class == class)
             {
                 // The village grants a scout during the active player's turn.
                 // Windows spends its movement before placing it in the city.
@@ -281,10 +271,10 @@ fn apply(
             let kind = s
                 .players()
                 .get(owner)
-                .and_then(|p| r.leader(p.leader))
+                .and_then(|p| w.rules().leader(p.leader))
                 .map_or(k, |l| l.unit(k));
             if let Some(id) =
-                construction::grant_formation(r, w, city, kind, c6_rules::MilitaryFormation::Single)
+                construction::grant_formation(w, city, kind, c6_rules::MilitaryFormation::Single)
             {
                 // XP2 finishes the new unit before deployment, including
                 // civilian gifts (Windows Standard, event 18375).
@@ -293,27 +283,26 @@ fn apply(
             return Some(city);
         }
         Reward::Relic => works::relic(
-            r,
             w,
             owner,
             UnitId::NONE,
             crate::state::works::RelicSource::TribalVillage,
         ),
-        Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),
-        Reward::Eurekas(n) => eurekas(r, w, owner, n),
-        Reward::Inspirations(n) => inspirations(r, w, owner, n),
+        Reward::Technology => progression::grant_random_technologies(w, owner, 1),
+        Reward::Eurekas(n) => eurekas(w, owner, n),
+        Reward::Inspirations(n) => inspirations(w, owner, n),
     }
     None
 }
 
-pub(crate) fn eurekas(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
+pub(crate) fn eurekas(w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
     let p = w.state().players().get(owner).unwrap();
     boosts(
-        r,
         w,
         owner,
         n,
-        r.techs
+        w.rules()
+            .techs
             .iter()
             .filter(|d| {
                 d.has_boost && !p.has_tech(d.kind) && !p.tech_boosts.contains(d.kind.index())
@@ -323,14 +312,14 @@ pub(crate) fn eurekas(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
         progression::boost_tech,
     )
 }
-pub(crate) fn inspirations(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
+pub(crate) fn inspirations(w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
     let p = w.state().players().get(owner).unwrap();
     boosts(
-        r,
         w,
         owner,
         n,
-        r.civics
+        w.rules()
+            .civics
             .iter()
             .filter(|d| {
                 d.has_boost && !p.has_civic(d.kind) && !p.civic_boosts.contains(d.kind.index())
@@ -342,12 +331,11 @@ pub(crate) fn inspirations(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
 }
 // Both draws use the same earliest eligible era, even if only one item remains.
 fn boosts<K>(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     n: u8,
     mut choices: Vec<(c6_rules::Era, u16, K)>,
-    apply: fn(&CompiledRules, &mut WorldMut<'_>, PlayerId, K) -> bool,
+    apply: fn(&mut WorldMut<'_>, PlayerId, K) -> bool,
 ) {
     let Some(earliest) = choices.iter().map(|c| c.0).min() else {
         return;
@@ -357,7 +345,7 @@ fn boosts<K>(
     for _ in 0..usize::from(n).min(choices.len()) {
         let i = w.gameplay_rng().draw_index(choices.len());
         let (_, _, kind) = choices.remove(i);
-        apply(r, w, owner, kind);
+        apply(w, owner, kind);
     }
 }
 
@@ -367,12 +355,12 @@ mod tests;
 /// Meteor sites use a separate improvement and a single eligible subtype.
 /// The two weighted draws still advance the shared gameplay stream.
 pub(crate) fn meteor(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     plot: PlotId,
     owner: PlayerId,
     unit: Option<Unit>,
 ) -> bool {
+    let r = w.rules();
     let s = w.state();
     let Some(p) = s
         .players()
@@ -401,12 +389,12 @@ pub(crate) fn meteor(
     // Consume before the creation callback to prevent a second draw.
     w.take_goody(plot);
     if let Some(id) = city {
-        construction::grant_meteor_unit(r, w, id);
+        construction::grant_meteor_unit(w, id);
     }
     if let Some(u) = unit
         && human
     {
-        experience::recon(r, w, u.id, table.recon_experience);
+        experience::recon(w, u.id, table.recon_experience);
         w.check_promotion_notification(u.id);
     }
     w.report_meteor_claimed(owner, plot);

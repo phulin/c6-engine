@@ -14,7 +14,6 @@ fn gotm_222_civilian_prices() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,

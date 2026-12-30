@@ -61,7 +61,6 @@ fn gotm_226_niani_memphis_expiry() {
     w.set_world_era(Era::Classical);
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
     let memphis = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         egypt,
@@ -84,7 +83,7 @@ fn gotm_226_niani_memphis_expiry() {
     for turn in 55..=83 {
         assert_eq!(trade::active_route_count(w.state(), ACTOR), 1);
         w.set_turn(turn);
-        trade::settle_routes(r, &mut w, ACTOR);
+        trade::settle_routes(&mut w, ACTOR);
     }
     assert_eq!(trade::active_route_count(w.state(), ACTOR), 0);
     assert_eq!(score(w.state()), before + 1);
@@ -129,7 +128,6 @@ fn gotm_226_petra_tourism_and_theater() {
     w.player_mut(ACTOR).unwrap().set_era(Era::Medieval);
     let before = score(w.state());
     economy::complete_item(
-        r,
         &mut w,
         home,
         ProductionItem::Wonder {
@@ -180,7 +178,6 @@ fn gotm_226_niani_three_egyptian_routes() {
     w.set_world_era(Era::Classical);
     let mut found = |owner, n| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -208,7 +205,7 @@ fn gotm_226_niani_three_egyptian_routes() {
         if t == 89 {
             w.set_world_era(Era::Medieval);
         }
-        trade::settle_routes(r, &mut w, ACTOR);
+        trade::settle_routes(&mut w, ACTOR);
         match t {
             54 | 63 | 65 | 82 => {
                 // Supply successive assignments of 6, 8 and 9 flat Desert tiles.
@@ -252,10 +249,9 @@ fn gotm_226_niani_three_egyptian_routes() {
                     // launch date is a control, only the last one survives.
                     for turn in [100, 101] {
                         branch.set_turn(turn);
-                        trade::settle_routes(r, &mut branch, ACTOR);
+                        trade::settle_routes(&mut branch, ACTOR);
                     }
                     crate::lifecycle::ownership::rebel(
-                        r,
                         &mut branch,
                         akhetaten,
                         crate::diplomacy::loyalty::Rebellion::Free,
@@ -345,7 +341,6 @@ fn gotm_226_zanzibar_levy_and_ages() {
     let mut roster = 0;
     let center = |w: &mut WorldMut<'_>, owner, plot| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             w,
             owner,
@@ -397,15 +392,15 @@ fn gotm_226_zanzibar_levy_and_ages() {
                     ages::thresholds(w.state().players().get(ACTOR).unwrap()).1,
                     89
                 );
-                spawn_unit(r, &mut w, provider, i.horseman, PlotId::new(2050), None);
+                spawn_unit(&mut w, provider, i.horseman, PlotId::new(2050), None);
                 let price = levy::prepare(r, w.state(), ACTOR, provider).unwrap();
-                levy::apply(r, &mut w, ACTOR, provider, price);
+                levy::apply(&mut w, ACTOR, provider, price);
                 assert_eq!(score(w.state()), start + 1);
                 assert!(!w.state().history().contains(&(ACTOR, key)));
                 // No creation site or payment method is recorded.
                 assert_eq!(r.unit(i.horseman).collection_index, 34);
-                let horse = spawn_unit(r, &mut w, ACTOR, i.horseman, PlotId::new(3059), None);
-                crate::progression::unit_created(r, &mut w, horse);
+                let horse = spawn_unit(&mut w, ACTOR, i.horseman, PlotId::new(3059), None);
+                crate::progression::unit_created(&mut w, horse);
                 assert_eq!(score(w.state()), start + 2);
                 assert!(w.state().history().contains(&(ACTOR, key)));
             }
@@ -497,7 +492,7 @@ fn gotm_226_tawdenni_expiry_and_cancellation() {
         if turn == 129 {
             w.set_world_era(Era::Renaissance);
         }
-        trade::settle_routes(r, &mut w, ACTOR);
+        trade::settle_routes(&mut w, ACTOR);
         let income = trade::city_trade_route_yields(r, w.state(), home);
         if turn >= 93 {
             assert_eq!(

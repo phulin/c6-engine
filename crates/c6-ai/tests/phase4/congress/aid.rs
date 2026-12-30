@@ -232,10 +232,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
         .unwrap();
     let previous = sim.state().players().get(B).unwrap().gold;
     let sim = branch(&sim, C, |w| {
-        assert_eq!(
-            economy::credit_production(sim.rules(), w, city, 20000),
-            Some(item)
-        )
+        assert_eq!(economy::credit_production(w, city, 20000), Some(item))
     });
     assert_eq!(sim.state().players().get(B).unwrap().gold, previous + 20000);
     let mut sim = branch(&sim, C, |w| w.set_turn(52));
@@ -400,10 +397,7 @@ fn last_donor_defeat_ends_request_without_rewards_and_ends_access() {
     let city = sim.state().players().get(C).unwrap().capital;
     let sim = branch(&sim, D, |w| {
         w.remove_city(city);
-        assert_eq!(
-            c6_sim::lifecycle::reconcile_defeats(stock_rules().0, w),
-            vec![C]
-        );
+        assert_eq!(c6_sim::lifecycle::reconcile_defeats(w), vec![C]);
     });
     assert!(!sim.state().congress().can_send_aid(C));
     let sim = step(&sim, 33);
@@ -449,10 +443,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
     sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let sim = branch(&sim, C, |w| {
-        assert_eq!(
-            economy::credit_production(sim.rules(), w, city, 20000),
-            Some(item)
-        );
+        assert_eq!(economy::credit_production(w, city, 20000), Some(item));
         for key in [KEY, other] {
             assert_eq!(
                 w.state().congress().emergency(key).unwrap().score(C),
@@ -544,7 +535,7 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
     sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let sim = branch(&sim, C, |w| {
-        assert_eq!(economy::credit_production(sim.rules(), w, city, 1000), None);
+        assert_eq!(economy::credit_production(w, city, 1000), None);
     });
     let sim = step(&sim, 62);
     assert!(sim.state().congress().emergency(KEY).unwrap().success);

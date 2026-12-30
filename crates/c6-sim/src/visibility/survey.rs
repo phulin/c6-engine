@@ -5,16 +5,15 @@ use super::{
 };
 use crate::WorldMut;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId};
-use c6_rules::CompiledRules;
 
 fn collect(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     observer: PlayerId,
     mut plots: impl Iterator<Item = usize>,
     direct: Option<&BitSet>,
     observations: &mut Vec<(usize, Observation)>,
 ) {
+    let r = w.rules();
     let mut discoveries = Discoveries::start(w.state(), observer);
     // AddOutgoingVisibility visits each newly visible plot in map order,
     // including units on known terrain. A fog-only reveal sees only land.
@@ -104,12 +103,12 @@ fn collect(
 /// advancing to the next plot. Batch the fog writes per player, then restore
 /// plot order, keeping contacts ahead of discoveries at the same site.
 fn survey<I: Iterator<Item = usize>>(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     plots: impl Fn() -> I,
     direct: Option<&BitSet>,
 ) {
+    let r = w.rules();
     let recipients = if direct.is_none() {
         shares_with(r, w.state(), actor)
     } else {
@@ -117,31 +116,27 @@ fn survey<I: Iterator<Item = usize>>(
     };
     let mut observations = Vec::new();
     for viewer in std::iter::once(actor).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        collect(r, w, viewer, plots(), direct, &mut observations);
+        collect(w, viewer, plots(), direct, &mut observations);
     }
     if recipients.0 != 0 {
         observations.sort_by_key(|&(order, _)| order);
     }
     for (_, event) in observations {
-        event.apply(r, w);
+        event.apply(w);
     }
 }
 
 /// RevealAllPlots uses a zero visibility change. Previously explored fog
 /// retains its last report, and the survey never detects units.
-pub(crate) fn survey_world(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn survey_world(w: &mut WorldMut<'_>, actor: PlayerId) {
     let count = w.state().board().plot_count();
-    survey(r, w, actor, || 0..count, None);
+    survey(w, actor, || 0..count, None);
 }
 
 /// AddOutgoingVisibility copies the donor's combined map once. Only the
 /// donor's own sources confer vision, including on already explored tiles.
-pub(crate) fn grant_map(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    donor: PlayerId,
-    observer: PlayerId,
-) {
+pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let Some(source) = s.players().get(donor).filter(|p| p.alive) else {
         return;
@@ -160,32 +155,22 @@ pub(crate) fn grant_map(
     });
     let mut known = source.discovered.clone();
     known.union_with(&direct);
-    survey(r, w, observer, || known.iter_ones(), Some(&direct));
+    survey(w, observer, || known.iter_ones(), Some(&direct));
 }
 
 /// Multiple concurrent agreements use the same sight link. A renewal
 /// extends the existing link and must not issue another map exchange.
-pub(crate) fn grant_pair(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    was_shared: bool,
-) {
+pub(crate) fn grant_pair(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, was_shared: bool) {
+    let r = w.rules();
     if !was_shared && allied_sight(r, w.state(), a, b) {
-        grant_map(r, w, a, b);
-        grant_map(r, w, b, a);
+        grant_map(w, a, b);
+        grant_map(w, b, a);
     }
 }
 
 /// ChangeVisibilityCount with a zero change applies to direct recipients
 /// as well as the original player, without adding a live sight source.
-pub(crate) fn reveal_capital(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    center: PlotId,
-) {
+pub(crate) fn reveal_capital(w: &mut WorldMut<'_>, actor: PlayerId, center: PlotId) {
     let plots = w.state().board().geometry().neighborhood(center, 1);
     let mut ring = [0; 7];
     let mut len = 0;
@@ -193,5 +178,5 @@ pub(crate) fn reveal_capital(
         ring[len] = plot.index();
         len += 1;
     }
-    survey(r, w, actor, || ring[..len].iter().copied(), None);
+    survey(w, actor, || ring[..len].iter().copied(), None);
 }

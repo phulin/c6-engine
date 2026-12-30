@@ -43,7 +43,7 @@ fn legal(s: &GameState, city: CityId, kind: WonderKind, x: u32) -> bool {
     economy::can_produce(stock_rules().0, s, city, site(kind, x)).is_ok()
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     let actor = sim.state().active_player();
@@ -57,8 +57,8 @@ fn credit(sim: &Simulator, city: CityId, gain: i32) -> GameState {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    economy::credit_production(sim.rules(), &mut w, city, gain);
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
+    economy::credit_production(&mut w, city, gain);
+    c6_sim::visibility::refresh_all(&mut w);
     state
 }
 
@@ -221,10 +221,10 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_active_player(A);
-        economy::credit_production(sim.rules(), &mut w, city, 1);
+        economy::credit_production(&mut w, city, 1);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 1);
         let production = economy::city_yields(sim.rules(), w.state(), city).production;
-        economy::settle_city_activation(sim.rules(), &mut w, city);
+        economy::settle_city_activation(&mut w, city);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.production_salvage, 0);
         assert_eq!(c.queue[0].progress, 551 + production);

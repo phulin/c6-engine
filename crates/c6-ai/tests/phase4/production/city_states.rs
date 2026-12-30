@@ -308,7 +308,6 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
                 .unwrap()
                 .set_city_state(Some(c6_rules::CityState::Jerusalem));
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {

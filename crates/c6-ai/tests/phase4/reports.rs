@@ -85,7 +85,7 @@ fn first_power_includes_surplus_and_is_not_repeated_after_a_blackout() {
         found(w, B, 16);
         contact(w, B, A, 2);
         w.set_improvement(plot(3), renewable);
-        economy::power::settle(r, w, A);
+        economy::power::settle(w, A);
         assert!(w.state().cities().get(city).unwrap().ever_generated_power);
         assert_eq!(w.state().cities().get(city).unwrap().power_demand, 0);
         city
@@ -95,7 +95,7 @@ fn first_power_includes_surplus_and_is_not_repeated_after_a_blackout() {
     let mut w = state.world_mut(&mut context);
     for pillaged in [true, false] {
         w.set_improvement_pillaged(plot(3), pillaged);
-        economy::power::settle(r, &mut w, A);
+        economy::power::settle(&mut w, A);
     }
     assert_eq!(
         state
@@ -143,10 +143,10 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for credit in [100, 100, 2_000_000] {
-        economy::credit_production(r, &mut w, home, credit);
+        economy::credit_production(&mut w, home, credit);
     }
     for _ in 0..2 {
-        economy::complete_item(r, &mut w, home, ProductionItem::Project(build.kind));
+        economy::complete_item(&mut w, home, ProductionItem::Project(build.kind));
     }
     let sim = Simulator::from_snapshot(state);
     assert_eq!(
@@ -171,23 +171,23 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
 
 #[test]
 fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payloads() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut sim = setup(|w| {
         contact(w, A, B, 3);
         let mut p = w.player_mut(B).unwrap();
         p.set_current_tech(Some(ids.mining));
-        progression::credit_science(r, w, B, 100_000);
+        progression::credit_science(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
         p.set_current_civic(Some(ids.c_code_of_laws));
-        progression::credit_culture(r, w, B, 100_000);
+        progression::credit_culture(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
         p.set_era(Era::Classical);
         p.set_current_tech(Some(ids.animal_husbandry));
-        progression::credit_science(r, w, B, 100_000);
+        progression::credit_science(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
         p.set_era(Era::Medieval);
         p.set_current_civic(Some(ids.c_state_workforce));
-        progression::credit_culture(r, w, B, 100_000);
+        progression::credit_culture(w, B, 100_000);
         let previous = Report {
             kind: Gossip::Technology(ids.archery),
             turn: 0,
@@ -340,7 +340,7 @@ fn religion_founding_is_public_but_the_empire_majority_requires_secret_access() 
 
 #[test]
 fn first_construction_updates_local_counts_without_competing_for_the_research_report() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, _) = scenario(&[MAJOR; 3], |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 12);
@@ -350,10 +350,10 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, B, C, 1);
         w.player_mut(C).unwrap().set_era(Era::Industrial);
         for (city, kind) in [(a, ids.archer), (b, ids.archer), (c, ids.galley)] {
-            economy::complete_item(r, w, city, ProductionItem::Unit(kind));
+            economy::complete_item(w, city, ProductionItem::Unit(kind));
         }
         w.player_mut(A).unwrap().set_current_tech(Some(ids.mining));
-        progression::credit_science(r, w, A, 100_000);
+        progression::credit_science(w, A, 100_000);
     });
     let s = sim.state();
     for (owner, kind) in [(A, ids.archer), (B, ids.archer), (C, ids.galley)] {
@@ -415,7 +415,7 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
 #[test]
 fn moon_landing_archives_culture_completion_before_public_launch_news() {
     use c6_sim::state::intelligence::Occurrence;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[MAJOR; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 16);
@@ -427,7 +427,7 @@ fn moon_landing_archives_culture_completion_before_public_launch_news() {
             ids.c_code_of_laws.index(),
             19 * 256 * c6_sim::state::income::TICK,
         );
-        economy::complete_item(r, w, city, ProductionItem::Project(ids.moon_landing));
+        economy::complete_item(w, city, ProductionItem::Project(ids.moon_landing));
         let intel = w.state().intelligence();
         let launch = Gossip::SpaceProject(ids.moon_landing);
         assert!(

@@ -57,7 +57,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
                 u.hp = 90;
                 u.movement = MovementPoints::from_whole(2);
             });
-            c6_sim::visibility::refresh_all(peace.rules(), w);
+            c6_sim::visibility::refresh_all(w);
         });
         open(&mut npc, &sim);
         let slot = npc.state.seat_mut(actor).controllers.refits[0];
@@ -88,7 +88,7 @@ fn blocked_return_keeps_its_controller_across_gains_until_the_levy_changes_ids()
             w.set_active_player(QIN);
             w.add_envoys(QIN, actor, 5);
             w.player_mut(QIN).unwrap().set_gold(500_000);
-            c6_sim::visibility::refresh_all(sim.rules(), w);
+            c6_sim::visibility::refresh_all(w);
         });
         sim.execute(
             QIN,
@@ -140,7 +140,7 @@ fn refit_detaches_the_second_linked_recruit_before_upgrading_in_slot_order() {
                 pair.push(w.spawn_unit(u));
             }
             w.link_escort(pair[0], pair[1]);
-            c6_sim::visibility::refresh_all(peace.rules(), w);
+            c6_sim::visibility::refresh_all(w);
         });
         open(&mut npc, &sim);
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -225,7 +225,7 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             u.kind = peace.stock_ids().slinger;
             u.movement = MovementPoints::from_whole(2);
             old = w.spawn_unit(u);
-            c6_sim::visibility::refresh_all(peace.rules(), w);
+            c6_sim::visibility::refresh_all(w);
         });
         let mut log = Vec::new();
         loop {

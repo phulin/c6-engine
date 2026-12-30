@@ -137,8 +137,8 @@ pub fn city_pressure_q8(
     (amount > 0).then_some((faith, amount))
 }
 
-pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-    let _ = spread(rules, w, actor, None);
+pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let _ = spread(w, actor, None);
 }
 
 struct Catchment {
@@ -149,11 +149,8 @@ struct Catchment {
 /// Close the owner's catchment over both local and trade links *before*
 /// inspecting a majority. A new convert can spread to a later city on
 /// this very pass. Only the traversal order comes from city slots.
-pub(crate) fn project_pressure(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-) -> Option<()> {
+pub(crate) fn project_pressure(w: &mut WorldMut<'_>, actor: PlayerId) -> Option<()> {
+    let rules = w.rules();
     let s = w.state();
     let p = s.players().get(actor)?;
     let Some(faith) = p.religion else {
@@ -213,7 +210,6 @@ pub(crate) fn project_pressure(
         }
     }
     spread(
-        rules,
         w,
         actor,
         Some(&Catchment {
@@ -223,12 +219,8 @@ pub(crate) fn project_pressure(
     )
 }
 
-fn spread(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    projection: Option<&Catchment>,
-) -> Option<()> {
+fn spread(w: &mut WorldMut<'_>, actor: PlayerId, projection: Option<&Catchment>) -> Option<()> {
+    let rules = w.rules();
     let s = w.state();
     let faith = s.players().get(actor)?.religion?;
     let religion = s.religions().get(faith)?;
@@ -293,7 +285,7 @@ fn spread(
                     .players()
                     .get(target.owner)
                     .is_some_and(|p| p.kind == PlayerKind::CityState);
-                benefits::change(rules, w, to, |c| {
+                benefits::change(w, to, |c| {
                     c.add_pressure_q8(faith, amount);
                     // Passive pressure invalidates the recipient even when
                     // rounding leaves every follower count unchanged.

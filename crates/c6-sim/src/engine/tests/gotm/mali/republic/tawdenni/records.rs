@@ -73,11 +73,11 @@ fn dispatch(w: &mut WorldMut<'_>, path: &[u32]) -> Yields {
         }
     });
     w.remember_itinerary(origin, destination, path.clone());
-    let trader = spawn_unit(r, w, ACTOR, i.trader, start, None);
+    let trader = spawn_unit(w, ACTOR, i.trader, start, None);
     let route = trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap();
     assert_eq!(route.path, path);
     let before = trade::city_trade_route_yields(r, w.state(), origin);
-    trade::apply_establish_route(r, i, w, route);
+    trade::apply_establish_route(i, w, route);
     trade::city_trade_route_yields(r, w.state(), origin) - before
 }
 
@@ -111,7 +111,6 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
     let owner = PlayerId::new(3);
     w.set_met(ACTOR, owner);
     crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         owner,
@@ -120,9 +119,9 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
         String::new(),
     );
     let plot = PlotId::new(3649);
-    let settler = spawn_unit(r, &mut w, owner, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, owner, i.settler, plot, None);
     let akhetaten =
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, plot, String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, plot, String::new());
     let home = w.state().players().get(ACTOR).unwrap().capital;
     assert_eq!(
         trade::route_yields(r, w.state(), home, akhetaten).science,
@@ -144,7 +143,7 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
         .trader_unit;
     for turn in [100, 101] {
         w.set_turn(turn);
-        trade::settle_routes(r, &mut w, ACTOR);
+        trade::settle_routes(&mut w, ACTOR);
     }
     assert_eq!(
         w.state().units().get(trader).unwrap().plot,
@@ -152,7 +151,6 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
     );
     let before = trade::city_trade_route_yields(r, w.state(), home);
     let free = crate::lifecycle::ownership::rebel(
-        r,
         &mut w,
         akhetaten,
         crate::diplomacy::loyalty::Rebellion::Free,
@@ -226,12 +224,7 @@ fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(54);
-    economy::complete_item(
-        r,
-        &mut w,
-        city,
-        ProductionItem::District { kind: hub(), plot },
-    );
+    economy::complete_item(&mut w, city, ProductionItem::District { kind: hub(), plot });
     let item = project("commercial_hub_investment");
     // The leader alone does not populate the district build map in a partial import.
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -242,7 +235,7 @@ fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
     order(&mut w, city, item);
     let id = w.state().board().district(plot).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
-    assert!(economy::credit_production(r, &mut w, city, 1000).is_none());
+    assert!(economy::credit_production(&mut w, city, 1000).is_none());
     let c = w.state().cities().get(city).unwrap();
     assert!(c.queue.is_empty());
     assert_eq!(c.project_yields_q8, [0; 4]);
@@ -263,9 +256,9 @@ fn gotm_226_tadmekka_prayers() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let city = w.state().city_at_plot(PlotId::new(3476)).unwrap().0;
-    crate::climate::coast::claim(r, &mut w, city, PlotId::new(3308));
+    crate::climate::coast::claim(&mut w, city, PlotId::new(3308));
     district(&pair, &mut w, city, 3308, i.holy_site, "DISTRICT_HOLY_SITE");
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     // The five recorded Prophet awards fill the Standard map limit at T47.
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
     let history = series(&pair, 3);
@@ -284,7 +277,7 @@ fn gotm_226_tadmekka_prayers() {
         if turn == 92 {
             order(&mut w, city, prayers);
         }
-        gp::settle_great_people(r, i, &mut w, ACTOR);
+        gp::settle_great_people(i, &mut w, ACTOR);
         let unused = |s: &GameState| gp::unused_faith_q8(r, s, s.players().get(ACTOR).unwrap());
         let before = unused(w.state());
         let mut opening =
@@ -295,7 +288,7 @@ fn gotm_226_tadmekka_prayers() {
             history["Production"][turn.to_string()],
             opening.production_q8 / 256
         );
-        let step = economy::settle_opening(r, &mut w, city, opening).unwrap();
+        let step = economy::settle_opening(&mut w, city, opening).unwrap();
         assert_eq!(step.completed, (turn == 107).then_some(prayers), "T{turn}");
         let award = unused(w.state()) - before;
         assert_eq!(award, if turn == 107 { 28 * 256 } else { 0 });
@@ -323,12 +316,11 @@ mod history;
 // the health and garrison before each hit are reconstructed here.
 fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: PlayerId) {
     use crate::{combat, diplomacy::loyalty::Rebellion, lifecycle::ownership};
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let norway = PlayerId::new(4);
     let other = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         norway,
@@ -337,13 +329,10 @@ fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: Pla
         String::new(),
     );
     w.set_turn(123);
-    assert_eq!(
-        ownership::rebel(r, &mut w, other, Rebellion::Free),
-        Some(free)
-    );
+    assert_eq!(ownership::rebel(&mut w, other, Rebellion::Free), Some(free));
     w.set_turn(125);
     let plot = PlotId::new(3649);
-    let attacker = spawn_unit(r, &mut w, ACTOR, i.warrior, PlotId::new(3566), None);
+    let attacker = spawn_unit(&mut w, ACTOR, i.warrior, PlotId::new(3566), None);
     w.edit_city(city, |c| {
         c.hp = 1;
         c.outer_hp = 0;
@@ -357,7 +346,7 @@ fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: Pla
         target: combat::CombatTarget::City(city),
         target_plot: plot,
     };
-    let result = combat::apply_unit_attack(r, &mut w, plan);
+    let result = combat::apply_unit_attack(&mut w, plan);
     assert_eq!(result.city_captured, Some(city));
     assert_eq!(
         series(pair, 10)["Population"]["126"],

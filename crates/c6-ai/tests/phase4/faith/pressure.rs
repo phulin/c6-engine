@@ -68,7 +68,6 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
             let foreign = found(w, B, 18);
             for (city, x) in [(other, 8), (unfinished, 13), (foreign, 19)] {
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     ProductionItem::District {

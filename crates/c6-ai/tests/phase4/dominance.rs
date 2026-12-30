@@ -3,8 +3,7 @@ use c6_sim::progression::{self, culture::*};
 
 fn settle(s: &mut GameState, who: PlayerId) {
     settle_tourism(
-        stock_rules().0,
-        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut s.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
         who,
     );
 }
@@ -142,10 +141,10 @@ fn only_applied_civic_progress_counts_for_domestic_tourists() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    progression::credit_culture(rules, &mut w, A, 100_000);
+    progression::credit_culture(&mut w, A, 100_000);
     assert_eq!(domestic_tourists(w.state(), A), 0);
     let civic = ids.c_military_tradition;
-    assert!(progression::boost_civic(rules, &mut w, A, civic));
+    assert!(progression::boost_civic(&mut w, A, civic));
     let p = w.state().players().get(A).unwrap();
     assert!(p.lifetime_culture > 0);
     assert_eq!(
@@ -153,10 +152,7 @@ fn only_applied_civic_progress_counts_for_domestic_tourists() {
         i64::from(p.civic_progress[civic.index()])
     );
     w.player_mut(A).unwrap().set_current_civic(Some(civic));
-    assert_eq!(
-        progression::credit_culture(rules, &mut w, A, 0),
-        Some(civic)
-    );
+    assert_eq!(progression::credit_culture(&mut w, A, 0), Some(civic));
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.civic_progress[civic.index()], 0);
     assert_eq!(p.lifetime_culture, i64::from(rules.civic(civic).cost * 100));

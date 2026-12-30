@@ -3,16 +3,16 @@
 use crate::WorldMut;
 use crate::progression::{self, great_people};
 use crate::state::congress::{Competition, Standing, standings};
-use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
+use c6_rules::{CompetitionKind as Kind, Era, GreatPersonClass as Class};
 
 /// AddFavor checks the modifier owner. All rewards owned by an
 /// emergency use the member bonus, even when the recipient is its target.
-pub(super) fn favor(r: &CompiledRules, w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
+pub(super) fn favor(w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
     if base == 0 {
         return;
     }
     let bonus = crate::modifiers::sum_i32(
-        r,
+        w.rules(),
         w.state(),
         c6_rules::TargetKind::Player,
         c6_rules::Channel::EmergencyFavorPercent,
@@ -22,11 +22,7 @@ pub(super) fn favor(r: &CompiledRules, w: &mut WorldMut<'_>, actor: c6_core::Pla
     p.change_diplomatic_favor(base * (100 + bonus) / 100);
 }
 
-pub(super) fn aid(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    entrants: &[crate::state::congress::Entrant],
-) {
+pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[crate::state::congress::Entrant]) {
     for place in standings(entrants) {
         if place.first {
             w.player_mut(place.actor)
@@ -40,11 +36,11 @@ pub(super) fn aid(
         } else {
             0
         };
-        favor(r, w, place.actor, base);
+        favor(w, place.actor, base);
     }
 }
 
-pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition) {
+pub(super) fn grant(w: &mut WorldMut<'_>, event: &Competition) {
     use Kind::*;
     let places = standings(&event.entrants);
     for &Standing {
@@ -70,7 +66,7 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
             WorldGames | WorldsFair | SpaceStation if top => 50,
             _ => 0,
         };
-        favor(r, w, actor, base);
+        favor(w, actor, base);
         let mut p = w.player_mut(actor).unwrap();
         let b = p.competition_rewards_mut();
         match event.kind {
@@ -115,7 +111,7 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
                         2 => p.top,
                         _ => p.bottom,
                     } {
-                        great_people::free_person(r, w, p.actor, class);
+                        great_people::free_person(w, p.actor, class);
                     }
                 }
             }
@@ -134,17 +130,9 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
                             } else {
                                 Era::Information
                             };
-                            progression::boosts::eurekas(
-                                r,
-                                w,
-                                p.actor,
-                                Era::Industrial,
-                                max,
-                                Some(1),
-                            );
+                            progression::boosts::eurekas(w, p.actor, Era::Industrial, max, Some(1));
                         } else if tier != 1 {
                             progression::boosts::inspirations(
-                                r,
                                 w,
                                 p.actor,
                                 Era::Industrial,

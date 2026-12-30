@@ -21,21 +21,23 @@ fn role(r: &CompiledRules, card: PolicyKind) -> Option<DistrictRole> {
     })
 }
 
-pub(crate) fn attach(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, card: PolicyKind) {
+pub(crate) fn attach(w: &mut WorldMut<'_>, owner: PlayerId, card: PolicyKind) {
+    let r = w.rules();
     let Some(role) = role(r, card) else {
         return;
     };
     let cities = w.state().players().get(owner).unwrap().cities.clone();
     for city in cities {
-        sample(r, w, city, card, role, None);
+        sample(w, city, card, role, None);
     }
 }
 
-pub(crate) fn refresh(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    update(r, w, city, None);
+pub(crate) fn refresh(w: &mut WorldMut<'_>, city: CityId) {
+    update(w, city, None);
 }
 
-pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     let s = w.state();
     let last = s
         .cities()
@@ -50,7 +52,7 @@ pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         .and_then(|&id| s.districts().get(id))
         .filter(|d| d.pillaged)
         .map(|d| d.plot);
-    update(r, w, city, last);
+    update(w, city, last);
 
     // PlayerCities has applied flat changes and district construction
     // has evaluated adjacency. CopyBuildings overwrites both arrays, but
@@ -103,7 +105,8 @@ pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-fn update(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, restoring: Option<PlotId>) {
+fn update(w: &mut WorldMut<'_>, city: CityId, restoring: Option<PlotId>) {
+    let r = w.rules();
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -121,19 +124,19 @@ fn update(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, restoring: Opti
         if let Some(role) = role(r, card)
             && p.has_policy_effects(card)
         {
-            sample(r, w, city, card, role, restoring);
+            sample(w, city, card, role, restoring);
         }
     }
 }
 
 fn sample(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     card: PolicyKind,
     role: DistrictRole,
     restoring: Option<PlotId>,
 ) {
+    let r = w.rules();
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;

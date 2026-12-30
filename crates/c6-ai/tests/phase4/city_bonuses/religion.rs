@@ -47,7 +47,7 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
     let mut w = s.world_mut(&mut context);
     w.set_natural_wonder(plot(11), NaturalWonderKind::new(1));
     spawn(&mut w, A, i.scout, 10);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let city = w.state().cities().get(home).unwrap();
     assert_eq!(city.works.len(), 2);
     assert_ne!(city.works[0].relic, city.works[1].relic);
@@ -58,13 +58,13 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
 
 #[test]
 fn kandy_cannot_bank_an_unplaced_relic_before_founding_a_capital() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, home) = scenario(&[Major, Major, Minor], |w| {
         effect(w, C, CityState::Kandy);
         found(w, B, 18);
         w.set_natural_wonder(plot(8), NaturalWonderKind::new(0));
         spawn(w, A, i.scout, 7);
-        c6_sim::visibility::refresh_all(r, w);
+        c6_sim::visibility::refresh_all(w);
         found(w, A, 2)
     });
     assert!(sim.state().cities().get(home).unwrap().works.is_empty());
@@ -101,7 +101,7 @@ fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_scienc
 
 #[test]
 fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let holy = found(w, B, 13);
@@ -111,7 +111,7 @@ fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
         w.edit_unit(u, |u| u.religion = Some(rel));
         w.edit_city(home, |c| c.population = 3);
         for _ in 0..2 {
-            religion::apply_spread(r, w, u, home, rel);
+            religion::apply_spread(w, u, home, rel);
             assert_eq!(w.state().players().get(A).unwrap().science_overflow, 6000);
             assert_eq!(w.state().players().get(B).unwrap().science_overflow, 0);
         }
@@ -120,7 +120,7 @@ fn fez_credits_the_spreading_unit_owner_once_per_initiation_by_population() {
 
 #[test]
 fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez_science() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for (has_site, active, rate) in [(true, true, 4), (true, false, 2), (false, true, 1)] {
         scenario(&[Major, Major, Minor, Minor], |w| {
             let home = found(w, A, 2);
@@ -135,7 +135,7 @@ fn jerusalem_upgrades_only_the_eligible_source_and_passive_pressure_gives_no_fez
                 effect(w, C, CityState::Jerusalem);
             }
             effect(w, PlayerId::new(3), CityState::Fez);
-            religion::settle_pressure(r, w, B);
+            religion::settle_pressure(w, B);
             assert_eq!(
                 w.state().cities().get(target).unwrap().pressure_q8(rel),
                 rate * 256
@@ -152,11 +152,11 @@ fn ayutthaya_uses_nominal_cost_once_and_skips_repairs() {
         let home = found(w, A, 2);
         found(w, B, 16);
         effect(w, C, CityState::Ayutthaya);
-        economy::complete_item(r, w, home, ProductionItem::Building(i.monument));
+        economy::complete_item(w, home, ProductionItem::Building(i.monument));
         let grant = r.building(i.monument).cost * 10;
         assert_eq!(w.state().players().get(A).unwrap().culture_overflow, grant);
         w.pillage_building(home, i.monument);
-        economy::complete_item(r, w, home, ProductionItem::RepairBuilding(i.monument));
+        economy::complete_item(w, home, ProductionItem::RepairBuilding(i.monument));
         assert!(
             w.state()
                 .cities()
@@ -215,11 +215,11 @@ fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
             let rel = faith(w, B, holy);
             effect(w, C, CityState::Fez);
             effect(w, PlayerId::new(3), CityState::Ayutthaya);
-            economy::complete_item(r, w, home, ProductionItem::Building(i.monument));
+            economy::complete_item(w, home, ProductionItem::Building(i.monument));
             let u = spawn(w, A, i.missionary, 3);
             w.edit_unit(u, |u| u.religion = Some(rel));
             w.edit_city(home, |c| c.population = 3);
-            religion::apply_spread(r, w, u, home, rel);
+            religion::apply_spread(w, u, home, rel);
             let p = w.state().players().get(A).unwrap();
             assert_eq!(
                 (p.culture_overflow, p.science_overflow),

@@ -71,7 +71,6 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         .unwrap()
         .kind;
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -79,7 +78,7 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
             plot,
         },
     );
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(academy));
+    economy::complete_item(&mut w, city, ProductionItem::Building(academy));
     w.edit_city(city, |c| c.population = 20);
     w.pillage_building(city, academy);
     w.edit_age(CHINA, |a| {
@@ -90,7 +89,7 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
     for state in [&mut s, &mut copy] {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        transfer(r, &mut w, city, CHINA, 100);
+        transfer(&mut w, city, CHINA, 100);
         assert!(
             w.state()
                 .history()
@@ -109,8 +108,8 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        transfer(r, &mut w, city, ROME, 100);
-        transfer(r, &mut w, city, CHINA, 100);
+        transfer(&mut w, city, ROME, 100);
+        transfer(&mut w, city, CHINA, 100);
         assert_eq!(points(&context, ROME), [(2, None), (1, None)]);
         assert_eq!(points(&context, CHINA), [(1, Some(HeartbeatOfSteam))]);
     }
@@ -119,7 +118,7 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
 
 #[test]
 fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_heroic() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for d in [FreeInquiry, PenBrushAndVoice] {
         let mut s = duel();
         let mut context = crate::SimRuntime::setup();
@@ -138,7 +137,7 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
         let first = capital(w.state(), ROME);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        transfer(r, &mut w, first, CHINA, 100);
+        transfer(&mut w, first, CHINA, 100);
         assert!(
             w.state()
                 .cities()
@@ -206,7 +205,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     }
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    transfer(r, &mut w, first, CHINA, 100);
+    transfer(&mut w, first, CHINA, 100);
     assert_eq!(capital(w.state(), ROME), second);
     assert_eq!(
         lifecycle::placement_population(r, w.state(), ROME, replacement).0,

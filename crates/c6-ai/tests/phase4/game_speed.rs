@@ -188,7 +188,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
 #[test]
 fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
     use c6_sim::progression;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     for (speed, food, culture, tech, boost, civic) in [
         (GameSpeed::Online, 16, 10, 72, 27, 10),
         (GameSpeed::Quick, 22, 13, 96, 37, 13),
@@ -207,24 +207,18 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
                 economy::border_culture_cost_at_speed(1, speed),
                 culture * 100
             );
-            assert!(progression::boost_tech(r, w, A, i.iron_working));
+            assert!(progression::boost_tech(w, A, i.iron_working));
             let mut p = w.player_mut(A).unwrap();
             assert_eq!(p.tech_progress[i.iron_working.index()], boost * 100);
             p.set_current_tech(Some(i.iron_working));
             p.set_current_civic(Some(i.c_code_of_laws));
             assert_eq!(
-                progression::credit_science(r, w, A, (tech - boost) * 100 - 1),
+                progression::credit_science(w, A, (tech - boost) * 100 - 1),
                 None
             );
-            assert_eq!(
-                progression::credit_science(r, w, A, 1),
-                Some(i.iron_working)
-            );
-            assert_eq!(progression::credit_culture(r, w, A, civic * 100 - 1), None);
-            assert_eq!(
-                progression::credit_culture(r, w, A, 1),
-                Some(i.c_code_of_laws)
-            );
+            assert_eq!(progression::credit_science(w, A, 1), Some(i.iron_working));
+            assert_eq!(progression::credit_culture(w, A, civic * 100 - 1), None);
+            assert_eq!(progression::credit_culture(w, A, 1), Some(i.c_code_of_laws));
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.technology_cost(i.iron_working), Some(tech * 100));
@@ -363,7 +357,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
                 let city = found(w, B, 10);
                 w.edit_city(city, |c| c.orbital_speed = 1);
                 found(w, C, 20);
-                c6_sim::progression::great_people::initialize(stock_rules().0, w);
+                c6_sim::progression::great_people::initialize(w);
                 w.retire_person(C, Legacy::FreePersonPoints);
                 let mut p = w.player_mut(B).unwrap();
                 p.space_mut().space_stage = 4;

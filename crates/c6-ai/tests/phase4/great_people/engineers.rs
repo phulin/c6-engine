@@ -11,7 +11,6 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
             w.player_mut(A).unwrap().insert_tech(ids.writing);
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -253,7 +252,10 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     assert_eq!(c.required_power(r), 0);
     check(sim.state(), 600);
     let mut s = sim.snapshot();
-    economy::power::settle(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A);
+    economy::power::settle(
+        &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+        A,
+    );
     assert_eq!(s.cities().get(city).unwrap().required_power(r), 2);
     check(&s, 300);
 }
@@ -267,7 +269,6 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
     ] {
         let (mut sim, _, unit) = setup(key, None, |w, city| {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -317,7 +318,6 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
         found(w, B, 18);
         for (city, x, plant) in [(target, 3, ids.oil_plant), (source, 7, ids.nuclear_plant)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -354,7 +354,7 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
 
 #[test]
 fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city, unit) = setup("mimar_sinan", Some(Center), |w, _| {
         let victim = w.state().players().get(B).unwrap().capital;
         w.claim_plot_for_city(victim, plot(4));
@@ -363,7 +363,6 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
         let other = PlotId::new(4 * 24 + 3);
         w.claim_plot_for_city(victim, other);
         economy::complete_item(
-            r,
             w,
             victim,
             ProductionItem::District {
@@ -377,7 +376,6 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -415,7 +413,10 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     });
     let dispatch = |sim: &Simulator| {
         let mut state = sim.snapshot();
-        economy::power::settle(r, &mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
+        economy::power::settle(
+            &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+            A,
+        );
         let cities = &state.players().get(A).unwrap().cities;
         [1, 2].map(|i| state.cities().get(cities[i]).unwrap().power_supplied)
     };

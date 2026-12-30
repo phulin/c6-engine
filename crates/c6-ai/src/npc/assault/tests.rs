@@ -54,15 +54,7 @@ fn setup(sim: &Simulator, actor: PlayerId) -> (Simulator, CityId) {
         unit.kind = ids.settler;
         unit.plot = site;
         let settler = w.spawn_unit(unit);
-        id = lifecycle::apply_found_city(
-            sim.rules(),
-            ids,
-            w,
-            ROME,
-            settler,
-            site,
-            "Frontier".into(),
-        );
+        id = lifecycle::apply_found_city(ids, w, ROME, settler, site, "Frontier".into());
         unit.owner = actor;
         unit.kind = ids.warrior;
         for plot in available.take(6) {

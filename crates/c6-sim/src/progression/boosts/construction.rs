@@ -5,7 +5,8 @@ use c6_rules::{
     boosts::{DistrictTrigger as D, ImprovementTrigger as I},
 };
 
-pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
+pub(crate) fn building(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
+    let r = w.rules();
     let Some(b) = &r.boosts else { return };
     let owner = w.state().cities().get(city).unwrap().owner;
     let leader = r.leader(w.state().players().get(owner).unwrap().leader);
@@ -20,7 +21,7 @@ pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, ki
             .nth(usize::from(need) - 1)
             .is_some()
         {
-            fire(r, w, owner, reward);
+            fire(w, owner, reward);
         }
     }
     let (university, tech) = b.astronomy;
@@ -48,19 +49,14 @@ pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, ki
                     .any(|p| map.terrain(p) == Terrain::Mountain)
         })
     {
-        boost_tech(r, w, owner, tech);
+        boost_tech(w, owner, tech);
     }
 }
 
-pub(crate) fn district(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: DistrictKind,
-    plot: PlotId,
-) {
+pub(crate) fn district(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind, plot: PlotId) {
+    let r = w.rules();
     let counts = DistrictCounts::owned(r, w.state(), owner, None);
-    counts.check(r, w, owner, kind, plot);
+    counts.check(w, owner, kind, plot);
 }
 
 struct DistrictCounts {
@@ -93,18 +89,11 @@ impl DistrictCounts {
         }
     }
 
-    fn check(
-        &self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        owner: PlayerId,
-        kind: DistrictKind,
-        plot: PlotId,
-    ) {
+    fn check(&self, w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind, plot: PlotId) {
+        let r = w.rules();
         // OnDistrictConstructed fires for surviving sites rebuilt on
         // transfer as well as original construction, before boost checks.
         crate::diplomacy::quests::complete(
-            r,
             w,
             owner,
             crate::state::quests::Quest::ZoneDistrict(kind),
@@ -128,7 +117,7 @@ impl DistrictCounts {
                 }
             };
             if earned {
-                fire(r, w, owner, reward);
+                fire(w, owner, reward);
             }
         }
     }
@@ -136,7 +125,8 @@ impl DistrictCounts {
 
 /// XP2 recreates districts one at a time, then copies all surviving
 /// buildings before dispatching their signals in definition order.
-pub(crate) fn restored(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn restored(w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     use crate::state::works::Venue;
     let s = w.state();
     let c = s.cities().get(city).unwrap();
@@ -163,7 +153,7 @@ pub(crate) fn restored(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         };
         if r.district(d.kind).role != DistrictRole::Center {
             counts.add(r, d.kind);
-            counts.check(r, w, owner, d.kind, d.plot);
+            counts.check(w, owner, d.kind, d.plot);
         }
     }
     // CheckNumWonders listens to every building, including the first
@@ -173,15 +163,15 @@ pub(crate) fn restored(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         .any(|(_, v)| matches!(v, Venue::Wonder(_)));
     for (_, venue) in structures {
         if has_wonder && let Some(b) = &r.boosts {
-            boost_civic(r, w, owner, b.wonder);
+            boost_civic(w, owner, b.wonder);
             has_wonder = false;
         }
         match venue {
             Venue::Building(kind) => {
-                super::super::ages::quests::building(r, w, owner, r.building(kind));
-                building(r, w, city, kind);
+                super::super::ages::quests::building(w, owner, r.building(kind));
+                building(w, city, kind);
             }
-            Venue::Wonder(kind) => wonder_triggers(r, w, owner, r.wonder(kind).era),
+            Venue::Wonder(kind) => wonder_triggers(w, owner, r.wonder(kind).era),
         }
     }
 }
@@ -195,12 +185,13 @@ fn foreign(s: &GameState, owner: PlayerId, plot: PlotId, district: bool) -> bool
     (!district || capital != 0) && capital != s.board().continent(plot)
 }
 
-pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
+pub(crate) fn wonder(w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
     use crate::modifiers::{EvalContext, sum_i32};
     use c6_rules::{Channel, TargetKind};
+    let rules = w.rules();
     let count = |s: &GameState, channel| {
         sum_i32(
-            r,
+            rules,
             s,
             TargetKind::Player,
             channel,
@@ -211,31 +202,32 @@ pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, e
     // Player::EventManager dispatches original construction to Techs before Culture.
     let tech = count(w.state(), Channel::WonderEraTechBoosts);
     if tech > 0 {
-        eurekas(r, w, owner, era, era, Some(tech));
+        eurekas(w, owner, era, era, Some(tech));
     }
     let civic = count(w.state(), Channel::WonderEraCivicBoosts);
     if civic > 0 {
-        inspirations(r, w, owner, era, era, Some(civic));
+        inspirations(w, owner, era, era, Some(civic));
     }
-    wonder_triggers(r, w, owner, era);
+    wonder_triggers(w, owner, era);
 }
 
 /// Copied wonders still dispatch the construction signal. Only original
 /// construction runs the two random grants above.
-pub(crate) fn wonder_triggers(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
-    let Some(b) = &r.boosts else { return };
-    boost_civic(r, w, owner, b.wonder);
+pub(crate) fn wonder_triggers(w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
+    let Some(b) = &w.rules().boosts else { return };
+    boost_civic(w, owner, b.wonder);
     if era >= Era::Industrial {
-        boost_tech(r, w, owner, b.industrial_wonder);
+        boost_tech(w, owner, b.industrial_wonder);
     }
     if era >= Era::Classical {
-        boost_tech(r, w, owner, b.classical_wonder);
+        boost_tech(w, owner, b.classical_wonder);
     }
 }
 
 /// Construction alone fires the improved-tile count, specific-resource
 /// and combined Steel checks. Repair and purchase recheck type counts.
-pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, built: bool) {
+pub(crate) fn improvement(w: &mut WorldMut<'_>, plot: PlotId, built: bool) {
+    let r = w.rules();
     let Some(b) = &r.boosts else { return };
     let Some(kind) = w.state().board().improvement(plot) else {
         return;
@@ -251,7 +243,7 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
                 .iter()
                 .find(|(trigger, _)| *trigger == D::ForeignAirbase)
         {
-            fire(r, w, builder, reward);
+            fire(w, builder, reward);
         }
     }
     let s = w.state();
@@ -282,10 +274,10 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
             I::Resource(id, required) => built && resource == Some(id) && required == kind,
         };
         if earned {
-            fire(r, w, owner, reward);
+            fire(w, owner, reward);
         }
     }
     if built {
-        steel(r, w, owner);
+        steel(w, owner);
     }
 }

@@ -89,7 +89,7 @@ fn campus_forecast(
         order(&mut w, id, item);
         for t in 1..=turns {
             assert_eq!(
-                economy::credit_production(r, &mut w, id, credit),
+                economy::credit_production(&mut w, id, credit),
                 (t == turns).then_some(item),
                 "factor {factor}, credit {t}"
             );
@@ -122,7 +122,6 @@ fn district_forecast_uses_the_optional_factor_once() {
     ));
     w.player_mut(owner).unwrap().insert_tech(i.writing);
     let id = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         owner,
@@ -140,7 +139,7 @@ fn district_forecast_uses_the_optional_factor_once() {
         plot: site,
     };
     order(&mut w, id, item);
-    assert_eq!(economy::credit_production(r, &mut w, id, 1500), None);
+    assert_eq!(economy::credit_production(&mut w, id, 1500), None);
     w.player_mut(owner).unwrap().insert_tech(i.mining);
     let check = |s: &GameState| {
         let city = s.cities().get(id).unwrap();
@@ -159,7 +158,6 @@ fn district_forecast_uses_the_optional_factor_once() {
     };
     check(w.state());
     economy::queue::place_order(
-        r,
         &mut w,
         id,
         crate::state::ProductionOrder {
@@ -192,7 +190,7 @@ fn gotm_227_opening() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
-    crate::traits::initialize(r, &mut w, A, leader);
+    crate::traits::initialize(&mut w, A, leader);
     let faith = minor(&mut w, CityState::Jerusalem);
     for site in [3344, 3590, 2670] {
         let plot = PlotId::new(site);
@@ -222,7 +220,6 @@ fn gotm_227_opening() {
     }
     w.set_turn(num(&c["founded"]));
     let id = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -354,8 +351,8 @@ fn gotm_227_opening() {
             if turn > 32 {
                 w.advance_governors(A);
             }
-            economy::allocate_luxuries(r, &mut w, A);
-            let item = economy::settle_city_activation(r, &mut w, id);
+            economy::allocate_luxuries(&mut w, A);
+            let item = economy::settle_city_activation(&mut w, id);
             if turn == 19 {
                 let notices = w.state().cities().get(id).unwrap().growth_notices;
                 assert_eq!(
@@ -391,7 +388,7 @@ fn gotm_227_opening() {
                 if turn == num(&record["founded"]) + 1 {
                     order(&mut w, other, monument);
                 }
-                let item = economy::settle_city_activation(r, &mut w, other);
+                let item = economy::settle_city_activation(&mut w, other);
                 assert_eq!(
                     item,
                     (turn == 46 && record["plot"] == 3338).then_some(monument)
@@ -402,7 +399,6 @@ fn gotm_227_opening() {
             if turn == num(&next["founded"]) {
                 others.push((
                     crate::lifecycle::apply_found_city(
-                        r,
                         i,
                         &mut w,
                         A,
@@ -440,8 +436,8 @@ fn gotm_227_opening() {
                     };
                     let site = PlotId::new(site);
                     assert_eq!(w.state().board().city_owner(site), Some(owner));
-                    let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
-                    economy::apply_build_improvement(r, i, &mut w, builder, site, improvement);
+                    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
+                    economy::apply_build_improvement(i, &mut w, builder, site, improvement);
                     if turn == 41 {
                         for plot in [3421, 3506] {
                             assert_eq!(
@@ -460,7 +456,7 @@ fn gotm_227_opening() {
                 }
                 18 => {
                     assert_eq!(pair["turns"][17]["stats"]["GoodyHutsPopped"], 1);
-                    crate::progression::religion::benefits::change(r, &mut w, id, |c| {
+                    crate::progression::religion::benefits::change(&mut w, id, |c| {
                         c.population += 1
                     });
                 }
@@ -547,7 +543,6 @@ fn gotm_227_impassable_border_yields() {
         .find(|c| c["plot"] == 4335)
         .unwrap();
     let id = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -599,7 +594,6 @@ fn gotm_227_final_tourism() {
     let mut cities = Vec::new();
     for c in pair["cities"].as_array().unwrap() {
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,

@@ -110,10 +110,10 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
     let (r, i) = stock_rules();
     assert_eq!(w.state().turn(), t);
     crate::climate::reset_consumption(w, A);
-    let extracted = economy::stockpile::collect(r, w, A);
+    let extracted = economy::stockpile::collect(w, A);
     assert_eq!(extracted[i.coal.index()], 3);
-    power::military_upkeep(r, w, A);
-    let deliveries = power::dispatch(r, w, A, Some(extracted));
+    power::military_upkeep(w, A);
+    let deliveries = power::dispatch(w, A, Some(extracted));
     let s = w.state();
     let total = s
         .climate()
@@ -136,7 +136,7 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
         let fuel = &s.climate().account(A).unwrap().fuels[0];
         assert_eq!((fuel.turn.raw_q8, fuel.turn.weighted_q8), (768, 640));
     }
-    economy::stockpile::trim(r, w, A);
+    economy::stockpile::trim(w, A);
     if t >= 151 {
         assert_eq!(
             w.state().players().get(A).unwrap().strategic_amount(i.coal),
@@ -158,7 +158,6 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
     }
     w.set_turn(145);
     cities.push(crate::lifecycle::apply_found_city(
-        r,
         i,
         w,
         A,
@@ -202,9 +201,9 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
     for t in 167..=191 {
         w.set_turn(t);
         crate::climate::reset_consumption(w, A);
-        let extracted = economy::stockpile::collect(r, w, A);
+        let extracted = economy::stockpile::collect(w, A);
         assert_eq!(extracted[i.coal.index()], 15);
-        power::military_upkeep(r, w, A);
+        power::military_upkeep(w, A);
         // The market and lab histories at 2675 are not chronological.
         // Its Science first rises from 19 to 33 in the 168 report.
         let mut late = Vec::new();
@@ -224,13 +223,13 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
                     _ => continue,
                 };
                 if t > 168 {
-                    economy::create_building(r, w, city, b);
+                    economy::create_building(w, city, b);
                 } else {
                     late.push((city, b));
                 }
             }
         }
-        let deliveries = power::dispatch(r, w, A, Some(extracted));
+        let deliveries = power::dispatch(w, A, Some(extracted));
         let fuel = match t {
             167 => 2,
             168 => 5,
@@ -257,9 +256,9 @@ pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
                 .co2(r, s.game_speed(), false),
             "dispatch {t}"
         );
-        economy::stockpile::trim(r, w, A);
+        economy::stockpile::trim(w, A);
         for (city, b) in late {
-            economy::create_building(r, w, city, b);
+            economy::create_building(w, city, b);
         }
         if t == 189 {
             let m = pair["gaul_moments"]

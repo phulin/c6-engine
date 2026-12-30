@@ -26,17 +26,16 @@ pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitI
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), A, order).unwrap();
-    gp::apply(r, w, A, order);
+    gp::apply(w, A, order);
     let past = w.state().great_people().past.last().unwrap();
     assert_eq!((past.turn, past.person), (turn, person));
     past.recipient.unwrap().1
 }
 
 fn found(w: &mut WorldMut<'_>, record: &Value) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     w.set_turn(num(&record["founded"]));
     crate::lifecycle::apply_found_city(
-        r,
         i,
         w,
         A,
@@ -87,7 +86,7 @@ pub(super) fn activate(
     let rt = SimRuntime::rebuild(w.state());
     let action = gp::actions::prepare(i, r, w.state(), &rt, A, unit).unwrap();
     let start = w.state().cities().get(city).unwrap().building_eras.len();
-    action.apply(r, i, w, A, &mut Vec::new());
+    action.apply(i, w, A, &mut Vec::new());
     let c = w.state().cities().get(city).unwrap();
     let added: Vec<_> = c.building_eras[start..].iter().map(|&(k, _)| k).collect();
     assert_eq!(added, expected);
@@ -123,7 +122,7 @@ fn gotm_227_newton_and_four_wall_pairs() {
             w.add_city_building(city, i.university);
         }
     }
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     let newton = recruit(&mut w, &pair, 0);
     let james = recruit(&mut w, &pair, 1);
     assert_eq!(w.state().units().get(james).unwrap().charges, 3);
@@ -147,7 +146,6 @@ fn gotm_227_newton_and_four_wall_pairs() {
     let plot = PlotId::new(2929);
     w.transfer_territory(cities[3], plot);
     economy::complete_item(
-        r,
         &mut w,
         cities[3],
         ProductionItem::Wonder {
@@ -264,7 +262,7 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
         .map(|id| w.state().districts().get(id).unwrap().plot)
         .collect();
     assert_eq!(&order[12..15], &[3013, 3287, 3513].map(PlotId::new));
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     for index in [2, 4, 6, 10] {
         let t = num(&pair["awards"][index][0]);
         for (&id, record) in cities.iter().zip(records) {
@@ -325,11 +323,11 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     assert_eq!(m["extra"][0][1], r.unit(kind("ironclad")).collection_index);
     coal::industry(&pair, &mut w, city);
     w.set_turn(159);
-    let first = grant_formation(r, &mut w, city, kind("ironclad"), Single).unwrap();
+    let first = grant_formation(&mut w, city, kind("ironclad"), Single).unwrap();
     w.move_unit(first, PlotId::new(3514));
     assert_eq!(count(w.state(), "ironclad"), 1);
     coal::dispatch(&pair, &mut w, 159);
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     assert_eq!(pair["awards"][4][1], 0);
     assert_eq!(pair["awards"][4][2], "yi_sun_sin");
     let yi = recruit(&mut w, &pair, 4);
@@ -338,7 +336,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
     let action = gp::actions::prepare(i, r, w.state(), &rt, A, yi).unwrap();
-    action.apply(r, i, &mut w, A, &mut Vec::new());
+    action.apply(i, &mut w, A, &mut Vec::new());
     assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
     assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
@@ -371,11 +369,8 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     w.edit_unit(first, |u| u.movement = MovementPoints::ONE);
     let merge = formations::prepare(r, w.state(), A, first, second).unwrap();
     let before = w.state().players().get(A).unwrap().ages.era_score;
-    assert_eq!(
-        formations::begin_merge(r, &mut w, merge),
-        Default::default()
-    );
-    formations::finish_merge(r, &mut w, merge);
+    assert_eq!(formations::begin_merge(&mut w, merge), Default::default());
+    formations::finish_merge(&mut w, merge);
     let owner = w.state().players().get(A).unwrap();
     assert_eq!(fleet["score"], owner.ages.era_score - before);
     let mut pass = owner.unit_turn_end();
@@ -394,9 +389,9 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     w.player_mut(A).unwrap().set_gold(500_000);
     assert_eq!(totals["UNIT_FIELD_CANNON"], 2);
     for _ in 0..2 {
-        let unit = grant_formation(r, &mut w, city, kind("crossbowman"), Single).unwrap();
+        let unit = grant_formation(&mut w, city, kind("crossbowman"), Single).unwrap();
         let plan = economy::actions::upgrade_terms(r, w.state(), A, unit).unwrap();
-        let id = economy::actions::apply_upgrade(r, &mut w, A, plan);
+        let id = economy::actions::apply_upgrade(&mut w, A, plan);
         assert_eq!(
             w.state().units().get(id).unwrap().kind,
             kind("field_cannon")
@@ -408,7 +403,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         let copies = num(&built[key.to_uppercase()]);
         assert_eq!(totals[format!("UNIT_{}", key.to_uppercase())], copies);
         for _ in 0..copies {
-            let unit = grant_formation(r, &mut w, city, kind(key), Single).unwrap();
+            let unit = grant_formation(&mut w, city, kind(key), Single).unwrap();
             w.remove_unit(unit);
         }
         assert_eq!(u32::from(count(w.state(), key)), copies);
@@ -440,7 +435,6 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     let capital = &pair["cities"][0];
     let home = found(&mut w, capital);
     let host = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         winner,
@@ -524,7 +518,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         w.set_turn(turn);
         let production = num(&report(&pair, capital)["Production"][turn.to_string()]);
         assert_eq!(
-            economy::credit_production(r, &mut w, home, production as i32 * 100),
+            economy::credit_production(&mut w, home, production as i32 * 100),
             None
         );
     }
@@ -545,7 +539,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
             }
         });
         assert_eq!(
-            economy::credit_production(r, &mut trial, host, 40000),
+            economy::credit_production(&mut trial, host, 40000),
             Some(ProductionItem::Wonder { kind, plot })
         );
         assert_eq!(

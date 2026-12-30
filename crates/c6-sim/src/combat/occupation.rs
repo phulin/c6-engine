@@ -100,13 +100,13 @@ impl Action {
 
     pub(crate) fn apply(
         self,
-        r: &CompiledRules,
         w: &mut WorldMut<'_>,
 
         actor: PlayerId,
         id: UnitId,
         events: &mut Vec<GameEvent>,
     ) {
+        let r = w.rules();
         let unit = *w.state().units().get(id).expect("validated military unit");
         // Each removal changes the stack being traversed.
         for other in w.runtime().units_at(unit.plot).collect::<Vec<_>>() {
@@ -125,7 +125,7 @@ impl Action {
                         0
                     };
                     w.delay_unit_death(other);
-                    theology::condemn(r, w, actor, &target);
+                    theology::condemn(w, actor, &target);
                     if favor > 0
                         && let Some(mut p) = w.player_mut(actor)
                     {
@@ -139,7 +139,7 @@ impl Action {
                     });
                 }
                 Self::Plunder => {
-                    let gold = trade::plunder(r, w, &unit, other);
+                    let gold = trade::plunder(w, &unit, other);
                     if let Some(mut p) = w.player_mut(actor) {
                         p.change_gold(100 * i64::from(gold));
                     }

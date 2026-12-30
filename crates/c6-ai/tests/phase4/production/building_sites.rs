@@ -14,9 +14,7 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
-    let (r, _) = stock_rules();
     economy::complete_item(
-        r,
         w,
         city,
         District {

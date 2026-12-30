@@ -17,9 +17,9 @@ fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core
         r.resources.len(),
         ids.chiefdom,
     ));
-    traits::initialize(r, w, owner, r.leader(Some(Leader::Shaka)).unwrap());
-    let settler = world::spawn_unit(r, w, owner, ids.settler, center, None);
-    let city = lifecycle::apply_found_city(r, ids, w, owner, settler, center, String::new());
+    traits::initialize(w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+    let settler = world::spawn_unit(w, owner, ids.settler, center, None);
+    let city = lifecycle::apply_found_city(ids, w, owner, settler, center, String::new());
     (owner, city)
 }
 
@@ -42,13 +42,12 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         let mut p = w.player_mut(owner).unwrap();
         p.insert_tech(r.resource(oil).reveal_tech.unwrap());
         p.insert_tech(def.prereq_tech.unwrap());
-        economy::stockpile::collect_strategic_resources(r, &mut w, owner);
+        economy::stockpile::collect_strategic_resources(&mut w, owner);
         let stock = |s: &GameState| s.players().get(owner).unwrap().strategic_amount(oil);
         assert_eq!(stock(w.state()), 3);
         let item = ProductionItem::Unit(def.kind);
         economy::can_produce(r, w.state(), city, item).unwrap();
         economy::queue::place_order(
-            r,
             &mut w,
             city,
             ProductionOrder {
@@ -65,7 +64,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         );
         // Two zero credits, the first positive credit, then an invested order.
         for (gain, remaining, paid) in [(0, 2, 1), (0, 1, 2), (100, 0, 3), (100, 0, 3)] {
-            assert_eq!(economy::credit_production(r, &mut w, city, gain), None);
+            assert_eq!(economy::credit_production(&mut w, city, gain), None);
             let s = w.state();
             assert_eq!(stock(s), remaining);
             assert_eq!(
@@ -85,12 +84,12 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         // collection supplies both and leaves one Oil in stock.
         let troops = [("artillery", 1065), ("tank", 1063)].map(|(name, plot)| {
             let kind = r.units.iter().find(|u| u.key == name).unwrap().kind;
-            world::spawn_unit(r, &mut w, owner, kind, PlotId::new(plot), None)
+            world::spawn_unit(&mut w, owner, kind, PlotId::new(plot), None)
         });
         w.edit_unit(troops[0], |u| u.formation = MilitaryFormation::Army);
-        economy::stockpile::collect_strategic_resources(r, &mut w, owner);
+        economy::stockpile::collect_strategic_resources(&mut w, owner);
         for (remaining, penalty, paid) in [(1, 0, 5), (0, 10, 6)] {
-            economy::power::military_upkeep(r, &mut w, owner);
+            economy::power::military_upkeep(&mut w, owner);
             assert_eq!(stock(w.state()), remaining);
             assert_eq!(w.state().climate().unit_emissions, paid * 980);
             for id in troops {
@@ -126,7 +125,6 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         let plot = PlotId::new(1307);
         w.claim_plot_for_city(city, plot);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -166,7 +164,6 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 item,
             );
             economy::queue::place_order(
-                r,
                 w,
                 city,
                 ProductionOrder {
@@ -180,7 +177,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         };
         // No Niter. Steel makes the Trebuchet obsolete and the unlocked chain skips Bombard.
         queue(&mut w, initial, false);
-        assert_eq!(economy::credit_production(r, &mut w, city, 700), None);
+        assert_eq!(economy::credit_production(&mut w, city, 700), None);
         let tank = unit("tank");
         let next = ProductionItem::Unit(tank.kind);
         if waiting {
@@ -196,7 +193,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         w.player_mut(owner)
             .unwrap()
             .insert_tech(artillery.prereq_tech.unwrap());
-        assert_eq!(economy::credit_production(r, &mut w, city, 200), None);
+        assert_eq!(economy::credit_production(&mut w, city, 200), None);
         let c = w.state().cities().get(city).unwrap();
         if oil > 0 {
             assert_eq!(
@@ -223,7 +220,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 if oil == 2 {
                     assert_eq!((c.queue[0].item, c.queue[0].progress), (next, 0));
                     // Reuse the T176 integer sample as a controlled credit.
-                    economy::credit_production(r, &mut w, city, 1500);
+                    economy::credit_production(&mut w, city, 1500);
                     assert_eq!(
                         w.state().cities().get(city).unwrap().queue[0].progress,
                         1500
@@ -236,7 +233,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 assert_eq!(c.queue[1].item, next);
                 let remaining = c.queue[0].cost - 900;
                 assert_eq!(
-                    economy::credit_production(r, &mut w, city, remaining),
+                    economy::credit_production(&mut w, city, remaining),
                     Some(target)
                 );
                 let c = w.state().cities().get(city).unwrap();
@@ -272,7 +269,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             .active_order()
             .unwrap();
         assert_eq!((active.item, active.progress), (target, 900));
-        assert_eq!(economy::credit_production(r, &mut w, city, 100), None);
+        assert_eq!(economy::credit_production(&mut w, city, 100), None);
         let p = w.state().players().get(owner).unwrap();
         assert_eq!(p.strategic_amount(ids.oil), 0);
         assert_eq!(economy::stockpile::available(p, ids.oil), 0);

@@ -66,7 +66,7 @@ fn gotm_228_government_moments_and_closing_score() {
         p.insert_civic(g.prereq_civic.unwrap());
         p.set_policy_unlocked_this_turn(true);
         government::can_adopt_government(r, w.state(), US, g.kind).unwrap();
-        government::adopt(r, &mut w, US, g.kind);
+        government::adopt(&mut w, US, g.kind);
     }
     w.set_turn(203);
     let digital = r.government(ids.digital_democracy).prereq_civic.unwrap();
@@ -170,7 +170,7 @@ fn gotm_228_government_moments_and_closing_score() {
     );
     w.take_progress().for_each(drop);
     government::can_adopt_government(r, w.state(), US, ids.digital_democracy).unwrap();
-    government::adopt(r, &mut w, US, ids.digital_democracy);
+    government::adopt(&mut w, US, ids.digital_democracy);
     let events = w.take_progress().collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[

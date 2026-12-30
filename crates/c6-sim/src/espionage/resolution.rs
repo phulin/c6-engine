@@ -32,7 +32,6 @@ pub(super) fn roll(world: &mut WorldMut<'_>) -> i32 {
 }
 
 pub(super) fn result(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -40,6 +39,7 @@ pub(super) fn result(
     s: Station,
     mission: Mission,
 ) -> Outcome {
+    let rules = world.rules();
     if mission.base_roll().is_none() {
         return Outcome::Success;
     }
@@ -76,7 +76,7 @@ pub(super) fn result(
     // Every offensive handler awards the host yield and reports the
     // interception before rewarding the guard in its own posting city.
     if matches!(outcome, Outcome::Killed | Outcome::Captured) {
-        super::counter_yield(rules, world, s.owner, spy.rank);
+        super::counter_yield(world, s.owner, spy.rank);
         super::notices::intercepted(world, s, actor, Some(mission), outcome == Outcome::Captured);
     }
     // Only a direct interception rewards the agent. The police check on a
@@ -100,7 +100,7 @@ pub(super) fn result(
             );
             at.assignment = None;
         }
-        offer_promotion(rules, world, s.owner, ids, &mut guard);
+        offer_promotion(world, s.owner, ids, &mut guard);
         world.edit_spies(s.owner, |agents| agents[index] = Some(guard));
     }
     outcome

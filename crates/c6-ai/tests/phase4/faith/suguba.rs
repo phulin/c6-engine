@@ -13,7 +13,6 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 18);
     economy::complete_item(
-        r,
         w,
         city,
         District {

@@ -56,29 +56,29 @@ impl Dispatch<'_> {
                 if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {
                     return Err("invalid artifact origin".into());
                 }
-                self.edit(|r, w, events| {
-                    progression::archaeology::choose(r, w, actor, player, events);
+                self.edit(|w, events| {
+                    progression::archaeology::choose(w, actor, player, events);
                 })
             }
             CultureOrder::PerformConcert { unit } => {
                 let plan = progression::concerts::prepare(r, s, actor, unit)
                     .ok_or("concert unavailable")?;
-                self.edit(|r, w, events| {
-                    events.push(progression::concerts::apply(r, w, plan));
+                self.edit(|w, events| {
+                    events.push(progression::concerts::apply(w, plan));
                 })
             }
             CultureOrder::ExtractArtifact { unit } => {
                 let site = crate::progression::archaeology::extractable(r, s, actor, unit)
                     .ok_or("cannot excavate this site")?;
-                self.edit(|r, w, events| {
-                    progression::archaeology::extract(r, w, actor, unit, site, events);
+                self.edit(|w, events| {
+                    progression::archaeology::extract(w, actor, unit, site, events);
                 })
             }
             CultureOrder::CreatePark { naturalist, north } => {
                 let site = progression::parks::prepare(r, s, actor, naturalist, north)
                     .ok_or("invalid park")?;
-                self.edit(|r, w, _| {
-                    progression::parks::apply(r, w, actor, naturalist, site);
+                self.edit(|w, _| {
+                    progression::parks::apply(w, actor, naturalist, site);
                 })
             }
         }

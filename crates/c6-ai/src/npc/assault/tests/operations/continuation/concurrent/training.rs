@@ -67,7 +67,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
             grant.kind = kind;
             w.spawn_unit(grant);
             assert_eq!(
-                economy::credit_production(sim.rules(), w, city, 100000),
+                economy::credit_production(w, city, 100000),
                 Some(ProductionItem::Unit(kind))
             );
         });
@@ -180,7 +180,7 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
                     intruder = id
                 }
             }
-            c6_sim::visibility::refresh_all(rules, w);
+            c6_sim::visibility::refresh_all(w);
         });
         let mut npc = NpcDriver::new();
         let mut checkpoint: Option<NpcDriver> = None;
@@ -219,7 +219,7 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
                     if w.state().units().get(intruder).is_some() {
                         w.move_unit(intruder, plots[6]);
                     }
-                    c6_sim::visibility::refresh_all(rules, w);
+                    c6_sim::visibility::refresh_all(w);
                 });
             }
         }

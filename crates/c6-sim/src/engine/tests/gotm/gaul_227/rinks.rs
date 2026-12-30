@@ -38,7 +38,6 @@ fn gotm_227_canadian_rinks() {
     for row in pair["rinks"].as_array().unwrap() {
         let plot = PlotId::new(num(&row[0]));
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             canada,
@@ -47,9 +46,9 @@ fn gotm_227_canadian_rinks() {
             String::new(),
         );
         w.claim_plot_for_city(city, plot);
-        let builder = spawn_unit(r, &mut w, canada, i.builder, plot, None);
+        let builder = spawn_unit(&mut w, canada, i.builder, plot, None);
         economy::can_build_improvement(r, w.state(), canada, builder, rink()).unwrap();
-        economy::apply_build_improvement(r, i, &mut w, builder, plot, rink());
+        economy::apply_build_improvement(i, &mut w, builder, plot, rink());
         assert_eq!(economy::city_amenities(r, w.state(), city).improvements, 1);
         let expected = if row[0] == 764 { 400 } else { 600 };
         assert_eq!(
@@ -116,7 +115,6 @@ fn rink_limits_damage_and_stadium_adjacency() {
     ));
     let mut found = |p| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             id,

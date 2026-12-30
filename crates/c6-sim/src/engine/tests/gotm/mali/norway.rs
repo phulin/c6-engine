@@ -17,7 +17,7 @@ fn gotm_226_varangian_unique_moments() {
     let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(4);
     let leader = r.leader(Some(Leader::HaraldVarangian)).unwrap();
-    crate::traits::initialize(r, &mut w, owner, leader);
+    crate::traits::initialize(&mut w, owner, leader);
     let church = leader.building(i.temple);
     let guard = leader.unit(r.unit(i.swordsman).upgrade_to.unwrap());
     assert_eq!(r.building(church).collection_index, 13);
@@ -35,8 +35,8 @@ fn gotm_226_varangian_unique_moments() {
     let mut found = |turn, site| {
         w.set_turn(turn);
         let p = PlotId::new(site);
-        let settler = spawn_unit(r, &mut w, owner, i.settler, p, None);
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, p, String::new())
+        let settler = spawn_unit(&mut w, owner, i.settler, p, None);
+        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, p, String::new())
     };
     found(2, 896);
     let city = found(6, 815);
@@ -44,15 +44,8 @@ fn gotm_226_varangian_unique_moments() {
     // Serial 201 is a Galley. Neither ship nor Swordsman has recorded coordinates.
     w.set_turn(39);
     let before = score(w.state());
-    let ship = spawn_unit(
-        r,
-        &mut w,
-        owner,
-        leader.unit(i.galley),
-        PlotId::new(982),
-        None,
-    );
-    crate::progression::unit_created(r, &mut w, ship);
+    let ship = spawn_unit(&mut w, owner, leader.unit(i.galley), PlotId::new(982), None);
+    crate::progression::unit_created(&mut w, ship);
     assert_eq!(score(w.state()), before + 3);
     // Seat 6 already earned the world iron award on T56. Norway earned
     // its personal award on T90, before creating the first Berserker.
@@ -60,14 +53,13 @@ fn gotm_226_varangian_unique_moments() {
     w.remember_moment(PlayerId::new(6), MomentKey::StrategicUnit(i.iron));
     w.set_turn(90);
     let before = score(w.state());
-    let sword = spawn_unit(r, &mut w, owner, i.swordsman, PlotId::new(896), None);
-    crate::progression::unit_created(r, &mut w, sword);
+    let sword = spawn_unit(&mut w, owner, i.swordsman, PlotId::new(896), None);
+    crate::progression::unit_created(&mut w, sword);
     assert_eq!(score(w.state()), before + 1);
     let plot = PlotId::new(899);
     assert_eq!(pair["end"]["plots"][899]["saved_owner"], 4);
     w.claim_plot_for_city(city, plot);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -83,7 +75,7 @@ fn gotm_226_varangian_unique_moments() {
     let before = score(w.state());
     let item = ProductionItem::Building(church);
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::complete_item(r, &mut w, city, item);
+    economy::complete_item(&mut w, city, item);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -96,8 +88,8 @@ fn gotm_226_varangian_unique_moments() {
     p.strategic_stock_mut()[i.iron.index()] = 10;
     economy::can_produce(r, w.state(), city, ProductionItem::Unit(guard)).unwrap();
     let before = score(w.state());
-    let id = spawn_unit(r, &mut w, owner, guard, PlotId::new(815), None);
-    crate::progression::unit_created(r, &mut w, id);
+    let id = spawn_unit(&mut w, owner, guard, PlotId::new(815), None);
+    crate::progression::unit_created(&mut w, id);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -133,13 +125,13 @@ fn gotm_226_varangian_levy_and_kill_rewards() {
     let b = add(PlayerKind::Major);
     w.set_met(a, minor);
     w.add_envoys(a, minor, 3);
-    spawn_unit(r, &mut w, minor, i.warrior, PlotId::new(36), None);
-    spawn_unit(r, &mut w, minor, i.battering_ram, PlotId::new(37), None);
-    let own = spawn_unit(r, &mut w, a, i.swordsman, PlotId::new(56), None);
-    let victim = spawn_unit(r, &mut w, b, i.swordsman, PlotId::new(46), None);
+    spawn_unit(&mut w, minor, i.warrior, PlotId::new(36), None);
+    spawn_unit(&mut w, minor, i.battering_ram, PlotId::new(37), None);
+    let own = spawn_unit(&mut w, a, i.swordsman, PlotId::new(56), None);
+    let victim = spawn_unit(&mut w, b, i.swordsman, PlotId::new(46), None);
     let price = levy::cost(r, w.state(), a, minor).unwrap();
     assert_eq!(price, 2600);
-    levy::apply(r, &mut w, a, minor, price);
+    levy::apply(&mut w, a, minor, price);
     assert_eq!(
         economy::treasury::gold_budget(r, i, w.state(), a).maintenance,
         0
@@ -159,7 +151,7 @@ fn gotm_226_varangian_levy_and_kill_rewards() {
         (p.faith, p.science_overflow, p.culture_overflow)
     };
     for id in [own, ram, warrior] {
-        crate::traits::kill(r, &mut w, id, victim);
+        crate::traits::kill(&mut w, id, victim);
         assert_eq!(
             rewards(w.state()),
             if id == warrior {
@@ -191,7 +183,7 @@ fn gotm_226_knarr_and_berserker() {
     ));
     let sea = PlotId::new(10);
     w.set_terrain(sea, Terrain::Coast, false);
-    let ship = spawn_unit(r, &mut w, a, i.galley, sea, None);
+    let ship = spawn_unit(&mut w, a, i.galley, sea, None);
     let ability =
         |s: &GameState, id, flag| modifiers::has_ability(r, s, s.units().get(id).unwrap(), flag);
     let tile = PlotId::new(56);
@@ -201,7 +193,7 @@ fn gotm_226_knarr_and_berserker() {
         .unwrap()
         .unit(r.unit(i.swordsman).upgrade_to.unwrap());
     w.player_mut(b).unwrap().strategic_stock_mut()[i.iron.index()] = 1;
-    let unit = spawn_unit(r, &mut w, b, kind, tile, None);
+    let unit = spawn_unit(&mut w, b, kind, tile, None);
     let moves = |s: &GameState| movement::max_movement(r, s, unit);
     assert_eq!(moves(w.state()), c6_core::MovementPoints::from_whole(2));
     w.set_war(a, b, true);
@@ -223,7 +215,7 @@ fn gotm_226_knarr_and_berserker() {
     assert_eq!(strength(true, AttackMode::Melee), 58);
     assert_eq!(strength(false, AttackMode::Melee), 43);
     assert_eq!(strength(false, AttackMode::Ranged), 48);
-    let builder = spawn_unit(r, &mut w, a, i.builder, PlotId::new(54), None);
+    let builder = spawn_unit(&mut w, a, i.builder, PlotId::new(54), None);
     for leader in [Leader::Harald, Leader::HaraldVarangian] {
         w.player_mut(a).unwrap().set_leader(Some(leader));
         assert!(ability(w.state(), builder, RuleFlag::IgnoreShores));
@@ -267,7 +259,7 @@ fn gotm_226_berserker_projected_refill_distinguishes_peace_and_war() {
         .leader(Some(Leader::HaraldVarangian))
         .unwrap()
         .unit(r.unit(i.swordsman).upgrade_to.unwrap());
-    let unit = spawn_unit(r, &mut w, b, kind, tile, None);
+    let unit = spawn_unit(&mut w, b, kind, tile, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     for war in [false, true] {
         if war {
@@ -335,7 +327,7 @@ fn gotm_226_norway_religion() {
     let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(4);
     let leader = r.leader(Some(Leader::HaraldVarangian)).unwrap();
-    crate::traits::initialize(r, &mut w, owner, leader);
+    crate::traits::initialize(&mut w, owner, leader);
     w.player_mut(owner)
         .unwrap()
         .set_computer_difficulty(Some(Difficulty::Deity));
@@ -351,14 +343,14 @@ fn gotm_226_norway_religion() {
     let mut found = |turn, n| {
         w.set_turn(turn);
         let p = PlotId::new(n);
-        let u = spawn_unit(r, &mut w, owner, i.settler, p, None);
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, u, p, String::new())
+        let u = spawn_unit(&mut w, owner, i.settler, p, None);
+        crate::lifecycle::apply_found_city(i, &mut w, owner, u, p, String::new())
     };
     let capital = found(2, 896);
     let second = found(6, 815);
     let holy = found(12, 725);
     let complete = |w: &mut crate::WorldMut<'_>, city, item| {
-        economy::complete_item(r, w, city, item);
+        economy::complete_item(w, city, item);
     };
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let site = PlotId::new(641);
@@ -419,7 +411,6 @@ fn gotm_226_norway_religion() {
         Ok(holy)
     );
     let id = religion::found(
-        r,
         &mut w,
         owner,
         prophet,
@@ -455,9 +446,8 @@ fn gotm_226_norway_religion() {
     assert_eq!(pressure(w.state()), Some((id, 1024)));
     w.set_turn(62);
     let center = PlotId::new(1239);
-    let settler = spawn_unit(r, &mut w, owner, i.settler, center, None);
-    let west =
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, center, String::new());
+    let settler = spawn_unit(&mut w, owner, i.settler, center, None);
+    let west = crate::lifecycle::apply_found_city(i, &mut w, owner, settler, center, String::new());
     w.set_turn(83);
     let uluru = PlotId::new(1241);
     w.claim_plot_for_city(west, uluru);

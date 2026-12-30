@@ -43,7 +43,7 @@ fn gotm_226_capital_growth_before_second_founding() {
             );
             if turn < 12 {
                 w.set_turn(turn);
-                economy::settle_city_activation(r, w, city);
+                economy::settle_city_activation(w, city);
             }
         }
     });
@@ -75,7 +75,7 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
 
 #[test]
 fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
         let city = found(w, A, 6);
@@ -85,7 +85,7 @@ fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
         w.set_improvement(plot(4), i.farm);
         w.set_terrain(plot(8), Terrain::Desert, true);
         w.set_improvement(plot(8), i.mine);
-        economy::settle_city_activation(r, w, city);
+        economy::settle_city_activation(w, city);
         assert_eq!(
             w.state().cities().get(city).unwrap().next_culture_plot,
             Some(plot(4))

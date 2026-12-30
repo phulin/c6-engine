@@ -37,16 +37,16 @@ fn inspiration(s: &GameState, k: &str) -> bool {
         .contains(c(k).index())
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]
 fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
     let (r, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        assert!(!progression::boost_civic(r, w, A, ids.c_code_of_laws));
-        assert!(!progression::boost_civic(r, w, A, c("future_civic")));
-        assert!(!progression::boost_tech(r, w, A, ids.mining));
+        assert!(!progression::boost_civic(w, A, ids.c_code_of_laws));
+        assert!(!progression::boost_civic(w, A, c("future_civic")));
+        assert!(!progression::boost_tech(w, A, ids.mining));
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
@@ -56,7 +56,7 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         p.set_current_tech(Some(robotics));
         p.set_current_civic(Some(globalization));
         assert_eq!(
-            progression::credit_culture(r, w, A, 500000),
+            progression::credit_culture(w, A, 500000),
             Some(globalization)
         );
         assert!(eureka(w.state(), "robotics"));
@@ -64,11 +64,11 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let p = w.state().players().get(A).unwrap();
         assert!(p.has_tech(robotics));
         assert_eq!(p.current_tech, None);
-        assert!(!progression::boost_tech(r, w, A, robotics));
+        assert!(!progression::boost_tech(w, A, robotics));
         for &(tech, civic) in &r.boosts.as_ref().unwrap().technology {
             if tech != robotics {
                 w.player_mut(A).unwrap().set_current_tech(Some(tech));
-                assert_eq!(progression::credit_science(r, w, A, 500000), Some(tech));
+                assert_eq!(progression::credit_science(w, A, 500000), Some(tech));
             }
             assert!(
                 w.state()
@@ -240,7 +240,7 @@ fn growth_uses_individual_cities_for_ten_and_fifteen_and_the_whole_empire_for_si
 
 #[test]
 fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for pillaged in [false, true] {
         let (mut sim, (plain, mine, wheat)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -277,7 +277,7 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
         w.player_mut(A)
             .unwrap()
             .set_current_tech(Some(ids.bronze_working));
-        progression::credit_science(r, &mut w, A, 50000);
+        progression::credit_science(&mut w, A, 50000);
         assert_eq!(eureka(w.state(), "iron_working"), !pillaged);
         assert!(!eureka(w.state(), "wheel"));
     }
@@ -451,7 +451,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 plot(6),
             )
             .unwrap();
-            c6_sim::combat::apply_unit_attack(r, &mut w, plan);
+            c6_sim::combat::apply_unit_attack(&mut w, plan);
             sim = Simulator::from_snapshot(s);
         } else {
             attack(&mut sim, attacker, 7);
@@ -520,7 +520,7 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        economy::power::settle(r, &mut w, A);
+        economy::power::settle(&mut w, A);
         let city_state = w.state().cities().get(city).unwrap();
         assert!(city_state.power_demand > 2);
         assert_eq!(
@@ -528,7 +528,7 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
             city_state.power_demand.min((i as u16 + 1) * 2)
         );
         w.set_improvement_pillaged(plot(2), true);
-        economy::power::settle(r, &mut w, A);
+        economy::power::settle(&mut w, A);
         assert_eq!(
             w.state().cities().get(city).unwrap().power_supplied,
             i as u16 * 2
@@ -540,12 +540,11 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
 fn retired_people_still_count_for_enlightenment_and_each_class_grants_its_own_boost() {
     use c6_rules::GreatPersonClass::*;
     use progression::great_people::{Currency, Order};
-    let (r, _) = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 19);
         w.player_mut(A).unwrap().set_gold(20_000_000);
-        progression::great_people::initialize(r, w);
+        progression::great_people::initialize(w);
     });
     for class in [Scientist, Merchant, Artist] {
         let person = sim.state().great_people().offer(class).unwrap().person;

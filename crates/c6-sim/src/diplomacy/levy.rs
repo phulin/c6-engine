@@ -100,12 +100,7 @@ pub fn contract(state: &GameState, commander: PlayerId, city_state: PlayerId) ->
 
 /// ReturnLeviedMilitary scans the caller's own units independently of
 /// ResetLevyTurnCounter, which operates on the subject even for an empty scan.
-pub(crate) fn return_units(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    subject: PlayerId,
-) {
+pub(crate) fn return_units(world: &mut WorldMut<'_>, actor: PlayerId, subject: PlayerId) {
     let mut cohort = Vec::new();
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let l = &world.state().diplomacy().levies()[i];
@@ -119,22 +114,22 @@ pub(crate) fn return_units(
         }
     }
     if !cohort.is_empty() {
-        transfer(rules, world, actor, subject, &cohort, None);
+        transfer(world, actor, subject, &cohort, None);
     }
 }
 
 pub(crate) fn apply(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     commander: PlayerId,
     city_state: PlayerId,
     cost: i64,
 ) {
+    let rules = world.rules();
     let units: Vec<_> = troops(rules, world.state(), city_state).collect();
     *world.player_mut(commander).unwrap().gold_mut() -= cost;
     let units = units
         .into_iter()
-        .filter_map(|id| change(rules, world, id, commander, Source::Levy))
+        .filter_map(|id| change(world, id, commander, Source::Levy))
         .collect();
     // The provider ticks its own counter at Influence::DoTurn. In the usual
     // seat order it receives the first tick later in this same round.
@@ -157,18 +152,12 @@ pub(crate) fn apply(
         let total = p.gold_spent_levying.wrapping_add((cost / 100) as i32);
         p.set_gold_spent_levying(total);
     }
-    super::influence::levied(rules, world, commander, city_state);
+    super::influence::levied(world, commander, city_state);
 }
 
-pub(crate) fn recall(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    index: usize,
-    destroyed: Option<PlayerId>,
-) {
+pub(crate) fn recall(world: &mut WorldMut<'_>, index: usize, destroyed: Option<PlayerId>) {
     let levy = world.remove_levy(index);
     transfer(
-        rules,
         world,
         levy.commander,
         levy.city_state,
@@ -178,7 +167,6 @@ pub(crate) fn recall(
 }
 
 fn transfer(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     commander: PlayerId,
     provider: PlayerId,
@@ -209,7 +197,7 @@ fn transfer(
             .is_some_and(|u| u.owner == commander)
         {
             if living {
-                change(rules, world, id, provider, Source::Recall);
+                change(world, id, provider, Source::Recall);
             } else {
                 world.delay_unit_death(id);
             }
@@ -217,19 +205,16 @@ fn transfer(
     }
 }
 
-pub(crate) fn recall_for(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated: PlayerId) {
+pub(crate) fn recall_for(world: &mut WorldMut<'_>, defeated: PlayerId) {
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let l = &world.state().diplomacy().levies()[i];
         if l.commander == defeated || l.city_state == defeated {
-            recall(rules, world, i, Some(defeated));
+            recall(world, i, Some(defeated));
         }
     }
 }
 
 pub fn settle(world: &mut WorldMut<'_>) {
-    settle_with_rules(c6_rules::stock_rules().0, world)
-}
-pub(crate) fn settle_with_rules(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let state = world.state();
         let Some(l) = state.diplomacy().levies().get(i) else {
@@ -241,12 +226,12 @@ pub(crate) fn settle_with_rules(rules: &CompiledRules, world: &mut WorldMut<'_>)
                 || state.suzerain(l.city_state) != Some(l.commander)
                 || !state.players().get(l.city_state).is_some_and(|p| p.alive))
         {
-            return_units(rules, world, l.commander, l.city_state);
+            return_units(world, l.commander, l.city_state);
         }
     }
 }
 
-pub(super) fn provider_turn(rules: &CompiledRules, w: &mut WorldMut<'_>, provider: PlayerId) {
+pub(super) fn provider_turn(w: &mut WorldMut<'_>, provider: PlayerId) {
     let s = w.state();
     if let Some(levy) = s
         .diplomacy()
@@ -254,6 +239,6 @@ pub(super) fn provider_turn(rules: &CompiledRules, w: &mut WorldMut<'_>, provide
         .iter()
         .find(|l| l.counter_active && l.city_state == provider && l.expires <= s.turn())
     {
-        return_units(rules, w, levy.commander, provider);
+        return_units(w, levy.commander, provider);
     }
 }

@@ -76,7 +76,7 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
         .find(|&&id| w.state().units().get(id).unwrap().kind == ids.settler)
         .unwrap();
     let site = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-    lifecycle::apply_found_city(r, ids, &mut w, owner, settler, site, String::new());
+    lifecycle::apply_found_city(ids, &mut w, owner, settler, site, String::new());
     s
 }
 
@@ -133,7 +133,7 @@ fn replay(mut s: GameState, case: Case) {
     if let Some(rk) = resource {
         p.strategic_stock_mut()[rk.index()] = src.upgrade_resource_cost;
     }
-    let unit = spawn_unit(r, &mut w, CHINA, def.kind, plot, None);
+    let unit = spawn_unit(&mut w, CHINA, def.kind, plot, None);
     if def.domain == Domain::Air {
         w.base_aircraft(unit, crate::state::air::Base::Center(city));
     }
@@ -147,7 +147,7 @@ fn replay(mut s: GameState, case: Case) {
     });
     for k in &old.promotions {
         let promo = r.promotions.iter().find(|d| d.key == name(k)).unwrap().kind;
-        crate::progression::choices::set(r, &mut w, unit, promo);
+        crate::progression::choices::set(&mut w, unit, promo);
     }
     let plan = prepare_upgrade(r, &s, CHINA, unit)
         .unwrap_or_else(|e| panic!("{key} {} -> {}: {e}", old.kind, dst.kind));

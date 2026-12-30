@@ -6,7 +6,6 @@ use c6_sim::state::ProductionItem::RepairBuilding;
 fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     let (r, ids) = stock_rules();
     economy::complete_item(
-        r,
         w,
         city,
         District {
@@ -15,7 +14,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
         },
     );
     w.add_city_building(city, ids.factory);
-    economy::complete_item(r, w, city, Building(kind));
+    economy::complete_item(w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
     let mut player = w.player_mut(owner).unwrap();
     for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {

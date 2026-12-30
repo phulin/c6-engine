@@ -29,7 +29,7 @@ fn at(x: u32) -> ProductionItem {
     }
 }
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 fn plot_output(w: &WorldMut<'_>, x: u32) -> Yields {
     economy::plot_yields(stock_rules().0, w.state(), plot(x), Some(A))
@@ -187,7 +187,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         assert_eq!(plot_output(w, 6), base);
         w.set_improvement(plot(6), c6_core::ImprovementKind::NONE);
         assert_eq!(plot_output(w, 6), high);
-        economy::reassign_citizens(r, w, city);
+        economy::reassign_citizens(w, city);
         assert!(
             w.state()
                 .cities()

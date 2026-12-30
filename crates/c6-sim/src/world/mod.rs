@@ -51,24 +51,20 @@ use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.
-pub(crate) fn activate_annexed_plot(
-    rules: &CompiledRules,
-    world: &mut crate::WorldMut<'_>,
-    plot: PlotId,
-) {
-    crate::movement::borders::annexed(rules, world, plot);
-    crate::combat::air::annexed(rules, world, plot);
-    activate_site(rules, world, plot, None);
+pub(crate) fn activate_annexed_plot(world: &mut crate::WorldMut<'_>, plot: PlotId) {
+    crate::movement::borders::annexed(world, plot);
+    crate::combat::air::annexed(world, plot);
+    activate_site(world, plot, None);
 }
 
 /// Placement from a grant, forced relocation or raid has no movement report.
 /// Include rewards in the command report at action settlement.
 pub(crate) fn activate_site(
-    rules: &CompiledRules,
     world: &mut crate::WorldMut<'_>,
     plot: PlotId,
     unit: Option<UnitId>,
 ) -> bool {
+    let rules = world.rules();
     let board = world.state().board();
     let camp = board.has_camp(plot);
     if !camp && !board.has_goody(plot) {
@@ -94,17 +90,17 @@ pub(crate) fn activate_site(
         {
             return false;
         }
-        if !barbarians::disperse(rules, world, owner, plot, unit) {
+        if !barbarians::disperse(world, owner, plot, unit) {
             return false;
         }
         world.report_camp_cleared(owner, plot);
     } else if board.has_meteor(plot) {
         let trigger = unit.and_then(|id| world.state().units().get(id).copied());
-        return crate::movement::villages::meteor(rules, world, plot, owner, trigger);
+        return crate::movement::villages::meteor(world, plot, owner, trigger);
     } else {
         let claimed = match unit {
-            None => crate::movement::villages::annex(rules, world, plot, owner),
-            Some(id) => crate::movement::villages::enter(rules, world, plot, id),
+            None => crate::movement::villages::annex(world, plot, owner),
+            Some(id) => crate::movement::villages::enter(world, plot, id),
         };
         if !claimed {
             return false;
@@ -275,7 +271,7 @@ pub(crate) fn generate_seats(
     )?;
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
-    crate::progression::research::initialize(rules, &mut world);
+    crate::progression::research::initialize(&mut world);
     world.initialize_first_impressions(usize::from(cfg.major_players) + roster.len());
 
     world.edit_climate(|c| {
@@ -389,11 +385,11 @@ pub(crate) fn generate_seats(
         coast::ice(&mut world);
         let land = features::vegetation(&mut world, rainfall);
         hydrology::cliffs(&mut world, &original_hills);
-        natural::place(rules, &mut world, &bases);
+        natural::place(&mut world, &bases);
         features::fissures(&mut world, land);
     } else {
         landscape::custom_water(&mut world);
-        landscape::features(rules, &mut world, vegetation, &bases);
+        landscape::features(&mut world, vegetation, &bases);
     }
     regions::assign(&mut world, preliminary);
     world.recompute_fresh_water();
@@ -402,7 +398,6 @@ pub(crate) fn generate_seats(
 
     // 3. Resources are allocated by continent, latitude and availability.
     resources::place(
-        rules,
         &mut world,
         stock,
         options.resources,
@@ -417,7 +412,6 @@ pub(crate) fn generate_seats(
     let mut candidates = Vec::new();
     let start_plots = if let Some(stock) = stock {
         starts::place(
-            rules,
             ids,
             &mut world,
             stock,
@@ -472,7 +466,7 @@ pub(crate) fn generate_seats(
     }) {
         geography::assign(&mut world, stock);
     }
-    populate(rules, ids, &mut world, cfg, setup, &roster, &start_plots);
+    populate(ids, &mut world, cfg, setup, &roster, &start_plots);
 
     // Tribal Villages.
     if cfg.tribal_villages && stock.is_some() {
@@ -498,7 +492,6 @@ pub(crate) fn generate_seats(
 }
 
 fn populate(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut crate::WorldMut<'_>,
     cfg: MatchConfig,
@@ -506,16 +499,9 @@ fn populate(
     roster: &[c6_rules::CityState],
     start_plots: &[PlotId],
 ) {
+    let rules = world.rules();
     let plot_count = world.state().board().plot_count();
-    opening::participants(
-        rules,
-        ids,
-        world,
-        setup,
-        cfg.major_players,
-        roster,
-        start_plots,
-    );
+    opening::participants(ids, world, setup, cfg.major_players, roster, start_plots);
 
     // The first camp draw belongs to the first barbarian activation.
     if cfg.barbarians {
@@ -534,12 +520,12 @@ fn populate(
             .player_mut(barbarian)
             .unwrap()
             .set_computer_difficulty(Some(setup.difficulty));
-        opening::previous_research(rules, world, barbarian);
+        opening::previous_research(world, barbarian);
     }
 
     // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
     // The hidden computer seat has no starting plot or units.
-    if let Some(free) = crate::lifecycle::ownership::free_player(rules, world) {
+    if let Some(free) = crate::lifecycle::ownership::free_player(world) {
         world
             .player_mut(free)
             .unwrap()
@@ -566,24 +552,30 @@ pub(crate) fn populate_recording(
         cfg.barbarians,
     )?;
     assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
-    crate::progression::research::initialize(rules, &mut world);
+    crate::progression::research::initialize(&mut world);
     world.initialize_first_impressions(starts.len());
     world.edit_climate(|c| c.map_size = cfg.profile.stock_selection().map(|(size, _)| size));
     world.recompute_fresh_water();
     coast::mark_lowlands(&mut world);
-    populate(rules, ids, &mut world, cfg, setup, &roster, starts);
+    populate(ids, &mut world, cfg, setup, &roster, starts);
     Ok(())
 }
 
 pub(crate) fn spawn_unit(
-    rules: &CompiledRules,
     world: &mut crate::WorldMut<'_>,
     owner: PlayerId,
     kind: c6_core::UnitKind,
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
-    world.spawn_unit(fresh_unit(rules, world.state(), owner, kind, plot, tribe))
+    world.spawn_unit(fresh_unit(
+        world.rules(),
+        world.state(),
+        owner,
+        kind,
+        plot,
+        tribe,
+    ))
 }
 
 /// Construct the default instance before choosing its final placement.

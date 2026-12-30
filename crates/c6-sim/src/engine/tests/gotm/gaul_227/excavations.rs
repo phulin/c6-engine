@@ -46,7 +46,6 @@ fn gotm_227_excavation_reports_and_museum() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -59,8 +58,8 @@ fn gotm_227_excavation_reports_and_museum() {
     w.add_city_building(city, d.museum);
     w.player_mut(A).unwrap().insert_civic(d.history);
     actions::contact(&mut w, 2);
-    let unit = spawn_unit(r, &mut w, A, d.archaeologist, PlotId::new(3169), None);
-    archaeology::assign(r, &mut w, city, d.archaeologist, unit);
+    let unit = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(3169), None);
+    archaeology::assign(&mut w, city, d.archaeologist, unit);
     // Citizen list index for the stored Gaul modern female 9.
     w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(38));
     let mut events = Vec::new();
@@ -106,7 +105,7 @@ fn gotm_227_excavation_reports_and_museum() {
         // Each era's five definitions are still unused at this dig.
         *w.gameplay_rng() = StockRng::from_seed(seed);
         events.clear();
-        let artifact = archaeology::extract(r, &mut w, A, unit, site, &mut events);
+        let artifact = archaeology::extract(&mut w, A, unit, site, &mut events);
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         assert_eq!(artifact.kind as u32, num(&row[3]));
         assert_eq!(artifact.origin, actor);
@@ -142,7 +141,7 @@ fn gotm_227_excavation_reports_and_museum() {
         );
         assert!(archaeology::choices(w.state(), A).any(|p| p == origin));
         events.clear();
-        let work = archaeology::choose(r, &mut w, A, origin, &mut events).unwrap();
+        let work = archaeology::choose(&mut w, A, origin, &mut events).unwrap();
         let placed = work.artifact.unwrap();
         assert_eq!(placed.origin, origin);
         assert_eq!(work.slot.index as usize, n);
@@ -164,7 +163,7 @@ fn gotm_227_excavation_reports_and_museum() {
         );
         if n == 0 {
             w.set_turn(182);
-            progression::grant_technology(r, &mut w, A, d.combustion);
+            progression::grant_technology(&mut w, A, d.combustion);
             crate::engine::turn::income::report_progress(&mut w, &mut events);
         }
     }
@@ -200,7 +199,6 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     actions::contact(&mut w, 3);
     let minor = PlayerId::new(1);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -209,7 +207,6 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         String::new(),
     );
     let other = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         minor,
@@ -219,13 +216,13 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
     );
     w.add_city_building(city, d.museum);
     w.add_city_building(other, d.museum);
-    let reserved = spawn_unit(r, &mut w, A, i.scout, PlotId::new(29), None);
-    let older = spawn_unit(r, &mut w, A, d.archaeologist, PlotId::new(23), None);
+    let reserved = spawn_unit(&mut w, A, i.scout, PlotId::new(29), None);
+    let older = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(23), None);
     w.remove_unit(reserved);
-    let newer = spawn_unit(r, &mut w, A, d.archaeologist, PlotId::new(24), None);
-    let outside = spawn_unit(r, &mut w, minor, d.archaeologist, PlotId::new(76), None);
+    let newer = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(24), None);
+    let outside = spawn_unit(&mut w, minor, d.archaeologist, PlotId::new(76), None);
     for (id, home) in [(older, city), (newer, city), (outside, other)] {
-        archaeology::assign(r, &mut w, home, d.archaeologist, id);
+        archaeology::assign(&mut w, home, d.archaeologist, id);
     }
     let t = r.tech(d.combustion);
     let price = progression::scaled_research_cost(t.cost, t.era, w.state().world_era());
@@ -258,7 +255,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         w.edit_archaeology(|a| a.sites.push(site));
         let start = w.state().intelligence().occurrences().len();
         events.clear();
-        archaeology::extract(r, &mut w, actor, unit, site, &mut events);
+        archaeology::extract(&mut w, actor, unit, site, &mut events);
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         let news = &w.state().intelligence().occurrences()[start..];
         if q == 23 {
@@ -298,7 +295,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
             assert!(news.is_empty());
         }
         events.clear();
-        archaeology::choose(r, &mut w, actor, actor, &mut events).unwrap();
+        archaeology::choose(&mut w, actor, actor, &mut events).unwrap();
         if q == 26 {
             assert_eq!(
                 &events[1..],
@@ -387,7 +384,7 @@ pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::C
     // Independent control. Check the Inspiration against the stored flag
     // without assuming when the submitted player earned it.
     let slot = c.works[2].slot;
-    works::inspire_if_themed(r, w, slot);
+    works::inspire_if_themed(w, slot);
     let d = r.archaeology.unwrap();
     assert!(
         w.state()

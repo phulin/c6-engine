@@ -143,7 +143,7 @@ fn foreign_replacements_and_hills() {
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
     p.insert_tech(r.unit(oromo).prereq_tech.unwrap());
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));
-    let id = spawn_unit(r, &mut w, a, oromo, PlotId::new(81), None);
+    let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
     assert!(crate::modifiers::has_ability(
         r,
         w.state(),
@@ -164,11 +164,11 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     for n in [41, 42] {
         w.set_terrain(p(n), Terrain::Coast, false);
     }
-    let ship = spawn_unit(r, &mut w, a, unit(137), p(41), None);
-    let foe = spawn_unit(r, &mut w, BARB, unit(26), p(42), None);
-    let horse = spawn_unit(r, &mut w, a, unit(136), p(141), None);
-    let enemy = spawn_unit(r, &mut w, BARB, unit(136), p(142), None);
-    spawn_unit(r, &mut w, a, unit(59), p(140), None);
+    let ship = spawn_unit(&mut w, a, unit(137), p(41), None);
+    let foe = spawn_unit(&mut w, BARB, unit(26), p(42), None);
+    let horse = spawn_unit(&mut w, a, unit(136), p(141), None);
+    let enemy = spawn_unit(&mut w, BARB, unit(136), p(142), None);
+    spawn_unit(&mut w, a, unit(59), p(140), None);
     let strength = |s: &GameState, id, mode, target, from, to| {
         evaluate_unit_strength(
             r,
@@ -199,9 +199,9 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
         )
     };
     let base = attack(w.state());
-    spawn_unit(r, &mut w, a, unit(136), p(121), None);
+    spawn_unit(&mut w, a, unit(136), p(121), None);
     assert_eq!(attack(w.state()), base + 2);
-    spawn_unit(r, &mut w, a, unit(136), p(161), None);
+    spawn_unit(&mut w, a, unit(136), p(161), None);
     assert_eq!(attack(w.state()), base + 4);
 }
 
@@ -212,18 +212,18 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
-    let warakaq = spawn_unit(r, &mut w, BARB, unit(125), p(81), None);
+    let warakaq = spawn_unit(&mut w, BARB, unit(125), p(81), None);
     assert_eq!(
         crate::combat::attacks_per_turn(r, w.state(), w.state().units().get(warakaq).unwrap()),
         2
     );
-    let enemy = spawn_unit(r, &mut w, PlayerId::new(1), i.warrior, p(142), None);
+    let enemy = spawn_unit(&mut w, PlayerId::new(1), i.warrior, p(142), None);
     for (index, from, mode) in [
         (110, 141, AttackMode::Melee),
         (107, 143, AttackMode::Ranged),
     ] {
         w.set_terrain(p(from), Terrain::Grassland, true);
-        let id = spawn_unit(r, &mut w, BARB, unit(index), p(from), None);
+        let id = spawn_unit(&mut w, BARB, unit(index), p(from), None);
         assert_eq!(
             crate::modifiers::has_ability(
                 r,

@@ -27,7 +27,6 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
             economy::can_produce(r, w.state(), city, scout).unwrap();
             let cost = economy::city_production_cost_hundredths(r, w.state(), c, scout);
             economy::queue::place_order(
-                r,
                 w,
                 city,
                 crate::state::ProductionOrder {
@@ -57,9 +56,9 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
             for t in 24..=27 {
                 test.set_turn(t);
                 if t == 27 {
-                    crate::progression::grant_civic(r, &mut test, actor, ids.c_craftsmanship);
+                    crate::progression::grant_civic(&mut test, actor, ids.c_craftsmanship);
                 }
-                assert_eq!(economy::settle_city_activation(r, &mut test, city), None);
+                assert_eq!(economy::settle_city_activation(&mut test, city), None);
             }
             let q = test.state().cities().get(city).unwrap().queue[0];
             assert_eq!((q.progress, q.cost), (4000, 4400));
@@ -67,7 +66,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         27 => {
             // The count is observed. Supply Craftsmanship as the third civic.
             assert_eq!(d["turns"][26]["civics"], 3);
-            crate::progression::grant_civic(r, w, actor, ids.c_craftsmanship);
+            crate::progression::grant_civic(w, actor, ids.c_craftsmanship);
             let q = w.state().cities().get(city).unwrap().queue[0];
             assert_eq!((q.progress, q.cost), (3400, 4400));
         }
@@ -75,7 +74,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
-    let step = economy::settle_opening(r, w, city, opening).unwrap();
+    let step = economy::settle_opening(w, city, opening).unwrap();
     assert_eq!(step.food_change_q8, if turn <= 8 { 512 } else { 768 });
     assert_eq!(
         step.completed,
@@ -107,7 +106,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         // Neither the unit nor rolls are saved. Contact makes
         // Diplomacy eligible. Survivors is fifth of six at T8.
         w.place_village(hut);
-        let unit = crate::world::spawn_unit(r, w, PlayerId::new(0), ids.warrior, hut, None);
+        let unit = crate::world::spawn_unit(w, PlayerId::new(0), ids.warrior, hut, None);
         *w.gameplay_rng() = (0..1000)
             .map(c6_core::StockRng::from_seed)
             .find(|rng| {
@@ -115,7 +114,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
                 (3200..4000).contains(&rolls.below(4800)) && rolls.below(75) < 40
             })
             .unwrap();
-        assert!(crate::movement::villages::enter(r, w, hut, unit));
+        assert!(crate::movement::villages::enter(w, hut, unit));
         let after = w.state().cities().get(city).unwrap();
         assert_eq!((after.population, after.food_stored), (2, 1200));
         // A single inferred lock keeps the three-Food tile through
@@ -124,7 +123,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         let n =
             economy::citizens::next_lock(r, w.state(), PlayerId::new(0), city, bananas).unwrap();
         assert_eq!(n, 1);
-        economy::citizens::lock(r, w, city, bananas, n);
+        economy::citizens::lock(w, city, bananas, n);
     }
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, e["Population"][(turn + 1).to_string()]);
@@ -151,7 +150,6 @@ fn gotm_228_growth_starvation_and_recovery() {
     let e = report(&d, row);
     w.set_turn(2);
     crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -165,7 +163,6 @@ fn gotm_228_growth_starvation_and_recovery() {
         a.dedications.insert(Dedication::HicSuntDracones as usize);
     });
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -175,7 +172,7 @@ fn gotm_228_growth_starvation_and_recovery() {
     );
     // One ordinary building from the first sample. Supply a Granary.
     assert_eq!(e["BuildingsConstructed"]["140"], 1);
-    economy::create_building(r, &mut w, city, ids.granary);
+    economy::create_building(&mut w, city, ids.granary);
     assert_eq!(economy::city_housing(r, w.state(), city), 7);
     // DoCityGrowth checks the live amenities again after either population change.
     w.edit_city(city, |c| c.luxury_amenities = 2);
@@ -187,7 +184,7 @@ fn gotm_228_growth_starvation_and_recovery() {
             food_q8: i64::from(num(&e["Food"][t.to_string()])) * 256,
             ..Default::default()
         };
-        economy::settle_opening(r, &mut w, city, opening).unwrap();
+        economy::settle_opening(&mut w, city, opening).unwrap();
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.food_stored, if t == 142 { 3200 } else { 0 });
         assert_eq!(c.population, e["Population"][(t + 1).to_string()]);
@@ -248,7 +245,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         // A projection only. Keep orders empty and hold the jobs and routes constant.
         w.set_turn(204);
         w.edit_city(id, |c| c.queue.clear());
-        let step = economy::settle_opening(r, &mut w, id, opening).unwrap();
+        let step = economy::settle_opening(&mut w, id, opening).unwrap();
         assert_eq!(step.food_change_q8, forecast.change_q8);
         let next = w.state().cities().get(id).unwrap();
         assert_eq!(
@@ -329,7 +326,7 @@ pub(super) fn borders(d: &Value, s: &GameState) {
         let levels = city.culture_border_count;
         let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
         let calls = w.state().rng().gameplay.call_count();
-        economy::settle_opening(r, &mut w, id, opening).unwrap();
+        economy::settle_opening(&mut w, id, opening).unwrap();
         assert_eq!(
             w.state().rng().gameplay.call_count() - calls,
             if center == 2741 { 1 } else { 2 }
@@ -357,7 +354,7 @@ fn training_population_retries_idle_workers_before_food() {
     });
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 512);
-    let step = economy::settle_opening(r, &mut w, city, opening).unwrap();
+    let step = economy::settle_opening(&mut w, city, opening).unwrap();
     assert_eq!(step.completed, Some(item));
     // Two new grassland jobs give a surplus of two. The dry capital
     // has one spare Housing, halving positive growth.
@@ -411,16 +408,16 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
                 c.original_owner = PlayerId::new(1);
             }
         });
-        economy::reassign_citizens(r, &mut w, city);
+        economy::reassign_citizens(&mut w, city);
         if purchased {
-            economy::purchase(r, &mut w, city, item);
+            economy::purchase(&mut w, city, item);
         } else {
             order(&mut w, city, item);
             w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
             assert_eq!(
-                economy::settle_opening(r, &mut w, city, opening)
+                economy::settle_opening(&mut w, city, opening)
                     .unwrap()
                     .completed,
                 Some(item)
@@ -457,7 +454,7 @@ pub(super) fn second_city(
         crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap(),
         site
     );
-    let second = crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
+    let second = crate::lifecycle::apply_found_city(ids, w, actor, unit, site, String::new());
     let settler = ProductionItem::Unit(ids.settler);
     order(w, capital, settler);
     let find = |s: &GameState, k| {
@@ -476,7 +473,7 @@ pub(super) fn second_city(
     let granary = ProductionItem::Building(ids.granary);
     order(w, second, granary);
 
-    crate::visibility::refresh_all(r, w);
+    crate::visibility::refresh_all(w);
 
     let mut target = None;
     for turn in 28..=50 {
@@ -547,7 +544,6 @@ pub(super) fn second_city(
         }
         if turn <= 29 {
             economy::treasury::settle_precise(
-                r,
                 w,
                 actor,
                 b.net_precise(),
@@ -563,7 +559,7 @@ pub(super) fn second_city(
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-            let step = economy::settle_opening(r, w, id, opening).unwrap();
+            let step = economy::settle_opening(w, id, opening).unwrap();
             let expected = if turn == 36 && id == capital {
                 Some(settler)
             } else if turn == 44 && id == second {
@@ -582,7 +578,7 @@ pub(super) fn second_city(
             assert_eq!(c.culture_border_count, 5);
             assert_eq!((c.food_stored, c.food_fraction), (2300, 0));
         }
-        economy::trade::settle_routes(r, w, actor);
+        economy::trade::settle_routes(w, actor);
         if turn == 49 {
             let minor = trade_envoy(w);
             // The seat 19 ledger has two influence signals on T49.
@@ -592,7 +588,7 @@ pub(super) fn second_city(
         }
         if turn == 28 {
             let route = economy::trade::prepare_route(r, w.state(), actor, trader, second).unwrap();
-            economy::trade::apply_establish_route(r, ids, w, route);
+            economy::trade::apply_establish_route(ids, w, route);
         }
         if let Some(plot) = match turn {
             28 => Some(2828),
@@ -615,7 +611,7 @@ pub(super) fn second_city(
                     .unwrap(),
                 site
             );
-            economy::apply_build_improvement(r, ids, w, builder, site, ids.plantation);
+            economy::apply_build_improvement(ids, w, builder, site, ids.plantation);
         }
         if turn == 32 {
             let mut p = w.player_mut(actor).unwrap();
@@ -638,7 +634,7 @@ pub(super) fn second_city(
                 expires: 64,
                 terms,
             });
-            economy::allocate_luxuries(r, w, actor);
+            economy::allocate_luxuries(w, actor);
         }
         if turn == 48 {
             classical(d, w);
@@ -657,7 +653,7 @@ pub(super) fn second_city(
             let unit = find(w.state(), ids.settler);
             w.move_unit(unit, site);
             crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
-            crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
+            crate::lifecycle::apply_found_city(ids, w, actor, unit, site, String::new());
         }
     }
 }
@@ -672,7 +668,6 @@ fn district(
     index: usize,
     kind: c6_core::DistrictKind,
 ) {
-    let (r, _) = stock_rules();
     let row = &d["cities"][0]["districts"][index];
     assert_eq!(
         row["type"],
@@ -688,7 +683,7 @@ fn district(
     );
     let plot = PlotId::new(num(&row["plot"]));
     w.claim_plot_for_city(capital, plot);
-    economy::complete_item(r, w, capital, ProductionItem::District { kind, plot });
+    economy::complete_item(w, capital, ProductionItem::District { kind, plot });
 }
 
 fn classical(d: &Value, w: &mut WorldMut<'_>) {
@@ -718,13 +713,13 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.ages.era_start_score, score);
     assert_eq!(ages::thresholds(p), (48, 62));
-    grant_civic(r, w, actor, i.c_political_philosophy);
+    grant_civic(w, actor, i.c_political_philosophy);
     assert_eq!(
         w.state().players().get(actor).unwrap().ages.era_score,
         score + num(&moments[1][1])
     );
     government::can_adopt_government(r, w.state(), actor, i.autocracy).unwrap();
-    government::adopt(r, w, actor, i.autocracy);
+    government::adopt(w, actor, i.autocracy);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(government::policy_slots(r, w.state(), p), [1, 1, 0, 2]);
     assert_eq!(p.active_policies, [i.urban_planning]);
@@ -783,7 +778,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
         100
     );
     let score = w.state().players().get(actor).unwrap().ages.era_score;
-    diplomacy::give_free_envoy(r, w, actor, minor);
+    diplomacy::give_free_envoy(w, actor, minor);
     assert_eq!(w.state().suzerain(minor), Some(actor));
     let total = w.state().players().get(actor).unwrap().ages.era_score;
     assert_eq!(total, score + num(&moment[1]));
@@ -814,7 +809,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
         assert_eq!(counts[turn.to_string()], index + 1);
         assert_eq!(counts[(turn + 1).to_string()], index + 2);
         let before = economy::city_yields(r, w.state(), capital);
-        economy::complete_item(r, &mut w, capital, ProductionItem::Building(building));
+        economy::complete_item(&mut w, capital, ProductionItem::Building(building));
         let after = economy::city_yields(r, w.state(), capital);
         if building == hall {
             let p = w.state().players().get(actor).unwrap();
@@ -849,14 +844,14 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     let site = PlotId::new(41);
     let claim = PlotId::new(42);
     w.set_resource(site, ids.cattle);
-    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.builder, site, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, ids.builder, site, None);
     w.edit_unit(unit, |u| u.charges = 1);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), actor, unit, ids.pasture),
         Ok(site)
     );
     assert_eq!(w.state().board().city_owner(claim), None);
-    economy::apply_build_improvement(r, ids, &mut w, unit, site, ids.pasture);
+    economy::apply_build_improvement(ids, &mut w, unit, site, ids.pasture);
     assert_eq!(w.state().board().city_owner(claim), Some(city));
     assert!(w.state().units().get(unit).is_none());
     let entries = &context.reports().cities;
@@ -896,8 +891,8 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     p.set_government(i.autocracy);
     p.insert_civic(r.policy(i.god_king).obsolete_civic.unwrap());
     *p.active_policies_mut() = vec![i.god_king, dark];
-    assert!(government::expire_policies(r, &mut w, actor));
-    assert!(!government::expire_policies(r, &mut w, actor));
+    assert!(government::expire_policies(&mut w, actor));
+    assert!(!government::expire_policies(&mut w, actor));
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
@@ -937,7 +932,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     p.active_policies_mut().push(card.kind);
     let layout = government::Layout::before(r, w.state(), actor);
     w.set_wonder_pillaged(site, true);
-    layout.rebuild(r, &mut w);
+    layout.rebuild(&mut w);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.active_policies, [card.kind]);
     assert_eq!(p.unit_production_rounding_q8(i.builder), -1);

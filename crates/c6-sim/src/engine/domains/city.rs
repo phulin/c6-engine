@@ -119,12 +119,12 @@ impl Dispatch<'_> {
                     suffix += 1;
                     candidate = format!("{name} {suffix}");
                 }
-                return self.edit(|_, w, _| w.edit_city(city, |c| c.name = candidate));
+                return self.edit(|w, _| w.edit_city(city, |c| c.name = candidate));
             }
             CityOrder::ResolveCapture { city, disposition } => {
                 lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
-                return self.edit(|r, w, events| {
-                    lifecycle::ownership::resolve(r, w, city, disposition);
+                return self.edit(|w, events| {
+                    lifecycle::ownership::resolve(w, city, disposition);
                     events.push(GameEvent::CaptureResolved {
                         city,
                         disposition,
@@ -184,10 +184,10 @@ impl Dispatch<'_> {
                 {
                     economy::can_produce(r, s, city, c.queue[from].item)?;
                 }
-                return self.edit(|r, w, _| {
+                return self.edit(|w, _| {
                     let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
                     if changes_front {
-                        economy::stockpile::remove_front(r, w, city);
+                        economy::stockpile::remove_front(w, city);
                     }
                     if to.is_none() {
                         let order = w.state().cities().get(city).unwrap().queue[from];
@@ -200,7 +200,7 @@ impl Dispatch<'_> {
                         }
                     });
                     if changes_front {
-                        economy::queue::activate_front(r, w, city);
+                        economy::queue::activate_front(w, city);
                     }
                 });
             }
@@ -237,25 +237,25 @@ impl Dispatch<'_> {
                 {
                     return Err("city has no purchasable plots".into());
                 }
-                return self.edit(|r, w, _| {
-                    economy::purchase_plot(r, w, city, plot, cost);
+                return self.edit(|w, _| {
+                    economy::purchase_plot(w, city, plot, cost);
                 });
             }
             CityOrder::SwapTileOwner { city, plot } => {
                 let swap = economy::citizens::swap(r, s, actor, city, plot)
                     .ok_or("cannot swap tile owner")?;
-                return self.edit(|r, w, _| swap.apply(r, w));
+                return self.edit(|w, _| swap.apply(w));
             }
             CityOrder::ManageCitizen { city, plot } => {
                 let locked = economy::citizens::next_lock(r, s, actor, city, plot)
                     .ok_or("cannot assign citizen to plot")?;
-                return self.edit(|r, w, _| economy::citizens::lock(r, w, city, plot, locked));
+                return self.edit(|w, _| economy::citizens::lock(w, city, plot, locked));
             }
             CityOrder::SetCitizenFocus { city, focus } => {
                 owned(city)?;
-                return self.edit(|r, w, _| {
+                return self.edit(|w, _| {
                     w.edit_city(city, |c| c.citizen_focus = focus);
-                    economy::reassign_citizens(r, w, city);
+                    economy::reassign_citizens(w, city);
                 });
             }
         };
@@ -279,7 +279,7 @@ impl Dispatch<'_> {
         {
             return Err("already queued".into());
         }
-        self.edit(|r, w, _| {
+        self.edit(|w, _| {
             let order = ProductionOrder {
                 item,
                 progress: 0,
@@ -287,7 +287,7 @@ impl Dispatch<'_> {
                 cost,
             };
 
-            economy::queue::place_request(r, w, city, order, append, request);
+            economy::queue::place_request(w, city, order, append, request);
         })
     }
     fn purchase(
@@ -310,8 +310,8 @@ impl Dispatch<'_> {
             Currency::Faith if player.faith < cost => return Err("insufficient faith".into()),
             _ => {}
         }
-        self.edit(|r, w, events| {
-            economy::purchases::purchase_with_payment(r, w, city, item, |w| {
+        self.edit(|w, events| {
+            economy::purchases::purchase_with_payment(w, city, item, |w| {
                 let mut player = w.player_mut(actor).unwrap();
                 match currency {
                     Currency::Faith => player.change_faith(-cost),

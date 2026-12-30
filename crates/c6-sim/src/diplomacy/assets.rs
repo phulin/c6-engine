@@ -194,7 +194,8 @@ pub fn tradable_works<'a>(
         })
 }
 
-fn receive(r: &CompiledRules, w: &mut WorldMut<'_>, to: PlayerId, work: Work) -> bool {
+fn receive(w: &mut WorldMut<'_>, to: PlayerId, work: Work) -> bool {
+    let r = w.rules();
     let s = w.state();
     let Some(slot) = s
         .players()
@@ -206,7 +207,7 @@ fn receive(r: &CompiledRules, w: &mut WorldMut<'_>, to: PlayerId, work: Work) ->
         return false;
     };
     w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
-    works::inspire_if_themed(r, w, slot);
+    works::inspire_if_themed(w, slot);
     true
 }
 
@@ -454,17 +455,17 @@ impl Plan {
 
     pub(super) fn apply(
         self,
-        r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
         d: &Deal,
         events: &mut Vec<GameEvent>,
     ) {
+        let r = w.rules();
         let mut held = Vec::new();
         let mut ledger = Ledger::default();
         for step in self.steps {
             match step {
-                Step::Item(from, kind, item) => ledger.enact(r, ids, w, d, from, kind, item),
+                Step::Item(from, kind, item) => ledger.enact(ids, w, d, from, kind, item),
                 Step::Work(from, id) => {
                     // City transfers may already have moved the work, rebuilt
                     // its venue or recycled an earlier receiving city slot.
@@ -473,17 +474,17 @@ impl Plan {
                     if let Some(work) = source {
                         w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
                         let to = d.partner(from).unwrap();
-                        if !receive(r, w, to, work) {
+                        if !receive(w, to, work) {
                             held.push((to, work));
                         }
                     }
                 }
-                Step::City(id, from, to) => super::conquest::exchange(r, w, id, from, to),
-                Step::Peace(term) => super::conquest::settle(r, w, d.from, d.to, &[term], events),
+                Step::City(id, from, to) => super::conquest::exchange(w, id, from, to),
+                Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term], events),
                 Step::Captive(from, to, spy) => {
                     let release = espionage::Order::Release { owner: to, spy };
                     if espionage::validate(r, w.state(), from, release).is_ok() {
-                        espionage::apply(r, ids, w, from, release, events);
+                        espionage::apply(ids, w, from, release, events);
                     }
                 }
             }
@@ -497,13 +498,13 @@ impl Plan {
             {
                 let to = w.state().cities().get(city).unwrap().owner;
                 let from = if d.from == to { d.to } else { d.from };
-                settlement::ship(r, w, from, to, kind, amount);
+                settlement::ship(w, from, to, kind, amount);
             }
         }
         // GreatWork::PostEnact makes exactly one more attempt. A work
         // with no remaining host stays out of every city's collection.
         for (to, work) in held {
-            receive(r, w, to, work);
+            receive(w, to, work);
         }
         // GetNextCapturedCityID scans the finished recipient list. A
         // later transfer can reuse an earlier slot than the first gift.

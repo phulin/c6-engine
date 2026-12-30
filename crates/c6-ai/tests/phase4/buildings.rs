@@ -96,7 +96,6 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
                 p.insert_tech(t.kind);
             }
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -128,7 +127,6 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
                     w.player_mut(A).unwrap().insert_tech(t.kind);
                 }
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     District {
@@ -158,7 +156,7 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]
@@ -645,7 +643,7 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         w.player_mut(A).unwrap().insert_revealed_resource(i.coal);
         let collect = |w: &mut WorldMut<'_>| {
             w.player_mut(A).unwrap().strategic_stock_mut().fill(0);
-            economy::collect_strategic_resources(r, w, A);
+            economy::collect_strategic_resources(w, A);
             let p = w.state().players().get(A).unwrap();
             [i.iron, i.horses, i.coal].map(|k| p.strategic_amount(k))
         };
@@ -852,12 +850,12 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
             [G::Scientist, G::Admiral]
                 .map(|class| w.state().players().get(A).unwrap().person_points(class))
         };
-        c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+        c6_sim::progression::great_people::settle_great_people(i, w, A);
         assert_eq!(points(w), [300, 100]);
         w.pillage_building(city, school);
         assert_eq!(science(w), base);
         assert_eq!(slots(w), 1);
-        c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+        c6_sim::progression::great_people::settle_great_people(i, w, A);
         assert_eq!(points(w), [500, 100]);
     });
 }
@@ -902,8 +900,7 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
         .unwrap();
         let mut state = sim.snapshot();
         economy::credit_production(
-            r,
-            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+            &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
             city,
             1000,
         );

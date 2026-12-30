@@ -78,7 +78,6 @@ impl Track<'_> {
 fn gotm_228_storm_tracks_and_first_hits() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -145,7 +144,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
         let mut current = active.next();
         let mut steps = Vec::new();
         let mut expected = Vec::new();
-        resume_with_wind(r, &mut w, &mut events, |w, p, preview| {
+        resume_with_wind(&mut w, &mut events, |w, p, preview| {
             let i = current.unwrap();
             let dir = if preview {
                 current = active.next();
@@ -185,7 +184,7 @@ fn gotm_228_storm_tracks_and_first_hits() {
             .enumerate()
             .filter(|(_, row)| row["turn"] == turn)
         {
-            start_weather_at(r, &mut w, tracks[i].0, tracks[i].1[0], &mut events);
+            start_weather_at(&mut w, tracks[i].0, tracks[i].1[0], &mut events);
         }
         let ds = &w.state().climate().disasters;
         for (i, s) in ds.storms.iter().enumerate() {

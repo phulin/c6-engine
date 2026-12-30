@@ -99,7 +99,8 @@ pub(crate) struct Change {
     after: Option<Source>,
 }
 
-fn viewers(r: &CompiledRules, w: &WorldMut, owner: PlayerId) -> BitMask64 {
+fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
+    let r = w.rules();
     if !w.players().get(owner).is_some_and(|p| p.alive) {
         return BitMask64::EMPTY;
     }
@@ -120,13 +121,13 @@ fn viewers(r: &CompiledRules, w: &WorldMut, owner: PlayerId) -> BitMask64 {
     targets
 }
 pub(crate) fn unit(
-    r: &CompiledRules,
     w: &mut WorldMut,
     u: crate::state::Unit,
     depart: bool,
     arrive: bool,
     scout: bool,
 ) {
+    let r = w.rules();
     let id = u.id;
     let before = depart.then(|| {
         w.runtime()
@@ -161,9 +162,8 @@ pub(crate) fn unit(
         }
         w.retain_detection(&retained);
     }
-    let targets = viewers(r, w, u.owner);
+    let targets = viewers(w, u.owner);
     apply(
-        r,
         w,
         &Change {
             id,
@@ -177,19 +177,18 @@ pub(crate) fn unit(
     );
 }
 pub(crate) fn spy(
-    r: &CompiledRules,
     w: &mut WorldMut,
     owner: PlayerId,
     index: u16,
     from: Option<PlotId>,
     to: Option<PlotId>,
 ) {
+    let r = w.rules();
     let before = from.and_then(|p| spy_source(r, owner, p));
     let after = to.and_then(|p| spy_source(r, owner, p));
     let projection = geometry::take(w, UnitInstance::Spy(index), before);
-    let targets = viewers(r, w, owner);
+    let targets = viewers(w, owner);
     apply(
-        r,
         w,
         &Change {
             id: UnitId::NONE,
@@ -202,17 +201,10 @@ pub(crate) fn spy(
         targets,
     );
 }
-pub(crate) fn ring(
-    r: &CompiledRules,
-    w: &mut WorldMut,
-    plot: PlotId,
-    owner: PlayerId,
-    added: bool,
-) {
+pub(crate) fn ring(w: &mut WorldMut, plot: PlotId, owner: PlayerId, added: bool) {
     let source = Source::ring(owner, plot);
-    let targets = viewers(r, w, owner);
+    let targets = viewers(w, owner);
     apply(
-        r,
         w,
         &Change {
             id: UnitId::NONE,
@@ -226,13 +218,13 @@ pub(crate) fn ring(
     );
 }
 pub(crate) fn share(
-    r: &CompiledRules,
     w: &mut WorldMut,
     donor: PlayerId,
     viewer: PlayerId,
     added: bool,
     blocker: bool,
 ) {
+    let r = w.rules();
     let s = w.state();
     let Some(p) = s.players().get(donor).filter(|p| p.alive || blocker) else {
         return;
@@ -244,7 +236,6 @@ pub(crate) fn share(
     };
     let source = Source::ring(donor, PlotId::NONE);
     apply(
-        r,
         w,
         &Change {
             id: UnitId::NONE,
@@ -258,7 +249,8 @@ pub(crate) fn share(
     );
 }
 
-fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
+fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
+    let rules = world.rules();
     let cold = BitMask64(viewers.0 & world.runtime().cold.0);
     let mut introductions = std::mem::take(&mut world.runtime_mut().scratch.introductions);
     for i in viewers.iter_ones() {
@@ -400,11 +392,11 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
             && let Some(src) = ch.after
             && src.owner.index() == i
         {
-            tribes::observe(rules, world, ch, src, &introductions);
+            tribes::observe(world, ch, src, &introductions);
         }
         introductions.collect(world.state(), PlayerId::from_index(i));
         for district in districts_seen {
-            crate::combat::history::revealed(rules, world, PlayerId::from_index(i), district);
+            crate::combat::history::revealed(world, PlayerId::from_index(i), district);
         }
     }
     if !cold.is_empty() {
@@ -414,7 +406,7 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
         if ch.id.is_some() {
             introductions.arrival(src.owner, src.plot);
         }
-        introductions.finish_step(rules, world);
+        introductions.finish_step(world);
         #[cfg(feature = "native-replay")]
         if ch.id.is_some() && ch.before.is_none() {
             let count = world.state().rng().gameplay.call_count();
@@ -422,7 +414,7 @@ fn apply(rules: &CompiledRules, world: &mut WorldMut, ch: &Change, viewers: BitM
         }
     }
     if ch.after.is_none() && !cold.is_empty() {
-        introductions.finish_step(rules, world);
+        introductions.finish_step(world);
     }
     world.runtime_mut().scratch.introductions = introductions;
 }

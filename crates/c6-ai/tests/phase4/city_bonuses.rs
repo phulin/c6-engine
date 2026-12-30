@@ -94,7 +94,6 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
         effect(w, C, CityState::Vilnius);
         for (x, kind) in [(3, ids.theater_square), (5, ids.campus)] {
             economy::complete_item(
-                r,
                 w,
                 home,
                 c6_sim::state::ProductionItem::District {
@@ -127,7 +126,7 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
 
 #[test]
 fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         effect(w, C, CityState::Bologna);
@@ -143,10 +142,10 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
         ] {
             w.add_city_building(home, k);
         }
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         let earned = w.state().players().get(A).unwrap().gp_earned;
         w.add_envoys(B, C, 3);
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         let baseline = w.state().players().get(A).unwrap().gp_earned;
         for class in GP::ALL {
             assert_eq!(
@@ -157,7 +156,7 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
         }
         w.pillage_building(home, ids.amphitheater);
         w.remove_envoys(B, C, 1);
-        settle_great_people(r, ids, w, A);
+        settle_great_people(ids, w, A);
         let without = w.state().players().get(A).unwrap().gp_earned;
         for class in [GP::Writer, GP::Artist, GP::Musician] {
             assert_eq!(without[class as usize], 0);
@@ -197,7 +196,6 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
                 .unwrap()
                 .insert_civic(r.wonder(ids.oracle).prereq_civic.unwrap());
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -213,8 +211,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         assert!(sim.state().has_city_state_bonus(A, CityState::HongKong));
         let mut s = sim.snapshot();
         economy::credit_production(
-            r,
-            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
             city,
             100,
         );
@@ -225,7 +222,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             w.player_mut(A).unwrap().active_policies_mut().push(card);
-            economy::credit_production(r, &mut w, city, 100);
+            economy::credit_production(&mut w, city, 100);
             let q = w.state().cities().get(city).unwrap().queue[0];
             // Brussels and Corvée each add 38 ticks to distinct factors.
             assert_eq!(

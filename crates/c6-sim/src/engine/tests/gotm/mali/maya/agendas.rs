@@ -36,7 +36,7 @@ fn seats() -> GameState {
 
 #[test]
 fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -75,7 +75,7 @@ fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
     complete(&mut w, unrelated, ProductionItem::Building(i.monument));
     opinion::start(&mut w, owner);
     assert_eq!(score(w.state()), [6, 0]);
-    crate::progression::government::pillage_building(r, &mut w, theirs, i.granary);
+    crate::progression::government::pillage_building(&mut w, theirs, i.granary);
     assert_eq!(score(w.state()), [0, -6]);
     advantage(&mut w, theirs, ours);
     complete(&mut w, theirs, ProductionItem::RepairBuilding(i.granary));
@@ -90,7 +90,7 @@ fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
 
 #[test]
 fn district_and_removal_sample_average_grades_instead_of_total_amenities() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -120,7 +120,7 @@ fn district_and_removal_sample_average_grades_instead_of_total_amenities() {
         c.weariness_amenities = 0;
         c.luxury_amenities = 12;
     });
-    crate::progression::government::remove_building(r, &mut w, ours, i.monument);
+    crate::progression::government::remove_building(&mut w, ours, i.monument);
     assert_eq!(score(w.state()), [0, -6]);
 }
 
@@ -149,7 +149,7 @@ fn yield_comparison_uses_previous_stats_until_the_next_owner_start() {
     w.set_turn(31);
     opinion::start(&mut w, owner);
     assert_eq!(score(w.state()), [6, 0]);
-    agendas::stats(r, &mut w, subject);
+    agendas::stats(&mut w, subject);
     assert_eq!(
         w.state().players().get(subject).unwrap().agenda_yields_q8[0] >> 8,
         i64::from(economy::city_output_whole(r, w.state(), city)[1])
@@ -278,7 +278,7 @@ fn gotm_226_agenda_yield_samples() {
 
 #[test]
 fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -312,7 +312,7 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     opinion::start(&mut w, a);
     assert_eq!(scores(w.state()), [6, 0, 0, 0]);
     w.player_mut(b).unwrap().set_land_military_strength(83);
-    crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, a, i.c_nationalism);
     assert_eq!(scores(w.state()), [6, 0, 6, 0]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
@@ -330,7 +330,7 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     w.player_mut(b)
         .unwrap()
         .set_agenda_yields_q8([50 * 256, 10 * 256]);
-    crate::progression::grant_civic(r, &mut w, c, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, c, i.c_nationalism);
     let pair =
         |s: &GameState| [HighIndustry, LowFaith].map(|k| s.diplomacy().opinion(c, b, k).value);
     assert_eq!(pair(w.state()), [6, 0]);
@@ -340,7 +340,7 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
 
 #[test]
 fn civic_happiness_samples_existing_cities_and_capped_traits_stay_out() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -355,18 +355,18 @@ fn civic_happiness_samples_existing_cities_and_capped_traits_stay_out() {
     w.player_mut(b)
         .unwrap()
         .set_pending_civic_agenda(Some(FunLoving));
-    crate::progression::grant_civic(r, &mut w, b, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, b, i.c_nationalism);
     assert_eq!(w.state().diplomacy().opinion(b, a, HighHappiness).value, 6);
     w.player_mut(c)
         .unwrap()
         .set_pending_civic_agenda(Some(FunLoving));
-    crate::progression::grant_civic(r, &mut w, c, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, c, i.c_nationalism);
     assert_eq!(w.state().players().get(c).unwrap().civic_agenda, None);
 }
 
 #[test]
 fn identified_human_draws_once_on_nationalism() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -376,13 +376,13 @@ fn identified_human_draws_once_on_nationalism() {
         .unwrap()
         .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
     let seed = w.state().rng().gameplay.seed();
-    crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, a, i.c_nationalism);
     let chosen = w.state().players().get(a).unwrap().civic_agenda.unwrap();
     assert!(c6_rules::RandomAgenda::NATIONALISM.contains(&chosen));
     assert_ne!(chosen, MoneyGrubber);
     let after = w.state().rng().gameplay.seed();
     assert_ne!(seed, after);
-    crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, a, i.c_nationalism);
     assert_eq!(after, w.state().rng().gameplay.seed());
 }
 
@@ -390,7 +390,7 @@ fn identified_human_draws_once_on_nationalism() {
 fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     use crate::progression::great_people::free_person;
     use c6_rules::GreatPersonClass::*;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -411,24 +411,24 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     };
     w.set_turn(10);
     opinion::start(&mut w, a);
-    assert!(free_person(r, &mut w, b, Writer));
+    assert!(free_person(&mut w, b, Writer));
     w.set_turn(11);
-    assert!(free_person(r, &mut w, b, Scientist));
+    assert!(free_person(&mut w, b, Scientist));
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
     opinion::start(&mut w, a);
     assert_eq!(scores(w.state()), [[-6, 0], [0, 0]]);
     w.player_mut(b)
         .unwrap()
         .set_pending_civic_agenda(Some(GreatPersonAdvocate));
-    crate::progression::grant_civic(r, &mut w, b, i.c_nationalism);
+    crate::progression::grant_civic(&mut w, b, i.c_nationalism);
     assert_eq!(scores(w.state()), [[-6, 0], [0, 6]]);
-    assert!(free_person(r, &mut w, a, Engineer));
+    assert!(free_person(&mut w, a, Engineer));
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
-    assert!(free_person(r, &mut w, c, Merchant));
+    assert!(free_person(&mut w, c, Merchant));
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
-    assert!(free_person(r, &mut w, b, General));
+    assert!(free_person(&mut w, b, General));
     assert_eq!(scores(w.state()), [[-6, 0], [0, 6]]);
     assert_eq!(
         w.state()
@@ -442,7 +442,7 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
 #[test]
 fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activation() {
     use agendas::districts::start;
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -452,7 +452,7 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     w.player_mut(n).unwrap().set_leader(Some(Leader::Amanitore));
     let c = found(&mut w, m, 65);
     found(&mut w, b, 75);
-    crate::progression::religion::benefits::change_population(r, &mut w, c, 7);
+    crate::progression::religion::benefits::change_population(&mut w, c, 7);
     w.set_turn(10);
     for id in [n, b] {
         w.set_met(id, m);
@@ -469,14 +469,14 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     };
     w.set_turn(39);
     for id in [n, b] {
-        start(r, &mut w, id);
+        start(&mut w, id);
     }
     assert_eq!(scores(&w), [0; 5]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     w.set_turn(40);
     for id in [n, b] {
-        start(r, &mut w, id);
+        start(&mut w, id);
     }
     assert_eq!(scores(&w), [-10, 4, 0, 0, -8]);
     w.edit_city(c, |city| city.original_owner = n);
@@ -490,10 +490,10 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     complete(&mut w, c, ProductionItem::Building(i.monument));
     w.set_turn(41);
     for id in [n, b] {
-        start(r, &mut w, id);
+        start(&mut w, id);
     }
     assert_eq!(scores(&w), [-15, 0, -6, 8, 0]);
-    crate::progression::religion::benefits::change_population(r, &mut w, c, 8);
+    crate::progression::religion::benefits::change_population(&mut w, c, 8);
     assert_eq!(scores(&w), [-15, 0, -6, 0, -8]);
 }
 
@@ -589,14 +589,13 @@ fn gotm_226_district_opinions() {
     let (_, mut s) = submitted_districts();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let r = stock_rules().0;
     let [m, b, n] = [0, 1, 7].map(PlayerId::new);
     // End-state sensitivity check, supplying contact and the last
     // structure event without asserting the original activation dates.
     w.set_turn(243);
-    agendas::districts::changed(r, &mut w, m);
+    agendas::districts::changed(&mut w, m);
     for id in [b, n] {
-        agendas::districts::start(r, &mut w, id);
+        agendas::districts::start(&mut w, id);
     }
     for (owner, kind, value) in [
         (b, DistrictSpread, 15),
@@ -609,7 +608,7 @@ fn gotm_226_district_opinions() {
 
 #[test]
 fn turtler_attaches_without_resampling_the_historical_agenda() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = seats();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -623,14 +622,14 @@ fn turtler_attaches_without_resampling_the_historical_agenda() {
     w.set_turn(1);
     w.set_met(b, m);
     w.set_turn(31);
-    agendas::districts::start(r, &mut w, b);
-    crate::progression::religion::benefits::change_population(r, &mut w, city, 7);
-    crate::progression::grant_civic(r, &mut w, b, i.c_nationalism);
+    agendas::districts::start(&mut w, b);
+    crate::progression::religion::benefits::change_population(&mut w, city, 7);
+    crate::progression::grant_civic(&mut w, b, i.c_nationalism);
     let scores = |s: &GameState| {
         [TurtlerPeaceful, DistrictSpread].map(|kind| s.diplomacy().opinion(b, m, kind).value)
     };
     assert_eq!(scores(w.state()), [4, -3]);
     w.set_turn(32);
-    agendas::districts::start(r, &mut w, b);
+    agendas::districts::start(&mut w, b);
     assert_eq!(scores(w.state()), [4, -10]);
 }

@@ -154,7 +154,7 @@ impl<'a> WorldMut<'a> {
                 viewers.insert(pid.index());
             }
         }
-        visibility::refresh_memory(r, self, viewers, &[plot]);
+        visibility::refresh_memory(self, viewers, &[plot]);
     }
     fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
         if !self.runtime.is_live() {
@@ -163,7 +163,7 @@ impl<'a> WorldMut<'a> {
         for (old, new, added) in [(before, after, false), (after, before, true)] {
             for (owner, replacement) in old.into_iter().zip(new) {
                 if owner.is_some() && owner != replacement {
-                    visibility::units::ring(self.rules, self, plot, owner, added);
+                    visibility::units::ring(self, plot, owner, added);
                 }
             }
         }
@@ -1117,10 +1117,9 @@ impl WorldMut<'_> {
         if !rt.is_live() {
             return;
         }
-        let r = self.rules;
         let u = *self.unit(id);
-        crate::engine::arrivals::arrive(r, self, Some((id, u.owner)), from, to);
-        visibility::units::unit(r, self, u, from.is_some_and(|p| p.is_some()), true, scout);
+        crate::engine::arrivals::arrive(self, Some((id, u.owner)), from, to);
+        visibility::units::unit(self, u, from.is_some_and(|p| p.is_some()), true, scout);
     }
     fn unit_removed(&mut self, u: crate::state::Unit) {
         let rt = &mut *self.runtime;
@@ -1132,9 +1131,8 @@ impl WorldMut<'_> {
         if !rt.is_live() {
             return;
         }
-        let r = self.rules;
-        crate::movement::zoc::release_after_removal(r, self, u.kind, u.plot);
-        visibility::units::unit(r, self, u, true, false, false);
+        crate::movement::zoc::release_after_removal(self, u.kind, u.plot);
+        visibility::units::unit(self, u, true, false, false);
     }
     fn apply_alliance_sight(
         &mut self,
@@ -1151,14 +1149,14 @@ impl WorldMut<'_> {
         let enabled = || visibility::alliance_trait(r, self.state(), donor, viewer);
         let added = after.resolve(enabled);
         if added != before.resolve(enabled) {
-            visibility::units::share(r, self, donor, viewer, added, blocker);
+            visibility::units::share(self, donor, viewer, added, blocker);
         }
     }
     fn refresh_sight(&mut self, owner: PlayerId) {
         if self.runtime.is_live() {
             let r = self.rules;
             let mask = visibility::recipients(r, self.state(), BitMask64::bit(owner.index()));
-            visibility::refresh_changed(r, self, mask, BitMask64::EMPTY);
+            visibility::refresh_changed(self, mask, BitMask64::EMPTY);
         }
     }
 }

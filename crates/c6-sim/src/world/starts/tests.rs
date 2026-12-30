@@ -115,7 +115,7 @@ fn east_west_chopped_edges_compare_y_and_minor_exclusion_halves_at_each_start() 
 
 #[test]
 fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keeps_resource() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -130,7 +130,6 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
     };
     let decide = |w: &mut WorldMut<'_>| {
         placement::choose(
-            r,
             w,
             &region,
             &[0; 384],
@@ -148,7 +147,7 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
     w.recompute_fresh_water();
     assert!(decide(&mut w).accepted);
     assert_eq!(w.state().board().resource(center), None);
-    placement::boost(r, ids, &mut w, center);
+    placement::boost(ids, &mut w, center);
     let mut rng = StockRng::from_seed(17);
     rng.below(6);
     let dir = rng.draw_index(6);
@@ -303,7 +302,7 @@ fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() 
                 w.set_continent(p, 2);
             }
         }
-        balance::apply(r, ids, &mut w, &[at(6, 8), at(18, 8)], mode);
+        balance::apply(ids, &mut w, &[at(6, 8), at(18, 8)], mode);
         let actual: Vec<_> = (0..384)
             .filter_map(|i| {
                 let k = s.board().resource(PlotId::from_index(i))?;
@@ -322,7 +321,6 @@ fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() 
 #[test]
 fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders() {
     use StartPosition::*;
-    let (r, _) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -339,7 +337,6 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
     };
     let accepted = |w: &mut WorldMut<'_>, mode, minor| {
         placement::choose(
-            r,
             w,
             &region,
             &[0; 384],
@@ -364,7 +361,7 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
 
 #[test]
 fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_strategic() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -373,7 +370,7 @@ fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_st
     let second = at(12, 8);
     w.set_resource(first, ids.horses);
     w.set_resource(second, ids.wine);
-    balance::apply(r, ids, &mut w, &[p], StartPosition::Balanced);
+    balance::apply(ids, &mut w, &[p], StartPosition::Balanced);
     let b = w.state().board();
     assert_eq!(b.resource(first), Some(ids.horses));
     assert_eq!(b.resource(second), None);

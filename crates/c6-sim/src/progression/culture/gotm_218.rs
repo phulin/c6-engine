@@ -20,7 +20,6 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         let plot = PlotId::new(row["plot"].as_u64().unwrap() as u32);
         let city = w.state().board().city_owner(plot).unwrap_or_else(|| {
             lifecycle::apply_found_city(
-                r,
                 c6_rules::stock_rules().1,
                 &mut w,
                 actor,
@@ -68,7 +67,6 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         assert_eq!(pair["end"]["plots"][to as usize]["saved_owner"], partner);
         let origin = w.state().city_at_plot(PlotId::new(from)).unwrap().0;
         let destination = lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             id(partner),
@@ -151,12 +149,12 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
     assert!(lifecycle::activation_victory(r, w.state(), actor).is_none());
     let mut forecast = Forecast::default();
     let out = sampled(w.state());
-    apply_output(r, &mut w, actor, out, Some(&mut forecast));
+    apply_output(&mut w, actor, out, Some(&mut forecast));
     assert_eq!(forecast.international.len(), 7);
     assert_eq!(visiting_tourists(w.state(), actor), 66);
     assert_eq!(domestic_tourists(w.state(), id(2)), 66);
     let out = sampled(w.state());
-    apply_output(r, &mut w, actor, out, None);
+    apply_output(&mut w, actor, out, None);
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     for row in forecast.international {
@@ -238,7 +236,6 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     assert_eq!(after.sample().excluding_trade, before.total.gold * TICK);
     assert_eq!(after.sample().net - before.sample().net, 93 * 256 * TICK);
     engine::opening_income(
-        r,
         ids,
         &mut w,
         actor,

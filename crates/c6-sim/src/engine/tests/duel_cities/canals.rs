@@ -16,8 +16,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     visibility::refresh_all(
-        stock_rules().0,
-        &mut state.world_mut(&mut crate::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules().0, &mut crate::SimRuntime::setup()),
     );
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -49,7 +48,7 @@ fn build(city: CityId, item: ProductionItem) -> Command {
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let item = economy::credit_production(stock_rules().0, &mut w, city, amount);
+    let item = economy::credit_production(&mut w, city, amount);
     *sim = checkpoint(w.state());
     item
 }
@@ -67,8 +66,8 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         w.set_resource(p, ResourceKind::NONE);
         w.set_terrain(p, Terrain::Grassland, false);
     }
-    let settler = spawn_unit(r, &mut w, ROME, i.settler, row(42), None);
-    let port = lifecycle::apply_found_city(r, i, &mut w, ROME, settler, row(42), String::new());
+    let settler = spawn_unit(&mut w, ROME, i.settler, row(42), None);
+    let port = lifecycle::apply_found_city(i, &mut w, ROME, settler, row(42), String::new());
     for x in [39, 40] {
         w.claim_plot_for_city(city, row(x));
     }
@@ -91,7 +90,7 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
             w.set_terrain(row(x), Terrain::Coast, false);
         }
     }
-    let trader = spawn_unit(r, &mut w, ROME, i.trader, row(37), None);
+    let trader = spawn_unit(&mut w, ROME, i.trader, row(37), None);
     let mut player = w.player_mut(ROME).unwrap();
     player.set_trade_capacity(1);
     for t in [
@@ -197,7 +196,7 @@ fn acquired_extension_is_unlinked_and_cannot_be_recreated_by_completion() {
     sim.execute(ROME, build(city, panama())).unwrap();
     assert_eq!(credit(&mut sim, city, 2123), None);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    lifecycle::ownership::transfer(stock_rules().0, &mut w, port, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, port, CHINA, 100);
     let mut sim = checkpoint(w.state());
     let b = sim.state().board();
     assert_eq!(b.owner(row(40)), Some(CHINA));
@@ -246,8 +245,8 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     route(&sim, true);
     let id = sim.state().board().district(row(38)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let ship = spawn_unit(r, &mut w, ROME, i.caravel, row(39), None);
-    disasters::pillage_district(r, &mut w, id);
+    let ship = spawn_unit(&mut w, ROME, i.caravel, row(39), None);
+    disasters::pillage_district(&mut w, id);
     let mut sim = checkpoint(w.state());
     let sail = |x| {
         Command::Movement(MovementOrder::MoveUnit {
@@ -357,13 +356,13 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
 #[test]
 fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     let (mut sim, city, _, _) = stage(true);
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     sim.execute(ROME, build(city, canal(38))).unwrap();
     let cost = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, cost - 100);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    let unit = spawn_unit(r, &mut w, ROME, i.military_engineer, row(38), None);
-    let ship = spawn_unit(r, &mut w, ROME, i.caravel, row(39), None);
+    let unit = spawn_unit(&mut w, ROME, i.military_engineer, row(38), None);
+    let ship = spawn_unit(&mut w, ROME, i.caravel, row(39), None);
     let mut sim = checkpoint(w.state());
     let mut q = SpatialQueries::from_simulator(&sim, ROME, Default::default());
     assert!(q.route(ship, row(37)).is_none());
@@ -384,7 +383,7 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
 #[test]
 fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea_access() {
     let (mut sim, city, port, _) = stage(false);
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     sim.execute(ROME, build(city, canal(36))).unwrap();
     let initial = sim.state().cities().get(city).unwrap().queue[0].cost;
     credit(&mut sim, city, initial);
@@ -408,7 +407,7 @@ fn cross_city_extension_uses_the_builders_first_price_and_transfer_reapplies_sea
     );
     assert_eq!(credit(&mut sim, city, 92000), Some(panama()));
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
-    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let sim = checkpoint(w.state());
     let s = sim.state();
     assert_eq!(s.cities().get(city).unwrap().owner, CHINA);

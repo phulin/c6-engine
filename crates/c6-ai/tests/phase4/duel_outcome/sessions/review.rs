@@ -138,7 +138,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
             .unwrap();
         for &actor in actors {
             let city = capital(w.state(), actor);
-            economy::complete_item(r, &mut w, city, ProductionItem::Project(project.kind));
+            economy::complete_item(&mut w, city, ProductionItem::Project(project.kind));
             assert_eq!(
                 w.state().congress().competition(kind).unwrap().score(actor),
                 Some(amount)

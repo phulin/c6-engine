@@ -312,12 +312,11 @@ fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
     // the unknown destination in its denominator until contact.
     credit(&mut w, actor, source, 800 * 256);
     assert_eq!(visits(w.state()), 0);
-    let r = c6_rules::stock_rules().0;
-    settle_tourism(r, &mut w, actor);
+    settle_tourism(&mut w, actor);
     assert_eq!(visits(w.state()), 2);
     assert_eq!(visiting_tourists(w.state(), actor), 0);
     w.set_met(actor, source);
-    settle_tourism(r, &mut w, actor);
+    settle_tourism(&mut w, actor);
     assert_eq!(visits(w.state()), 1);
     assert_eq!(visiting_tourists(w.state(), actor), 1);
 }

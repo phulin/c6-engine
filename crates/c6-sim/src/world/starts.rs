@@ -101,7 +101,8 @@ fn set_ocean(b: &Board, candidates: &[PlotId], seats: &[usize], starts: &mut [Pl
     }
 }
 
-fn scores(r: &CompiledRules, w: &WorldMut<'_>) -> Vec<u32> {
+fn scores(w: &WorldMut<'_>) -> Vec<u32> {
+    let r = w.rules();
     let b = w.state().board();
     (0..b.plot_count())
         .map(PlotId::from_index)
@@ -129,7 +130,6 @@ fn assign(
 }
 
 pub(super) fn place(
-    r: &CompiledRules,
     ids: StockIds,
     w: &mut WorldMut<'_>,
     stock: (MapSize, MapScript),
@@ -139,6 +139,7 @@ pub(super) fn place(
     bases: &[Terrain],
     mode: StartPosition,
 ) -> Vec<PlotId> {
+    let r = w.rules();
     let seats: Vec<_> = (0..majors)
         .map(|i| {
             r.leader(leaders.get(i).copied())
@@ -154,7 +155,7 @@ pub(super) fn place(
     };
     let all = candidates.len() < 8 * water.len();
     let land: Vec<_> = (0..majors).filter(|&i| all || !seats[i].ocean).collect();
-    let mut values = scores(r, w);
+    let mut values = scores(w);
     let minimum = match stock.1 {
         MapScript::Continents => (150, 50),
         MapScript::Pangaea => (300, 50),
@@ -168,7 +169,6 @@ pub(super) fn place(
     let mut plots = Vec::new();
     for region in regions.major.iter().take(land.len()).rev() {
         if let Some(p) = placement::choose(
-            r,
             w,
             region,
             &regions.area,
@@ -179,7 +179,7 @@ pub(super) fn place(
             mode,
         ) {
             if p.accepted {
-                placement::boost(r, ids, w, p.plot);
+                placement::boost(ids, w, p.plot);
                 // Resources can change fertility in a neighboring region.
                 for n in neighbors(w.state().board(), p.plot) {
                     values[n.index()] = fertility::base(r, w.state(), n);
@@ -195,10 +195,10 @@ pub(super) fn place(
     for (&i, &p) in land.iter().zip(&assigned) {
         starts[i] = p;
     }
-    balance::apply(r, ids, w, &plots, mode);
+    balance::apply(ids, w, &plots, mode);
     if !roster.is_empty() {
         if mode != StartPosition::Standard {
-            values = scores(r, w);
+            values = scores(w);
         }
         // StartPosMap is ordered by plot ID, regardless of player order.
         assigned.retain(|p| *p != PlotId::NONE);
@@ -210,7 +210,6 @@ pub(super) fn place(
                 break;
             }
             if let Some(p) = placement::choose(
-                r,
                 w,
                 region,
                 &regions.area,

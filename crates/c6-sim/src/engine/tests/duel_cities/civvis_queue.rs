@@ -49,7 +49,6 @@ struct Frame {
 }
 
 fn replay(steps: &[Frame]) {
-    let rules = stock_rules().0;
     let mut s = duel();
     // China has no free Monument.
     let city = capital(&s, CHINA);
@@ -72,11 +71,11 @@ fn replay(steps: &[Frame]) {
                 progress: if step.action == Action::Seed { paid } else { 0 },
                 fraction: 0,
             };
-            economy::queue::place_order(rules, &mut w, city, order, false);
+            economy::queue::place_order(&mut w, city, order, false);
         }
         if matches!(step.action, Action::Yield | Action::SwitchYield) {
             assert_eq!(
-                economy::credit_production(rules, &mut w, city, step.production * 100),
+                economy::credit_production(&mut w, city, step.production * 100),
                 None,
                 "{key}"
             );

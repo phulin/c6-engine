@@ -88,7 +88,7 @@ fn observer_ages_each_type_once_per_activation_and_keeps_an_empty_location() {
         if i == 2 {
             w.move_unit(unit, plot(3));
         }
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let sim = Simulator::from_snapshot(s.clone());
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.is_visible(plot(9)));
@@ -136,7 +136,7 @@ fn combat_report_uses_the_attack_location_and_only_the_defender_receives_it() {
     let mut w = s.world_mut(&mut context);
     w.move_unit(attacker, plot(4));
     w.set_active_player(C);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s);
     for other in [A, B, PlayerId::new(3)] {
         assert!(
@@ -199,7 +199,7 @@ fn deactivation_observes_a_new_unit_without_aging_the_opening_report() {
     let mut w = s.world_mut(&mut context);
     w.move_unit(unit, plot(3));
     let other = spawn(&mut w, B, ids.archer, 11);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(s);
     let mut restored = restore(&ai);
     assert_eq!(npc_order(&sim, &mut restored), Command::EndTurn);

@@ -143,7 +143,6 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
         if c["founded"].is_null() {
             if w.state().city_at_plot(plot).is_none() {
                 crate::lifecycle::apply_found_city(
-                    r,
                     ids,
                     &mut w,
                     actor,
@@ -162,7 +161,7 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
                 a.dedications.insert(Dedication::HicSuntDracones as usize);
             });
         }
-        let settler = crate::world::spawn_unit(r, &mut w, actor, ids.settler, plot, None);
+        let settler = crate::world::spawn_unit(&mut w, actor, ids.settler, plot, None);
         let mut sim =
             Simulator::from_parts(Arc::clone(r), ids, state).with_runtime_verification(true);
         let result = sim
@@ -303,7 +302,6 @@ fn gotm_227_acquired_campus_and_mine_border() {
     let mut w = state.world_mut(&mut context);
     let mut found = |owner, plot| {
         apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -337,7 +335,6 @@ fn gotm_227_acquired_campus_and_mine_border() {
     );
     w.set_feature(campus, Feature::None);
     construction::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -345,7 +342,7 @@ fn gotm_227_acquired_campus_and_mine_border() {
             plot: campus,
         },
     );
-    ownership::transfer(r, &mut w, city, gaul, 100);
+    ownership::transfer(&mut w, city, gaul, 100);
     let district = w.state().board().district(campus).unwrap();
     assert_eq!(w.state().districts().get(district).unwrap().kind, i.campus);
     assert_eq!(w.state().board().city_owner(campus), Some(city));
@@ -357,7 +354,7 @@ fn gotm_227_acquired_campus_and_mine_border() {
     }
     assert_eq!(w.state().board().owner(PlotId::new(2508)), None);
     w.player_mut(gaul).unwrap().insert_tech(i.mining);
-    let builder = crate::world::spawn_unit(r, &mut w, gaul, i.builder, site, None);
+    let builder = crate::world::spawn_unit(&mut w, gaul, i.builder, site, None);
     let mut sim = Simulator::from_parts(Arc::clone(r), i, state).with_runtime_verification(true);
     sim.execute(
         gaul,
@@ -394,7 +391,6 @@ fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem)
     crate::economy::can_produce(r, w.state(), id, item).unwrap();
     let cost = crate::economy::city_production_cost_hundredths(r, w.state(), city, item);
     crate::economy::queue::place_order(
-        r,
         w,
         id,
         crate::state::ProductionOrder {

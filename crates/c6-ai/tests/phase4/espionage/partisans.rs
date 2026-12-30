@@ -21,7 +21,6 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .insert_civic(rules.district(kind).prereq_civic.unwrap());
             economy::complete_item(
-                rules,
                 w,
                 city,
                 ProductionItem::District {
@@ -63,8 +62,8 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                     }
                 });
             }
-            c6_sim::progression::research::initialize(rules, w);
-            c6_sim::progression::great_people::initialize(rules, w);
+            c6_sim::progression::research::initialize(w);
+            c6_sim::progression::great_people::initialize(w);
             *w.gameplay_rng() = roll_seed(206..216);
             city
         },
@@ -179,7 +178,6 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
         .unwrap()
         .kind;
     economy::complete_item(
-        sim.rules(),
         &mut w,
         city,
         ProductionItem::District {

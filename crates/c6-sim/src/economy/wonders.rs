@@ -2,20 +2,14 @@
 use crate::WorldMut;
 use crate::progression;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, WonderKind};
-use c6_rules::{CompiledRules, WonderReward::*};
+use c6_rules::WonderReward::*;
 
-pub(super) fn reward(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    city: CityId,
-    kind: WonderKind,
-    plot: PlotId,
-) {
+pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: PlotId) {
+    let rules = world.rules();
     let owner = world.state().cities().get(city).unwrap().owner;
-    change_existing(rules, world, owner, kind, true);
+    change_existing(world, owner, kind, true);
     if rules.wonder(kind).bridge {
-        bridge_approaches(rules, world, plot);
+        bridge_approaches(world, plot);
     }
     // The new wonder has already entered this city's ownership. It can
     // grant envoys for its own completion as well as later local wonders.
@@ -35,15 +29,15 @@ pub(super) fn reward(
     for &reward in &rules.wonder(kind).rewards {
         match reward {
             ProphetOrApostle(apostle) => {
-                if !progression::great_people::free_prophet(rules, world, owner) {
-                    super::construction::grant_in_city(rules, world, city, apostle);
+                if !progression::great_people::free_prophet(world, owner) {
+                    super::construction::grant_in_city(world, city, apostle);
                 }
             }
             // Both military and civilian free units follow city creation,
             // including replacement, placement and progressive purchase cost.
             Units(k, n) | MilitaryUnits(k, n) => {
                 for _ in 0..n {
-                    if !super::construction::grant_in_city(rules, world, city, k) {
+                    if !super::construction::grant_in_city(world, city, k) {
                         break;
                     }
                 }
@@ -81,7 +75,6 @@ pub(super) fn reward(
                         .min_by_key(|b| (b.cost, b.collection_index));
                     if let Some(b) = chosen {
                         super::construction::finish_building_grant(
-                            rules,
                             world,
                             id,
                             crate::state::ProductionItem::Building(b.kind),
@@ -114,11 +107,11 @@ pub(super) fn reward(
                 inspiration,
             } => {
                 for id in world.state().players().get(owner).unwrap().cities.clone() {
-                    progression::religion::benefits::change(rules, world, id, |c| {
+                    progression::religion::benefits::change(world, id, |c| {
                         c.population = c.population.saturating_add(amount)
                     });
                 }
-                progression::boosts::empire_population(rules, world, owner, inspiration);
+                progression::boosts::empire_population(world, owner, inspiration);
             }
             AmenitiesFromLakes => {
                 // A permanent construction grant counts the wonder tile
@@ -137,37 +130,25 @@ pub(super) fn reward(
             PromoteArmy => {
                 let units = world.state().players().get(owner).unwrap().units.clone();
                 for id in units {
-                    progression::experience::promote(rules, world, id);
+                    progression::experience::promote(world, id);
                 }
-                crate::espionage::promote_roster(rules, world, owner);
+                crate::espionage::promote_roster(world, owner);
             }
             Inspiration(era) => {
-                progression::boosts::inspirations(rules, world, owner, era, era, Some(1));
+                progression::boosts::inspirations(world, owner, era, era, Some(1));
             }
             EurekasThrough(era) => {
-                progression::boosts::eurekas(
-                    rules,
-                    world,
-                    owner,
-                    c6_rules::Era::Ancient,
-                    era,
-                    None,
-                );
+                progression::boosts::eurekas(world, owner, c6_rules::Era::Ancient, era, None);
             }
-            FreeResearch { civic, count } => grant_research(rules, world, owner, civic, count),
+            FreeResearch { civic, count } => grant_research(world, owner, civic, count),
         }
     }
 }
 
 // Both awards draw without replacement from the same initial list, even
 // if the first completion unlocks new research. A singleton still draws.
-fn grant_research(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    civic: bool,
-    count: u8,
-) {
+fn grant_research(w: &mut WorldMut<'_>, owner: PlayerId, civic: bool, count: u8) {
+    let r = w.rules();
     if civic {
         let mut pool: Vec<_> = r
             .civics
@@ -180,17 +161,18 @@ fn grant_research(
         pool.sort_unstable_by_key(|c| c.collection_index);
         for _ in 0..usize::from(count).min(pool.len()) {
             let c = pool.remove(w.gameplay_rng().draw_index(pool.len()));
-            progression::grant_civic(r, w, owner, c.kind);
+            progression::grant_civic(w, owner, c.kind);
         }
-        progression::expire_policies(r, w, owner);
+        progression::expire_policies(w, owner);
     } else {
-        progression::grant_random_technologies(r, w, owner, count);
+        progression::grant_random_technologies(w, owner, count);
     }
 }
 
 // Roads include the bridge itself and passable approaches of any owner.
 // Only cliffs facing the bridge on an axis with two land ends disappear.
-pub(crate) fn bridge_approaches(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn bridge_approaches(w: &mut WorldMut<'_>, plot: PlotId) {
+    let r = w.rules();
     use c6_core::{Direction, RouteTier};
     let ring = w.state().board().geometry().neighbors_raw(plot);
     for p in ring
@@ -222,12 +204,12 @@ pub(crate) fn bridge_approaches(r: &CompiledRules, w: &mut WorldMut<'_>, plot: P
 // The permanent ability stays on the unit. Charge modifiers instead
 // update the live pool in both directions, retiring exhausted civilians.
 pub(crate) fn change_existing(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     kind: WonderKind,
     gained: bool,
 ) {
+    let r = w.rules();
     use c6_rules::Channel;
     let d = r.wonder(kind);
     if !gained {
@@ -236,10 +218,10 @@ pub(crate) fn change_existing(
         {
             super::envoys::retract_wonder(w, owner, host);
         }
-        progression::government::retract_city_modifiers(r, w, owner, &d.modifiers);
+        progression::government::retract_city_modifiers(w, owner, &d.modifiers);
     }
     if let Some(class) = d.extra_person_charge {
-        progression::great_people::adjust_charges(r, w, owner, class, gained);
+        progression::great_people::adjust_charges(w, owner, class, gained);
     }
     let charge = d
         .modifiers
@@ -296,7 +278,8 @@ pub(crate) fn change_existing(
 /// SetPillaged dispatches the building signal independently of its
 /// district. A second blast clears production credit again but does
 /// not dispatch a second loss of modifiers.
-pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, damaged: bool) {
+pub(crate) fn set_damage(w: &mut WorldMut<'_>, plot: PlotId, damaged: bool) {
+    let r = w.rules();
     use crate::progression::government::{Layout, changes_slots};
     let s = w.state();
     let Some(kind) = s.board().wonder(plot) else {
@@ -317,15 +300,15 @@ pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, 
     let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, s, owner));
     let guarantees = crate::diplomacy::loyalty::Guarantees::before(r, s, r.wonder(kind));
     w.set_wonder_pillaged(plot, damaged);
-    guarantees.resolve(r, w);
-    change_existing(r, w, owner, kind, !damaged);
+    guarantees.resolve(w);
+    change_existing(w, owner, kind, !damaged);
     if !damaged {
         if r.wonder(kind).bridge {
-            bridge_approaches(r, w, plot);
+            bridge_approaches(w, plot);
         }
-        progression::choices::wonder_acquired(r, w, city, kind);
+        progression::choices::wonder_acquired(w, city, kind);
     }
     if let Some(layout) = layout {
-        layout.rebuild(r, w);
+        layout.rebuild(w);
     }
 }

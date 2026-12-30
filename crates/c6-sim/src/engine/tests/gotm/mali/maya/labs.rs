@@ -63,7 +63,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     // Only the three positive fuel deliveries survive in these cities.
     // Supply the five converted units. This does not reconstruct income.
     w.player_mut(owner).unwrap().strategic_stock_mut()[i.coal.index()] = 5;
-    let deliveries = power::dispatch(r, &mut w, owner, None);
+    let deliveries = power::dispatch(&mut w, owner, None);
     assert_eq!(
         deliveries
             .iter()
@@ -149,7 +149,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     assert!(!w.state().cities().get(fifth).unwrap().ever_generated_power);
     economy::citizens::swap(r, w.state(), owner, fifth, p)
         .unwrap()
-        .apply(r, &mut w);
+        .apply(&mut w);
     assert!(w.state().cities().get(fifth).unwrap().ever_generated_power);
     assert!(!power::fully_powered(
         r,
@@ -182,7 +182,7 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
     assert_eq!(read(w.state()), (0, false, false));
     economy::citizens::swap(r, w.state(), owner, city, plot)
         .unwrap()
-        .apply(r, &mut w);
+        .apply(&mut w);
     assert!(w.state().board().is_improvement_pillaged(plot));
     assert_eq!(read(w.state()), (2, false, true));
     w.set_improvement_pillaged(plot, false);
@@ -244,7 +244,7 @@ fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, thir
             },
         );
         let trader_unit =
-            crate::world::spawn_unit(r, &mut w, owner, i.trader, PlotId::new(path[0]), None);
+            crate::world::spawn_unit(&mut w, owner, i.trader, PlotId::new(path[0]), None);
         w.add_trade_route(crate::state::TradeRoute {
             owner,
             origin,
@@ -324,7 +324,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
         2533, 2532, 2615, 2699, 2698, 2781, 2780, 2864, 2948, 3032, 3115, 3199, 3282, 3366, 3450,
     ]
     .map(PlotId::new);
-    let trader_unit = crate::world::spawn_unit(r, w, mali, i.trader, path[0], None);
+    let trader_unit = crate::world::spawn_unit(w, mali, i.trader, path[0], None);
     let route = w.add_trade_route(crate::state::TradeRoute {
         owner: mali,
         origin: home,

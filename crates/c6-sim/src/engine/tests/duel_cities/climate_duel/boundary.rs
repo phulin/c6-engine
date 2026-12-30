@@ -16,16 +16,16 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     // Both grassland banks have accumulated food from earlier floods.
     for p in [farm, bank] {
         assert_eq!(w.state().board().floodplain_rivers(p)[0].river, 1);
-        climate::coast::claim(r, &mut w, city, p);
+        climate::coast::claim(&mut w, city, p);
         w.add_fertility(p, Yields::whole(2, 0, 0, 0, 0, 0));
     }
     w.set_improvement(farm, i.farm);
-    let builder = spawn_unit(r, &mut w, CHINA, i.builder, farm, None);
+    let builder = spawn_unit(&mut w, CHINA, i.builder, farm, None);
     w.edit_city(city, |c| c.citizen_focus = CitizenFocus::Food);
-    economy::reassign_citizens(r, &mut w, city);
+    economy::reassign_citizens(&mut w, city);
     let jobs = |s: &GameState| s.cities().get(city).unwrap().worked_plots.clone();
     assert_eq!(jobs(w.state()), [farm]);
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     // Select the first moderate flood interval, preserving the actual
     // five-plot river and the stock roster of eligible hazards.
     *w.gameplay_rng() = StockRng::from_seed(600);

@@ -55,7 +55,6 @@ fn draw_agenda(
 }
 
 pub(super) fn participants(
-    r: &CompiledRules,
     ids: StockIds,
     w: &mut WorldMut<'_>,
     setup: StockSetup<'_>,
@@ -63,6 +62,7 @@ pub(super) fn participants(
     minors: &[CityState],
     starts: &[PlotId],
 ) {
+    let r = w.rules();
     let era = w.state().start_era();
     let opening = era.opening();
     let rows = &r.starts[era as usize];
@@ -147,15 +147,15 @@ pub(super) fn participants(
                 .set_computer_difficulty(Some(difficulty));
         }
         if let Some(def) = leader {
-            crate::traits::initialize(r, w, owner, def);
+            crate::traits::initialize(w, owner, def);
         }
         for &civic in &rows.civics {
-            crate::progression::boost_civic(r, w, owner, civic);
+            crate::progression::boost_civic(w, owner, civic);
         }
         for &tech in &rows.techs {
-            crate::progression::boost_tech(r, w, owner, tech);
+            crate::progression::boost_tech(w, owner, tech);
         }
-        previous_research(r, w, owner);
+        previous_research(w, owner);
         let Some(start) = start else { continue };
         seen.clear();
         let mut first = true;
@@ -171,11 +171,11 @@ pub(super) fn participants(
                 available(r, w.state().players().get(owner).unwrap(), base)
             };
             for _ in 0..count {
-                let id = spawn_unit(r, w, owner, kind, start, None);
+                let id = spawn_unit(w, owner, kind, start, None);
                 // Player::Units::Create raises OnUnitCreated even without
                 // a producing city, before alternate placement. Record the
                 // resolved starting type just like a later trained copy.
-                crate::progression::ages::military::created(r, w, owner, kind);
+                crate::progression::ages::military::created(w, owner, kind);
                 if w.state().board().terrain(start).is_water() {
                     w.edit_unit(id, |u| u.embarked = true);
                 }
@@ -205,7 +205,7 @@ pub(super) fn participants(
                         |p| area_ids[p.index()] == area_ids[start.index()],
                         |p| p == start,
                     ) {
-                        movement::placement::relocate(r, w, id, to);
+                        movement::placement::relocate(w, id, to);
                         {
                             reveal(r, w.state(), id, &mut seen, &mut discoveries);
                         }
@@ -222,7 +222,7 @@ pub(super) fn participants(
     // Replay placements in unit order after both historical and random
     // agendas. Reserve names for every major before the first discovery.
     for (actor, plot) in discoveries {
-        super::geography::discover(r, w, actor, plot);
+        super::geography::discover(w, actor, plot);
     }
 }
 
@@ -245,19 +245,14 @@ fn reveal(
     });
 }
 
-pub(crate) fn founding(
-    r: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    city: CityId,
-) {
+pub(crate) fn founding(ids: StockIds, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+    let r = w.rules();
     let p = w.state().players().get(owner).unwrap();
     let mut grants = p.founding_grants;
     if grants != Default::default() {
         let rows = &r.starts[w.state().start_era() as usize];
         for kind in rows.spend(ids, &mut grants).into_iter().flatten() {
-            construction::grant_founding(r, w, city, kind);
+            construction::grant_founding(w, city, kind);
         }
         w.player_mut(owner).unwrap().set_founding_grants(grants);
     }
@@ -266,18 +261,14 @@ pub(crate) fn founding(
     }) {
         // Minor walls ignore the prerequisite technology.
         if crate::economy::defenses::player_capacity(r, w.state(), owner) == 0 {
-            construction::create_building(r, w, city, ids.ancient_walls);
+            construction::create_building(w, city, ids.ancient_walls);
         }
     }
-    starting_buildings(r, w, city, ids.city_center);
+    starting_buildings(w, city, ids.city_center);
 }
 
-pub(crate) fn starting_buildings(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    district: DistrictKind,
-) {
+pub(crate) fn starting_buildings(w: &mut WorldMut<'_>, city: CityId, district: DistrictKind) {
+    let r = w.rules();
     let era = w.state().start_era();
     if era == Era::Ancient {
         return;
@@ -299,7 +290,7 @@ pub(crate) fn starting_buildings(
             )
             .is_ok()
             {
-                construction::create_building(r, w, city, k);
+                construction::create_building(w, city, k);
             }
         }
     }
@@ -327,7 +318,8 @@ fn available(r: &CompiledRules, p: &Player, mut kind: UnitKind) -> UnitKind {
 
 /// Set previous-era flags and activate their persistent civic modifiers.
 /// This is not ordinary research completion and awards no era moments.
-pub(crate) fn previous_research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let era = w.state().start_era();
     if era == Era::Ancient {
         return;
@@ -352,7 +344,7 @@ pub(crate) fn previous_research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: 
         }
     }
     if agenda {
-        crate::diplomacy::agendas::nationalism(r, w, owner);
+        crate::diplomacy::agendas::nationalism(w, owner);
     }
 }
 

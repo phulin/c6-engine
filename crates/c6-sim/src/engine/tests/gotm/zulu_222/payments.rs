@@ -48,10 +48,9 @@ fn gotm_222_formation_payments() {
         let mut s = opening(&pair, Leader::Shaka);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        crate::traits::initialize(r, &mut w, actor, leader);
+        crate::traits::initialize(&mut w, actor, leader);
         let center = PlotId::new(1578);
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             actor,
@@ -63,7 +62,6 @@ fn gotm_222_formation_payments() {
         w.claim_plot_for_city(city, plot);
         w.set_turn(102);
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -108,11 +106,11 @@ fn gotm_222_formation_payments() {
         if kind == impi {
             // Ordinary upgrade without Professional Army. Even with a
             // funded purchase the player's creation counter would differ.
-            let spear = crate::world::spawn_unit(r, &mut w, actor, i.spearman, center, None);
+            let spear = crate::world::spawn_unit(&mut w, actor, i.spearman, center, None);
             let plan = economy::actions::prepare_upgrade(r, w.state(), actor, spear).unwrap();
             assert_eq!(plan.next_kind, impi);
             assert_eq!(plan.gold_cost_hundredths, 13000);
-            let unit = economy::actions::apply_upgrade(r, &mut w, actor, plan);
+            let unit = economy::actions::apply_upgrade(&mut w, actor, plan);
             let p = w.state().players().get(actor).unwrap();
             assert_eq!(p.unit_built_count(impi), 0);
             assert_eq!(p.gold, balance - 13000);
@@ -197,15 +195,8 @@ fn gotm_222_bombard_balance() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let center = PlotId::new(num(&account["city"]));
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let city =
+        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
     // Supply a single-unit order and control the credit that moves to
     // Artillery. The save only gives the Bombard balance after replacement.
     let mut p = w.player_mut(actor).unwrap();
@@ -220,12 +211,12 @@ fn gotm_222_bombard_balance() {
         cost: bombard.cost * 100,
     };
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::queue::place_order(r, &mut w, city, order, false);
-    economy::credit_production(r, &mut w, city, 1200);
+    economy::queue::place_order(&mut w, city, order, false);
+    economy::credit_production(&mut w, city, 1200);
     w.player_mut(actor)
         .unwrap()
         .insert_tech(artillery.prereq_tech.unwrap());
-    economy::credit_production(r, &mut w, city, 7000);
+    economy::credit_production(&mut w, city, 7000);
     let saved: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let c = saved.cities().get(city).unwrap();
     assert_eq!(
@@ -252,13 +243,13 @@ fn gotm_222_bombard_balance() {
         0
     );
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::queue::place_order(r, &mut w, city, order, false);
+    economy::queue::place_order(&mut w, city, order, false);
     assert_eq!(
         economy::stockpile::available(w.state().players().get(actor).unwrap(), i.niter),
         40
     );
     for (niter, balance) in [(40, -3500), (20, 0), (0, 3500), (0, 7000)] {
-        economy::credit_production(r, &mut w, city, 3500);
+        economy::credit_production(&mut w, city, 3500);
         assert_eq!(
             w.state()
                 .players()

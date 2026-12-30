@@ -30,7 +30,6 @@ fn gotm_227_sea_level_and_late_founding() {
         .kind;
     let found = |w: &mut WorldMut<'_>, owner, q| {
         let id = crate::lifecycle::apply_found_city(
-            r,
             ids,
             w,
             PlayerId::new(owner),
@@ -115,7 +114,7 @@ fn gotm_227_sea_level_and_late_founding() {
             .unwrap();
         w.set_turn(num(turn));
         let mut events = Vec::new();
-        climate::advance_events(r, &mut w, &mut events);
+        climate::advance_events(&mut w, &mut events);
         assert_eq!(events.pop(), Some(GameEvent::ClimatePhaseChanged { phase }));
         if mitigation["turn"] == *turn {
             assert_eq!(num(&mitigation["serial"]) + 1, num(&moment["serial"]));
@@ -212,7 +211,6 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         .kind;
     for (player, q) in [(A, 42), (A, 48), (b, 56)] {
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             player,
@@ -231,14 +229,14 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         c.phase = 1;
         c.map_size = Some(MapSize::Standard);
     });
-    climate::consume(r, &mut w, A, i.coal, 2000, climate::Usage::Power);
+    climate::consume(&mut w, A, i.coal, 2000, climate::Usage::Power);
     for (phase, expected) in [
         (2, vec![(42, 1), (56, 1), (48, 0)]),
         (3, vec![(42, 0)]),
         (4, vec![]),
     ] {
         let mut events = vec![];
-        climate::advance_events(r, &mut w, &mut events);
+        climate::advance_events(&mut w, &mut events);
         assert_eq!(events.pop(), Some(GameEvent::ClimatePhaseChanged { phase }));
         let reports: Vec<_> = events
             .iter()
@@ -285,7 +283,6 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
     w.set_met(seat, observer);
     w.set_turn(194);
     let prior = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         seat,
@@ -294,7 +291,7 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
         String::new(),
     );
     w.set_turn(203);
-    climate::coast::apply(r, &mut w, 2);
+    climate::coast::apply(&mut w, 2);
     assert!(w.state().board().is_flooded(site));
     assert!(w.state().board().owner(site).is_none());
     // Ownership immediately before settlement isn't recorded. Supply both
@@ -306,14 +303,13 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
             w.transfer_territory(prior, site);
         }
         w.set_turn(211);
-        let settler = crate::world::spawn_unit(r, &mut w, seat, i.settler, site, None);
+        let settler = crate::world::spawn_unit(&mut w, seat, i.settler, site, None);
         assert_eq!(
             crate::lifecycle::can_found_city(r, w.state(), seat, settler),
             Ok(site)
         );
         let before = w.state().climate().removed_features;
-        let id =
-            crate::lifecycle::apply_found_city(r, i, &mut w, seat, settler, site, String::new());
+        let id = crate::lifecycle::apply_found_city(i, &mut w, seat, settler, site, String::new());
         assert_eq!(
             w.state().climate().removed_features - before,
             i32::from(owned)
@@ -322,7 +318,7 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
         assert_eq!(w.state().board().resource(site), Some(rice));
         assert_eq!(w.state().board().city_owner(site), Some(id));
         // Later submersion is a separate rule control beyond the save.
-        climate::coast::apply(r, &mut w, 4);
+        climate::coast::apply(&mut w, 4);
         assert!(w.state().board().is_flooded(site));
         assert!(!w.state().board().is_submerged(site));
         let d = w.state().board().district(site).unwrap();

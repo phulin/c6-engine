@@ -50,13 +50,7 @@ pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: Pla
     points
 }
 
-pub(super) fn check_chemistry(
-    rules: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-) {
+pub(super) fn check_chemistry(ids: StockIds, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     for id in [a, b] {
         if w.state().living_allies(id).any(|(other, _)| {
             w.state()
@@ -65,7 +59,7 @@ pub(super) fn check_chemistry(
                 .alliance_level(w.state().game_speed())
                 >= 2
         }) {
-            progression::boost_tech(rules, w, id, ids.chemistry);
+            progression::boost_tech(w, id, ids.chemistry);
         }
     }
 }
@@ -122,12 +116,8 @@ fn living_pair(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 /// DiplomaticRelations first awards every living pair, then checks
 /// declarations in seat order. A level gained on the expiration sweep
 /// can still grant Chemistry or exchange maps before access closes.
-pub(super) fn advance(
-    rules: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    events: &mut Vec<crate::GameEvent>,
-) {
+pub(super) fn advance(ids: StockIds, w: &mut WorldMut<'_>, events: &mut Vec<crate::GameEvent>) {
+    let rules = w.rules();
     let s = w.state();
     let mut treaties: Vec<_> = s
         .diplomacy()
@@ -163,10 +153,10 @@ pub(super) fn advance(
             != old.alliance_level(s.game_speed())
         {
             if let Some(power) = power {
-                power.resolve(rules, w);
+                power.resolve(w);
             }
-            crate::visibility::grant_pair(rules, w, a, b, shared);
-            check_chemistry(rules, ids, w, a, b);
+            crate::visibility::grant_pair(w, a, b, shared);
+            check_chemistry(ids, w, a, b);
         }
     }
     let turn = w.state().turn();
@@ -191,12 +181,12 @@ pub(super) fn advance(
                 }
             }
             if let Some(power) = power {
-                power.resolve(rules, w);
+                power.resolve(w);
             }
             if kind.is_some() {
                 // SetHasAllied ends the lower seat's incoming access first.
-                crate::movement::borders::closed(rules, w, b, a);
-                crate::movement::borders::closed(rules, w, a, b);
+                crate::movement::borders::closed(w, b, a);
+                crate::movement::borders::closed(w, a, b);
             }
             events.push(crate::GameEvent::DealChanged {
                 from,
@@ -212,7 +202,7 @@ pub(super) fn advance(
             // 30. ResetAllianceDuration restarts both clocks together.
             for (id, other) in [(a, b), (b, a)] {
                 if let Some(tech) = crate::espionage::best_boost(rules, w.state(), id, other) {
-                    progression::boost_tech(rules, w, id, tech);
+                    progression::boost_tech(w, id, tech);
                 }
             }
         }

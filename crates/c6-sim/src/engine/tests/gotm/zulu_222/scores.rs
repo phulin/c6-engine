@@ -45,7 +45,6 @@ fn gotm_222_score_sources_and_boundaries() {
     let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut start = 1;
-    let (r, _) = stock_rules();
     for (turn, era, age, name) in [
         (48, Era::Classical, Age::Normal, "NORMAL"),
         (88, Era::Medieval, Age::Golden, "GOLDEN"),
@@ -91,7 +90,7 @@ fn gotm_222_score_sources_and_boundaries() {
         ] {
             if turn == boundary {
                 for _ in 0..num(&tables["current"][0][key]) {
-                    ages::quests::award(r, &mut w, actor, source);
+                    ages::quests::award(&mut w, actor, source);
                 }
             }
         }

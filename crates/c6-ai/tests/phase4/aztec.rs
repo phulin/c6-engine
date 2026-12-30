@@ -72,7 +72,6 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
             .unwrap()
             .insert_civic(def.prereq_civic.unwrap());
         economy::complete_item(
-            r,
             w,
             city,
             District {
@@ -299,7 +298,7 @@ fn barbarians_and_attacker_escorts_do_not_draw_for_combat_capture() {
 
 #[test]
 fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, (attacker, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         aztec(w);
         for x in [1, 5, 9, 13, 17, 21] {
@@ -308,7 +307,7 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
         let mut p = w.player_mut(A).unwrap();
         *p.free_luxuries_mut() = vec![(ids.silk, 2), (ids.wine, 1)];
         drop(p);
-        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
         (spawn(w, A, eagle(), 7), spawn(w, B, ids.warrior, 8))
     });
@@ -365,7 +364,7 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
 #[test]
 fn exported_and_imported_luxuries_do_not_count_as_owned() {
     use c6_sim::state::diplomacy::{Deal, Payment, Terms};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, attacker) = scenario(&[PlayerKind::Major; 3], |w| {
         aztec(w);
         for x in [1, 5, 9, 13, 17, 21] {
@@ -389,7 +388,7 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
                 ..Default::default()
             },
         });
-        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
         spawn(w, B, ids.warrior, 8);
         spawn(w, A, eagle(), 7)
@@ -414,7 +413,7 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
 #[test]
 fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
     use c6_sim::state::congress::{Resolution, Target};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         aztec(w);
         let city = found(w, A, 2);
@@ -426,7 +425,7 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
                 support: true,
             })
         });
-        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(w);
         city
     });
     assert_eq!(sim.state().cities().get(city).unwrap().luxury_amenities, 10);

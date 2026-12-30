@@ -354,8 +354,8 @@ impl Simulator {
         if w.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut w);
         }
-        progression::research::initialize(&rules, &mut w);
-        progression::great_people::initialize(&rules, &mut w);
+        progression::research::initialize(&mut w);
+        progression::great_people::initialize(&mut w);
         let runtime = SimRuntime::live(&state, &rules);
         Self {
             rules,
@@ -384,7 +384,7 @@ impl Simulator {
         let mut context = SimRuntime::setup();
         let mut w = state.world_with_rules(rules, &mut context);
         w.extend_catalog();
-        crate::world::barbarians::refresh_conversion(rules, &mut w);
+        crate::world::barbarians::refresh_conversion(&mut w);
         Self::from_parts(Arc::clone(rules), stock_ids, state)
     }
 

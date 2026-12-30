@@ -230,17 +230,17 @@ fn first_acquisition_counts_as_a_city_even_before_settling() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (settler, plot) = w
         .state()
         .units()
         .iter()
         .find_map(|(id, u)| (u.owner == B && u.kind == ids.settler).then_some((id, u.plot)))
         .unwrap();
-    let city = lifecycle::apply_found_city(rules, ids, &mut w, B, settler, plot, "Capital".into());
+    let city = lifecycle::apply_found_city(ids, &mut w, B, settler, plot, "Capital".into());
     assert!(lifecycle::evaluate_victory(w.state()).is_none());
     w.transfer_city(city, C);
-    assert_eq!(lifecycle::reconcile_defeats(rules, &mut w), [B]);
+    assert_eq!(lifecycle::reconcile_defeats(&mut w), [B]);
     assert!(lifecycle::evaluate_victory(w.state()).is_none());
     w.transfer_city(city, A);
     let last = w
@@ -252,7 +252,7 @@ fn first_acquisition_counts_as_a_city_even_before_settling() {
         .0;
     w.set_active_player(last);
     let minor_units = w.state().players().get(C).unwrap().units.clone();
-    assert_eq!(lifecycle::reconcile_defeats(rules, &mut w), [C]);
+    assert_eq!(lifecycle::reconcile_defeats(&mut w), [C]);
     assert!(minor_units.iter().all(|&id| s.units().get(id).is_none()));
     let mut sim = restore(&s);
     assert!(

@@ -31,12 +31,8 @@ pub(crate) fn unlimited(
     has_flag(r, s, RuleFlag::UnlimitedPromotionChoices, &ctx)
 }
 
-fn draw(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: UnitKind,
-) -> Option<[PromotionKind; 3]> {
+fn draw(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind) -> Option<[PromotionKind; 3]> {
+    let r = w.rules();
     if unlimited(r, w.state(), owner, kind) {
         return None;
     }
@@ -63,13 +59,9 @@ fn draw(
     shuffled.get(..3)?.try_into().ok()
 }
 
-pub(crate) fn spy(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: UnitKind,
-) -> BitMask192 {
-    let choices = draw(r, w, owner, kind);
+pub(crate) fn spy(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind) -> BitMask192 {
+    let r = w.rules();
+    let choices = draw(w, owner, kind);
     let mut mask = BitMask192::default();
     for p in &r.promotions {
         if p.unit_class == r.unit(kind).promotion_class
@@ -81,14 +73,14 @@ pub(crate) fn spy(
     mask
 }
 
-pub(crate) fn offer(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn offer(w: &mut WorldMut<'_>, id: UnitId) {
     let Some(u) = w.state().units().get(id) else {
         return;
     };
     if u.can_promote() {
         return;
     }
-    let choices = draw(r, w, u.owner, u.kind);
+    let choices = draw(w, u.owner, u.kind);
     w.edit_unit(id, |u| {
         u.promotion_choices = choices;
         u.xp = u.xp_for_next_level();
@@ -112,16 +104,17 @@ pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: Promoti
 /// SetPromotion fires the same signal for a chosen promotion, a direct
 /// grant and each promotion restored after upgrading. Only Promote spends
 /// movement, heals and advances the level.
-pub(crate) fn set(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+pub(crate) fn set(w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
     w.edit_unit(id, |u| {
         u.promotions.insert(p.index());
     });
-    crate::diplomacy::intelligence::gossip::promoted(r, w, id, p);
+    crate::diplomacy::intelligence::gossip::promoted(w, id, p);
 }
 
 // GrantPromotion records selection frequency without consuming a choice,
 // changing level or clearing an already generated proposal.
-pub(crate) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+pub(crate) fn grant(w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+    let r = w.rules();
     let Some(u) = w.state().units().get(id) else {
         return;
     };
@@ -135,7 +128,7 @@ pub(crate) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: Prom
     ) {
         selected(w, u.owner, p);
     }
-    set(r, w, id, p);
+    set(w, id, p);
 }
 
 pub(crate) fn wonder_promotions<'a>(
@@ -150,26 +143,26 @@ pub(crate) fn wonder_promotions<'a>(
     })
 }
 
-pub(crate) fn new_unit(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn new_unit(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     let owner = w.state().units().get(id).unwrap().owner;
     let promotions = wonder_promotions(r, w.state(), owner).collect::<Vec<_>>();
     for p in promotions {
-        grant(r, w, id, p);
+        grant(w, id, p);
     }
 }
 
 pub(crate) fn wonder_acquired(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: c6_core::CityId,
     kind: c6_core::WonderKind,
 ) {
-    let Some(p) = r.wonder(kind).grants_promotion else {
+    let Some(p) = w.rules().wonder(kind).grants_promotion else {
         return;
     };
     let owner = w.state().cities().get(city).unwrap().owner;
     let units = w.state().players().get(owner).unwrap().units.clone();
     for id in units {
-        grant(r, w, id, p);
+        grant(w, id, p);
     }
 }

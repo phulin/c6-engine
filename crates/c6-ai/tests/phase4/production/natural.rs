@@ -178,7 +178,7 @@ fn zhangye_points_and_pamukkale_amenities_require_ownership_but_do_not_stack_per
         for p in [plot(3), next] {
             w.set_natural_wonder(p, kind("Zhangye Danxia"));
         }
-        great_people::settle_great_people(r, ids, w, A);
+        great_people::settle_great_people(ids, w, A);
         for class in [GreatPersonClass::Merchant, GreatPersonClass::General] {
             assert_eq!(
                 w.state().players().get(A).unwrap().gp_points[class as usize],

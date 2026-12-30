@@ -94,7 +94,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     let mut w = state.world_mut(&mut log);
     w.move_unit(soldier, start);
     w.player_mut(A).unwrap().set_gold(2500);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     r = MatchRunner::from_snapshot(checkpoint, seats(), false);
     for id in [A, B] {
         assert!(
@@ -315,7 +315,7 @@ fn peace_refusal_withdrawal_and_defeat_do_not_resolve_the_treaty() {
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.transfer_city(capital, A);
-    assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, &mut w), [B]);
+    assert_eq!(lifecycle::reconcile_defeats(&mut w), [B]);
     assert!(state.diplomacy().deals().is_empty());
     assert_eq!(state.diplomacy().get(A, B).weariness, 2100);
 }

@@ -28,7 +28,6 @@ fn airport(w: &mut WorldMut<'_>, x: u32, pillaged: bool) {
         .unwrap()
         .kind;
     economy::complete_item(
-        r,
         w,
         city,
         ProductionItem::District {

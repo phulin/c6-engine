@@ -39,7 +39,7 @@ fn restored(turn: u32) -> GameState {
         .set_city_state(Some(CityState::Zanzibar));
     w.set_active_player(A);
     let found = |w: &mut crate::WorldMut<'_>, p, plot| {
-        lifecycle::apply_found_city(r, i, w, p, UnitId::NONE, PlotId::new(plot), String::new())
+        lifecycle::apply_found_city(i, w, p, UnitId::NONE, PlotId::new(plot), String::new())
     };
     let home = found(&mut w, A, 3733);
     w.add_city_building(home, i.lighthouse);
@@ -55,18 +55,18 @@ fn restored(turn: u32) -> GameState {
     w.set_turn(111);
     // The capture establishes hostility, not the original declaration date.
     w.set_war(A, ZANZIBAR, true);
-    ownership::transfer(r, &mut w, city, A, 50);
+    ownership::transfer(&mut w, city, A, 50);
     assert!(!w.state().players().get(ZANZIBAR).unwrap().alive);
     assert!(!w.state().is_at_war(A, ZANZIBAR));
-    ownership::transfer(r, &mut w, city, B, 100);
+    ownership::transfer(&mut w, city, B, 100);
     w.set_turn(113);
-    ownership::transfer(r, &mut w, city, PlayerId::new(4), 100);
+    ownership::transfer(&mut w, city, PlayerId::new(4), 100);
     w.set_turn(turn);
-    ownership::transfer(r, &mut w, city, A, 50);
+    ownership::transfer(&mut w, city, A, 50);
     // Use a three-envoy era and bring both totals to the submitted values.
     // Token sources and exact dates after liberation are not inferred.
     w.set_world_era(Era::Medieval);
-    ownership::resolve(r, &mut w, city, CaptureDisposition::Liberate);
+    ownership::resolve(&mut w, city, CaptureDisposition::Liberate);
     assert_eq!(w.state().suzerain(ZANZIBAR), Some(A));
     w.set_turn(147);
     w.add_envoys(A, ZANZIBAR, 1);
@@ -138,7 +138,6 @@ fn liberation_peace_checks_the_reset_clock_once_and_a_later_declaration_refreshe
 #[test]
 fn messenger_outlives_sender_defeat_but_only_living_envoys_compete() {
     use c6_rules::GovernorKind::Amani;
-    let (r, _) = stock_rules();
     let mut s = restored(114);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -152,12 +151,12 @@ fn messenger_outlives_sender_defeat_but_only_living_envoys_compete() {
         w.advance_governors(B);
     }
     assert_eq!(w.state().most_envoys(ZANZIBAR), 3);
-    ownership::transfer(r, &mut w, home, A, 50);
+    ownership::transfer(&mut w, home, A, 50);
     assert_eq!(w.state().most_envoys(ZANZIBAR), 0);
     assert_eq!(w.state().effective_envoys(B, ZANZIBAR), 2);
-    ownership::resolve(r, &mut w, home, CaptureDisposition::Liberate);
+    ownership::resolve(&mut w, home, CaptureDisposition::Liberate);
     assert_eq!(w.state().most_envoys(ZANZIBAR), 2);
     assert_eq!(w.state().suzerain(ZANZIBAR), None);
-    ownership::transfer(r, &mut w, host, A, 50);
+    ownership::transfer(&mut w, host, A, 50);
     assert!(w.state().players().get(B).unwrap().ambassador().is_none());
 }

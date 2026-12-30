@@ -39,8 +39,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
     let mut found = |turn, plot| {
         w.set_turn(turn);
         let plot = PlotId::new(plot);
-        let settler = spawn_unit(r, &mut w, owner, i.settler, plot, None);
-        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, plot, String::new())
+        let settler = spawn_unit(&mut w, owner, i.settler, plot, None);
+        crate::lifecycle::apply_found_city(i, &mut w, owner, settler, plot, String::new())
     };
     found(1, 1989);
     let city = found(4, 2154);
@@ -85,7 +85,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             };
             economy::can_produce(r, w.state(), city, item).unwrap();
             let before = score(w.state());
-            economy::complete_item(r, &mut w, city, item);
+            economy::complete_item(&mut w, city, item);
             assert_eq!(score(w.state()), before + 4);
             assert!(
                 w.state()
@@ -125,8 +125,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             // Supply the prerequisite and a spawn location independently.
             w.player_mut(owner).unwrap().insert_tech(i.gunpowder);
             let before = score(w.state());
-            let id = spawn_unit(r, &mut w, owner, unit, PlotId::new(2154), None);
-            progression::unit_created(r, &mut w, id);
+            let id = spawn_unit(&mut w, owner, unit, PlotId::new(2154), None);
+            progression::unit_created(&mut w, id);
             assert_eq!(score(w.state()), before + 4);
             assert!(
                 w.state()
@@ -141,7 +141,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             .find(|d| d.collection_index == index)
             .unwrap();
         let before = w.state().players().get(owner).unwrap().culture_overflow;
-        progression::grant_technology(r, &mut w, owner, tech.kind);
+        progression::grant_technology(&mut w, owner, tech.kind);
         let rate = economy::treasury::budget(r, i, w.state(), owner, |_, _| {})
             .total
             .science;
@@ -170,19 +170,19 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
         let mut p = w.player_mut(owner).unwrap();
         p.set_current_civic(Some(i.c_code_of_laws));
         p.set_current_tech(Some(i.machinery));
-        progression::grant_technology(r, &mut w, owner, i.mining);
+        progression::grant_technology(&mut w, owner, i.mining);
         assert_eq!(
             w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
             0
         );
-        progression::credit_science(r, &mut w, owner, 50000);
+        progression::credit_science(&mut w, owner, 50000);
         assert_eq!(
             w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
             grant
         );
         // An older era's group can trigger later, even with the player already ahead.
         for k in [i.iron_working, i.construction] {
-            progression::grant_technology(r, &mut w, owner, k);
+            progression::grant_technology(&mut w, owner, k);
             assert_eq!(
                 w.state().players().get(owner).unwrap().civic_progress[i.c_code_of_laws.index()],
                 grant * 2
@@ -195,7 +195,7 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
             .filter(|d| d.era == c6_rules::Era::Future)
             .rev()
         {
-            progression::grant_technology(r, &mut w, owner, d.kind);
+            progression::grant_technology(&mut w, owner, d.kind);
             let expected = if d.repeatable { 0 } else { grant };
             assert_eq!(
                 w.state().players().get(owner).unwrap().culture_overflow,
@@ -224,7 +224,7 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
         p,
         r.unit(i.crossbowman).upgrade_to.unwrap()
     ));
-    economy::complete_item(r, &mut w, city, item);
+    economy::complete_item(&mut w, city, item);
     let id = w.state().players().get(owner).unwrap().units[0];
     let unit = w.state().units().get(id).unwrap();
     assert_eq!(unit.kind, kind);

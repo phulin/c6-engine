@@ -20,12 +20,8 @@ use c6_rules::{
 /// Resources::OnDistrictConstructed removes an artifact only if the
 /// district owner can now see it. The archaeology list survives both
 /// construction and excavation. A live deposit gates further extraction.
-pub(crate) fn district_completed(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    plot: c6_core::PlotId,
-) {
+pub(crate) fn district_completed(w: &mut WorldMut<'_>, owner: PlayerId, plot: c6_core::PlotId) {
+    let r = w.rules();
     let s = w.state();
     if let Some(kind) = s.board().resource(plot)
         && r.resource(kind).class == c6_rules::ResourceClass::Artifact
@@ -69,16 +65,10 @@ pub(crate) fn can_train(r: &CompiledRules, s: &GameState, c: &City, kind: UnitKi
         && !s.archaeology().assignments.iter().any(|a| a.city == c.id)
 }
 
-pub(crate) fn assign(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: c6_core::CityId,
-    kind: UnitKind,
-    unit: UnitId,
-) {
-    if let Some(def) = r.archaeology.filter(|a| a.archaeologist == kind) {
+pub(crate) fn assign(w: &mut WorldMut<'_>, city: c6_core::CityId, kind: UnitKind, unit: UnitId) {
+    if let Some(def) = w.rules().archaeology.filter(|a| a.archaeologist == kind) {
         let owner = w.state().cities().get(city).unwrap().owner;
-        let citizen = crate::diplomacy::intelligence::citizen(r, w, owner, false);
+        let citizen = crate::diplomacy::intelligence::citizen(w, owner, false);
         w.edit_archaeology(|a| {
             a.assignments.push(Assignment {
                 citizen,
@@ -157,14 +147,13 @@ pub fn extractable(
 }
 
 pub(crate) fn extract(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     unit: UnitId,
     site: Record,
     events: &mut Vec<GameEvent>,
 ) -> Artifact {
-    let def = r.archaeology.unwrap();
+    let def = w.rules().archaeology.unwrap();
     let plot = site.plot;
     let turn = w.state().turn();
     let water = w.state().board().terrain(plot).is_water();
@@ -229,14 +218,13 @@ pub(crate) fn extract(
     if w.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major {
         gossip::notify(w, Gossip::Artifact(kind), actor, None);
     }
-    super::ages::quests::artifact_extracted(r, w, actor);
-    super::ages::record_with_rules(
-        r,
+    super::ages::quests::artifact_extracted(w, actor);
+    super::ages::record(
         w,
         actor,
         super::ages::Moment::Artifact { first, world_first },
     );
-    super::boost_tech(r, w, actor, def.combustion);
+    super::boost_tech(w, actor, def.combustion);
     w.edit_unit(unit, |u| {
         // ExtractArtifact completes in Start even when issued in HOLD.
         u.standing_order = if u.movement.is_zero() {
@@ -285,12 +273,12 @@ pub fn choices(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PlayerId>
 }
 
 pub(crate) fn choose(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     origin: PlayerId,
     events: &mut Vec<GameEvent>,
 ) -> Option<Work> {
+    let r = w.rules();
     let a = pending(w.state(), actor)?;
     let pending = a.pending?;
     // SetGreatWorkPlayer precedes the placement attempt. Several excavators
@@ -326,7 +314,7 @@ pub(crate) fn choose(
             v.retain(|old| old.slot != work.slot);
             v.push(work);
         });
-        super::works::report_placement(r, w, work.slot, events, GameEvent::ArtifactPlaced { work });
+        super::works::report_placement(w, work.slot, events, GameEvent::ArtifactPlaced { work });
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
         // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the
@@ -349,7 +337,7 @@ pub(crate) fn choose(
                 unit,
             });
             // Recompute the surviving formation before delayed destruction.
-            crate::movement::change_escort(r, w, unit, None);
+            crate::movement::change_escort(w, unit, None);
             w.delay_unit_death(unit);
         }
     }

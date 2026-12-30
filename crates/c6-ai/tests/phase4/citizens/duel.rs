@@ -34,7 +34,7 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
         .unwrap()
         .0;
     let center = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, i, &mut w, owner, settler, center, String::new());
+    let city = lifecycle::apply_found_city(i, &mut w, owner, settler, center, String::new());
     let b = w.state().board();
     let ring: Vec<_> = b
         .geometry()
@@ -48,7 +48,7 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
         })
         .collect();
     w.edit_city(city, |c| c.population = pop);
-    economy::reassign_citizens(r, &mut w, city);
+    economy::reassign_citizens(&mut w, city);
     (s, city, ring)
 }
 
@@ -218,13 +218,12 @@ fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
 
 #[test]
 fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(B, 3);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = plots[0];
     economy::complete_item(
-        r,
         &mut w,
         city,
         District {
@@ -326,13 +325,13 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         assert_eq!(housing(w.state()), h);
         let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
         let plot = plots[2];
-        economy::complete_item(r, &mut w, city, District { kind, plot });
+        economy::complete_item(&mut w, city, District { kind, plot });
         let id = w.state().board().district(plot).unwrap();
         assert_eq!(net(w.state()), 0, "{key}");
         assert_eq!(housing(w.state()), h + if key == "dam" { 3 } else { 0 });
         w.edit_district(id, |d| d.pillaged = true);
         assert_eq!((net(w.state()), housing(w.state())), (-1, h));
-        economy::complete_item(r, &mut w, city, RepairDistrict(id));
+        economy::complete_item(&mut w, city, RepairDistrict(id));
         assert_eq!(net(w.state()), 0);
     }
 }

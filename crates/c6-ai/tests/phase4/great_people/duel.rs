@@ -27,7 +27,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
         w.change_person_points(A, G::Scientist, 3700);
         w.player_mut(A).unwrap().set_gold(21500);
         for _ in 0..20 {
-            settle_great_people(r, i, w, A);
+            settle_great_people(i, w, A);
         }
     });
     // Twenty increments of 294/256 stop just short of 23 points.
@@ -51,9 +51,8 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
             .is_zero()
     );
     settle_great_people(
-        r,
         i,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
         A,
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -65,7 +64,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
 
 #[test]
 fn sub_cent_lead_breaks_tie_and_survives_the_pass_to_rome() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         let other = w.state().players().get(B).unwrap().capital;
@@ -73,7 +72,7 @@ fn sub_cent_lead_breaks_tie_and_survives_the_pass_to_rome() {
         // After China's +294 ticks both show 60.14, with China ahead by one tick.
         w.change_person_points_precise(A, G::Scientist, 6000 * 64 + 37 * 25);
         w.change_person_points(B, G::Scientist, 5900);
-        settle_great_people(r, i, w, B);
+        settle_great_people(i, w, B);
     });
     let mut sim = restore(&sim, B);
     let offer = choice(&sim, B, G::Scientist).unwrap();
@@ -99,7 +98,6 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .set_city_state(Some(CityState::Bologna));
             w.add_envoys(A, C, 3);
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -114,7 +112,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 &[GovernorPromotion::Grants],
                 GovernorKind::Pingala.turns_to_establish(),
             );
-            settle_great_people(r, i, w, A);
+            settle_great_people(i, w, A);
             // Pingala doubles the Campus and Library, then Bologna grants one
             // empire point. Classical Republic applies to all five.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 574);
@@ -124,18 +122,18 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .find(|d| d.key == "campus_research_grants")
                 .unwrap()
                 .kind;
-            economy::complete_item(r, w, city, ProductionItem::Project(project));
+            economy::complete_item(w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
             let mut p = w.player_mut(A).unwrap();
             p.set_government(i.chiefdom);
             *p.active_policies_mut() = ["collectivism", "inspiration"]
                 .map(|key| r.policies.iter().find(|d| d.key == key).unwrap().kind)
                 .to_vec();
-            settle_great_people(r, i, w, A);
+            settle_great_people(i, w, A);
             // +100 and -50 are additive in the city, then +1 and +2 externally.
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 600);
             w.pillage_building(city, i.library);
-            settle_great_people(r, i, w, A);
+            settle_great_people(i, w, A);
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 350);
         },
     );
@@ -146,7 +144,7 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
     let (r, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = republic(w);
-        settle_great_people(r, i, w, A);
+        settle_great_people(i, w, A);
         w.edit_great_people(|gp| gp.current[SCI] = None);
         let project = r
             .projects
@@ -154,12 +152,12 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
             .find(|d| d.key == "campus_research_grants")
             .unwrap()
             .kind;
-        economy::complete_item(r, w, city, ProductionItem::Project(project));
+        economy::complete_item(w, city, ProductionItem::Project(project));
         let mut ticks = 0;
         for _ in 0..20 {
             ticks += economy::treasury::income_with_production(r, i, w.state(), A, |_, _, _, _| {})
                 .faith;
-            settle_great_people(r, i, w, A);
+            settle_great_people(i, w, A);
         }
         // The religion step credits the prior earnings, never the point update.
         assert_eq!(ticks, 20 * 294 + 10 * 256);

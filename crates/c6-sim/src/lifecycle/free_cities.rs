@@ -9,7 +9,8 @@ use std::cmp::Reverse;
 
 /// OnCityTransferred runs while the old districts and units still occupy
 /// their plots. In particular, a removed district cannot host a defender.
-pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
+pub(super) fn establish(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let mut f = FreeCity::default();
     let city = s.cities().get(id).unwrap();
@@ -53,12 +54,11 @@ pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, own
             f.walls.push(d.kind);
         }
     }
-    spawn(r, w, owner, id, &mut f, 0, 2);
+    spawn(w, owner, id, &mut f, 0, 2);
     w.edit_city(id, |c| c.identity.independent = Some(Box::new(f)));
 }
 
 fn spawn(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
@@ -79,14 +79,14 @@ fn spawn(
                 // Plot::GetUnitCount tracks layer zero. A passing trader or
                 // religious unit can share the new defender's plot.
                 && !w.state().units().iter().any(|(_, u)| {
-                    u.plot == p && r.unit(u.kind).on_primary_layer()
+                    u.plot == p && w.rules().unit(u.kind).on_primary_layer()
                 })
         })
         .take(count)
         .collect::<Vec<_>>();
     for plot in plots {
         f.roster
-            .push(crate::world::spawn_unit(r, w, owner, kind, plot, None));
+            .push(crate::world::spawn_unit(w, owner, kind, plot, None));
     }
 }
 
@@ -151,7 +151,8 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
     })
 }
 
-pub(crate) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let r = w.rules();
     // A retaliation controller can recruit across the player's cities.
     // Resolve losses before counting idle units at ANY source city.
     let cities = w.state().players().get(actor).unwrap().cities.clone();
@@ -242,7 +243,7 @@ pub(crate) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
                 // finishes its moves during placement (Standard 43, 235833).
                 // A missing recruit type or a crowded city may yield no unit.
                 let first = f.roster.len();
-                spawn(r, w, actor, id, &mut f, slot, 1);
+                spawn(w, actor, id, &mut f, slot, 1);
                 for &unit in &f.roster[first..] {
                     movement::finish_unit_moves(w, unit);
                 }

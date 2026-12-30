@@ -28,12 +28,8 @@ pub(super) fn active(
     })
 }
 
-pub(crate) fn award(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    source: EraQuest,
-) {
+pub(crate) fn award(world: &mut WorldMut<'_>, actor: PlayerId, source: EraQuest) {
+    let rules = world.rules();
     if active(rules, world.state(), actor, source.dedication()) {
         let score = match source {
             EraQuest::MapDiscovery => 3,
@@ -45,24 +41,20 @@ pub(crate) fn award(
 }
 
 /// Apply only to an extraction, never to a transferred or stolen artifact.
-pub fn artifact_extracted(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    award(rules, world, actor, EraQuest::Artifact);
+pub fn artifact_extracted(world: &mut WorldMut<'_>, actor: PlayerId) {
+    award(world, actor, EraQuest::Artifact);
 }
 
-pub(crate) fn building(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    def: &BuildingDef,
-) {
+pub(crate) fn building(world: &mut WorldMut<'_>, actor: PlayerId, def: &BuildingDef) {
+    let rules = world.rules();
     if def.yields.science != 0 {
-        award(rules, world, actor, EraQuest::ScienceBuilding);
+        award(world, actor, EraQuest::ScienceBuilding);
     }
     if def.work_slots != 0 {
-        award(rules, world, actor, EraQuest::CultureBuilding);
+        award(world, actor, EraQuest::CultureBuilding);
     }
     if rules.district(def.district).role == DistrictRole::Aerodrome {
-        award(rules, world, actor, EraQuest::AerodromeBuilding);
+        award(world, actor, EraQuest::AerodromeBuilding);
     }
     if def
         .prereq_tech
@@ -71,17 +63,17 @@ pub(crate) fn building(
             .prereq_civic
             .is_some_and(|k| rules.civic(k).era >= Era::Industrial)
     {
-        award(rules, world, actor, EraQuest::IndustrialBuilding);
+        award(world, actor, EraQuest::IndustrialBuilding);
     }
 }
 
 pub(crate) fn kill(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     victor: PlayerId,
     attacker: Option<UnitId>,
     dead: UnitId,
 ) {
+    let rules = world.rules();
     let s = world.state();
     let Some(victim) = s.units().get(dead) else {
         return;
@@ -99,13 +91,13 @@ pub(crate) fn kill(
         .is_some_and(|u| rules.unit(u.kind).promotion_class == UnitClass::GiantDeathRobot);
     match victim.formation {
         MilitaryFormation::Single => (),
-        MilitaryFormation::Corps => award(rules, world, victor, EraQuest::CorpsKilled),
-        MilitaryFormation::Army => award(rules, world, victor, EraQuest::ArmyKilled),
+        MilitaryFormation::Corps => award(world, victor, EraQuest::CorpsKilled),
+        MilitaryFormation::Army => award(world, victor, EraQuest::ArmyKilled),
     }
     if naval {
-        award(rules, world, victor, EraQuest::NavalKill);
+        award(world, victor, EraQuest::NavalKill);
     }
     if robot {
-        award(rules, world, victor, EraQuest::RobotKill);
+        award(world, victor, EraQuest::RobotKill);
     }
 }

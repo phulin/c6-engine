@@ -62,7 +62,6 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     w.set_turn(147);
     for (center, plot) in SITES {
         let id = lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             actor,
@@ -102,7 +101,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
         .set_city_state(Some(CityState::Bologna));
     w.set_met(actor, minor);
     w.add_envoys(actor, minor, 3);
-    gp::initialize(r, &mut w);
+    gp::initialize(&mut w);
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
     // Back out exactly one regular deposit from the saved balance.
     // This controls the prior stock, irrespective of earlier projects.
@@ -132,7 +131,7 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     assert_eq!(prophet.balance_precise, 185_686 * 25);
     assert_eq!(prophet.earned_precise, 30 * 6400);
     assert_eq!(prophet.patronage, None);
-    gp::settle_great_people(r, i, &mut w, actor);
+    gp::settle_great_people(i, &mut w, actor);
     let live = w.state().players().get(actor).unwrap();
     assert_eq!(
         i64::from(live.gp_points[Prophet as usize]) * 64
@@ -182,7 +181,6 @@ pub(super) fn pyramids(s: &GameState) {
     assert_eq!(rate(w.state()), 7);
     let mut live = w.state().clone();
     let preview = engine::opening_income(
-        r,
         i,
         &mut w,
         actor,
@@ -203,7 +201,6 @@ pub(super) fn pyramids(s: &GameState) {
     let mut live_log = crate::SimRuntime::setup();
     let mut w = live.world_mut(&mut live_log);
     engine::opening_income(
-        r,
         i,
         &mut w,
         actor,
@@ -223,7 +220,7 @@ pub(super) fn pyramids(s: &GameState) {
             .lifetime
     };
     assert_eq!((rate(w.state()), ledger(w.state())), (8, 8));
-    progression::activate_era(r, &mut w, actor);
+    progression::activate_era(&mut w, actor);
     assert_eq!((rate(w.state()), ledger(w.state())), (10, 8));
 }
 
@@ -243,7 +240,6 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     w.set_met(owner, other);
     let [home, post] = [(owner, 3733), (other, 2543)].map(|(who, plot)| {
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             who,
@@ -298,7 +294,7 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     });
     let diverted = predict(w.state()).unwrap();
     assert_eq!(diverted.gold_budget.units, 400);
-    crate::espionage::return_spies(r, &mut w, owner, &mut vec![]);
+    crate::espionage::return_spies(&mut w, owner, &mut vec![]);
     assert_eq!(
         w.state().players().get(owner).unwrap().espionage.spies[0]
             .unwrap()
@@ -324,7 +320,6 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     w.set_active_player(actor);
     w.set_turn(147);
     let city = lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -335,7 +330,6 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     let plot = PlotId::new(3632);
     w.claim_plot_for_city(city, plot);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -372,7 +366,6 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
         item,
     );
     economy::queue::place_order(
-        r,
         &mut w,
         city,
         ProductionOrder {
@@ -401,8 +394,8 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     let mut live = before.clone();
     let mut live_log = crate::SimRuntime::setup();
     let mut write = live.world_mut(&mut live_log);
-    gp::settle_great_people(r, i, &mut write, actor);
-    economy::settle_city_activation(r, &mut write, city);
+    gp::settle_great_people(i, &mut write, actor);
+    economy::settle_city_activation(&mut write, city);
     let choice = gp::choices(r, &live, actor)
         .find(|c| c.person == person)
         .unwrap();
@@ -436,7 +429,6 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     w.set_active_player(owner);
     w.set_met(owner, host);
     let post = lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         host,
@@ -460,7 +452,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         mission: Mission::ListeningPost,
     };
     espionage::validate(r, w.state(), owner, listen).unwrap();
-    espionage::apply(r, ids, &mut w, owner, listen, &mut vec![]);
+    espionage::apply(ids, &mut w, owner, listen, &mut vec![]);
     let job = agent(w.state()).station.unwrap().assignment.unwrap();
     assert_eq!(job.completes, 149);
     // The queue records turn 141 and the submission records dominance.
@@ -472,7 +464,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         .insert(host.index());
     for turn in 147..149 {
         w.set_turn(turn);
-        espionage::settle(r, ids, &mut w, owner, &mut vec![]);
+        espionage::settle(ids, &mut w, owner, &mut vec![]);
         let spy = agent(w.state());
         assert!(!spy.moves_spent);
         assert_eq!(spy.station.unwrap().assignment, Some(job));
@@ -483,7 +475,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     }
     // Project completion and the cost of a fresh order under dominance.
     w.set_turn(149);
-    espionage::settle(r, ids, &mut w, owner, &mut vec![]);
+    espionage::settle(ids, &mut w, owner, &mut vec![]);
     let spy = agent(w.state());
     assert!(!spy.moves_spent && spy.station.unwrap().assignment.is_none());
     let history = w.state().players().get(owner).unwrap().espionage.missions();
@@ -493,7 +485,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         (149, 1, PlotId::new(2543))
     );
     espionage::validate(r, w.state(), owner, listen).unwrap();
-    espionage::apply(r, ids, &mut w, owner, listen, &mut vec![]);
+    espionage::apply(ids, &mut w, owner, listen, &mut vec![]);
     assert_eq!(
         agent(w.state())
             .station

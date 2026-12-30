@@ -15,7 +15,7 @@ fn settle_qin(w: &mut WorldMut<'_>) -> CityId {
         .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
         .unwrap();
     let plot = lifecycle::can_found_city(r, w.state(), QIN, settler).unwrap();
-    lifecycle::apply_found_city(r, i, w, QIN, settler, plot, String::new());
+    lifecycle::apply_found_city(i, w, QIN, settler, plot, String::new());
     w.state().players().get(QIN).unwrap().capital
 }
 
@@ -170,8 +170,8 @@ fn envoy_awards_follow_the_civic_modifier_rows_through_future() {
         ] {
             let c = r.civics.iter().find(|c| c.key == name).unwrap();
             let before = w.state().players().get(actor).unwrap().envoys_available;
-            grant_civic(r, &mut w, actor, c.kind);
-            grant_civic(r, &mut w, actor, c.kind);
+            grant_civic(&mut w, actor, c.kind);
+            grant_civic(&mut w, actor, c.kind);
             assert_eq!(
                 w.state().players().get(actor).unwrap().envoys_available,
                 before + count,
@@ -208,7 +208,7 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     .unwrap();
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    grant_civic(r, &mut w, ROME, i.c_foreign_trade);
+    grant_civic(&mut w, ROME, i.c_foreign_trade);
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(p.gold, 0);
     assert_eq!(p.last_policy_change, Some(30));
@@ -236,10 +236,10 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
             .unwrap()
             .set_policy_unlocked_this_turn(true);
         can_adopt_government(r, w.state(), ROME, i.autocracy).unwrap();
-        government::adopt(r, &mut w, ROME, i.autocracy);
+        government::adopt(&mut w, ROME, i.autocracy);
         if turn == 30 {
             w.set_turn(turn + 3);
-            assert!(government::restore(r, &mut w, ROME));
+            assert!(government::restore(&mut w, ROME));
         }
         w.set_turn(turn + 4);
         let mut p = w.player_mut(ROME).unwrap();
@@ -250,12 +250,12 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
         ));
         p.active_policies_mut().push(i.oligarchic_legacy);
         can_adopt_government(r, w.state(), ROME, i.oligarchy).unwrap();
-        government::adopt(r, &mut w, ROME, i.oligarchy);
+        government::adopt(&mut w, ROME, i.oligarchy);
         let p = w.state().players().get(ROME).unwrap();
         assert_eq!(p.government, GovernmentKind::NONE);
         assert_eq!(p.anarchy.as_ref().unwrap().ends, turn + 7);
         w.set_turn(turn + 7);
-        assert!(government::restore(r, &mut w, ROME));
+        assert!(government::restore(&mut w, ROME));
         let p = w.state().players().get(ROME).unwrap();
         assert!(p.active_policies.is_empty());
         assert!(!policy_available(
@@ -285,7 +285,7 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     *p.active_policies_mut() = vec![i.discipline, i.urban_planning, i.god_king];
     let layout = government::Layout::before(r, w.state(), QIN);
     w.transfer_city(city, ROME);
-    layout.rebuild(r, &mut w);
+    layout.rebuild(&mut w);
     let p = w.state().players().get(QIN).unwrap();
     assert_eq!(p.active_policies, [i.discipline]);
     assert!(p.last_policy_change.is_none());
@@ -392,7 +392,7 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
             fraction: 0,
         }]
     });
-    let unit = crate::world::spawn_unit(r, &mut w, QIN, i.builder, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, QIN, i.builder, plot, None);
     w.edit_unit(unit, |u| u.charges = 1);
     w.set_active_player(QIN);
     w.player_mut(QIN).unwrap().insert_tech(i.masonry);
@@ -445,7 +445,7 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
     let golden = ages::thresholds(p).1;
     let xp = |s: &GameState| experience::multiplier_q8(r, s, s.units().get(unit).unwrap(), true);
     let base = xp(w.state());
-    choices::grant(r, &mut w, unit, i.battlecry);
+    choices::grant(&mut w, unit, i.battlecry);
     w.player_mut(QIN)
         .unwrap()
         .active_policies_mut()
@@ -505,19 +505,19 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
     w.add_city_building(city, port);
     w.add_city_building(city, academy);
     assert_eq!(rate(w.state()), 523);
-    government::pillage_building(r, &mut w, city, port);
+    government::pillage_building(&mut w, city, port);
     assert_eq!(rate(w.state()), 523);
-    government::remove_building(r, &mut w, city, academy);
+    government::remove_building(&mut w, city, academy);
     assert_eq!(rate(w.state()), 603);
-    government::pillage_building(r, &mut w, city, port);
+    government::pillage_building(&mut w, city, port);
     assert_eq!(
         w.state().cities().get(city).unwrap().project_rounding.space,
         -1
     );
     w.add_city_building(city, port);
     assert_eq!(rate(w.state()), 525);
-    government::pillage_building(r, &mut w, city, port);
-    government::retract_policy_modifiers(r, &mut w, QIN, card);
+    government::pillage_building(&mut w, city, port);
+    government::retract_policy_modifiers(&mut w, QIN, card);
     assert_eq!(
         w.state().cities().get(city).unwrap().project_rounding.space,
         -2
@@ -536,7 +536,6 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
     let c = w.state().cities().get(city).unwrap();
     let plot = *c.territory.iter().find(|&&p| p != c.plot).unwrap();
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -567,7 +566,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
             .kind,
     );
     p.active_policies_mut().push(card.kind);
-    government::adopt(r, &mut w, QIN, i.chiefdom);
+    government::adopt(&mut w, QIN, i.chiefdom);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.project_rounding.all, c.project_rounding.space), (-1, -1));
     let mut state: GameState =
@@ -582,7 +581,6 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         item,
     );
     economy::queue::place_order(
-        r,
         &mut w,
         city,
         ProductionOrder {
@@ -593,7 +591,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         },
         false,
     );
-    assert_eq!(economy::credit_production(r, &mut w, city, 25600), None);
+    assert_eq!(economy::credit_production(&mut w, city, 25600), None);
     assert_eq!(
         w.state()
             .cities()
@@ -626,7 +624,7 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
     p.insert_civic(i.c_political_philosophy);
     p.set_government(i.autocracy);
     *p.active_policies_mut() = vec![i.discipline, i.urban_planning, league, i.colonization];
-    government::adopt(r, &mut w, ROME, i.classical_republic);
+    government::adopt(&mut w, ROME, i.classical_republic);
     let p = w.state().players().get(ROME).unwrap();
     let slots = government::policy_positions(r, w.state(), p);
     assert_eq!(
@@ -642,7 +640,7 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
     let plan = government::prepare(r, w.state(), p, government::Loadout::Edit(&[], &add))
         .unwrap()
         .unwrap();
-    plan.apply(r, &mut w, ROME);
+    plan.apply(&mut w, ROME);
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(
         p.active_policies,

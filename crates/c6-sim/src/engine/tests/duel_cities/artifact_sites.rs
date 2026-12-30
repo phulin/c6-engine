@@ -52,17 +52,17 @@ fn battles_feed_separate_reveals_in_explored_fog() {
                     .map(|q| (p, q))
             })
             .unwrap();
-        let attacker = spawn_unit(r, &mut w, ROME, kind, from, None);
-        let target = spawn_unit(r, &mut w, CHINA, kind, plot, None);
+        let attacker = spawn_unit(&mut w, ROME, kind, from, None);
+        let target = spawn_unit(&mut w, CHINA, kind, plot, None);
         if water {
             w.edit_unit(target, |u| u.hp = 1);
         }
         let rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w);
+        visibility::refresh_all(&mut w);
         let order =
             combat::prepare_unit_attack(r, w.state(), &rt, ROME, attacker, AttackMode::Melee, plot)
                 .unwrap();
-        let result = combat::apply_unit_attack(r, &mut w, order);
+        let result = combat::apply_unit_attack(&mut w, order);
         assert_eq!(result.defender_killed, water);
         let source = if water {
             Source::Shipwreck
@@ -101,7 +101,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         assert!(memory.resource.is_none());
         w.player_mut(ROME).unwrap().set_current_civic(Some(civic));
         assert_eq!(
-            progression::credit_culture(r, &mut w, ROME, 1_000_000),
+            progression::credit_culture(&mut w, ROME, 1_000_000),
             Some(civic)
         );
         let s = w.state();
@@ -178,7 +178,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     let china = capital(w.state(), CHINA);
     for city in [rome, china] {
         tourism::theater(&mut w, city);
-        economy::create_building(r, &mut w, city, a.museum);
+        economy::create_building(&mut w, city, a.museum);
     }
     let x = work(&mut w, rome, BOLOGNA, 0);
     let y = work(&mut w, china, ROME, 1);
@@ -244,7 +244,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .unwrap()
         .kind;
     let theater = tourism::theater(&mut w, city);
-    economy::create_building(r, &mut w, city, museum);
+    economy::create_building(&mut w, city, museum);
     for (kind, origin) in [(0, ROME), (1, CHINA), (2, BOLOGNA)] {
         work(&mut w, city, origin, kind);
     }
@@ -258,10 +258,9 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .unwrap();
     d.kind = i.government_plaza;
     w.insert_district(d);
-    economy::create_building(r, &mut w, city, gallery);
-    let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, d.plot, None);
+    economy::create_building(&mut w, city, gallery);
+    let apostle = spawn_unit(&mut w, CHINA, i.apostle, d.plot, None);
     works::relic(
-        r,
         &mut w,
         CHINA,
         apostle,
@@ -338,7 +337,7 @@ fn artifact_theme_compares_work_definitions_even_without_distinct_site_records()
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     tourism::theater(&mut w, city);
-    economy::create_building(r, &mut w, city, r.archaeology.unwrap().museum);
+    economy::create_building(&mut w, city, r.archaeology.unwrap().museum);
     // Use the same recorded event era for every site. The displayed
     // artifacts straddle the Ancient/Classical definition boundary.
     work(&mut w, city, ROME, 3);

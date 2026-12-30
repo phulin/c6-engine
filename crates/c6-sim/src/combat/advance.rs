@@ -37,14 +37,8 @@ impl Advance {
             };
         Self { order, cost, legal }
     }
-    pub fn resolve(
-        self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-
-        victory: bool,
-        combat_prize: bool,
-    ) -> bool {
+    pub fn resolve(self, w: &mut WorldMut<'_>, victory: bool, combat_prize: bool) -> bool {
+        let r = w.rules();
         let AttackPlan {
             attacker,
             target_plot: to,
@@ -96,7 +90,7 @@ impl Advance {
             && !defending
             && super::district::target(r, w.state(), owner, to).is_none();
         if advance && matches!(target, CombatTarget::Unit(_)) {
-            movement::capture::clear(r, w, attacker, to);
+            movement::capture::clear(w, attacker, to);
         }
         // A combat prize occupies the hex after the other occupants
         // have been resolved. The attempt still charges the approach.
@@ -112,17 +106,17 @@ impl Advance {
                 next_embarked: false,
                 triggers_zoc: zoc,
             };
-            movement::move_and_spend(r, w, plan);
-            if crate::world::barbarians::enter_camp(r, w, to, attacker) {
+            movement::move_and_spend(w, plan);
+            if crate::world::barbarians::enter_camp(w, to, attacker) {
                 w.report_camp_cleared(owner, to);
             }
-            return movement::villages::enter(r, w, to, attacker);
+            return movement::villages::enter(w, to, attacker);
         }
         for id in group.members() {
             // A captured combat prize stops placement only after the
             // formation has paid for its approach.
             if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
-                charge(r, w, id, cost);
+                charge(w, id, cost);
             }
         }
         false
@@ -132,26 +126,26 @@ impl Advance {
 /// AttackInto handles a civilian before normal combat. It attempts a normal
 /// move after capture and never consumes an attack or awards combat XP.
 pub(super) fn civilian(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     order: AttackPlan,
     id: c6_core::UnitId,
     attacker_strength: i32,
 ) -> super::CombatOutcome {
+    let r = w.rules();
     let attacker = order.attacker;
     let owner = w.state().units().get(attacker).unwrap().owner;
     w.edit_unit(attacker, |u| {
         u.fortified_turns = 0;
         u.standing_order = crate::state::StandingOrder::None;
     });
-    let captive = movement::capture::try_capture(r, w, attacker, id, None);
+    let captive = movement::capture::try_capture(w, attacker, id, None);
     let killed = matches!(captive, movement::capture::Resolution::Failed);
     if killed {
         // AttackInto awards post-combat effects only on a failed capture.
         // A successful replacement that fails placement still counts as captured.
-        super::experience::kill_points(r, w, attacker, id);
-        crate::lifecycle::destroy_unit(r, w, id);
+        super::experience::kill_points(w, attacker, id);
+        crate::lifecycle::destroy_unit(w, id);
     }
     let to = order.target_plot;
     let mut claimed_village = false;
@@ -173,7 +167,7 @@ pub(super) fn civilian(
         })
         && let Ok(step) = movement::prepare_step(r, w.state(), w.runtime(), owner, attacker, to)
     {
-        let outcome = movement::apply_step(r, w, step);
+        let outcome = movement::apply_step(w, step);
         if outcome.cleared_camp {
             w.report_camp_cleared(owner, to);
         }
@@ -193,12 +187,8 @@ pub(super) fn civilian(
 }
 
 /// An approach without placement still changes the unit's movement.
-pub(super) fn charge(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: c6_core::UnitId,
-    cost: MovementPoints,
-) {
+pub(super) fn charge(w: &mut WorldMut<'_>, id: c6_core::UnitId, cost: MovementPoints) {
+    let r = w.rules();
     let eligible =
         crate::engine::healing::after_action(r, w.state(), w.state().units().get(id).unwrap());
     w.edit_unit(id, |u| {

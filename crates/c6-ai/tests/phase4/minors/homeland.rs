@@ -165,7 +165,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
             w.move_unit(enemy, plot(dest));
         }
         w.set_turn(sim.state().turn() + elapsed);
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let next = Simulator::from_snapshot(s);
         let mut ai = NpcDriver::from_state(serde_json::from_slice(&restored).unwrap());
         for step in 1..elapsed {
@@ -346,8 +346,8 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
                 p.set_current_civic(Some(k));
             }
             let complete = |w: &mut WorldMut<'_>, id| {
-                assert_eq!(credit_science(r, w, id, 100_000), Some(t));
-                assert_eq!(credit_culture(r, w, id, 100_000), Some(k));
+                assert_eq!(credit_science(w, id, 100_000), Some(t));
+                assert_eq!(credit_culture(w, id, 100_000), Some(k));
             };
             complete(w, A);
             assert_eq!(
@@ -369,15 +369,15 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
                 assert!(!p.has_tech(t) && !p.has_civic(k));
                 assert!(!p.tech_boosts.contains(t.index()) && !p.civic_boosts.contains(k.index()));
             }
-            assert_eq!(credit_science(r, w, minor, 75), None);
-            assert_eq!(credit_culture(r, w, minor, 75), None);
+            assert_eq!(credit_science(w, minor, 75), None);
+            assert_eq!(credit_culture(w, minor, 75), None);
             complete(w, C);
             let p = w.state().players().get(minor).unwrap();
             assert_eq!(p.tech_progress[t.index()], science);
             assert_eq!(p.civic_progress[k.index()], culture);
             assert_eq!(p.lifetime_culture, i64::from(culture + 75));
-            assert_eq!(credit_science(r, w, minor, 100), Some(t));
-            assert_eq!(credit_culture(r, w, minor, 100), Some(k));
+            assert_eq!(credit_science(w, minor, 100), Some(t));
+            assert_eq!(credit_culture(w, minor, 100), Some(k));
         },
     );
     let p = sim.state().players().get(barb).unwrap();

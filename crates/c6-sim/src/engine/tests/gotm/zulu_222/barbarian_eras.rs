@@ -90,7 +90,7 @@ fn gotm_222_barbarian_battle_eras() {
                 }
             }
         }
-        barbarians::activate_research(r, &mut w, barb);
+        barbarians::activate_research(&mut w, barb);
         if turn == 1 {
             let p = w.state().players().get(barb).unwrap();
             assert!(p.has_tech(i.shipbuilding));
@@ -141,7 +141,6 @@ fn gotm_222_clan_dispersals_after_theft() {
         {
             w.set_turn(num(&c["founded"]));
             crate::lifecycle::apply_found_city(
-                r,
                 i,
                 &mut w,
                 actor,
@@ -221,7 +220,7 @@ fn gotm_222_clan_dispersals_after_theft() {
                 a.age = Age::Normal;
                 a.dedications.insert(Dedication::FreeInquiry as usize);
             });
-            let unit = crate::world::spawn_unit(r, &mut w, actor, i.warrior, site, None);
+            let unit = crate::world::spawn_unit(&mut w, actor, i.warrior, site, None);
             assert!(w.state().board().has_camp(site));
             let before = w.state().players().get(actor).unwrap().ages.era_score;
             let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
@@ -326,7 +325,6 @@ fn gotm_222_clan_bribe() {
     {
         w.set_turn(num(&c["appeared"]));
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             actor,
@@ -464,7 +462,7 @@ fn gotm_222_clan_bribes_after_retirement() {
             assert!(w.remove_camp(camp));
             if index == 20 {
                 let minor = w.add_player(player(PlayerKind::CityState));
-                crate::lifecycle::create_city(r, i, &mut w, minor, None, camp, String::new());
+                crate::lifecycle::create_city(i, &mut w, minor, None, camp, String::new());
             }
             w.set_turn(turn);
             for c in pair["city_entities"]
@@ -476,7 +474,6 @@ fn gotm_222_clan_bribes_after_retirement() {
                 })
             {
                 crate::lifecycle::apply_found_city(
-                    r,
                     i,
                     &mut w,
                     actor,
@@ -586,7 +583,7 @@ fn gotm_222_clan_replacement_sight() {
     // Controlled placements, not inferred orders. A new clan's roster
     // must be able to gain weight independently of the original tribe.
     let target = PlotId::new(1464);
-    let hidden = crate::world::spawn_unit(r, &mut w, actor, i.scout, target, None);
+    let hidden = crate::world::spawn_unit(&mut w, actor, i.scout, target, None);
     let camo = r
         .promotions
         .iter()
@@ -596,10 +593,9 @@ fn gotm_222_clan_replacement_sight() {
     w.edit_unit(hidden, |u| {
         u.promotions.insert(camo.index());
     });
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let guard = crate::world::spawn_unit(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         barb,
         i.warrior,
@@ -621,7 +617,6 @@ fn gotm_222_clan_replacement_sight() {
     // Another unit entering that visible plot is not a ViewUnit from
     // this camp. Entering an adjacent plot credits only the old record.
     let trader = crate::world::spawn_unit(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         other,
         i.trader,
@@ -665,7 +660,7 @@ fn gotm_222_clan_replacement_sight() {
         w.move_unit(trader, PlotId::new(1463));
         w.remove_unit(trader);
         w.remove_camp(camp);
-        let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
+        let new_guard = ownership::change(&mut w, guard, actor, Transfer::Clan).unwrap();
         assert!(w.state().units().get(guard).is_none());
         assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());
 

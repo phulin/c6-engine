@@ -39,7 +39,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     let mut state = opening(&d, Leader::Ambiorix);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    climate::warming(r, &mut w);
+    climate::warming(&mut w);
     let initial = w.state().climate().initial_removable.unwrap();
     let tail = &d["climate_tail"];
     assert_eq!(initial, tail[0]);
@@ -119,7 +119,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     // Sample without changing the restored activity or adding another event.
     *w.gameplay_rng() = StockRng::from_seed(33);
     let mut events = vec![];
-    climate::advance(r, &mut w, &mut events);
+    climate::advance(&mut w, &mut events);
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.deforestation, Some(Deforestation::Extreme));
@@ -191,7 +191,6 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
         .position(|v| v.plot == cone)
         .unwrap();
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         A,
@@ -242,10 +241,7 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
             .unwrap();
         let mut events = vec![];
         *w.gameplay_rng() = StockRng::from_seed(seed);
-        assert_eq!(
-            disasters::resolve_at(r, &mut w, event, index, &mut events),
-            e
-        );
+        assert_eq!(disasters::resolve_at(&mut w, event, index, &mut events), e);
         if e.turn >= 186 {
             assert_eq!(
                 events,
@@ -350,7 +346,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         w.set_turn(turn);
         *w.gameplay_rng() = StockRng::from_seed(0);
         let mut events = vec![];
-        disasters::advance(r, &mut w, true, &mut events);
+        disasters::advance(&mut w, true, &mut events);
         assert_eq!(
             events,
             [GameEvent::VolcanoActivityNotice {
@@ -370,7 +366,7 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
             see(&mut w, a, left);
         }
         let mut events = vec![];
-        let event = disasters::resolve_at(r, &mut w, row, 1, &mut events);
+        let event = disasters::resolve_at(&mut w, row, 1, &mut events);
         assert_eq!(event.plot, left);
         let summary = Occurrence {
             plot: anchor,
@@ -388,7 +384,6 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
     }
     let [first, second] = [(a, 44), (b, 53)].map(|(pid, q)| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             pid,
@@ -422,6 +417,6 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         .into_iter()
         .find(|e| e.source == Source::Volcano)
         .unwrap();
-    disasters::apply_at(r, &mut w, row, 0);
+    disasters::apply_at(&mut w, row, 0);
     assert_eq!(crate::current_affected_cities(w.state()), [second, first]);
 }

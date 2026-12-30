@@ -70,7 +70,7 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
         }
     });
     w.resume_xp2_climate();
-    crate::climate::warming(r, w);
+    crate::climate::warming(w);
     let c = w.state().climate();
     for seat in 0..8 {
         let a = c.account(PlayerId::new(seat)).unwrap();
@@ -122,7 +122,7 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
         }
         w.set_route(plot, RouteTier::None);
         let route = economy::routes::prepare(r, ids, w.state(), A, id).unwrap();
-        route.apply(r, ids, w, A);
+        route.apply(ids, w, A);
         let unit = w.state().units().get(id).unwrap();
         assert!(unit.movement.is_zero());
         assert_eq!(unit.charges, row[2]);
@@ -187,7 +187,6 @@ fn gotm_228_jungle_fire() {
         ids.chiefdom,
     ));
     let taruga = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         minor,
@@ -224,7 +223,7 @@ fn gotm_228_jungle_fire() {
     });
     // Use the recorded spread, without choosing a seed for the missing roll.
     let mut events = Vec::new();
-    crate::disasters::spread_fire(r, &mut w, source, plot(4), &mut events);
+    crate::disasters::spread_fire(&mut w, source, plot(4), &mut events);
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
@@ -259,7 +258,7 @@ fn gotm_228_jungle_fire() {
     );
     for turn in 204..=212 {
         w.set_turn(turn);
-        crate::disasters::resume_fires(r, &mut w, &mut events);
+        crate::disasters::resume_fires(&mut w, &mut events);
         for i in [4, 5] {
             let age = turn - num(&rows[i]["turn"]);
             let feature = match age {
@@ -279,7 +278,7 @@ fn gotm_228_jungle_fire() {
 
 #[test]
 fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut state, _, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -296,7 +295,6 @@ fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
     });
     assert!(destroyed[1..].contains(&true) && destroyed[1..].contains(&false));
     crate::disasters::start_weather_at(
-        r,
         &mut w,
         c6_rules::weather::DROUGHTS[1],
         plots[0],
@@ -315,7 +313,6 @@ fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
 fn gotm_228_drought_traversal_and_expiry() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -323,13 +320,13 @@ fn gotm_228_drought_traversal_and_expiry() {
     let mut events = Vec::new();
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
         w.set_turn(turn);
-        crate::disasters::resume_weather(r, &mut w, &mut events);
+        crate::disasters::resume_weather(&mut w, &mut events);
         for row in rows.iter().filter(|row| row["turn"] == turn) {
             // Condition on the recorded start. Intervening clearing and
             // farm builds outside America are missing from the graph.
             let center = PlotId::new(num(&row["plots"][0]));
             let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
-            crate::disasters::start_weather_at(r, &mut w, event, center, &mut events);
+            crate::disasters::start_weather_at(&mut w, event, center, &mut events);
             let ds = &w.state().climate().disasters;
             let last = ds.droughts.last().unwrap();
             assert_eq!(ds.history[last.history].end_turn, row["end"]);
@@ -353,7 +350,7 @@ fn gotm_228_drought_traversal_and_expiry() {
 fn gotm_228_first_jungle_fire_spread() {
     let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -362,7 +359,6 @@ fn gotm_228_first_jungle_fire_spread() {
     // A two-citizen control exercises the minimum loss condition. The
     // ending owner does not establish the population or owner on T180.
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         A,
@@ -380,7 +376,7 @@ fn gotm_228_first_jungle_fire_spread() {
             w.set_feature(plot(0), Feature::BurntRainforest);
             w.set_feature(plot(2), Feature::BurntRainforest);
         }
-        crate::disasters::spread_fire(r, &mut w, Source::RainforestFire, plot(from), &mut events);
+        crate::disasters::spread_fire(&mut w, Source::RainforestFire, plot(from), &mut events);
     }
     let ds = &w.state().climate().disasters;
     assert_eq!(ds.history.len(), 3);
@@ -450,7 +446,6 @@ fn gotm_228_historical_drought_locations() {
         w.set_turn(turn);
         while let Some((since, plot, key)) = centers.next_if(|c| c.0 <= turn) {
             crate::lifecycle::apply_found_city(
-                r,
                 ids,
                 &mut w,
                 if since == 0 { minor } else { A },
@@ -461,7 +456,6 @@ fn gotm_228_historical_drought_locations() {
         }
         let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
         crate::disasters::start_weather_at(
-            r,
             &mut w,
             event,
             PlotId::new(num(&row["plot"])),

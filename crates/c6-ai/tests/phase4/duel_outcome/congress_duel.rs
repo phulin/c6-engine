@@ -19,7 +19,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
             .find_map(|(u, unit)| (unit.owner == id && unit.kind == ids.settler).then_some(u))
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-        lifecycle::apply_found_city(r, ids, &mut w, id, settler, plot, String::new());
+        lifecycle::apply_found_city(ids, &mut w, id, settler, plot, String::new());
     }
     w.player_mut(A).unwrap().set_diplomatic_favor(30);
     w.add_grievances(A, C, 800);
@@ -37,7 +37,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
     for (id, expected) in [(C, 9), (B, 4)] {
         let city = w.state().players().get(id).unwrap().capital;
         w.transfer_city(city, A);
-        lifecycle::reconcile_defeats(r, &mut w);
+        lifecycle::reconcile_defeats(&mut w);
         assert!(!w.state().players().get(id).unwrap().alive);
         diplomacy::settle_influence(&mut w, A);
         assert_eq!(favor(w.state(), A), expected);
@@ -307,7 +307,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
 
 #[test]
 fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for lost in [A, B] {
         let survivor = if lost == A { B } else { A };
         let mut s = duel();
@@ -345,7 +345,7 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
             }
         });
         if lost == A {
-            assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [A]);
+            assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
         }
         let mut sim = restore(&s);
         let events = sim

@@ -338,7 +338,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
 #[test]
 fn swedish_favor_on_great_person_creation_scales_once() {
     use c6_sim::progression::great_people::{Order, settle_great_people};
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for speed in GameSpeed::ALL {
         let (mut sim, ()) = scenario_at_speed(&[Major; 2], speed, |w| {
             partners(w);
@@ -348,7 +348,7 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
             p.set_leader(Some(Leader::Kristina));
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
-            settle_great_people(r, ids, w, A);
+            settle_great_people(ids, w, A);
         });
         let before = view(&sim, A).player().diplomatic_favor;
         let writer = view(&sim, A)

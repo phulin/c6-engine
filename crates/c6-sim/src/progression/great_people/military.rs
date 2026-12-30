@@ -86,14 +86,14 @@ pub(super) fn barbarians<'a>(
         })
 }
 
-pub(super) fn convert(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
+pub(super) fn convert(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
+    let r = w.rules();
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
     let ids: Vec<_> = barbarians(r, w.state(), w.runtime(), plot)
         .map(|u| u.id)
         .collect();
     for id in ids {
         crate::movement::ownership::change(
-            r,
             w,
             id,
             owner,
@@ -103,7 +103,6 @@ pub(super) fn convert(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
 }
 
 pub(super) fn reinforce(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     plot: PlotId,
@@ -111,7 +110,8 @@ pub(super) fn reinforce(
     promote: bool,
 ) {
     let player = w.state().players().get(owner).unwrap();
-    let Some(def) = r
+    let Some(def) = w
+        .rules()
         .units
         .iter()
         .filter(|d| {
@@ -122,8 +122,8 @@ pub(super) fn reinforce(
     else {
         return;
     };
-    let new = world::spawn_unit(r, w, owner, def.kind, plot, None);
-    crate::progression::unit_created(r, w, new);
+    let new = world::spawn_unit(w, owner, def.kind, plot, None);
+    crate::progression::unit_created(w, new);
     let embarked =
         def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
     w.edit_unit(new, |u| {
@@ -132,19 +132,14 @@ pub(super) fn reinforce(
         }
         u.embarked = embarked;
     });
-    crate::combat::history::trained(r, w, new);
-    economy::construction::record_training(r, w, owner, def.kind);
+    crate::combat::history::trained(w, new);
+    economy::construction::record_training(w, owner, def.kind);
 }
 
 /// Hanno's CreateUnit uses the capital as the training city and the
 /// admiral's position as the fallback spawn location.
-pub(super) fn grant_ship(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    plot: PlotId,
-    movement: i32,
-) {
+pub(super) fn grant_ship(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId, movement: i32) {
+    let r = w.rules();
     let p = w.state().players().get(owner).unwrap();
     let ships = r.units.iter().filter(|d| {
         d.promotion_class == c6_rules::UnitClass::NavalMelee
@@ -160,7 +155,6 @@ pub(super) fn grant_ship(
     };
     let capital = p.capital;
     if let Some(id) = economy::construction::grant_at_origin(
-        r,
         w,
         capital,
         ship.kind,
@@ -172,13 +166,13 @@ pub(super) fn grant_ship(
 }
 
 pub(super) fn reinforce_districts(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     owner: PlayerId,
     city: c6_core::CityId,
     base: c6_core::UnitKind,
 ) {
+    let r = w.rules();
     let s = w.state();
     let kind = r
         .leader(s.players().get(owner).unwrap().leader)
@@ -199,9 +193,9 @@ pub(super) fn reinforce_districts(
             continue;
         }
         let plot = d.plot;
-        let unit = world::spawn_unit(r, w, owner, kind, plot, None);
-        crate::progression::unit_created(r, w, unit);
-        crate::combat::history::trained(r, w, unit);
-        economy::construction::record_training(r, w, owner, kind);
+        let unit = world::spawn_unit(w, owner, kind, plot, None);
+        crate::progression::unit_created(w, unit);
+        crate::combat::history::trained(w, unit);
+        economy::construction::record_training(w, owner, kind);
     }
 }

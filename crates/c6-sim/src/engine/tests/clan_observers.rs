@@ -55,7 +55,6 @@ fn frontier() -> Frontier {
     let at = PlotId::new(108);
     let farm = PlotId::new(105);
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         payer,
@@ -64,7 +63,7 @@ fn frontier() -> Frontier {
         String::new(),
     );
     w.set_improvement(farm, i.farm);
-    spawn_unit(r, &mut w, trader, i.trader, farm, None);
+    spawn_unit(&mut w, trader, i.trader, farm, None);
     w.set_clan_claim_counter(0);
     let [one, two] = [112, 117].map(|n| {
         let camp = PlotId::new(n);
@@ -78,8 +77,8 @@ fn frontier() -> Frontier {
         )
         .unwrap()
     });
-    let builder = spawn_unit(r, &mut w, barb, i.builder, at, Some(two));
-    let scout = spawn_unit(r, &mut w, barb, i.scout, PlotId::new(109), Some(one));
+    let builder = spawn_unit(&mut w, barb, i.builder, at, Some(two));
+    let scout = spawn_unit(&mut w, barb, i.scout, PlotId::new(109), Some(one));
     let spyglass = r
         .promotions
         .iter()
@@ -93,7 +92,7 @@ fn frontier() -> Frontier {
         t.scout = scout;
         t.bribes.push((payer, 20));
     });
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     Frontier {
         state: s,
         payer,
@@ -111,7 +110,7 @@ fn frontier() -> Frontier {
 
 #[test]
 fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let Frontier {
         state: s,
         payer,
@@ -131,7 +130,6 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     let mut transferred = s.clone();
     let mut w = transferred.world_mut(&mut context);
     let other_city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         trader,
@@ -139,7 +137,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         PlotId::new(175),
         String::new(),
     );
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(transferred).with_runtime_verification(true);
     let mut w = sim.world_mut();
     w.move_unit(scout, at);
@@ -152,7 +150,6 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     for split in [false, true] {
         let mut sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
         placement::relocate(
-            r,
             &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
             scout,
             at,
@@ -176,7 +173,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         let allowed = sim.state().turn() + 9;
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
         let mut w = sim.world_mut();
-        let replacement = spawn_unit(r, &mut w, barb, i.scout, PlotId::new(108), Some(two));
+        let replacement = spawn_unit(&mut w, barb, i.scout, PlotId::new(108), Some(two));
         w.edit_tribe(two, |t| t.scout = replacement);
         w.move_unit(replacement, PlotId::new(107));
         verify_index(&mut sim);
@@ -273,12 +270,12 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
 
 #[test]
 fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let Frontier { state, trader, .. } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut w = sim.world_mut();
     let site = PlotId::new(170);
-    let unit = spawn_unit(r, &mut w, trader, i.trader, PlotId::new(169), None);
+    let unit = spawn_unit(&mut w, trader, i.trader, PlotId::new(169), None);
     w.place_camp(site, 1);
     w.move_unit(unit, PlotId::new(171));
     let id = w

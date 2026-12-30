@@ -8,7 +8,7 @@ use c6_core::CityId;
 pub(super) fn harvest(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, amount: i32) {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
-    let unit = crate::world::spawn_unit(r, w, actor, i.builder, plot, None);
+    let unit = crate::world::spawn_unit(w, actor, i.builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -22,10 +22,7 @@ pub(super) fn harvest(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, amount: 
         (plan.yields.food, plan.yields.production),
         (100 * amount, 100 * amount)
     );
-    assert_eq!(
-        economy::actions::apply_builder_action(r, w, actor, plan),
-        None
-    );
+    assert_eq!(economy::actions::apply_builder_action(w, actor, plan), None);
 }
 
 pub(super) fn compare(
@@ -77,7 +74,7 @@ pub(super) fn compare(
         if carry != 19 {
             clear_unassigned_overflow(&mut w, actor);
         }
-        assert_eq!(economy::settle_city_activation(r, &mut w, city), None);
+        assert_eq!(economy::settle_city_activation(&mut w, city), None);
         let plot = PlotId::new(1509);
         assert_eq!(w.state().board().feature(plot), Feature::Rainforest);
         order(&mut w, city, item);
@@ -97,7 +94,7 @@ pub(super) fn compare(
             w.set_turn(turn);
             if turn == 88 {
                 w.set_world_era(c6_rules::Era::Medieval);
-                crate::progression::activate_era(r, &mut w, actor);
+                crate::progression::activate_era(&mut w, actor);
             }
             let p = w.state().players().get(actor).unwrap();
             let stats = &pair["turns"][turn as usize - 1]["stats"];
@@ -147,7 +144,7 @@ pub(super) fn compare(
                 opening.overflow_cap_q8 = amount;
                 opening.yields.production = (amount * 100 / 256) as i32;
             }
-            let result = economy::settle_opening(r, &mut w, city, opening)
+            let result = economy::settle_opening(&mut w, city, opening)
                 .unwrap()
                 .completed;
             policies::discoveries(&mut w, actor, turn);
@@ -168,11 +165,11 @@ pub(super) fn compare(
                 );
             }
             if live && turn == 90 {
-                economy::citizens::lock(r, &mut w, city, PlotId::new(1436), 0);
+                economy::citizens::lock(&mut w, city, PlotId::new(1436), 0);
                 for n in [1586, 1287] {
                     let plot = PlotId::new(n);
                     if w.state().board().city_owner(plot).is_none() {
-                        crate::climate::coast::claim(r, &mut w, city, plot);
+                        crate::climate::coast::claim(&mut w, city, plot);
                     }
                 }
                 improve(&mut w, city, 1287, i.plantation);
@@ -180,16 +177,16 @@ pub(super) fn compare(
                     .unwrap()
                     .free_luxuries_mut()
                     .extend([(i.wine, 1), (i.diamonds, 1)]);
-                economy::reconcile_luxury_amenities(r, &mut w);
+                economy::reconcile_luxury_amenities(&mut w);
                 for n in [1435, 1586, 1287] {
-                    economy::citizens::lock(r, &mut w, city, PlotId::new(n), 1);
+                    economy::citizens::lock(&mut w, city, PlotId::new(n), 1);
                 }
             }
             if live && turn == 92 {
                 refresh_builder(&mut w, PlotId::new(1436));
                 improve(&mut w, city, 1436, i.mine);
-                economy::citizens::lock(r, &mut w, city, PlotId::new(1508), 0);
-                economy::citizens::lock(r, &mut w, city, PlotId::new(1436), 1);
+                economy::citizens::lock(&mut w, city, PlotId::new(1508), 0);
+                economy::citizens::lock(&mut w, city, PlotId::new(1436), 1);
             }
             if live && turn == 98 {
                 let q = w.state().cities().get(city).unwrap().queue[0];

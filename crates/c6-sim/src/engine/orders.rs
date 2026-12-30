@@ -718,7 +718,6 @@ impl Simulator {
             // hidden blocker through the route or the order's success.
             if retry {
                 crate::visibility::refresh_player_mask(
-                    &self.rules,
                     &mut self.state.world_with_rules(&self.rules, &mut self.runtime),
                     c6_core::BitMask64::bit(actor.index()),
                 );
@@ -768,11 +767,11 @@ impl Simulator {
                 spotted.extend(self.visible_enemies(actor));
             }
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
-            let outcome = movement::apply_step(&self.rules, &mut w, step);
+            let outcome = movement::apply_step(&mut w, step);
 
             // Reveal every crossed footprint, including transit-only
             // friendly stacks. Never strand a formation on a stack.
-            super::turn::align_minors(&self.rules, &mut w, events);
+            super::turn::align_minors(&mut w, events);
             interrupted = interrupted
                 || halt_on_contact
                     && self.visible_enemies(actor).any(|id| {
@@ -861,9 +860,9 @@ impl Simulator {
         {
             let from = u.plot;
             let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
-            movement::placement::relocate(&self.rules, &mut w, unit, to);
+            movement::placement::relocate(&mut w, unit, to);
 
-            super::turn::align_minors(&self.rules, &mut w, events);
+            super::turn::align_minors(&mut w, events);
             events.push(GameEvent::UnitMoved { unit, from, to });
             return true;
         }

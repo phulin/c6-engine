@@ -177,17 +177,17 @@ pub fn prepare_project(
 }
 
 impl Contribution {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<ProductionItem> {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>) -> Option<ProductionItem> {
         let credit = super::production::Credit::Charge {
             cost: self.cost,
             percent: self.percent,
         };
-        let completed = super::settlement::apply_production(r, w, self.city, credit);
+        let completed = super::settlement::apply_production(w, self.city, credit);
         if self.project {
             w.edit_city(self.city, |c| c.used_project_charge = true);
-            super::construction::retire_builder(r, w, self.unit);
+            super::construction::retire_builder(w, self.unit);
         } else {
-            super::consume_builder_charge(r, w, self.unit);
+            super::consume_builder_charge(w, self.unit);
         }
         completed
     }

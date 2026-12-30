@@ -8,7 +8,7 @@ fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     assert_eq!(hp, 400);
     w.player_mut(owner).unwrap().set_current_tech(Some(tech));
     assert_eq!(
-        c6_sim::progression::credit_science(r, w, owner, 1_000_000),
+        c6_sim::progression::credit_science(w, owner, 1_000_000),
         Some(tech)
     );
 }
@@ -217,7 +217,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
             .active_order()
             .unwrap();
         assert_eq!((order.progress, order.fraction, order.cost), (0, 0, cost));
-        let done = economy::credit_production(r, &mut w, city, gain);
+        let done = economy::credit_production(&mut w, city, gain);
         assert_eq!(done, (site == 100).then_some(item));
         assert_eq!(w.state().cities().get(city).unwrap().outer_hp, center);
         assert_eq!(w.state().districts().get(fort).unwrap().outer_hp, site);

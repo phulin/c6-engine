@@ -72,7 +72,6 @@ fn exercise_sites() {
     let [indonesia, cree] = [PlayerId::new(0), PlayerId::new(1)];
     let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
         lifecycle::apply_found_city(
-            r,
             ids,
             w,
             owner,
@@ -124,9 +123,9 @@ fn exercise_sites() {
     assert!(site(w.state(), east).is_err());
     w.set_feature(east, Feature::None);
     for p in [west, east] {
-        let builder = world::spawn_unit(r, &mut w, cree, ids.builder, p, None);
+        let builder = world::spawn_unit(&mut w, cree, ids.builder, p, None);
         let site = economy::can_build_improvement(r, w.state(), cree, builder, kind).unwrap();
-        economy::apply_build_improvement(r, ids, &mut w, builder, site, kind);
+        economy::apply_build_improvement(ids, &mut w, builder, site, kind);
     }
     let output = |s: &GameState, p| economy::yields::developed_yields(r, s, p, cree);
     assert_eq!(base(w.state()), initial + 2);
@@ -168,7 +167,7 @@ fn exercise_sites() {
         .unwrap()
         .active_policies_mut()
         .push(raid);
-    let unit = world::spawn_unit(r, &mut w, indonesia, ids.warrior, west, None);
+    let unit = world::spawn_unit(&mut w, indonesia, ids.warrior, west, None);
     w.edit_unit(unit, |u| u.hp = 10);
     let plan = prepare_pillage(r, w.state(), indonesia, unit).unwrap();
     assert_eq!(
@@ -176,7 +175,7 @@ fn exercise_sites() {
         (PlunderKind::Heal, 75, 15)
     );
     let before = w.state().players().get(indonesia).unwrap().faith;
-    apply_pillage(r, &mut w, indonesia, plan);
+    apply_pillage(&mut w, indonesia, plan);
     assert_eq!(
         w.state().players().get(indonesia).unwrap().faith - before,
         1500

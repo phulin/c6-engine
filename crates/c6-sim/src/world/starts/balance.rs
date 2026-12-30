@@ -1,6 +1,6 @@
 //! AssignStartingPlots applies these adjustments between the major bias
 //! lottery and registering major starts, in original region choice order.
-use super::{CompiledRules, PlotId, StockIds, WorldMut, around, fertility};
+use super::{PlotId, StockIds, WorldMut, around, fertility};
 use crate::world::can_place_resource;
 use c6_core::ResourceKind;
 use c6_rules::{ResourceClass, resources::Distribution};
@@ -13,11 +13,12 @@ pub enum StartPosition {
     Legendary,
 }
 
-fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
+fn remove(w: &mut WorldMut<'_>, p: PlotId) {
     // Despite its name __RemoveBonus examines every resource hash,
     // by database order, then by column. The first match ends the scan.
     let b = w.state().board();
-    let q = r
+    let q = w
+        .rules()
         .distribution
         .iter()
         .find_map(|d| around(b, p, 3, 3).find(|&q| b.resource(q) == Some(d.kind)));
@@ -37,7 +38,7 @@ fn place(w: &mut WorldMut<'_>, p: PlotId, d: Distribution, range: i32) -> bool {
     }
 }
 
-fn strategic(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
+fn strategic(ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
     // The Lua balance pass uses the Resources.RevealedEra column, not
     // the tech/civic calculation used for regional fertility. Its search
     // compares hashes to indices, so existing copies do not veto attempts.
@@ -54,7 +55,7 @@ fn strategic(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) 
         if start.abs_diff(era) > 1 {
             continue;
         }
-        if let Some(&d) = r.distribution.iter().find(|d| d.kind == kind)
+        if let Some(&d) = w.rules().distribution.iter().find(|d| d.kind == kind)
             && !place(w, p, d, 2)
         {
             place(w, p, d, 3);
@@ -62,7 +63,8 @@ fn strategic(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) 
     }
 }
 
-fn bonus(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) -> bool {
+fn bonus(w: &mut WorldMut<'_>, p: PlotId) -> bool {
+    let r = w.rules();
     // XP2 repeats *each* bonus once for every TypeTags row referencing
     // *any* resource. On the installed rules this means 93 copies each.
     // A stable removal shuffle keeps equal copies contiguous. Draw from
@@ -97,26 +99,21 @@ fn bonus(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) -> bool {
     order.into_iter().any(|d| place(w, p, d, 2))
 }
 
-pub(super) fn apply(
-    r: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    plots: &[PlotId],
-    mode: StartPosition,
-) {
+pub(super) fn apply(ids: StockIds, w: &mut WorldMut<'_>, plots: &[PlotId], mode: StartPosition) {
+    let r = w.rules();
     if mode == StartPosition::Standard {
         return;
     }
     if mode == StartPosition::Balanced {
         for &p in plots {
-            remove(r, w, p);
-            strategic(r, ids, w, p);
+            remove(w, p);
+            strategic(ids, w, p);
         }
     }
     let (mut remaining, mut luxuries) = (5i32, 3i32);
     for &p in plots {
         if mode == StartPosition::Legendary {
-            strategic(r, ids, w, p);
+            strategic(ids, w, p);
         }
         let b = w.state().board();
         let divide = around(b, p, 4, 4).any(|q| b.continent(q) != b.continent(p));
@@ -130,7 +127,7 @@ pub(super) fn apply(
             luxuries -= i32::from(divide);
             remaining += 2 * luxuries;
         }
-        while remaining > 0 && bonus(r, w, p) {
+        while remaining > 0 && bonus(w, p) {
             remaining -= 1;
         }
     }

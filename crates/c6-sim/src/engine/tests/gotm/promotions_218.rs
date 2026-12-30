@@ -18,7 +18,6 @@ fn gotm_218_jong_promotion_notice() {
     w.set_turn(147);
     w.set_active_player(actor);
     crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -37,8 +36,8 @@ fn gotm_218_jong_promotion_notice() {
         .unwrap()
         .kind;
     let promotion = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
-    let ship = crate::world::spawn_unit(r, &mut w, actor, kind, PlotId::new(2712), None);
-    let other = crate::world::spawn_unit(r, &mut w, actor, kind, PlotId::new(2629), None);
+    let ship = crate::world::spawn_unit(&mut w, actor, kind, PlotId::new(2712), None);
+    let other = crate::world::spawn_unit(&mut w, actor, kind, PlotId::new(2629), None);
     // The control supplies a final XP credit. Its size and source are unknown.
     w.edit_unit(ship, |u| {
         u.level = 1;

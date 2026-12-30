@@ -111,13 +111,13 @@ struct Activation<'a, 's> {
 }
 
 fn prepare(
-    rules: &CompiledRules,
     world: &WorldMut,
     owner: PlayerId,
     tribe: TribeId,
     tag: RecruitTag,
     range: u16,
 ) -> Option<crate::state::Unit> {
+    let rules = world.rules();
     let state = world.state();
     let unit = rules.unit(super::clans::live::best(rules, state, owner, tribe, tag)?);
     let camp = state.tribes()[tribe.index()].camp;
@@ -152,7 +152,8 @@ fn prepare(
 /// Changing the improvement owner removes and restores the outpost before
 /// annexation disperses it. Even this short-lived tribe gets its initial
 /// recruits, subject to the occupants left by its predecessor.
-pub(super) fn transfer_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
+pub(super) fn transfer_camp(world: &mut WorldMut<'_>, plot: PlotId) {
+    let rules = world.rules();
     if world.state().clan_claim_counter().is_some()
         || !world
             .state()
@@ -175,10 +176,10 @@ pub(super) fn transfer_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plo
     let kind = classify(world.state().board(), plot, rules);
     let name = name_tribe(world, kind).unwrap();
     let id = world.start_tribe(plot, name).unwrap();
-    if let Some(guard) = prepare(rules, world, owner, id, RecruitTag::AntiCavalry, 0) {
+    if let Some(guard) = prepare(world, owner, id, RecruitTag::AntiCavalry, 0) {
         world.spawn_unit(guard);
     }
-    if let Some(unit) = prepare(rules, world, owner, id, kind.scout(), 3) {
+    if let Some(unit) = prepare(world, owner, id, kind.scout(), 3) {
         let scout = world.spawn_recruit(unit, true);
         world.edit_tribe(id, |t| t.scout = scout);
     }
@@ -192,7 +193,7 @@ impl Activation<'_, '_> {
         range: u16,
         scout: bool,
     ) -> Option<UnitId> {
-        let mut recruit = prepare(self.rules, self.world, self.owner, tribe, tag, range)?;
+        let mut recruit = prepare(self.world, self.owner, tribe, tag, range)?;
         // AI Control::OnUnitCreated marks new units processed and finishes moves
         // during their owner's active turn. Recruitment skips processed units.
         recruit.acted_this_turn = true;
@@ -211,7 +212,7 @@ impl Activation<'_, '_> {
     fn initialize(&mut self, plot: PlotId, ids: StockIds) {
         let w = &mut *self.world;
         let name = if w.state().clan_claim_counter().is_some() {
-            let Some(name) = super::clans::live::choose_name(self.rules, ids, w, plot) else {
+            let Some(name) = super::clans::live::choose_name(ids, w, plot) else {
                 w.remove_camp(plot);
                 return;
             };
@@ -224,7 +225,7 @@ impl Activation<'_, '_> {
         let Some(id) = w.start_tribe(plot, name) else {
             return;
         };
-        super::clans::refresh_conversion(self.rules, w);
+        super::clans::refresh_conversion(w);
         let defender = self.defender(id);
         let scout = self.spawn(id, kind.scout(), 3, true);
         self.world.edit_tribe(id, |t| {
@@ -302,14 +303,13 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>)
 }
 
 pub(crate) fn activate(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut,
     owner: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
     let mut turn = Activation {
-        rules,
+        rules: world.rules(),
         world,
         owner,
     };
@@ -351,29 +351,24 @@ pub(crate) fn activate(
     turn.world.runtime_mut().camp_map = Some(map);
     for i in 0..turn.world.state().camps().len() {
         if let Some(id) = turn.world.state().camps()[i].tribe {
-            super::clans::advance(rules, turn.world, owner, id);
+            super::clans::advance(turn.world, owner, id);
             turn.advance(id);
         }
     }
     if !turn.world.state().clan_seats().is_empty() {
-        super::clans::convert(rules, ids, turn.world, owner);
+        super::clans::convert(ids, turn.world, owner);
     }
-    super::clans::live::claims(rules, turn.world, owner);
+    super::clans::live::claims(turn.world, owner);
 }
 
 /// Manager::OnCombatOccurred requires two units. Noncombat removals and
 /// district fire do not dispatch this tribe callback.
-pub(crate) fn combat_loss(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    winner: UnitId,
-    loser: UnitId,
-) {
+pub(crate) fn combat_loss(world: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     let Some(lost) = world.state().units().get(loser) else {
         return;
     };
     if let Some(id) = lost.tribe {
-        let support = rules.unit(lost.kind).formation == FormationClass::Support;
+        let support = world.rules().unit(lost.kind).formation == FormationClass::Support;
         world.edit_tribe(id, |t| {
             if t.scout == loser {
                 t.report = None;
@@ -396,7 +391,8 @@ pub(crate) fn combat_loss(
 }
 
 /// ClansManager::OnGameTurnEnded. Only occupied camps retaliate.
-pub(crate) fn reprisals(rules: &CompiledRules, world: &mut WorldMut) {
+pub(crate) fn reprisals(world: &mut WorldMut) {
+    let rules = world.rules();
     let state = world.state();
     if state.clan_claim_counter().is_none() {
         return;
@@ -436,7 +432,7 @@ pub(crate) fn reprisals(rules: &CompiledRules, world: &mut WorldMut) {
             .collect();
         foreign.sort_unstable();
         for (_, unit) in foreign {
-            crate::movement::placement::expel_from_camp(rules, a.world, unit);
+            crate::movement::placement::expel_from_camp(a.world, unit);
         }
 
         if let Some(defender) = a.defender(id) {

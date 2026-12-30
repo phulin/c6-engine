@@ -52,20 +52,15 @@ pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
         })
         .unwrap();
     let ring = g.neighborhood(plot, 1).skip(1).collect();
-    let settler = spawn_unit(r, &mut w, CHINA, i.settler, plot, None);
+    let settler = spawn_unit(&mut w, CHINA, i.settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
-    let city = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, plot, String::new());
+    let city = lifecycle::apply_found_city(i, &mut w, CHINA, settler, plot, String::new());
     w.edit_city(city, |c| c.population = 16);
     (s, city, ring)
 }
 
 fn build(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, kind: DistrictKind) -> DistrictId {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
     w.state().board().district(plot).unwrap()
 }
 
@@ -88,7 +83,6 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
         })
         .unwrap();
     let unit = spawn_unit(
-        r,
         &mut w,
         actor,
         r.great_people_units[def.class as usize].unwrap(),
@@ -116,13 +110,13 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
 }
 
 pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: PlayerId) -> Simulator {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
     w.edit_city(city, |c| c.hp = 1);
     let plot = w.state().cities().get(city).unwrap().plot;
-    let attacker = spawn_unit(r, &mut w, owner, i.warrior, from, None);
+    let attacker = spawn_unit(&mut w, owner, i.warrior, from, None);
     let mut sim = ready(s);
     let events = replay_events(&mut sim, attack(attacker, plot));
     assert!(
@@ -237,7 +231,7 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(15);
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(i.bank));
+    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.bank));
     let s = retire(s, center, HousingAmenities(2, 1));
     // A military return follows the same replacement rules.
     let recaptured = assault(s.clone(), city, ring[4], CHINA);
@@ -298,7 +292,7 @@ fn district_grants_end_on_rebellion_and_the_original_owner_cannot_recover_them()
     assert_eq!(s.great_people().extra_air_slot, Some(air));
     let mut w = s.world_mut(&mut context);
     w.edit_district(holy, |d| d.pillaged = true);
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     assert_eq!(w.state().cities().get(city).unwrap().owner, free);
     assert_eq!(w.state().great_people().holy_science, None);
     assert_eq!(w.state().great_people().extra_air_slot, None);
@@ -328,10 +322,10 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
         .find(|b| b.modifiers.iter().any(|m| m.channel == Channel::CityPower))
         .unwrap();
     build(&mut w, city, ring[0], hydro.district);
-    economy::create_building(r, &mut w, city, hydro.kind);
+    economy::create_building(&mut w, city, hydro.kind);
     build(&mut w, city, ring[1], i.industrial_zone);
-    economy::create_building(r, &mut w, city, i.workshop);
-    economy::create_building(r, &mut w, city, i.factory);
+    economy::create_building(&mut w, city, i.workshop);
+    economy::create_building(&mut w, city, i.factory);
     assert!(w.state().cities().get(city).unwrap().ever_generated_power);
     w.edit_city(city, |c| c.power_supplied = 2);
     w.edit_intelligence(|intel| {
@@ -352,15 +346,15 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
         if damaged {
             w.pillage_building(city, hydro.kind);
         }
-        ownership::transfer(r, &mut w, city, ROME, 100);
+        ownership::transfer(&mut w, city, ROME, 100);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.temporary_power(), 0);
         assert_eq!(c.ever_generated_power, !damaged);
         assert_eq!(economy::power::fully_powered(r, w.state(), c), !damaged);
         if damaged {
-            economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(hydro.kind));
+            economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(hydro.kind));
         }
-        economy::power::settle(r, &mut w, ROME);
+        economy::power::settle(&mut w, ROME);
         assert_eq!(
             w.state()
                 .intelligence()
@@ -371,7 +365,7 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
             1
         );
         w.pillage_building(city, hydro.kind);
-        ownership::transfer(r, &mut w, city, CHINA, 100);
+        ownership::transfer(&mut w, city, CHINA, 100);
         assert!(!w.state().cities().get(city).unwrap().ever_generated_power);
     }
 }

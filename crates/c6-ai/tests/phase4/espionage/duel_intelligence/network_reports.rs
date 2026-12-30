@@ -312,14 +312,14 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
 
 #[test]
 fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), A);
     let host = capital(w.state(), B);
     super::unit_activation::reserve_training_slot(&mut w, A);
-    economy::complete_item(rules, &mut w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(&mut w, home, ProductionItem::Unit(ids.spy));
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let (mut sim, _) = advance(sim.snapshot(), completion(&sim));

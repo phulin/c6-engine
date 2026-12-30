@@ -123,7 +123,7 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
 
 #[test]
 fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settlers() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, (home, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let city = found(w, A, 7);
@@ -166,7 +166,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
             w.pillage_building(home, building("gov_wide"));
         }
         for city in [home, other] {
-            economy::credit_production(r, &mut w, city, 1000);
+            economy::credit_production(&mut w, city, 1000);
             let progress = w
                 .state()
                 .cities()
@@ -461,8 +461,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         assert!(sim.validate(A, &project_command(next)).is_err());
         let mut s = sim.snapshot();
         economy::settle_city_activation(
-            r,
-            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
             city,
         );
         let sim = Simulator::from_snapshot(s);

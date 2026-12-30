@@ -61,7 +61,7 @@ fn palace(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -146,7 +146,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     w.edit_spies(B, |spies| {
         spies.extend([Some(agent(A, home)), Some(captive(A))])
     });
-    c6_sim::visibility::refresh_all(rules, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut direct = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut replay = restore(&direct);
     let commands = [
@@ -294,7 +294,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
         found(w, A, 2);
         let capital = found(w, B, 8);
         w.transfer_city(capital, C);
-        assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [B]);
+        assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         assert!(lifecycle::evaluate_victory(w.state()).is_none());
         w.edit_city(capital, |c| c.hp = 1);
         w.set_war(A, C, true);
@@ -328,7 +328,7 @@ fn subsequent_liberation_cannot_rescind_an_already_satisfied_requirement() {
 #[test]
 fn only_off_map_agents_resume_after_liberation() {
     use c6_sim::state::espionage::{Assignment, Mission};
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, (capital, home, attacker)) = scenario(&[Major; 3], |w| {
         let home = found(w, A, 2);
         let capital = found(w, B, 8);
@@ -344,7 +344,7 @@ fn only_off_map_agents_resume_after_liberation() {
         });
         w.edit_spies(A, |spies| spies.push(Some(captive(B))));
         w.transfer_city(capital, C);
-        assert_eq!(lifecycle::reconcile_defeats(rules, w), [B]);
+        assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         assert_eq!(
             w.state().players().get(A).unwrap().espionage.spies[0],
             Some(Spy {
@@ -372,7 +372,7 @@ fn only_off_map_agents_resume_after_liberation() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(4);
-    c6_sim::espionage::settle(rules, ids, &mut w, B, &mut Vec::new());
+    c6_sim::espionage::settle(ids, &mut w, B, &mut Vec::new());
     assert_eq!(
         state.players().get(B).unwrap().espionage.spies,
         [None, None, Some(agent(A, home))]

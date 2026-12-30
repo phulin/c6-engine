@@ -20,7 +20,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
             .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
             .unwrap();
         let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
-        lifecycle::apply_found_city(r, i, &mut w, actor, settler, site, String::new());
+        lifecycle::apply_found_city(i, &mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
             for id in units {
                 if id != settler {
@@ -43,7 +43,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_war(A, B, true);
     w.edit_congress(|c| c.next_session = 330);
     let data = setup(&mut w, rome, qin);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         data,
@@ -346,7 +346,6 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
         let around = g.neighbors_raw(site);
         w.transfer_territory(qin, site);
         economy::complete_item(
-            r,
             w,
             qin,
             ProductionItem::District {
@@ -397,7 +396,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
 
 #[test]
 fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasing() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, (target, site, infantry, patrol, reinforcement, spare)) = duel(|w, _, qin| {
         let home = w.state().cities().get(qin).unwrap().plot;
         let b = w.state().board();
@@ -424,7 +423,7 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
             })
             .unwrap();
         let settler = spawn_at(w, B, i.settler, site);
-        let target = lifecycle::apply_found_city(r, i, w, B, settler, site, "Frontier".into());
+        let target = lifecycle::apply_found_city(i, w, B, settler, site, "Frontier".into());
         w.edit_city(target, |c| c.hp = 1);
         let patrol = plane(w, B, i.fighter, Base::Center(qin));
         w.patrol(patrol, Some(site));
@@ -479,7 +478,7 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
 
 #[test]
 fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_returns() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, (city, ship, wing, home, patrol)) = duel(|w, rome, _| {
         let b = w.state().board();
         let origin = w.state().cities().get(rome).unwrap().plot;
@@ -501,7 +500,7 @@ fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_retur
             .unwrap()
             .0;
         let settler = spawn_at(w, A, i.settler, coast);
-        let city = lifecycle::apply_found_city(r, i, w, A, settler, coast, "Port".into());
+        let city = lifecycle::apply_found_city(i, w, A, settler, coast, "Port".into());
         let ship = spawn_at(w, A, i.aircraft_carrier, coast);
         let start = strip_site(w.state(), coast, 4, 12);
         let base = strip(w, A, start);
@@ -565,7 +564,7 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
             .unwrap()
             .kind;
         let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
-        economy::complete_item(r, w, rome, ProductionItem::District { kind: site, plot });
+        economy::complete_item(w, rome, ProductionItem::District { kind: site, plot });
         w.add_city_building(rome, hangar);
         let base = Base::Aerodrome(w.state().board().district(plot).unwrap());
         let fighter = plane(w, A, i.fighter, base);

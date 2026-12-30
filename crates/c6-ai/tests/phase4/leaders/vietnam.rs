@@ -22,7 +22,7 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(stock_rules().0, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 // GOTM 218. The city summary in 771432 records these centers first under
@@ -72,7 +72,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         }
         let settler = spawn_at(&mut w, C, i.settler, home);
         let city =
-            lifecycle::apply_found_city(r, i, &mut w, C, settler, home, format!("City {center}"));
+            lifecycle::apply_found_city(i, &mut w, C, settler, home, format!("City {center}"));
         w.claim_plot_for_city(city, plot);
         w.set_feature(plot, Feature::Woods);
         let def = r.district(kind);

@@ -176,7 +176,8 @@ const STANDARD: f64 = 30.;
 const LUXURY: f64 = 19.33;
 const STRATEGIC: f64 = 21.7;
 
-fn land_luxuries(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, target: f64) {
+fn land_luxuries(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64) {
+    let r = w.rules();
     let mut lux = pool(r, ResourceClass::Luxury, false);
     w.map_rng().shuffle_table(&mut lux);
     for plots in &c.continents {
@@ -206,13 +207,8 @@ fn land_luxuries(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, ta
         }
     }
 }
-fn land_strategics(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    c: &mut Candidates,
-    target: f64,
-    mode: StartPosition,
-) {
+fn land_strategics(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64, mode: StartPosition) {
+    let r = w.rules();
     let mut types = pool(r, ResourceClass::Strategic, false);
     let total = types.iter().map(|d| u32::from(d.frequency)).sum::<u32>() as f64;
     // Resource_Distribution assigns seven average weights at every supported
@@ -293,13 +289,13 @@ fn sea_luxuries(stock: Option<(MapSize, MapScript)>) -> usize {
 }
 
 fn water(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     c: &mut Candidates,
     target: f64,
     class: ResourceClass,
     count: usize,
 ) {
+    let r = w.rules();
     let mut types = pool(r, class, true);
     w.map_rng().shuffle_table(&mut types);
     let lux = class == ResourceClass::Luxury;
@@ -363,7 +359,8 @@ fn water(
     }
 }
 
-fn bonuses(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, target: f64, sea: bool) {
+fn bonuses(w: &mut WorldMut<'_>, c: &mut Candidates, target: f64, sea: bool) {
+    let r = w.rules();
     let mut types = pool(r, ResourceClass::Bonus, sea);
     w.map_rng().shuffle_table(&mut types);
     let mut mask = 0u64;
@@ -416,13 +413,13 @@ fn bonuses(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, target: 
     }
 }
 
-fn remove_duplicates(r: &CompiledRules, w: &mut WorldMut<'_>, columns: &[PlotId]) {
+fn remove_duplicates(w: &mut WorldMut<'_>, columns: &[PlotId]) {
     for &p in columns {
         let b = w.state().board();
         let Some(k) = b.resource(p) else {
             continue;
         };
-        if r.resource(k).class == ResourceClass::Bonus
+        if w.rules().resource(k).class == ResourceClass::Bonus
             && neighbors(b, p)
                 .filter(|&q| b.resource(q) == Some(k))
                 .nth(1)
@@ -434,17 +431,16 @@ fn remove_duplicates(r: &CompiledRules, w: &mut WorldMut<'_>, columns: &[PlotId]
 }
 
 pub(super) fn place(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     stock: Option<(MapSize, MapScript)>,
     abundance: ResourceAbundance,
     mode: StartPosition,
 ) {
+    let r = w.rules();
     let mut c = Candidates::new(r, w.state());
     let target = abundance.target(w.map_rng());
-    land_luxuries(r, w, &mut c, target);
+    land_luxuries(w, &mut c, target);
     water(
-        r,
         w,
         &mut c,
         target,
@@ -457,11 +453,11 @@ pub(super) fn place(
         Some((_, MapScript::Fractal | MapScript::SplinteredFractal)) => StartPosition::Standard,
         _ => mode,
     };
-    land_strategics(r, w, &mut c, target, distribution);
-    water(r, w, &mut c, target, ResourceClass::Strategic, 1);
-    bonuses(r, w, &mut c, target, false);
-    bonuses(r, w, &mut c, target, true);
-    remove_duplicates(r, w, &c.columns);
+    land_strategics(w, &mut c, target, distribution);
+    water(w, &mut c, target, ResourceClass::Strategic, 1);
+    bonuses(w, &mut c, target, false);
+    bonuses(w, &mut c, target, true);
+    remove_duplicates(w, &c.columns);
 }
 
 #[cfg(test)]

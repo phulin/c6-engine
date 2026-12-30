@@ -328,7 +328,7 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
         let reduced = economy::city_yields(r, w.state(), city);
         assert_eq!(reduced.science, base.science / 2);
         assert_eq!(reduced.culture, base.culture);
-        assert!(c6_sim::progression::boost_tech(r, w, A, i.writing));
+        assert!(c6_sim::progression::boost_tech(w, A, i.writing));
         assert!(w.state().players().get(A).unwrap().has_tech(i.writing));
         let civic = r
             .civics
@@ -336,7 +336,7 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
             .find(|c| c.key == "craftsmanship")
             .unwrap()
             .kind;
-        assert!(c6_sim::progression::boost_civic(r, w, A, civic));
+        assert!(c6_sim::progression::boost_civic(w, A, civic));
         let player = w.state().players().get(A).unwrap();
         assert!(!player.has_civic(civic));
         assert!(player.civic_progress[civic.index()] > 0);

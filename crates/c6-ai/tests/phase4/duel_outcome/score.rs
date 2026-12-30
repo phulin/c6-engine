@@ -18,7 +18,7 @@ fn capital(w: &mut WorldMut<'_>, actor: PlayerId) -> CityId {
     let (r, ids) = stock_rules();
     let unit = settler(w.state(), actor);
     let site = lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
-    lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new())
+    lifecycle::apply_found_city(ids, w, actor, unit, site, String::new())
 }
 
 fn last_seat(s: &GameState) -> PlayerId {
@@ -255,7 +255,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     w.transfer_city(minor, C);
     w.transfer_city(holy, B);
     w.set_turn(501);
-    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [A]);
+    assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
     let sim = restore(&s);
     let dead = PlayerView::from_simulator(&sim, A).unwrap().live_score();
     assert_eq!(
@@ -305,11 +305,11 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
         w.player_mut(B).unwrap().set_current_tech(Some(tech.kind));
         w.player_mut(B).unwrap().set_current_civic(Some(civic.kind));
         assert_eq!(
-            progression::credit_science(r, &mut w, B, 260000),
+            progression::credit_science(&mut w, B, 260000),
             Some(tech.kind)
         );
         assert_eq!(
-            progression::credit_culture(r, &mut w, B, 350000),
+            progression::credit_culture(&mut w, B, 350000),
             Some(civic.kind)
         );
         let score = lifecycle::live_score(r, w.state(), B);

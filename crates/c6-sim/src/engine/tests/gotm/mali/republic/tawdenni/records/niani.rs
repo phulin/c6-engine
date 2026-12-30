@@ -75,7 +75,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     );
     economy::citizens::swap(r, w.state(), ACTOR, home, plot)
         .unwrap()
-        .apply(r, &mut w);
+        .apply(&mut w);
     let kind = i.industrial_zone;
     let item = ProductionItem::District { kind, plot };
     let cap =
@@ -83,7 +83,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     let score = |s: &GameState| crate::lifecycle::live_score(r, s, ACTOR).specialty_districts;
     let before = score(w.state());
     assert_eq!(cap(w.state()), 1);
-    economy::citizens::lock(r, &mut w, home, plot, 1);
+    economy::citizens::lock(&mut w, home, plot, 1);
     assert!(
         w.state()
             .cities()
@@ -117,7 +117,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     });
     let price = economy::gold_purchase_cost_hundredths(r, w.state(), home, item).unwrap();
     w.player_mut(ACTOR).unwrap().set_gold(price);
-    economy::purchases::purchase_with_payment(r, &mut w, home, item, |w| {
+    economy::purchases::purchase_with_payment(&mut w, home, item, |w| {
         w.player_mut(ACTOR).unwrap().change_gold(-price);
     });
     assert_eq!(w.state().board().district(plot), Some(id));

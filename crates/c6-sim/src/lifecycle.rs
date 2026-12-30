@@ -84,7 +84,6 @@ pub(crate) fn placement_population(
 }
 
 pub fn apply_found_city(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -92,11 +91,10 @@ pub fn apply_found_city(
     plot: PlotId,
     name: String,
 ) -> CityId {
-    create_city(rules, ids, world, actor, Some(settler_id), plot, name)
+    create_city(ids, world, actor, Some(settler_id), plot, name)
 }
 
 pub(crate) fn create_city(
-    rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -104,6 +102,7 @@ pub(crate) fn create_city(
     plot: PlotId,
     name: String,
 ) -> CityId {
+    let rules = world.rules();
     // FoundCity::Start clears the feature before Cities::Create assigns
     // ownership. The removal observer samples the plot owner immediately.
     let feature = world.state().board().feature(plot);
@@ -235,7 +234,7 @@ pub(crate) fn create_city(
 
     if let Some(old) = previous {
         world.transfer_territory(city_id, plot);
-        economy::reassign_citizens(rules, world, old);
+        economy::reassign_citizens(world, old);
     }
     // Direct City::Placement without a founding unit clears after claim.
     if !has_settler && removable {
@@ -245,11 +244,11 @@ pub(crate) fn create_city(
         world.set_improvement(plot, c6_core::ImprovementKind::NONE);
         // SetDistrictType destroys the old extractor before completing
         // its replacement, even if the resulting supply is identical.
-        economy::site_supply_changed(rules, world, plot);
+        economy::site_supply_changed(world, plot);
     }
-    crate::combat::air::annexed(rules, world, plot);
+    crate::combat::air::annexed(world, plot);
 
-    crate::economy::routes::automatic(rules, world, actor, plot);
+    crate::economy::routes::automatic(world, actor, plot);
     world.insert_district(District {
         construction_cost: 0,
         suspended_progress: 0,
@@ -275,13 +274,13 @@ pub(crate) fn create_city(
     // Placement::Set completes the City Center before ChangePopulation.
     // OnDistrictConstructed can connect even a bonus resource and rank
     // this city for luxury allocation while demand is still zero.
-    economy::site_supply_changed(rules, world, plot);
-    crate::diplomacy::agendas::structure(rules, world, city_id);
+    economy::site_supply_changed(world, plot);
+    crate::diplomacy::agendas::structure(world, city_id);
     world.edit_city(city_id, |c| c.population = population);
     // Initial population changes the secular follower count from zero.
     crate::progression::religion::benefits::report_followers(world, city_id, None);
-    crate::progression::archaeology::district_completed(rules, world, actor, plot);
-    crate::progression::boosts::population(rules, world, city_id);
+    crate::progression::archaeology::district_completed(world, actor, plot);
+    crate::progression::boosts::population(world, city_id);
     world.report_city_population(city_id);
     victory::city_acquired(world);
     if new_continent
@@ -291,50 +290,50 @@ pub(crate) fn create_city(
             .get(actor)
             .is_some_and(|p| p.home_continent != Some(continent))
     {
-        crate::traits::foreign_settlement(rules, world, actor, city_id, plot);
+        crate::traits::foreign_settlement(world, actor, city_id, plot);
     }
-    economy::borders::founding(rules, world, city_id);
-    crate::world::activate_site(rules, world, plot, None);
-    crate::world::founding(rules, ids, world, actor, city_id);
+    economy::borders::founding(world, city_id);
+    crate::world::activate_site(world, plot, None);
+    crate::world::founding(ids, world, actor, city_id);
     if is_first_city {
-        economy::create_building(rules, world, city_id, ids.palace);
+        economy::create_building(world, city_id, ids.palace);
     }
 
-    crate::diplomacy::loyalty::refresh_trend(rules, world, city_id);
-    economy::district_cost::refresh_all(rules, world, actor);
+    crate::diplomacy::loyalty::refresh_trend(world, city_id);
+    economy::district_cost::refresh_all(world, actor);
     if let Some(rel) = colonization {
-        crate::progression::religion::benefits::change(rules, world, city_id, |c| {
+        crate::progression::religion::benefits::change(world, city_id, |c| {
             let amount = c.pressure_needed_q8(rel).saturating_mul(2);
             c.add_pressure_q8(rel, amount);
         });
     }
     gossip::notify(world, Gossip::Settled(city_id), actor, None);
     if first_acquisition {
-        crate::progression::religion::grant_pantheon_unit(rules, world, actor);
+        crate::progression::religion::grant_pantheon_unit(world, actor);
     }
-    crate::traits::acquired(rules, world, actor, city_id);
-    crate::traits::found(rules, world, actor, city_id, is_first_city);
-    crate::progression::ages::settlement::founded(rules, world, actor, plot);
-    crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
+    crate::traits::acquired(world, actor, city_id);
+    crate::traits::found(world, actor, city_id, is_first_city);
+    crate::progression::ages::settlement::founded(world, actor, plot);
+    crate::progression::boosts::on_city_founded(ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
-    crate::diplomacy::congress::emergency::hostile::founded(rules, world, actor, city_id);
-    economy::reassign_citizens(rules, world, city_id);
+    crate::diplomacy::congress::emergency::hostile::founded(world, actor, city_id);
+    economy::reassign_citizens(world, city_id);
     // During conversion the defending clan still occupies the center
     // until ChangeOwner runs immediately after creation.
     if settler_id.is_some() {
-        crate::movement::borders::center(rules, world, plot);
+        crate::movement::borders::center(world, plot);
     }
-    crate::diplomacy::agendas::districts::changed(rules, world, actor);
+    crate::diplomacy::agendas::districts::changed(world, actor);
     crate::diplomacy::neighbors::city_changed(world, actor);
-    crate::world::barbarians::deals::city_built(rules, world, actor);
+    crate::world::barbarians::deals::city_built(world, actor);
     // Cities::Create dispatches OnCityBuilt synchronously. City grants
     // can share the founder's civilian slot until FoundCity::Start
     // schedules its delayed destruction after creation and conversion.
     if let Some(id) = settler_id.filter(|id| id.is_some()) {
         // DelayedDestroy splits the founder after ownership changes.
         // The new border can already affect the escort's movement.
-        crate::movement::change_escort(rules, world, id, None);
-        destroy_unit(rules, world, id);
+        crate::movement::change_escort(world, id, None);
+        destroy_unit(world, id);
     }
     city_id
 }
@@ -362,15 +361,12 @@ pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &crate::stat
         })
 }
 
-pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec<PlayerId> {
-    defeats(rules, world, false)
+pub fn reconcile_defeats(world: &mut WorldMut<'_>) -> Vec<PlayerId> {
+    defeats(world, false)
 }
 
-pub(crate) fn defeats(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    time: bool,
-) -> Vec<PlayerId> {
+pub(crate) fn defeats(world: &mut WorldMut<'_>, time: bool) -> Vec<PlayerId> {
+    let rules = world.rules();
     let mut defeated = Vec::new();
     for slot in 0..world.state().players().slot_count() {
         let pid = PlayerId::from_index(slot);
@@ -384,7 +380,7 @@ pub(crate) fn defeats(
                 !survives(rules, world.state(), p)
             })
         {
-            eliminate(rules, world, pid);
+            eliminate(world, pid);
             defeated.push(pid);
         }
     }
@@ -394,46 +390,43 @@ pub(crate) fn defeats(
 /// PlayerDefaultDefeat listens to destruction of the founding unit. Run
 /// the callbacks before creating any replacement or continuing the move.
 /// Raw WorldMut removal is also used during defeat cleanup itself.
-pub(crate) fn destroy_unit(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: UnitId,
-) -> Option<crate::state::Unit> {
+pub(crate) fn destroy_unit(world: &mut WorldMut<'_>, id: UnitId) -> Option<crate::state::Unit> {
     let unit = world.delay_unit_death(id)?;
-    check_last_settler(rules, world, &unit);
+    check_last_settler(world, &unit);
     Some(unit)
 }
 
-pub(crate) fn delete_unit(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn delete_unit(world: &mut WorldMut<'_>, id: UnitId) {
     if let Some(unit) = world.remove_unit(id) {
-        check_last_settler(rules, world, &unit);
+        check_last_settler(world, &unit);
     }
 }
 
-fn check_last_settler(rules: &CompiledRules, world: &mut WorldMut<'_>, unit: &crate::state::Unit) {
+fn check_last_settler(world: &mut WorldMut<'_>, unit: &crate::state::Unit) {
+    let rules = world.rules();
     if rules.unit(unit.kind).flags.can_found_city
         && let Some(p) = world.state().players().get(unit.owner)
         && p.alive
         && !survives(rules, world.state(), p)
     {
-        lose_seat(rules, world, unit.owner, p.kind == PlayerKind::Major);
+        lose_seat(world, unit.owner, p.kind == PlayerKind::Major);
     }
 }
 
 /// Cities::Destroy marks the outgoing city for delayed death before
 /// destroying its components. It still belongs to this seat, but cannot
 /// prevent PlayerDefaultDefeat, including during a transfer.
-pub(crate) fn losing_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn losing_city(world: &mut WorldMut<'_>, city: CityId) {
     let owner = world.state().cities().get(city).unwrap().owner;
     let p = world.state().players().get(owner).unwrap();
     if p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState) && p.cities == [city]
     {
-        lose_seat(rules, world, owner, p.kind == PlayerKind::Major);
+        lose_seat(world, owner, p.kind == PlayerKind::Major);
     }
 }
 
-fn lose_seat(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, major: bool) {
-    eliminate(rules, world, owner);
+fn lose_seat(world: &mut WorldMut<'_>, owner: PlayerId, major: bool) {
+    eliminate(world, owner);
     // OnPlayerDestroyed runs before a capture creates the new unit or
     // transfers the old city. Only living capital holders count.
     if let Some(v) = victory::action_victory(world.state(), major) {
@@ -441,7 +434,7 @@ fn lose_seat(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, m
     }
 }
 
-fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
     // A defeated major can break an envoy tie or leave a new incumbent.
     // Count the old patron before removing the seat from suzerain eligibility.
     let mut contested = c6_core::BitMask64::EMPTY;
@@ -483,7 +476,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     }
     world.mark_defeated(pid);
     if let Some(old) = patron {
-        crate::economy::envoys::lost_patronage(rules, world, old, pid);
+        crate::economy::envoys::lost_patronage(world, old, pid);
     }
     crate::diplomacy::opinion::religious_contact_changed(world, pid);
     world.update_player_sight(pid, |p, _, _| {
@@ -493,13 +486,13 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     for i in contested.iter_ones() {
         let minor = PlayerId::from_index(i);
         if let Some(patron) = world.state().suzerain(minor) {
-            crate::visibility::grant_map(rules, world, minor, patron);
+            crate::visibility::grant_map(world, minor, patron);
         }
     }
     // Recall borrowed forces before destroying the defeated player's army.
-    crate::diplomacy::levy::recall_for(rules, world, pid);
+    crate::diplomacy::levy::recall_for(world, pid);
     crate::diplomacy::statements::destroyed(world, pid);
-    crate::diplomacy::congress::emergency::destroyed(rules, world, pid);
+    crate::diplomacy::congress::emergency::destroyed(world, pid);
     crate::diplomacy::congress::competitions::destroyed(world, pid);
     let p = world.state().players().get(pid).unwrap();
     // Remove all remaining units of the defeated player.
@@ -510,7 +503,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     crate::diplomacy::influence::destroyed(world, pid);
     world.edit_quests(|q| q.cancel_for(pid));
     world.forget_army(pid);
-    crate::espionage::defeated(rules, world, pid);
+    crate::espionage::defeated(world, pid);
     ownership::reset_occupation(world, pid, None);
     // OnPlayerDestroyed resets the war-change turn even for
     // peaceful pairs. A liberated player inherits that truce.

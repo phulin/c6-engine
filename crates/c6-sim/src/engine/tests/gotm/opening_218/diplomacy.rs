@@ -24,7 +24,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
             [1011, 3, 66, 0, 5]
         ])
     );
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -34,7 +34,6 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Bologna));
     crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         bol,
@@ -62,7 +61,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         });
         w.set_turn(93);
         w.set_active_player(a);
-        assert_eq!(deals::after_tax(r, &mut w, &mut vec![]), end == 93);
+        assert_eq!(deals::after_tax(&mut w, &mut vec![]), end == 93);
     }
     w.edit_intelligence(|intel| {
         intel.record(
@@ -78,15 +77,15 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     });
     assert!(w.state().diplomacy().has_open_borders(b, a));
     let mut events = vec![];
-    war::declare_with_cause(r, i, &mut w, a, b, WarCause::Surprise, &mut events);
+    war::declare_with_cause(i, &mut w, a, b, WarCause::Surprise, &mut events);
     assert!(!w.state().diplomacy().has_open_borders(b, a));
     w.set_active_player(b);
-    assert!(deals::after_tax(r, &mut w, &mut events));
+    assert!(deals::after_tax(&mut w, &mut events));
     assert!(w.state().diplomacy().deals().is_empty());
     assert!(!w.state().diplomacy().has_met(c, bol));
     w.set_turn(97);
     w.set_active_player(a);
-    war::declare_with_cause(r, i, &mut w, a, c, WarCause::Surprise, &mut events);
+    war::declare_with_cause(i, &mut w, a, c, WarCause::Surprise, &mut events);
     assert_eq!(w.state().diplomacy().war_starts(bol), 2);
     assert!(
         w.state()
@@ -162,7 +161,7 @@ fn gotm_218_opening_preslav_peace_without_contact() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -172,7 +171,6 @@ fn gotm_218_opening_preslav_peace_without_contact() {
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Preslav));
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         preslav,
@@ -189,7 +187,7 @@ fn gotm_218_opening_preslav_peace_without_contact() {
     }
     w.set_turn(140);
     w.set_met(a, preslav);
-    crate::diplomacy::conquest::liberate(r, &mut w, city, a);
+    crate::diplomacy::conquest::liberate(&mut w, city, a);
     assert_eq!(w.state().suzerain(preslav), Some(a));
     let d = w.state().diplomacy();
     let mut actual = vec![];
@@ -442,7 +440,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     w.set_war(a, one, true);
     w.set_turn(102);
     // Keep the inherited front active during Zanzibar's restoration.
-    crate::diplomacy::influence::grant(r, &mut w, a, m, 3);
+    crate::diplomacy::influence::grant(&mut w, a, m, 3);
     // Isolate the last declaration. Earlier withdrawals are undated.
     w.set_turn(111);
     w.begin_war(z, a, WarCause::Suzerain(one));
@@ -461,12 +459,12 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
             1725, 1726, 1727, 1728, 1808, 1809, 1810, 1811, 1812, 1896, 1897
         ])
     );
-    world::spawn_unit(r, &mut w, z, i.warrior, site, None);
-    crate::diplomacy::influence::grant(r, &mut w, a, z, 3);
+    world::spawn_unit(&mut w, z, i.warrior, site, None);
+    crate::diplomacy::influence::grant(&mut w, a, z, 3);
     w.set_turn(131);
-    war::peace(r, &mut w, a, one, &mut Vec::new());
+    war::peace(&mut w, a, one, &mut Vec::new());
     w.set_turn(136);
-    crate::diplomacy::influence::grant(r, &mut w, a, z, 1);
+    crate::diplomacy::influence::grant(&mut w, a, z, 1);
     w.set_turn(140);
     w.revive(preslav);
     w.begin_war(preslav, two, WarCause::Suzerain(a));
@@ -482,7 +480,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
         let mask = visibility::recipients(r, w.state(), BitMask64::bit(donor.index()));
         assert!(!mask.contains(viewer.index()));
     }
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     assert!(
         w.state()
             .players()
@@ -501,7 +499,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     );
     // Control only. A Great Person requesting peace in reverse
     // releases the donor without changing patronage.
-    crate::diplomacy::influence::take_suzerainty(r, &mut w, a, z, &mut Vec::new());
+    crate::diplomacy::influence::take_suzerainty(&mut w, a, z, &mut Vec::new());
     assert!(
         w.state()
             .players()
@@ -510,7 +508,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
             .discovered
             .contains(site.index())
     );
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     assert!(
         w.state()
             .players()
@@ -543,7 +541,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
             [0, 0, []]
         ])
     );
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let [six, seven] = [6, 7].map(PlayerId::new);
     let [old, new, remote] = [3594, 3671, 327].map(PlotId::new);
@@ -556,7 +554,7 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     w.retain_detection(&[(seven, remote)]);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut w = sim.world_mut();
-    let unit = world::spawn_unit(r, &mut w, six, i.warrior, old, None);
+    let unit = world::spawn_unit(&mut w, six, i.warrior, old, None);
     w.set_emergency_access(six, seven, true);
     let check = |sim: &Simulator, viewer, plot: PlotId, sight, detection| {
         let p = sim.state.players().get(viewer).unwrap();
@@ -604,7 +602,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     )
     .unwrap();
     assert_eq!(pair["blocked_detection"][3], serde_json::json!([0, 0, []]));
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let [a, one, z] = [0, 1, 11].map(PlayerId::new);
     let mut context = crate::SimRuntime::setup();
@@ -621,8 +619,8 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     w.set_turn(114);
     w.revive(z);
     // As in the ordinary sight control, the warrior is hypothetical.
-    let unit = world::spawn_unit(r, &mut w, z, i.warrior, old, None);
-    crate::diplomacy::influence::grant(r, &mut w, a, z, 3);
+    let unit = world::spawn_unit(&mut w, z, i.warrior, old, None);
+    crate::diplomacy::influence::grant(&mut w, a, z, 3);
     let report = |g: &Simulator, plot: PlotId| {
         let p = g.state.players().get(a).unwrap();
         (
@@ -632,7 +630,6 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     };
     assert_eq!(report(&sim, old), (false, false));
     crate::diplomacy::influence::take_suzerainty(
-        r,
         &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
         a,
         z,

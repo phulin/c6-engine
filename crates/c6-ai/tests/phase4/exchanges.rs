@@ -38,7 +38,7 @@ fn setup<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId, CityId) -> T) -> (
         w.set_met(A, B);
         w.set_met(A, C);
         let result = f(w, a, b, c);
-        economy::reconcile_luxury_amenities(stock_rules().0, w);
+        economy::reconcile_luxury_amenities(w);
         result
     })
 }

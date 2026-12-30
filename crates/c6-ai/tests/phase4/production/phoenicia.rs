@@ -21,7 +21,6 @@ fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
     w.set_terrain(plot(x), Terrain::Coast, false);
     let kind = r.leader(Some(Leader::Dido)).unwrap().district(i.harbor);
     economy::complete_item(
-        r,
         w,
         city,
         District {
@@ -247,7 +246,6 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
             w.player_mut(A).unwrap().insert_tech(i.writing);
             w.edit_city(city, |c| c.population = 5);
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {

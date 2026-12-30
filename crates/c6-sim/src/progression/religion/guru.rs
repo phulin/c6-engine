@@ -45,9 +45,9 @@ pub(crate) fn targets(
     }
 }
 
-pub(crate) fn heal(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
+pub(crate) fn heal(w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
     let healer = w.state().units().get(id).unwrap();
-    let amount = r.unit(healer.kind).religious_heal;
+    let amount = w.rules().unit(healer.kind).religious_heal;
     for t in targets {
         w.edit_unit(t, |u| u.hp = (u.hp + amount).min(Unit::MAX_HP));
     }

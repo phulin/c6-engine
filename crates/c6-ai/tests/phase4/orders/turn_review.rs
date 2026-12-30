@@ -204,7 +204,7 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
 
 #[test]
 fn prophet_checks_escort_stack_before_founding_and_can_detach() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, prophet) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         let city = found(w, A, 3);
@@ -213,7 +213,6 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
             .unwrap()
             .set_pantheon(Some(i.belief_religious_settlements));
         economy::complete_item(
-            r,
             w,
             city,
             c6_sim::state::ProductionItem::District {

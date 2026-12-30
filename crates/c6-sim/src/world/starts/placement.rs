@@ -102,7 +102,6 @@ pub(super) struct Selection {
     pub accepted: bool,
 }
 pub(super) fn choose(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     region: &Region,
     area: &[usize],
@@ -112,6 +111,7 @@ pub(super) fn choose(
     luxury: bool,
     mode: StartPosition,
 ) -> Option<Selection> {
+    let r = w.rules();
     let s = w.state();
     let b = s.board();
     let mut plots: Vec<_> = region
@@ -153,7 +153,8 @@ pub(super) fn choose(
     })
 }
 
-pub(super) fn boost(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
+pub(super) fn boost(ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
+    let r = w.rules();
     let b = w.state().board();
     let (mut food, mut prod, mut max_food, mut max_prod) = (0, 0, 0, 0);
     for n in neighbors(b, p) {

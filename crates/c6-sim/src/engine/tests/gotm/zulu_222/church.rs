@@ -42,7 +42,6 @@ fn rock_hewn_church_is_foreign_to_shaka() {
         .unwrap()
         .insert_civic(i.c_drama_and_poetry);
     crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         actor,
@@ -101,7 +100,6 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     let amount = 25 + 225 * progress / 100;
     eprintln!("T201 {progress}% progress, {amount} Faith before modifiers");
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         rival,
@@ -126,7 +124,7 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
         );
     }
     let plot = PlotId::new(2082);
-    let unit = crate::world::spawn_unit(r, &mut w, actor, cavalry, plot, None);
+    let unit = crate::world::spawn_unit(&mut w, actor, cavalry, plot, None);
     let before = w.state().players().get(actor).unwrap().faith;
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(actor, Command::Combat(CombatOrder::Pillage { unit }))

@@ -2,13 +2,12 @@ use super::*;
 use c6_sim::state::ProductionOrder;
 
 fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     w.set_terrain(plot(x + 1), Terrain::Coast, false);
     let city = found(w, owner, x);
     if districts {
         for (kind, site) in [(i.harbor, x + 1), (i.campus, x - 1)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -32,7 +31,7 @@ fn leaders(w: &mut WorldMut<'_>) {
 
 #[test]
 fn conquest_recycles_city_and_district_slots_before_patronage() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, (target, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         found(w, A, 5);
@@ -43,7 +42,7 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
         w.transfer_city(lost, B);
         w.edit_city(target, |c| c.hp = 1);
         w.set_war(A, B, true);
-        settle_great_people(r, i, w, A);
+        settle_great_people(i, w, A);
         (target, spawn(w, A, i.warrior, 13))
     });
     let mut replay = restore(&sim, A);
@@ -81,7 +80,7 @@ fn conquest_recycles_city_and_district_slots_before_patronage() {
 
 #[test]
 fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, admiral) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         found(w, A, 5);
@@ -91,7 +90,7 @@ fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
         found(w, B, 21);
         w.transfer_city(lost, B);
         port(w, A, 18, false);
-        settle_great_people(r, i, w, A);
+        settle_great_people(i, w, A);
         spawn(w, A, i.great_admiral, 8)
     });
     let mut sim = restore(&sim, A);

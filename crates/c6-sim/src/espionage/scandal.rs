@@ -15,13 +15,7 @@ pub(super) fn available(state: &GameState, actor: PlayerId, minor: PlayerId) -> 
         && rivals(state, actor).any(|id| state.diplomacy().get(id, minor).envoys_sent > 0)
 }
 
-pub(super) fn resolve(
-    rules: &c6_rules::CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    station: Station,
-    rank: u8,
-) {
+pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, rank: u8) {
     let minor = station.owner;
     let mut delegations: Vec<_> = rivals(w.state(), actor)
         .map(|id| (id, w.state().diplomacy().get(id, minor).envoys_sent))
@@ -34,8 +28,8 @@ pub(super) fn resolve(
         {
             let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.unassign_governor(id, station.city);
-            crate::diplomacy::loyalty::refresh_trend(rules, w, station.city);
-            before.resolve(rules, w, id);
+            crate::diplomacy::loyalty::refresh_trend(w, station.city);
+            before.resolve(w, id);
         }
     }
     let mut remaining = usize::from(super::briefing::envoys(rank));
@@ -81,7 +75,7 @@ pub(super) fn resolve(
                 station.city,
                 super::NoticeKind::EnemyOperation(super::Mission::FabricateScandal),
             );
-            before.resolve(rules, w, id);
+            before.resolve(w, id);
         }
     }
 }

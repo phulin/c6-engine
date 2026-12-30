@@ -141,7 +141,6 @@ mod tests {
             ids.chiefdom,
         ));
         let city = crate::lifecycle::apply_found_city(
-            rules,
             ids,
             &mut w,
             actor,

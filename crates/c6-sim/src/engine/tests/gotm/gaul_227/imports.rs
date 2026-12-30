@@ -24,7 +24,6 @@ fn gotm_227_imported_resources() {
             1 + continents.iter().position(|&k| k == continent).unwrap() as u8,
         );
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -63,7 +62,6 @@ fn gotm_227_imported_resources() {
             _ => {}
         }
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -122,7 +120,7 @@ fn gotm_227_imported_resources() {
             w.set_improvement_pillaged(site, p["p"] == true);
         }
     }
-    economy::reconcile_luxury_amenities(r, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
     let name = |k| format!("RESOURCE_{}", r.resource(k).key.to_ascii_uppercase());
     let mut terms = Terms::default();
     let mut imported = 0;
@@ -189,7 +187,7 @@ fn gotm_227_imported_resources() {
         expires: 222,
         terms,
     });
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     let p = w.state().players().get(A).unwrap();
     for (local, id) in &cities {
         let city = w.state().cities().get(*id).unwrap();
@@ -293,7 +291,7 @@ fn gotm_227_imported_resources() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
-    let step = economy::settle_opening(r, &mut w, id, opening).unwrap();
+    let step = economy::settle_opening(&mut w, id, opening).unwrap();
     assert_eq!(step.food_change_q8, 22 * 172);
     assert_eq!(
         w.state().cities().get(id).unwrap().growth_notices.housing,
@@ -328,7 +326,6 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
     let host = minor(&mut w, CityState::BuenosAires);
     let mut found = |player, plot| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             player,
@@ -360,20 +357,20 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
         assert_eq!(p.luxury_allocations.len(), 4);
         towns.map(|id| s.cities().get(id).unwrap().luxury_amenities)
     };
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     // Initially the Palace puts the capital ahead of the other four towns.
     assert_eq!(check(w.state(), 1, 0), [0, 1, 1, 1, 1]);
     w.add_envoys(A, host, 1);
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(check(w.state(), 2, 1), [0, 1, 1, 1, 1]);
     w.edit_city(towns[0], |c| c.population = 7);
-    economy::reconcile_resource_changes(r, &mut w);
+    economy::reconcile_resource_changes(&mut w);
     assert_eq!(check(w.state(), 2, 1), [0, 1, 1, 1, 1]);
     w.set_improvement_pillaged(farm, true);
-    economy::site_supply_changed(r, &mut w, farm);
+    economy::site_supply_changed(&mut w, farm);
     assert_eq!(check(w.state(), 2, 0), [1, 1, 1, 1, 0]);
     w.set_improvement_pillaged(farm, false);
-    economy::site_supply_changed(r, &mut w, farm);
+    economy::site_supply_changed(&mut w, farm);
     assert_eq!(check(w.state(), 2, 1), [1, 1, 1, 1, 0]);
 }
 
@@ -542,7 +539,6 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         i.chiefdom,
     ));
     let id = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -567,7 +563,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         let mut y =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         y.food_q8 = food * 256;
-        economy::settle_opening(r, &mut w, id, y).unwrap();
+        economy::settle_opening(&mut w, id, y).unwrap();
         let mut events = Vec::new();
         crate::engine::turn::income::report_city_changes(&context.reports().cities, &mut events);
         if t == 19 {
@@ -640,7 +636,6 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     for row in data["cities"].as_array().unwrap() {
         let plot = num(&row["plot"]);
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -675,15 +670,15 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     // a probe of the recalculation signal, not a purchase reconstruction.
     for &(id, _) in &cities {
         w.edit_city(id, |c| c.ever_generated_power = true);
-        economy::create_building(r, &mut w, id, i.research_lab);
+        economy::create_building(&mut w, id, i.research_lab);
     }
     let panel = |w: &WorldMut<'_>, city| CityPower::current(r, w.state(), city).unwrap();
-    influence::grant(r, &mut w, A, cardiff, 1);
+    influence::grant(&mut w, A, cardiff, 1);
     assert_eq!(w.state().suzerain(cardiff), None);
     for &(id, _) in &cities {
         assert_eq!(panel(&w, id).required, 0);
     }
-    influence::grant(r, &mut w, A, cardiff, 1);
+    influence::grant(&mut w, A, cardiff, 1);
     assert_eq!(w.state().suzerain(cardiff), Some(A));
     for &(id, buildings) in &cities {
         let p = panel(&w, id);
@@ -693,10 +688,10 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
         );
     }
     let home = cities[0].0;
-    economy::create_building(r, &mut w, home, i.factory);
-    influence::grant(r, &mut w, A, cardiff, 1);
+    economy::create_building(&mut w, home, i.factory);
+    influence::grant(&mut w, A, cardiff, 1);
     assert_eq!(panel(&w, home).required, 3);
-    influence::grant(r, &mut w, PlayerId::new(5), cardiff, 2);
+    influence::grant(&mut w, PlayerId::new(5), cardiff, 2);
     let p = panel(&w, home);
     assert_eq!((p.free, p.required, p.missing), (3, 5, 2));
 }
@@ -734,7 +729,6 @@ fn strategic_accounts(
         w.transfer_territory(city, plot);
         if p["strategic_campus"] == true {
             economy::complete_item(
-                r,
                 &mut w,
                 city,
                 ProductionItem::District {
@@ -775,8 +769,8 @@ fn strategic_accounts(
             player.strategic_stock_mut()[k.index()] = num(&row[key][0]) as i32;
             player.change_reserved_resource(*k, num(&row[key][2]) as i32);
         }
-        economy::collect_strategic_resources(r, &mut w, minor);
-        stockpile::trim(r, &mut w, minor);
+        economy::collect_strategic_resources(&mut w, minor);
+        stockpile::trim(&mut w, minor);
         let player = w.state().players().get(minor).unwrap();
         for (k, key) in &kinds {
             assert_eq!(
@@ -798,7 +792,7 @@ fn strategic_accounts(
     for (k, n) in [(i.horses, 4), (i.iron, 4), (i.niter, 2), (i.aluminum, 2)] {
         assert_eq!(p.strategic_amount(k), n);
     }
-    economy::collect_strategic_resources(r, &mut w, A);
+    economy::collect_strategic_resources(&mut w, A);
     let p = w.state().players().get(A).unwrap();
     for (k, key) in &kinds {
         assert_eq!(

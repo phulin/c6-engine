@@ -69,7 +69,8 @@ fn draw(
     None
 }
 
-pub(crate) fn nationalism(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let r = w.rules();
     let s = w.state();
     let p = s.players().get(owner).unwrap();
     if !p.alive || p.kind != PlayerKind::Major || p.civic_agenda.is_some() {
@@ -123,8 +124,8 @@ pub(crate) fn nationalism(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Player
         }
         match agenda {
             RandomAgenda::Sycophant | RandomAgenda::Sympathizer => w.age_opinion(owner, other),
-            RandomAgenda::Exploitative => environment::sample(r, w, owner, other, Exploitation),
-            RandomAgenda::Environmentalist => environment::sample(r, w, owner, other, Environment),
+            RandomAgenda::Exploitative => environment::sample(w, owner, other, Exploitation),
+            RandomAgenda::Environmentalist => environment::sample(w, owner, other, Environment),
             RandomAgenda::GreatWhiteFleet => strength::fleet(w, owner, other, Fleet),
             RandomAgenda::Turtler => {
                 let s = w.state();

@@ -445,7 +445,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
             let first = capital_first.then(|| found(w, A, 2));
             w.player_mut(A).unwrap().set_current_tech(Some(ids.pottery));
             assert_eq!(
-                c6_sim::progression::credit_science(rules, w, A, 10000),
+                c6_sim::progression::credit_science(w, A, 10000),
                 Some(ids.pottery)
             );
             assert_eq!(
@@ -528,7 +528,6 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
                 .insert(c6_rules::Dedication::ReformTheCoinage as usize);
         });
         economy::complete_item(
-            r,
             w,
             t.1,
             ProductionItem::District {

@@ -9,11 +9,14 @@ use crate::state::{
 use c6_core::PlayerId;
 use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
 
-pub(super) fn propose(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<Issue> {
+pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
     let s = w.state();
     let turn = s.turn();
     let nobel = s.players().iter().any(|(id, p)| {
-        super::major(s, id) && r.leader(p.leader).is_some_and(|d| d.enables_nobel_prizes())
+        super::major(s, id)
+            && w.rules()
+                .leader(p.leader)
+                .is_some_and(|d| d.enables_nobel_prizes())
     });
     let entrants: Vec<_> = s
         .players()
@@ -112,7 +115,8 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     }
 }
 
-pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    let r = w.rules();
     if w.state().congress().competitions.is_empty() {
         return;
     }
@@ -161,9 +165,9 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
                 *c.competitions.iter_mut().find(|e| e.kind == kind).unwrap() = completed.clone()
             });
             for member in &completed.entrants {
-                crate::economy::congress::revoke_projects(r, w, member.player, Some(kind));
+                crate::economy::congress::revoke_projects(w, member.player, Some(kind));
             }
-            super::rewards::grant(r, w, &completed);
+            super::rewards::grant(w, &completed);
             super::emergency::signal(w, None, &completed.entrants, false);
             events.push(GameEvent::CompetitionCompleted(kind));
         } else if c.stage == Stage::Approved && turn == c.start + 1 {

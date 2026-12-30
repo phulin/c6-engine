@@ -1,11 +1,12 @@
 //! History for XP2 unit creation, military formations, promotion and combat.
-use super::{Moment, record_with_rules as record};
+use super::{Moment, record};
 use crate::WorldMut;
 use crate::state::{MomentKey, PlayerKind};
 use c6_core::{PlayerId, UnitId, UnitKind};
-use c6_rules::{CompiledRules, Domain, GreatPersonClass, MilitaryFormation};
+use c6_rules::{Domain, GreatPersonClass, MilitaryFormation};
 
-pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
+pub(crate) fn created(w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
+    let r = w.rules();
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     if p.kind != PlayerKind::Major {
@@ -19,11 +20,10 @@ pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
             && r.leader(p.leader).is_none_or(|l| l.unit(kind) == kind)
     });
     if unique {
-        record(r, w, actor, Moment::First(MomentKey::UniqueUnit(kind)));
+        record(w, actor, Moment::First(MomentKey::UniqueUnit(kind)));
     }
     if let Some(resource) = strategic {
         super::record_event(
-            r,
             w,
             actor,
             Moment::First(MomentKey::StrategicUnit(resource)),
@@ -32,10 +32,9 @@ pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
     }
     match d.domain {
         Domain::Sea => {
-            super::record_event(r, w, actor, Moment::First(MomentKey::FirstShip), Some(kind))
+            super::record_event(w, actor, Moment::First(MomentKey::FirstShip), Some(kind))
         }
         Domain::Air => super::record_event(
-            r,
             w,
             actor,
             Moment::First(MomentKey::FirstAircraft),
@@ -45,14 +44,13 @@ pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
     }
 }
 
-pub(crate) fn formed(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
+pub(crate) fn formed(w: &mut WorldMut<'_>, unit: UnitId) {
     let u = w.state().units().get(unit).unwrap();
     if u.formation == MilitaryFormation::Single {
         return;
     }
-    let naval = r.unit(u.kind).domain == Domain::Sea;
+    let naval = w.rules().unit(u.kind).domain == Domain::Sea;
     super::record_event(
-        r,
         w,
         u.owner,
         Moment::First(MomentKey::Formation {
@@ -81,7 +79,8 @@ impl Victory {
         )
     }
 
-    pub(crate) fn record(self, r: &CompiledRules, w: &mut WorldMut<'_>, attacker: UnitId) {
+    pub(crate) fn record(self, w: &mut WorldMut<'_>, attacker: UnitId) {
+        let r = w.rules();
         let s = w.state();
         let Some(a) = s.units().get(attacker) else {
             return;
@@ -120,12 +119,12 @@ impl Victory {
                 })
                 .min_by_key(|&(distance, _)| distance);
             if let Some((_, key)) = nearest {
-                record(r, w, owner, Moment::First(key));
+                record(w, owner, Moment::First(key));
                 return;
             }
         }
         if let Some(moment) = self.0 {
-            record(r, w, owner, moment);
+            record(w, owner, moment);
         }
     }
 }

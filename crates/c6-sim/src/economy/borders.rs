@@ -114,15 +114,16 @@ pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<
     ties
 }
 
-fn pick(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
-    let ties = candidates(r, w.state(), city);
+fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
+    let ties = candidates(w.rules(), w.state(), city);
     (!ties.is_empty()).then(|| ties[w.gameplay_rng().draw_index(ties.len())])
 }
 
 /// Culture::AnnexPlot resets jobs before reporting each acquisition, even
 /// within a ring. The former city acts after the new one. Territory transfer
 /// drops the old plot from the worker indexes, so keep its previous count.
-pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+    let r = w.rules();
     use crate::state::reports::CityPlotChange;
     let s = w.state();
     let former = s
@@ -136,15 +137,15 @@ pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
             .is_some_and(|k| r.improvement(k).renewable_power > 0)
             && s.board().improvement_power_sources(p) > 0
     });
-    crate::climate::coast::claim(r, w, city, p);
-    crate::world::activate_annexed_plot(r, w, p);
-    super::reassign_citizens(r, w, city);
+    crate::climate::coast::claim(w, city, p);
+    crate::world::activate_annexed_plot(w, p);
+    super::reassign_citizens(w, city);
     w.report_city_plot(city, p, CityPlotChange::Acquired);
     // Culture::AnnexPlot signals after the recipient's worker pass and
     // before the donor's. OnPlotAnnexed destroys the previous modifier
     // owner before attaching the recipient's effects.
     if let Some((other, _)) = donor {
-        super::power::free_source_changed(r, w, other);
+        super::power::free_source_changed(w, other);
     }
     if w.state()
         .board()
@@ -152,18 +153,18 @@ pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
         .is_some_and(|k| r.improvement(k).renewable_power > 0)
     {
         w.reattach_improvement_power(p);
-        super::power::free_source_changed(r, w, city);
+        super::power::free_source_changed(w, city);
     }
     if let Some((other, previous)) = former {
-        super::citizens::reassign_after_change(r, w, other, p, previous);
+        super::citizens::reassign_after_change(w, other, p, previous);
         w.report_city_plot(other, p, CityPlotChange::Released);
     }
 }
 
-pub(crate) fn acquire(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, count: u32) {
+pub(crate) fn acquire(w: &mut WorldMut<'_>, city: CityId, count: u32) {
     for _ in 0..count {
-        let Some(p) = pick(r, w, city) else { break };
-        annex(r, w, city, p);
+        let Some(p) = pick(w, city) else { break };
+        annex(w, city, p);
     }
 }
 
@@ -207,7 +208,8 @@ impl FormerImprovement {
 
     /// City transfers and culture bombs use the trait-only eligibility
     /// check. Normal annexation instead checks capturability.
-    pub(crate) fn restore(self, r: &CompiledRules, w: &mut WorldMut<'_>, city_transfer: bool) {
+    pub(crate) fn restore(self, w: &mut WorldMut<'_>, city_transfer: bool) {
+        let r = w.rules();
         let Self {
             plot,
             kind,
@@ -223,16 +225,16 @@ impl FormerImprovement {
         // Both transfers and culture bombs connect each extractor as
         // it returns. A later amenity improvement or restored religion
         // does not by itself rank the cities again.
-        super::site_supply_changed(r, w, plot);
-        crate::progression::improvement_signal(r, w, plot, city_transfer);
+        super::site_supply_changed(w, plot);
+        crate::progression::improvement_signal(w, plot, city_transfer);
         if pillaged {
             w.damage_improvement(plot);
-            super::site_supply_changed(r, w, plot);
+            super::site_supply_changed(w, plot);
         }
     }
 }
 
-pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn founding(w: &mut WorldMut<'_>, city: CityId) {
     let c = w.state().cities().get(city).unwrap();
     let owner = c.owner;
     let ring: Vec<_> = w
@@ -249,7 +251,7 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         if board.owner(p).is_some() && (board.owner(p) != Some(owner) || board.has_structure(p)) {
             continue;
         }
-        annex(r, w, city, p);
+        annex(w, city, p);
     }
     let s = w.state();
     let c = s.cities().get(city).unwrap();
@@ -259,7 +261,7 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         PlayerKind::Major => {
             6 + i32::from(s.start_era().opening().extra_tiles)
                 + modifiers::sum_i32(
-                    r,
+                    w.rules(),
                     s,
                     TargetKind::Player,
                     Channel::FoundingTiles,
@@ -271,18 +273,18 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         _ => return,
     };
     let missing = target.saturating_sub(c.plots_acquired);
-    acquire(r, w, city, missing.max(0) as u32);
+    acquire(w, city, missing.max(0) as u32);
     if kind == PlayerKind::CityState {
         let most = w.state().most_envoys(owner);
         if most > 0 {
-            grant(r, w, city, most);
+            grant(w, city, most);
         }
     }
 }
 
 /// The highest effective delegation determines the entitlement. Territory
 /// stolen by another city reduces the net count for the next grant.
-pub(crate) fn influence(r: &CompiledRules, w: &mut WorldMut<'_>, minor: PlayerId) {
+pub(crate) fn influence(w: &mut WorldMut<'_>, minor: PlayerId) {
     let s = w.state();
     let Some(p) = s
         .players()
@@ -296,14 +298,14 @@ pub(crate) fn influence(r: &CompiledRules, w: &mut WorldMut<'_>, minor: PlayerId
         return;
     }
     for city in p.cities.clone() {
-        grant(r, w, city, most);
+        grant(w, city, most);
     }
 }
 
-fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, most: i32) {
+fn grant(w: &mut WorldMut<'_>, city: CityId, most: i32) {
     if let Some(c) = w.state().cities().get(city) {
         let n = MINOR_START + most - c.plots_acquired;
-        acquire(r, w, city, n.max(0) as u32);
+        acquire(w, city, n.max(0) as u32);
     }
 }
 
@@ -324,7 +326,6 @@ pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u3
 }
 
 pub(super) fn activate(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     owner: PlayerId,
@@ -344,7 +345,7 @@ pub(super) fn activate(
         .is_some_and(|p| p.kind == PlayerKind::Major)
     {
         let pct = modifiers::sum_i32(
-            r,
+            w.rules(),
             s,
             TargetKind::City,
             Channel::BorderGrowthPercent,
@@ -378,9 +379,9 @@ pub(super) fn activate(
             (c.culture_stored, c.culture_fraction) = Precise(stored).parts_i32();
         });
         if excess >= 0
-            && let Some(p) = preview.or_else(|| pick(r, w, city))
+            && let Some(p) = preview.or_else(|| pick(w, city))
         {
-            annex(r, w, city, p);
+            annex(w, city, p);
             w.edit_city(city, |c| {
                 c.culture_border_count = c.culture_border_count.saturating_add(1)
             });
@@ -391,7 +392,7 @@ pub(super) fn activate(
         return Some(());
     }
     // Even civilization levels unable to expand culturally draw a preview.
-    let next = pick(r, w, city);
+    let next = pick(w, city);
     w.edit_city(city, |c| c.next_culture_plot = next);
     Some(())
 }
@@ -399,13 +400,10 @@ pub(super) fn activate(
 /// Economic::Manager receives the city-transfer signal before ownership
 /// changes. Its radius-three scan includes other cities' plots and treats
 /// even a pillaged Industry of the recipient as a duplicate.
-pub(crate) fn remove_duplicate_industries(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    recipient: PlayerId,
-) {
-    let Some(mode) = &r.industry else { return };
+pub(crate) fn remove_duplicate_industries(w: &mut WorldMut<'_>, city: CityId, recipient: PlayerId) {
+    let Some(mode) = &w.rules().industry else {
+        return;
+    };
     let s = w.state();
     let b = s.board();
     let Some(player) = s.players().get(recipient) else {
@@ -433,6 +431,6 @@ pub(crate) fn remove_duplicate_industries(
         .collect();
     for p in duplicates {
         w.remove_improvement(p);
-        super::site_supply_changed(r, w, p);
+        super::site_supply_changed(w, p);
     }
 }

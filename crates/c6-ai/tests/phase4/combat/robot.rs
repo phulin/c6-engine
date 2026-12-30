@@ -18,7 +18,7 @@ fn research(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
     let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
     w.player_mut(owner).unwrap().set_current_tech(Some(tech));
     assert_eq!(
-        c6_sim::progression::credit_science(r, w, owner, 1_000_000),
+        c6_sim::progression::credit_science(w, owner, 1_000_000),
         Some(tech)
     );
 }
@@ -30,7 +30,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
         w.player_mut(owner).unwrap().strategic_stock_mut()[res.index()] +=
             i32::from(d.resource_cost);
     }
-    economy::complete_item(r, w, city, ProductionItem::Unit(kind));
+    economy::complete_item(w, city, ProductionItem::Unit(kind));
     *w.state()
         .players()
         .get(owner)

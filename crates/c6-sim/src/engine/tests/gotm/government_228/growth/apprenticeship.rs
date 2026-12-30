@@ -26,21 +26,18 @@ pub(super) fn prepare(d: &Value, w: &mut WorldMut<'_>) {
     let site = PlotId::new(2825);
     assert_eq!(d["end"]["plots"][2825]["im"], "IMPROVEMENT_MINE");
     w.set_feature(site, c6_rules::Feature::None);
-    let builder = crate::world::spawn_unit(r, w, ACTOR, i.builder, site, None);
+    let builder = crate::world::spawn_unit(w, ACTOR, i.builder, site, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), ACTOR, builder, i.mine),
         Ok(site)
     );
-    economy::apply_build_improvement(r, i, w, builder, site, i.mine);
+    economy::apply_build_improvement(i, w, builder, site, i.mine);
     let p = w.state().players().get(ACTOR).unwrap();
     assert!(p.tech_boosts.contains(tech.index()));
     assert_eq!(p.tech_progress_precise(tech.index()), 143 * 256 * TICK);
     for turn in 79..=83 {
         w.set_turn(turn);
-        assert_eq!(
-            credit_science_q8(r, w, ACTOR, science(d, turn as usize)),
-            None
-        );
+        assert_eq!(credit_science_q8(w, ACTOR, science(d, turn as usize)), None);
     }
 }
 
@@ -49,7 +46,7 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let tech = i.apprenticeship;
     let event = &d["apprenticeship"];
     w.set_turn(num(&event["turn"]));
-    activate_era(r, w, ACTOR);
+    activate_era(w, ACTOR);
     for row in event["earlier"].as_array().unwrap() {
         assert!(num(&row[1]) < w.state().turn());
         w.player_mut(PlayerId::new(num(&row[0])))
@@ -74,7 +71,7 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     };
     let before = plots(w.state());
     let base = production(w.state());
-    assert_eq!(credit_science_q8(r, w, ACTOR, science(d, 84)), Some(tech));
+    assert_eq!(credit_science_q8(w, ACTOR, science(d, 84)), Some(tech));
     assert_eq!(plots(w.state()), before.map(|v| v + 100));
     let p = w.state().players().get(ACTOR).unwrap();
     assert_eq!(p.techs.count(), d["turns"][84]["techs"]);
@@ -108,12 +105,9 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         .tech_boosts
         .contains(i.sailing.index())
     {
-        assert!(boost_tech(r, w, ACTOR, i.sailing));
+        assert!(boost_tech(w, ACTOR, i.sailing));
     }
-    assert_eq!(
-        credit_science_q8(r, w, ACTOR, science(d, 85)),
-        Some(i.sailing)
-    );
+    assert_eq!(credit_science_q8(w, ACTOR, science(d, 85)), Some(i.sailing));
     assert_eq!(
         w.state().players().get(ACTOR).unwrap().techs.count(),
         d["turns"][85]["techs"]
@@ -124,14 +118,14 @@ pub(super) fn complete(d: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let previous = w.state().cities().get(second).unwrap().population;
     assert_eq!((previous, pop), (6, 7));
     w.edit_city(second, |c| c.population = pop);
-    economy::citizens::population_changed(r, w, second, previous);
+    economy::citizens::population_changed(w, second, previous);
     let plot = PlotId::new(num(&d["opening_sites"][15][1]));
     assert_eq!(
         d["cities"][1]["districts"][3]["type"],
         "DISTRICT_INDUSTRIAL_ZONE"
     );
     if w.state().board().city_owner(plot).is_none() {
-        economy::borders::annex(r, w, second, plot);
+        economy::borders::annex(w, second, plot);
     }
     reserve(d, w, second, 15, i.industrial_zone);
 }

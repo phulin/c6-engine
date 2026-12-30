@@ -51,7 +51,8 @@ pub(super) fn eligible(
         .map(|_| ())
 }
 
-pub(super) fn finish(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, product: Product) {
+pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
+    let r = w.rules();
     let s = w.state();
     let Some(slot) = s.cities().get(city).and_then(|c| destination(r, s, c)) else {
         return;

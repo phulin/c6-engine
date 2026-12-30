@@ -55,7 +55,7 @@ fn play(unit: UnitId) -> Command {
 fn ready(mut s: GameState) -> Simulator {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    visibility::refresh_all(stock_rules().0, &mut w);
+    visibility::refresh_all(&mut w);
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
@@ -72,7 +72,7 @@ fn concert_at(s: &mut GameState, plot: PlotId) -> UnitId {
     let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.player_mut(CHINA).unwrap().set_lifetime_culture(100_000);
-    spawn_unit(stock_rules().0, &mut w, ROME, band(), plot, None)
+    spawn_unit(&mut w, ROME, band(), plot, None)
 }
 fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
     *w.gameplay_rng() = (0..)
@@ -201,9 +201,9 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         u.xp = 45;
     });
     w.set_open_borders(CHINA, ROME, true);
-    let guard = spawn_unit(r, &mut w, ROME, ids.warrior, plot, None);
+    let guard = spawn_unit(&mut w, ROME, ids.warrior, plot, None);
     assert!(crate::movement::can_escort(r, w.state(), ROME, guard, unit));
-    crate::movement::change_escort(r, &mut w, guard, Some(unit));
+    crate::movement::change_escort(&mut w, guard, Some(unit));
     let allowance = w.state().units().get(guard).unwrap().movement;
     assert!(!w.state().units().get(guard).unwrap().has_moved);
     let mut sim = ready(s);
@@ -284,8 +284,8 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
-    let settler = spawn_unit(r, &mut w, CHINA, ids.settler, p(498), None);
-    let second = lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, p(498), String::new());
+    let settler = spawn_unit(&mut w, CHINA, ids.settler, p(498), None);
+    let second = lifecycle::apply_found_city(ids, &mut w, CHINA, settler, p(498), String::new());
     let basil = r
         .wonders
         .iter()
@@ -294,7 +294,6 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
         .kind;
     w.complete_wonder(basil, host, p(495));
     economy::complete_item(
-        r,
         &mut w,
         second,
         ProductionItem::District {
@@ -302,8 +301,8 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
             plot: p(497),
         },
     );
-    economy::create_building(r, &mut w, second, ids.shrine);
-    economy::create_building(r, &mut w, second, ids.temple);
+    economy::create_building(&mut w, second, ids.shrine);
+    economy::create_building(&mut w, second, ids.temple);
     let temple = Venue::Building(ids.temple);
     assert_eq!(
         relic_slot(r, w.state(), CHINA, p(495)).unwrap().venue,
@@ -327,8 +326,8 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     };
     let roman = faith(ROME, home, ids.belief_tithe, ids.belief_work_ethic);
     let chinese = faith(CHINA, host, belief("pilgrimage"), belief("reliquaries"));
-    let attacker = spawn_unit(r, &mut w, ROME, ids.apostle, p(495), None);
-    let defender = spawn_unit(r, &mut w, CHINA, ids.apostle, p(496), None);
+    let attacker = spawn_unit(&mut w, ROME, ids.apostle, p(495), None);
+    let defender = spawn_unit(&mut w, CHINA, ids.apostle, p(496), None);
     w.edit_unit(attacker, |u| {
         u.religion = Some(roman);
         u.attacks_remaining = 1;
@@ -385,7 +384,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
         .find(|d| d.key == "broadcast_center")
         .unwrap()
         .kind;
-    economy::create_building(r, &mut w, host, broadcast);
+    economy::create_building(&mut w, host, broadcast);
     w.pillage_building(host, broadcast);
     let mut sim = ready(s);
     assert!(
@@ -454,7 +453,7 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
         .iter()
         .map(|&p| parks::appeal(r, w.state(), p))
         .sum::<i32>();
-    settle_tourism(r, &mut w, CHINA);
+    settle_tourism(&mut w, CHINA);
     let china = w.state().players().get(CHINA).unwrap();
     assert!(
         china
@@ -536,7 +535,6 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
         enhancer: None,
     });
     economy::complete_item(
-        r,
         &mut w,
         host,
         ProductionItem::District {
@@ -561,7 +559,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
     assert_eq!((q.base_tourism, q.effective_level, q.sales), (500, 2, 125));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    economy::create_building(r, &mut w, host, ids.university);
+    economy::create_building(&mut w, host, ids.university);
     let mut sim = ready(s);
     let q = prepare(r, sim.state(), ROME, unit).unwrap();
     assert_eq!(q.tourism_by_result()[5], 2000);
@@ -620,7 +618,7 @@ fn concert_checks_actual_building_sites_for_eligibility_and_value() {
         .find(|b| b.key == "broadcast_center")
         .unwrap()
         .kind;
-    economy::create_building(r, &mut w, host, broadcast);
+    economy::create_building(&mut w, host, broadcast);
     w.pillage_building(host, broadcast);
     assert_eq!(value(w.state()), Some(1000));
     w.edit_city(host, |c| {

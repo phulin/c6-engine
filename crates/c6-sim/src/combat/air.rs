@@ -256,12 +256,8 @@ pub fn position(_rules: &CompiledRules, _state: &GameState, u: &Unit) -> PlotId 
 
 /// MoveChildren leaves a patrol in place while the carrier is within
 /// deployment range. A forced return finishes the aircraft's moves.
-pub(crate) fn carrier_moved(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    carrier: UnitId,
-    destination: PlotId,
-) {
+pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: PlotId) {
+    let r = w.rules();
     // A recalled patrol can arrive before a resting sibling. Take the
     // snapshot before a docked return can change the parent.
     let children: Vec<_> = w
@@ -275,7 +271,7 @@ pub(crate) fn carrier_moved(
         let Some(plot) = f.patrol else {
             let from = w.state().units().get(f.unit).unwrap().plot;
             w.move_one(f.unit, destination);
-            arrival(r, w, f.unit, from);
+            arrival(w, f.unit, from);
             continue;
         };
         let s = w.state();
@@ -283,7 +279,6 @@ pub(crate) fn carrier_moved(
         let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
         if s.board().geometry().distance(plot, destination) > range {
             apply(
-                r,
                 w,
                 Plan {
                     order: Order::Return { unit: f.unit },
@@ -474,15 +469,16 @@ fn receiver(
 
 // Placement::Set runs improvement entry and fortification even for a
 // deployed fighter. A change in activity alone is not a fresh arrival.
-fn arrival(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
+fn arrival(w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
     let plot = w.state().units().get(id).unwrap().plot;
     if from == plot {
         return;
     }
-    crate::movement::placement::finish_placement(r, w, id);
+    crate::movement::placement::finish_placement(w, id);
 }
 
-pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
+    let rules = world.rules();
     let (unit, from) = match plan.order {
         Order::Rebase { unit, .. } | Order::Return { unit } => {
             let s = world.state();
@@ -499,7 +495,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan)
             (unit, from)
         }
     };
-    arrival(rules, world, unit, from);
+    arrival(world, unit, from);
     // Only Formation::ChangeMovesRemaining resamples healing. FinishMoves
     // alone leaves the existing flag intact when MoveTo did not place a unit.
     let u = world.state().units().get(unit).unwrap();

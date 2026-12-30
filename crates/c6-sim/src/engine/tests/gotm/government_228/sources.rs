@@ -90,7 +90,7 @@ pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
     // Supply two Coal for eight Power and one Oil for the queued Biplane.
     w.player_mut(actor).unwrap().strategic_stock_mut()[ids.coal.index()] = 2;
     w.player_mut(actor).unwrap().strategic_stock_mut()[ids.oil.index()] = 1;
-    let deliveries = economy::power::dispatch(r, w, actor, None);
+    let deliveries = economy::power::dispatch(w, actor, None);
     assert_eq!(deliveries.len(), 3);
     for row in d["cities"].as_array().unwrap() {
         let c = w
@@ -140,9 +140,9 @@ pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
         w.remove_city_building(c, b);
     }
     closing_accounts(d, w.state(), completed);
-    gp::initialize(r, w);
+    gp::initialize(w);
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
-    gp::settle_great_people(r, ids, w, actor);
+    gp::settle_great_people(ids, w, actor);
     let p = w.state().players().get(actor).unwrap();
     for class in [
         General, Admiral, Engineer, Merchant, Prophet, Scientist, Writer, Artist, Musician,
@@ -158,7 +158,7 @@ pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
         d["earned_q8"]["prophet"]
     );
     for (c, b) in completed {
-        economy::create_building(r, w, c, b);
+        economy::create_building(w, c, b);
     }
 }
 
@@ -210,15 +210,15 @@ fn closing_accounts(
     {
         w.change_person_points(actor, class, start * 100);
     }
-    gp::settle_great_people(r, ids, &mut w, actor);
+    gp::settle_great_people(ids, &mut w, actor);
     let claimed = w.state().great_people().offer(Class::Engineer).unwrap();
     assert_eq!(claimed.claimant, Some(actor));
     for (city, building) in completed {
-        economy::create_building(r, &mut w, city, building);
+        economy::create_building(&mut w, city, building);
     }
     let order = gp::Order::Recruit(ada.person);
     gp::validate(r, w.state(), actor, order).unwrap();
-    gp::apply(r, &mut w, actor, order);
+    gp::apply(&mut w, actor, order);
     let past = w.state().great_people().past.last().unwrap();
     let unit = w.state().units().get(past.recipient.unwrap().1).unwrap();
     assert_eq!(unit.plot.index(), d["ada"]["plot"]);

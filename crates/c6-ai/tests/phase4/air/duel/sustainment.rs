@@ -10,7 +10,7 @@ fn builder_action(builder: UnitId, action: BuilderAction) -> Command {
 fn resume(mut s: GameState) -> Simulator {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     checkpoint(&Simulator::from_snapshot(s))
 }
 
@@ -135,7 +135,7 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         let interceptor = plane(w, B, i.fighter, strip);
         w.patrol(interceptor, Some(target));
         w.player_mut(A).unwrap().strategic_stock_mut()[i.aluminum.index()] = 0;
-        economy::power::settle(r, w, A);
+        economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
     let forecast = |sim: &Simulator| view(sim).forecast_air_strike(bomber, target).unwrap();
@@ -178,7 +178,7 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
         spawn_at(w, B, i.ironclad, reserve);
         // Two consumers and seven units of overreservation give a 450% deficit.
         w.player_mut(B).unwrap().change_reserved_resource(i.coal, 7);
-        economy::power::settle(r, w, B);
+        economy::power::settle(w, B);
         (bomber, target, ship)
     });
     assert_eq!(sim.state().units().get(ship).unwrap().fuel_penalty, 90);

@@ -125,13 +125,13 @@ fn ordered_paths_replay_and_keep_the_original_front_only_once() {
 #[test]
 fn scalar_and_path_notifications_and_partial_progress() {
     let mut s = duel();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().set_current_tech(Some(i.pottery));
-    progression::credit_science(r, &mut w, A, 137);
-    progression::credit_culture(r, &mut w, A, 149);
+    progression::credit_science(&mut w, A, 137);
+    progression::credit_culture(&mut w, A, 149);
     s = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut run = |cmd| s.execute(A, cmd).unwrap().events;
     assert!(run(tech(Append, Single(i.pottery))).is_empty());
@@ -242,8 +242,8 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     assert!(view(&s).civic_queue().eq([c.kind, c.kind]));
     let mut state = s.snapshot();
     let mut w = state.world_mut(&mut context);
-    progression::credit_science(r, &mut w, A, view(&s).technology_cost(t.kind).unwrap());
-    progression::credit_culture(r, &mut w, A, view(&s).civic_cost(c.kind).unwrap());
+    progression::credit_science(&mut w, A, view(&s).technology_cost(t.kind).unwrap());
+    progression::credit_culture(&mut w, A, view(&s).civic_cost(c.kind).unwrap());
     let p = w.state().players().get(A).unwrap();
     assert_eq!((p.repeated_techs, p.repeated_civics), (1, 1));
     assert_eq!((p.current_tech, p.current_civic), (None, None));

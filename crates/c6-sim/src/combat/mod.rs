@@ -544,7 +544,8 @@ fn simulate_units(
     }
 }
 
-fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitId) {
+fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
+    let rules = world.rules();
     // Spend attacker's attack & movement.
     let unit = world.state().units().get(attacker).unwrap();
     let move_after = modifiers::has_ability(
@@ -580,12 +581,8 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
     }
 }
 
-pub fn apply_unit_attack(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    plan: AttackPlan,
-) -> CombatOutcome {
+pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOutcome {
+    let rules = world.rules();
     let is_air = !plan.priority
         && rules
             .unit(world.state().units().get(plan.attacker).unwrap().kind)
@@ -611,7 +608,6 @@ pub fn apply_unit_attack(
         }
     }
     exchange.apply_support(
-        rules,
         world,
         plan.attacker,
         plan.defense.interceptor,
@@ -637,7 +633,7 @@ pub fn apply_unit_attack(
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
     let primary_hit = nums.defender_damage;
-    let retreat = retreat::prepare(rules, world, plan, &mut nums);
+    let retreat = retreat::prepare(world, plan, &mut nums);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -650,7 +646,7 @@ pub fn apply_unit_attack(
                     .unit(world.state().units().get(def_id).unwrap().kind)
                     .is_combat()
             {
-                return advance::civilian(rules, world, plan, def_id, nums.attacker_strength);
+                return advance::civilian(world, plan, def_id, nums.attacker_strength);
             }
             if let Some(defender) = world.state().units().get(def_id) {
                 world.observe_armies(defender.owner, &[plan.attacker], false);
@@ -686,26 +682,18 @@ pub fn apply_unit_attack(
                 rem
             };
             experience::award(
-                rules,
                 world,
                 def_id,
                 def_xp,
                 Some(attacker_owner),
                 plan.target_plot,
             );
-            experience::award(
-                rules,
-                world,
-                plan.attacker,
-                atk_xp,
-                opponent,
-                plan.target_plot,
-            );
+            experience::award(world, plan.attacker, atk_xp, opponent, plan.target_plot);
 
             if atk_remaining_hp <= 0 {
-                history::loss(rules, world, plan.attacker, opponent.unwrap());
+                history::loss(world, plan.attacker, opponent.unwrap());
             } else if def_remaining_hp <= 0 {
-                history::loss(rules, world, def_id, attacker_owner);
+                history::loss(world, def_id, attacker_owner);
             }
             if def_remaining_hp <= 0 {
                 // The history signal reads the primary combat result, while
@@ -718,7 +706,6 @@ pub fn apply_unit_attack(
                     ));
                 }
                 crate::progression::boosts::kill(
-                    rules,
                     world,
                     attacker_owner,
                     Some(plan.attacker),
@@ -730,7 +717,6 @@ pub fn apply_unit_attack(
                 && let Some(owner) = opponent
             {
                 crate::progression::boosts::kill(
-                    rules,
                     world,
                     owner,
                     Some(def_id),
@@ -739,10 +725,9 @@ pub fn apply_unit_attack(
                 );
             }
             if def_remaining_hp <= 0 {
-                crate::world::barbarians::combat_loss(rules, world, plan.attacker, def_id);
+                crate::world::barbarians::combat_loss(world, plan.attacker, def_id);
             } else if atk_remaining_hp <= 0 {
                 crate::world::barbarians::combat_loss(
-                    rules,
                     world,
                     exchange.support_kill.unwrap_or(def_id),
                     plan.attacker,
@@ -751,20 +736,20 @@ pub fn apply_unit_attack(
             // Post-combat strength rewards use the primary combat pair, even
             // when the lethal damage came from an interceptor.
             if plan.mode == AttackMode::Theological && atk_remaining_hp > 0 {
-                theology::approach(rules, world, plan.attacker, def_id);
+                theology::approach(world, plan.attacker, def_id);
             }
             if atk_remaining_hp <= 0 {
-                theology::victory(rules, world, def_id, plan.attacker, plan.mode);
-                experience::kill_points(rules, world, def_id, plan.attacker);
+                theology::victory(world, def_id, plan.attacker, plan.mode);
+                experience::kill_points(world, def_id, plan.attacker);
             } else if def_remaining_hp <= 0 {
-                theology::victory(rules, world, plan.attacker, def_id, plan.mode);
-                experience::kill_points(rules, world, plan.attacker, def_id);
+                theology::victory(world, plan.attacker, def_id, plan.mode);
+                experience::kill_points(world, plan.attacker, def_id);
             }
             if plan.mode != AttackMode::Theological {
                 if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
-                    crate::traits::kill(rules, world, plan.attacker, def_id);
+                    crate::traits::kill(world, plan.attacker, def_id);
                 } else if atk_remaining_hp <= 0 && (def_remaining_hp > 0 || is_air) {
-                    crate::traits::kill(rules, world, def_id, plan.attacker);
+                    crate::traits::kill(world, def_id, plan.attacker);
                 }
             }
             // Eras credits the primary defender, including when support
@@ -773,7 +758,6 @@ pub fn apply_unit_attack(
                 && let Some(owner) = opponent
             {
                 crate::progression::ages::quests::kill(
-                    rules,
                     world,
                     owner,
                     Some(plan.attacker),
@@ -783,26 +767,19 @@ pub fn apply_unit_attack(
             advance_won = defeated;
             if def_remaining_hp <= 0 {
                 crate::progression::ages::quests::kill(
-                    rules,
                     world,
                     attacker_owner,
                     Some(plan.attacker),
                     def_id,
                 );
-                if let Some(kind) = capture::roll(rules, world, plan.attacker, def_id, nums.capture)
-                {
-                    let placed = crate::movement::capture::convert(
-                        rules,
-                        world,
-                        plan.attacker,
-                        def_id,
-                        kind,
-                    );
+                if let Some(kind) = capture::roll(world, plan.attacker, def_id, nums.capture) {
+                    let placed =
+                        crate::movement::capture::convert(world, plan.attacker, def_id, kind);
                     // A captured combat unit occupies the destination before
                     // advance. A Builder conversion leaves room for the winner.
                     combat_prize = placed.is_some() && rules.unit(kind).is_combat();
                 } else {
-                    crate::lifecycle::destroy_unit(rules, world, def_id);
+                    crate::lifecycle::destroy_unit(world, def_id);
                 }
                 defender_killed = true;
             } else {
@@ -823,7 +800,7 @@ pub fn apply_unit_attack(
                     district::apply(world, plan.target, &nums)
                 }
                 CombatTarget::Location(plot) if nums.pillaged => {
-                    air::pillage(rules, world, plan.attacker, plot)
+                    air::pillage(world, plan.attacker, plot)
                 }
                 _ => {}
             }
@@ -841,14 +818,7 @@ pub fn apply_unit_attack(
                 plan.mode != AttackMode::Melee
                     && (!matches!(plan.target, CombatTarget::Location(_)) || nums.pillaged)
             });
-            experience::award(
-                rules,
-                world,
-                plan.attacker,
-                atk_xp,
-                share_with,
-                plan.target_plot,
-            );
+            experience::award(world, plan.attacker, atk_xp, share_with, plan.target_plot);
             let defeated = match plan.target {
                 CombatTarget::City(id) => world.state().cities().get(id).is_some_and(|c| c.hp <= 0),
                 CombatTarget::District(id) => {
@@ -858,7 +828,6 @@ pub fn apply_unit_attack(
             };
             if defeated {
                 crate::progression::boosts::kill(
-                    rules,
                     world,
                     attacker_owner,
                     Some(plan.attacker),
@@ -868,9 +837,8 @@ pub fn apply_unit_attack(
             }
             if atk_hp_after <= 0 {
                 if let Some(owner) = opponent {
-                    history::loss(rules, world, plan.attacker, owner);
+                    history::loss(world, plan.attacker, owner);
                     crate::progression::boosts::kill(
-                        rules,
                         world,
                         owner,
                         None,
@@ -880,7 +848,6 @@ pub fn apply_unit_attack(
                 }
                 if let Some(owner) = opponent {
                     crate::progression::ages::quests::kill(
-                        rules,
                         world,
                         owner,
                         Some(plan.attacker),
@@ -894,7 +861,7 @@ pub fn apply_unit_attack(
                 && !attacker_killed
                 && let CombatTarget::District(id) = plan.target
             {
-                conquest::take_district(rules, world, plan.attacker, id);
+                conquest::take_district(world, plan.attacker, id);
                 advance_won = true;
             }
             if plan.mode == AttackMode::Melee
@@ -902,7 +869,7 @@ pub fn apply_unit_attack(
                 && let CombatTarget::City(city_id) = plan.target
                 && world.state().cities().get(city_id).unwrap().hp <= 0
             {
-                city_captured = conquest::take_city(rules, world, plan.attacker, city_id);
+                city_captured = conquest::take_city(world, plan.attacker, city_id);
                 advance_won = city_captured.is_some()
                     || rules
                         .unit(world.state().units().get(plan.attacker).unwrap().kind)
@@ -930,20 +897,20 @@ pub fn apply_unit_attack(
         }
     }
 
-    let claimed_village = advance.resolve(rules, world, advance_won, combat_prize);
+    let claimed_village = advance.resolve(world, advance_won, combat_prize);
     if !attacker_killed {
-        spend_attack(rules, world, plan.attacker);
+        spend_attack(world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a
         // spare attack. District and location missions use normal spending.
         if plan.priority || is_air && matches!(plan.target, CombatTarget::Unit(_)) {
             world.edit_unit(plan.attacker, |u| u.movement = MovementPoints::ZERO);
         }
         if let Some((defender, to)) = retreat {
-            retreat::resolve(rules, world, plan, defender, to);
+            retreat::resolve(world, plan, defender, to);
         }
     }
     if let Some(victory) = victory {
-        victory.record(rules, world, plan.attacker);
+        victory.record(world, plan.attacker);
     }
     if let Some(defender) = opponent {
         if !attacker_killed && matches!(plan.target, CombatTarget::Unit(_)) {
@@ -961,7 +928,7 @@ pub fn apply_unit_attack(
         );
     }
     if let Some(battle) = weariness {
-        battle.apply(rules, world, attacker_killed, defender_killed);
+        battle.apply(world, attacker_killed, defender_killed);
     }
     CombatOutcome {
         attacker_strength: nums.attacker_strength,

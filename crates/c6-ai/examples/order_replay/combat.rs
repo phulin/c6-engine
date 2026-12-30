@@ -183,7 +183,6 @@ fn capital_damage_uses_owner_local_district_slots_and_persistent_hit_date() {
         let site =
             c6_sim::lifecycle::can_found_city(sim.rules(), w.state(), owner, settler).unwrap();
         c6_sim::lifecycle::apply_found_city(
-            sim.rules(),
             sim.stock_ids(),
             &mut w,
             owner,

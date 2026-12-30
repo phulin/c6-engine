@@ -188,7 +188,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             c.locked_plots = c.worked_plots.clone();
         });
         w.pillage_building(city, i.research_lab);
-        economy::reassign_citizens(r, w, city);
+        economy::reassign_citizens(w, city);
         (city, spawn(w, A, i.builder, 5))
     });
     sim.execute(

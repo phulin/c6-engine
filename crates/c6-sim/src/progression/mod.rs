@@ -31,7 +31,8 @@ use c6_rules::CompiledRules;
 /// Player::Eras samples both trees once, after empire yields and before cities.
 /// A discovery later in the turn counts for historic moments immediately but
 /// only affects era-dependent effects and roads on the next activation.
-pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = world.rules();
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
@@ -60,7 +61,7 @@ pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Play
         let old = p.era;
         world.player_mut(actor).unwrap().set_era(era);
         gossip::era_changed(world, actor, Some(old), era);
-        crate::economy::routes::upgrade(rules, world, actor, era);
+        crate::economy::routes::upgrade(world, actor, era);
     }
 }
 
@@ -84,29 +85,25 @@ pub fn can_name_unit(
 }
 
 /// Creation effects shared by trained, granted and upgraded units.
-pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core::UnitId) {
+pub(crate) fn unit_created(w: &mut WorldMut<'_>, id: c6_core::UnitId) {
     let s = w.state();
     let u = s.units().get(id).unwrap();
     let levied = s.diplomacy().is_levied(id);
-    if !levied && r.unit(u.kind).flags.free_promotion {
-        experience::promote(r, w, id);
+    if !levied && w.rules().unit(u.kind).flags.free_promotion {
+        experience::promote(w, id);
     }
-    creation_effects(r, w, id, levied);
+    creation_effects(w, id, levied);
 }
 
 /// Ownership replacement restores the predecessor's experience and eligibility
 /// after initialization. Never award another starting promotion on that path.
-pub(crate) fn creation_effects(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: c6_core::UnitId,
-    levied: bool,
-) {
+pub(crate) fn creation_effects(w: &mut WorldMut<'_>, id: c6_core::UnitId, levied: bool) {
+    let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     let (owner, kind) = (u.owner, u.kind);
-    crate::traits::grant_researched_promotions(r, w, id);
+    crate::traits::grant_researched_promotions(w, id);
     if !levied {
-        ages::military::created(r, w, owner, kind);
+        ages::military::created(w, owner, kind);
     }
     if let Some((wonder, t)) = r.unit(kind).wonder_training
         && w.state()
@@ -124,28 +121,20 @@ pub(crate) fn creation_effects(
     {
         gossip::notify(w, Gossip::Settler(kind), owner, None);
     }
-    boosts::unit_created(r, w, owner, kind);
+    boosts::unit_created(w, owner, kind);
 }
 
 /// Called for newly constructed improvements, including rebuilds during
 /// annexation. Ordinary repairs recheck boosts separately.
-pub(crate) fn constructed_improvement(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: c6_core::PlotId,
-) {
-    improvement_signal(rules, w, plot, false);
+pub(crate) fn constructed_improvement(w: &mut WorldMut<'_>, plot: c6_core::PlotId) {
+    improvement_signal(w, plot, false);
 }
 
 /// Only the historic moment dispatcher filters out city transfers.
 /// The resort gossip uses the plot owner, and research sees the rebuilt
 /// improvement before the previous pillage flag is restored.
-pub(crate) fn improvement_signal(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: c6_core::PlotId,
-    city_transfer: bool,
-) {
+pub(crate) fn improvement_signal(w: &mut WorldMut<'_>, plot: c6_core::PlotId, city_transfer: bool) {
+    let rules = w.rules();
     let b = w.state().board();
     if b.improvement(plot)
         .is_some_and(|kind| rules.improvement(kind).seaside_resort)
@@ -153,12 +142,12 @@ pub(crate) fn improvement_signal(
     {
         gossip::plot_created(w, Gossip::Resort, owner, plot);
     }
-    crate::economy::luxuries::monopolies::record(rules, w);
-    crate::economy::luxuries::monopolies::opportunities::constructed(rules, w, plot);
+    crate::economy::luxuries::monopolies::record(w);
+    crate::economy::luxuries::monopolies::opportunities::constructed(w, plot);
     if !city_transfer {
-        ages::settlement::improvement(rules, w, plot);
+        ages::settlement::improvement(w, plot);
     }
-    boosts::improvement(rules, w, plot, true);
+    boosts::improvement(w, plot, true);
 }
 
 #[inline]
@@ -298,12 +287,8 @@ pub(crate) fn civic_grants(
 }
 
 /// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.
-pub fn boost_tech(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    tech: TechKind,
-) -> bool {
+pub fn boost_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> bool {
+    let rules = world.rules();
     let def = rules.tech(tech);
     let Some(p) = world.state().players().get(actor) else {
         return false;
@@ -328,13 +313,8 @@ pub fn boost_tech(
         .player_mut(actor)
         .unwrap()
         .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
-    crate::diplomacy::quests::complete(
-        rules,
-        world,
-        actor,
-        crate::state::quests::Quest::Eureka(tech),
-    );
-    ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
+    crate::diplomacy::quests::complete(world, actor, crate::state::quests::Quest::Eureka(tech));
+    ages::record(world, actor, ages::Moment::Eureka);
     let before = world
         .state()
         .players()
@@ -342,7 +322,6 @@ pub fn boost_tech(
         .unwrap()
         .tech_progress_precise(tech.index());
     set_science(
-        rules,
         world,
         actor,
         tech,
@@ -355,12 +334,8 @@ pub fn boost_tech(
 }
 
 /// Grant an Inspiration boost to `civic` if not yet boosted or completed.
-pub fn boost_civic(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    civic: CivicKind,
-) -> bool {
+pub fn boost_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) -> bool {
+    let rules = world.rules();
     let def = rules.civic(civic);
     let Some(p) = world.state().players().get(actor) else {
         return false;
@@ -392,12 +367,11 @@ pub fn boost_civic(
         .unwrap()
         .trigger_boost(c6_rules::boosts::Reward::Inspiration(civic));
     crate::diplomacy::quests::complete(
-        rules,
         world,
         actor,
         crate::state::quests::Quest::Inspiration(civic),
     );
-    ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
+    ages::record(world, actor, ages::Moment::Inspiration);
     let before = world
         .state()
         .players()
@@ -405,7 +379,6 @@ pub fn boost_civic(
         .unwrap()
         .civic_progress_precise(civic.index());
     set_culture(
-        rules,
         world,
         actor,
         civic,
@@ -418,12 +391,8 @@ pub fn boost_civic(
 }
 
 /// Nalanda, tribal villages, wonders and Great People use the same research pool.
-pub(crate) fn grant_random_technologies(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    n: u8,
-) {
+pub(crate) fn grant_random_technologies(w: &mut WorldMut<'_>, actor: PlayerId, n: u8) {
+    let r = w.rules();
     // XP2 builds one weighted list before the first award.
     let mut choices: Vec<_> = r
         .techs
@@ -437,32 +406,22 @@ pub(crate) fn grant_random_technologies(
     for _ in 0..choices.len().min(usize::from(n)) {
         let i = w.gameplay_rng().draw_index(choices.len());
         let tech = choices.remove(i).kind;
-        grant_technology(r, w, actor, tech);
+        grant_technology(w, actor, tech);
     }
 }
 
 /// A free technology keeps any unrelated research selection and overflow.
-pub(crate) fn grant_technology(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: TechKind,
-) {
+pub(crate) fn grant_technology(w: &mut WorldMut<'_>, owner: PlayerId, kind: TechKind) {
     if !w.state().players().get(owner).unwrap().has_tech(kind) {
-        let cost = technology_cost(w.state(), rules.tech(kind));
-        set_science(rules, w, owner, kind, i64::from(cost) * CENT, cost);
+        let cost = technology_cost(w.state(), w.rules().tech(kind));
+        set_science(w, owner, kind, i64::from(cost) * CENT, cost);
     }
 }
 
-pub(crate) fn grant_civic(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    kind: CivicKind,
-) {
+pub(crate) fn grant_civic(w: &mut WorldMut<'_>, owner: PlayerId, kind: CivicKind) {
     if !w.state().players().get(owner).unwrap().has_civic(kind) {
-        let cost = civic_cost(w.state(), rules.civic(kind));
-        set_culture(rules, w, owner, kind, i64::from(cost) * CENT, cost);
+        let cost = civic_cost(w.state(), w.rules().civic(kind));
+        set_culture(w, owner, kind, i64::from(cost) * CENT, cost);
     }
 }
 
@@ -482,39 +441,24 @@ impl Income {
     }
 }
 
-pub fn credit_science(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    amount: i32,
-) -> Option<TechKind> {
-    science(r, w, id, Income::Opening(Precise::from_hundredths(amount)))
+pub fn credit_science(w: &mut WorldMut<'_>, id: PlayerId, amount: i32) -> Option<TechKind> {
+    science(w, id, Income::Opening(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn credit_science_q8(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: PlayerId,
     ticks: i64,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Opening(Q8(ticks).precise()))
+    science(w, id, Income::Opening(Q8(ticks).precise()))
 }
 
-pub(crate) fn instant_science(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    amount: i32,
-) -> Option<TechKind> {
-    science(r, w, id, Income::Instant(Precise::from_hundredths(amount)))
+pub(crate) fn instant_science(w: &mut WorldMut<'_>, id: PlayerId, amount: i32) -> Option<TechKind> {
+    science(w, id, Income::Instant(Precise::from_hundredths(amount)))
 }
 
-fn science(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    income: Income,
-) -> Option<TechKind> {
+fn science(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<TechKind> {
+    let r = w.rules();
     let mut p = w.player_mut(id)?;
     let gain = income.change(p.science_overflow_precise());
     if matches!(income, Income::Opening(_)) {
@@ -534,17 +478,17 @@ fn science(
             .unwrap()
             .set_science_overflow_precise(progress - i64::from(cost) * CENT);
     }
-    set_science(r, w, id, tech, progress, cost)
+    set_science(w, id, tech, progress, cost)
 }
 
 fn set_science(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     tech: TechKind,
     progress: i64,
     cost: i32,
 ) -> Option<TechKind> {
+    let rules = world.rules();
     let mut p = world.player_mut(actor)?;
     p.set_tech_progress_precise(tech.index(), progress);
     if progress < i64::from(cost) * CENT {
@@ -553,71 +497,59 @@ fn set_science(
     let def = rules.tech(tech);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
-    crate::movement::technology_updated(rules, world, actor);
-    crate::economy::refresh_research_prices(rules, world, actor);
-    crate::economy::district_cost::refresh_all(rules, world, actor);
+    crate::movement::technology_updated(world, actor);
+    crate::economy::refresh_research_prices(world, actor);
+    crate::economy::district_cost::refresh_all(world, actor);
     teammate_boosts(world, actor, |world, other| {
-        boost_tech(rules, world, other, tech);
+        boost_tech(world, other, tech);
     });
     for resource in rules
         .resources
         .iter()
         .filter(|res| res.reveal_tech == Some(tech))
     {
-        crate::visibility::reveal_resource(rules, world, actor, resource);
+        crate::visibility::reveal_resource(world, actor, resource);
     }
-    crate::economy::luxuries::monopolies::opportunities::researched(rules, world, actor, tech);
+    crate::economy::luxuries::monopolies::opportunities::researched(world, actor, tech);
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
-    ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
+    ages::record(world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);
-    crate::traits::researched(rules, world, actor, tech);
-    boosts::researched(rules, world, actor, tech);
+    crate::traits::researched(world, actor, tech);
+    boosts::researched(world, actor, tech);
     world.player_mut(actor).unwrap().finish_tech(tech);
     Some(tech)
 }
 
-pub fn credit_culture(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    amount: i32,
-) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Opening(Precise::from_hundredths(amount)))
+pub fn credit_culture(w: &mut WorldMut<'_>, id: PlayerId, amount: i32) -> Option<CivicKind> {
+    culture_income(w, id, Income::Opening(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn credit_culture_q8(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: PlayerId,
     ticks: i64,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Opening(Q8(ticks).precise()))
+    culture_income(w, id, Income::Opening(Q8(ticks).precise()))
 }
 
 pub(crate) fn instant_culture(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: PlayerId,
     amount: i32,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Instant(Precise::from_hundredths(amount)))
+    culture_income(w, id, Income::Instant(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn instant_culture_q8(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: PlayerId,
     ticks: i64,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Instant(Q8(ticks).precise()))
+    culture_income(w, id, Income::Instant(Q8(ticks).precise()))
 }
 
-fn culture_income(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    income: Income,
-) -> Option<CivicKind> {
+fn culture_income(w: &mut WorldMut<'_>, id: PlayerId, income: Income) -> Option<CivicKind> {
+    let r = w.rules();
     let mut p = w.player_mut(id)?;
     let gain = income.change(p.culture_overflow_precise());
     if matches!(income, Income::Opening(_)) {
@@ -637,17 +569,17 @@ fn culture_income(
             .unwrap()
             .set_culture_overflow_precise(progress - i64::from(cost) * CENT);
     }
-    set_culture(r, w, id, civic, progress, cost)
+    set_culture(w, id, civic, progress, cost)
 }
 
 fn set_culture(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     civic: CivicKind,
     progress: i64,
     cost: i32,
 ) -> Option<CivicKind> {
+    let rules = world.rules();
     let mut p = world.player_mut(actor)?;
     let progress = progress.min(i64::from(cost) * CENT);
     let applied = progress.saturating_sub(p.civic_progress_precise(civic.index()));
@@ -666,24 +598,24 @@ fn set_culture(
     if progress < i64::from(cost) * CENT {
         return None;
     }
-    crate::economy::refresh_research_prices(rules, world, actor);
-    crate::economy::district_cost::refresh_all(rules, world, actor);
+    crate::economy::refresh_research_prices(world, actor);
+    crate::economy::district_cost::refresh_all(world, actor);
     teammate_boosts(world, actor, |world, other| {
-        boost_civic(rules, world, other, civic);
+        boost_civic(world, other, civic);
     });
     gossip::research(world, actor, def.era, Gossip::Civic(civic));
-    ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+    ages::record(world, actor, ages::Moment::Civic(def.era));
     share_civic(world, actor, civic, cost);
-    archaeology::reveal(rules, world, actor, civic);
+    archaeology::reveal(world, actor, civic);
     if def.grants_random_agenda {
-        crate::diplomacy::agendas::nationalism(rules, world, actor);
+        crate::diplomacy::agendas::nationalism(world, actor);
     }
-    boosts::cultured(rules, world, actor, civic);
+    boosts::cultured(world, actor, civic);
     if def.enables_embassies {
         crate::diplomacy::missions::expire(world, actor);
     }
     if def.enforces_borders {
-        crate::movement::borders::enforce(rules, world, actor);
+        crate::movement::borders::enforce(world, actor);
     }
     // The last returning discovery determines ConsiderGovernmentChange,
     // even if a nested Inspiration unlocked a government in the meantime.

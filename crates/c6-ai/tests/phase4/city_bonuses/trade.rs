@@ -15,7 +15,6 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
         let away = found(w, B, 16);
         for (x, kind) in [(1, ids.campus), (3, ids.theater_square), (9, ids.holy_site)] {
             economy::complete_item(
-                r,
                 w,
                 if x == 9 { town } else { home },
                 c6_sim::state::ProductionItem::District {

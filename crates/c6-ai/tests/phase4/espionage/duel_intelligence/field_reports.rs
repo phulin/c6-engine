@@ -30,7 +30,6 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         let dark = found(w, B, 20);
         for (kind, x) in [(ids.commercial_hub, 9), (ids.harbor, 11)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {
@@ -152,7 +151,6 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
         let mut build = |city, kind, x| {
             w.claim_plot_for_city(city, plot(x));
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

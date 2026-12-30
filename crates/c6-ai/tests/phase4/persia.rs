@@ -14,12 +14,7 @@ fn immortal() -> UnitKind {
     r.leader(Some(Leader::Cyrus)).unwrap().unit(ids.swordsman)
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot: p },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
 }
 
 #[test]
@@ -325,7 +320,7 @@ fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() 
         w.set_met(A, B);
         w.set_turn(4);
         w.begin_war(A, B, WarCause::Surprise);
-        economy::complete_item(r, w, city, ProductionItem::Unit(i.builder));
+        economy::complete_item(w, city, ProductionItem::Unit(i.builder));
         let (_, u) = w
             .state()
             .units()

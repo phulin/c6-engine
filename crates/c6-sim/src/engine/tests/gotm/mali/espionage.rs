@@ -87,7 +87,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
                 congress::validate(w.state(), actor, vote).unwrap();
                 congress::cast(&mut w, actor, vote);
             }
-            congress::resolve(r, &mut w, &mut events);
+            congress::resolve(&mut w, &mut events);
             assert_eq!(
                 w.state()
                     .congress()
@@ -97,7 +97,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
         }
         let order = Order::Operate { spy, mission };
         spies::validate(r, w.state(), actor, order).unwrap();
-        spies::apply(r, i, &mut w, actor, order, &mut events);
+        spies::apply(i, &mut w, actor, order, &mut events);
     }
     // Import the final policy and peak. Neither the enactment nor the
     // highest intervening city yield is dated by the spy records.
@@ -123,7 +123,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
             .unwrap()
             .siphon = 9656
     });
-    spies::settle(r, i, &mut w, babylon, &mut events);
+    spies::settle(i, &mut w, babylon, &mut events);
     for (actor, index, plot, deadline, peak) in [
         (babylon, 1, 2974, 246, 9656),
         (babylon, 0, 3056, 247, 0),
@@ -140,7 +140,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     // Compare new-order previews after a controlled cancellation. No
     // completed mission, route or random outcome is inferred here.
     for (actor, spy, expected) in [(babylon, 1, 6), (other, 0, 8)] {
-        spies::apply(r, i, &mut w, actor, Order::Recall { spy }, &mut events);
+        spies::apply(i, &mut w, actor, Order::Recall { spy }, &mut events);
         for mission in [SiphonFunds, ListeningPost, FomentUnrest] {
             assert_eq!(
                 spies::mission_briefing(r, w.state(), actor, spy, mission)

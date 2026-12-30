@@ -282,8 +282,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
 
 fn resume(mut state: GameState) -> Simulator {
     c6_sim::visibility::refresh_all(
-        stock_rules().0,
-        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        &mut state.world_with_rules(stock_rules().0, &mut c6_sim::SimRuntime::setup()),
     );
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
         .with_runtime_verification(true)
@@ -656,7 +655,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     w.move_unit(scout, next);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut copy = rng.clone();

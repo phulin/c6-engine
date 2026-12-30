@@ -82,10 +82,10 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
         }
     }
     assert_eq!(defense(w.state()), base);
-    assert!(diplomacy::influence::advance(r, &mut w, CHINA));
+    assert!(diplomacy::influence::advance(&mut w, CHINA));
     assert_eq!(defense(w.state()), base + 3);
     for _ in 0..Amani.turns_to_establish() {
-        diplomacy::influence::advance(r, &mut w, ROME);
+        diplomacy::influence::advance(&mut w, ROME);
     }
     assert_eq!(defense(w.state()), base + 3);
     w.unassign_governor(CHINA, city);
@@ -109,10 +109,10 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
             w.promote_governor(CHINA, promotion);
         }
         let plot = w.state().cities().get(city).unwrap().plot;
-        spawn_unit(r, &mut w, minor, ids.warrior, plot, None);
+        spawn_unit(&mut w, minor, ids.warrior, plot, None);
         w.player_mut(ROME).unwrap().set_gold(1_000_000);
         let cost = diplomacy::levy::cost(r, w.state(), ROME, minor).unwrap();
-        diplomacy::levy::apply(r, &mut w, ROME, minor, cost);
+        diplomacy::levy::apply(&mut w, ROME, minor, cost);
         *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
         w.edit_congress(|g| {
             g.emergency_rewards.push(EmergencyReward {
@@ -129,7 +129,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         });
         // The staged capitals and the Roman levy are already on the
         // map before loading the start-of-turn checkpoint.
-        visibility::refresh_all(r, &mut w);
+        visibility::refresh_all(&mut w);
         let gold = |s: &GameState| diplomacy::congress::emergency::hostile::envoy_gold(s, CHINA);
         assert_eq!(gold(w.state()), 100);
         let before = economy::treasury::budget(r, ids, w.state(), CHINA, |_, _| {}).gold;
@@ -175,7 +175,7 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
         let home = capital(w.state(), CHINA);
         // A previous delegation already paid for the border, so no new
         // randomized annexation is due at the third effective envoy.
-        diplomacy::influence::grant(r, &mut w, ROME, minor, 3);
+        diplomacy::influence::grant(&mut w, ROME, minor, 3);
         w.remove_envoys(ROME, minor, 3);
         w.add_envoys(CHINA, minor, 1);
         let forecast = |s: &GameState| {
@@ -207,7 +207,7 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
 
 #[test]
 fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -222,7 +222,6 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         })
     });
     economy::queue::place_order(
-        r,
         &mut w,
         home,
         ProductionOrder {
@@ -267,12 +266,12 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
         .get(capital(w.state(), BOLOGNA))
         .unwrap()
         .plot;
-    spawn_unit(r, &mut w, BOLOGNA, ids.warrior, plot, None);
+    spawn_unit(&mut w, BOLOGNA, ids.warrior, plot, None);
     let cost = diplomacy::levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
-    diplomacy::levy::apply(r, &mut w, ROME, BOLOGNA, cost);
+    diplomacy::levy::apply(&mut w, ROME, BOLOGNA, cost);
     w.set_war(ROME, CHINA, true);
-    diplomacy::war::align_minors(r, &mut w, &mut vec![]);
-    visibility::refresh_all(r, &mut w);
+    diplomacy::war::align_minors(&mut w, &mut vec![]);
+    visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for expected in [
         GameEvent::PeaceMade {
@@ -310,7 +309,7 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
 
 #[test]
 fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -320,7 +319,7 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     w.add_envoys(CHINA, MOHENJO, 1);
     w.add_envoys(ROME, MOHENJO, 3);
     w.promote_governor(CHINA, Affluence);
-    diplomacy::influence::advance(r, &mut w, CHINA);
+    diplomacy::influence::advance(&mut w, CHINA);
     assert_eq!(w.state().suzerain(MOHENJO), None);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 2);
     diplomacy::loyalty::apply_assign_governor(&mut w, CHINA, Amani, home);
@@ -329,7 +328,7 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 2);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    diplomacy::give_free_envoy(r, &mut w, ROME, MOHENJO);
+    diplomacy::give_free_envoy(&mut w, ROME, MOHENJO);
     assert!(w.state().is_at_war(CHINA, MOHENJO));
     assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 1);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 0);

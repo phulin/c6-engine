@@ -158,7 +158,6 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
             if let Some(damaged) = pillaged {
                 let kind = r.leader(leader).unwrap().district(ids.holy_site);
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     c6_sim::state::ProductionItem::District {

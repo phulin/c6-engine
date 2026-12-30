@@ -51,7 +51,6 @@ fn research_changes_only_the_researchers_explored_resource_layer() {
     let unexplored = w.state().players().get(actor).unwrap().remembered[hidden.index()];
     w.set_terrain(site, Terrain::Grassland, true);
     crate::progression::grant_technology(
-        r,
         &mut w,
         actor,
         r.resource(ids.uranium).reveal_tech.unwrap(),
@@ -111,7 +110,6 @@ fn gotm_218_crabs_lost_under_fog() {
     let crabs = r.resources.iter().find(|d| d.key == "crabs").unwrap().kind;
     w.set_resource(site, crabs);
     crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -143,7 +141,6 @@ fn gotm_218_crabs_lost_under_fog() {
         .find(|e| e.source == Source::Volcano && e.severity == Severity::Minor)
         .unwrap();
     apply(
-        r,
         &mut w,
         Candidate {
             event,
@@ -248,7 +245,7 @@ fn gotm_218_opening_hurricane_exploration() {
     let edge = PlotId::new(2671);
     assert_eq!(w.state().board().terrain(start), Terrain::Ocean);
     assert_eq!(w.state().board().terrain(edge), Terrain::Coast);
-    let ship = crate::world::spawn_unit(r, &mut w, actor, ids.caravel, start, None);
+    let ship = crate::world::spawn_unit(&mut w, actor, ids.caravel, start, None);
     for p in [start, edge] {
         remember(&mut w, actor, p);
     }

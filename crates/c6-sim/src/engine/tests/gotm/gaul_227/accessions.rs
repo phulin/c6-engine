@@ -6,9 +6,8 @@ use c6_core::CityId;
 use c6_rules::Difficulty;
 
 fn center(w: &mut WorldMut<'_>, seat: u32, plot: u32) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     crate::lifecycle::apply_found_city(
-        r,
         i,
         w,
         PlayerId::new(seat),
@@ -37,7 +36,6 @@ fn capitals(pair: &Value) -> GameState {
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_claimants_across_accessions() {
     let pair = pair();
-    let (r, _) = stock_rules();
     let mut s = capitals(&pair);
     let mut context = crate::SimRuntime::setup();
     let mut site = None;
@@ -63,7 +61,7 @@ fn gotm_227_claimants_across_accessions() {
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.original_owner, PlayerId::new(num(&saved["founder"])));
         assert_eq!(c.owner, PlayerId::new(old));
-        let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+        let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.identity.independent.as_ref().unwrap().turns_since_unit, 0);
         assert_eq!(c.identity.inherited_urban_defenses, 0);
@@ -89,7 +87,7 @@ fn gotm_227_claimants_across_accessions() {
         }
         w.edit_city(city, |c| c.identity.accumulated = claims.clone());
         w.set_active_player(free);
-        ownership::rebel(r, &mut w, city, Rebellion::Join(recipient)).unwrap();
+        ownership::rebel(&mut w, city, Rebellion::Join(recipient)).unwrap();
         w.set_active_player(recipient);
         ownership::queue_accession(&mut w, recipient);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -116,11 +114,11 @@ fn gotm_227_five_free_city_activations() {
     let mut w = state.world_mut(&mut context);
     let city = center(&mut w, 7, 2181);
     w.edit_city(city, |c| c.population = 2);
-    economy::create_building(r, &mut w, city, i.monument);
+    economy::create_building(&mut w, city, i.monument);
     w.player_mut(PlayerId::new(7))
         .unwrap()
         .insert_tech(r.urban_defenses.unwrap().0);
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     assert_eq!(saved["owner"], 62);
     assert_eq!(saved["founder"], 7);
     assert_eq!(saved["population"], 2);
@@ -146,8 +144,8 @@ fn gotm_227_five_free_city_activations() {
             };
             w.edit_city(id, |c| c.population = pop as u16);
         }
-        assert!(!loyalty::settle_city_loyalty(r, &mut w, city));
-        free_cities::activate(r, &mut w, free);
+        assert!(!loyalty::settle_city_loyalty(&mut w, city));
+        free_cities::activate(&mut w, free);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             c.identity.independent.as_ref().unwrap().turns_since_unit,
@@ -308,7 +306,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                 }
                 Some(def.kind)
             });
-            let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+            let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
             w.set_active_player(free);
             let f = w
                 .state()
@@ -333,7 +331,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                     &mut crate::modifiers::YieldBatch::new(r, w.state()),
                     city,
                 );
-                let target = loyalty::settle(r, &mut w, city, opening);
+                let target = loyalty::settle(&mut w, city, opening);
                 if t + 1 == stop {
                     assert_eq!(target, Some(Rebellion::Join(next)));
                     let f = w
@@ -347,7 +345,7 @@ fn gotm_227_independence_before_eruption_casualties() {
                         .unwrap();
                     assert_eq!(record[2], f.turns_since_unit);
                     let force = f.roster.clone();
-                    ownership::rebel(r, &mut w, city, target.unwrap()).unwrap();
+                    ownership::rebel(&mut w, city, target.unwrap()).unwrap();
                     assert!(force.iter().all(|&id| w.state().units().get(id).is_none()));
                     continue;
                 }
@@ -398,14 +396,14 @@ fn gotm_227_independent_treasury_and_defenders() {
     let city = center(&mut w, 7, 2181);
     let old = PlayerId::new(7);
     w.edit_city(city, |c| c.population = 2);
-    economy::create_building(r, &mut w, city, i.monument);
+    economy::create_building(&mut w, city, i.monument);
     let mut founder = w.player_mut(old).unwrap();
     founder.insert_tech(r.urban_defenses.unwrap().0);
     founder.insert_tech(r.unit(i.infantry).prereq_tech.unwrap());
     // Distinguish the original owner's militia from the current battery.
     founder.set_highest_melee_strength(75);
     founder.set_highest_ranged_strength(85);
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     // Two supplied land jobs produce the saved zero gross Gold.
     w.edit_city(city, |c| {
@@ -432,7 +430,6 @@ fn gotm_227_independent_treasury_and_defenders() {
         assert_eq!(budget.gold.units, if first { 1200 } else { 600 });
         let mut events = vec![];
         treasury::settle_precise(
-            r,
             &mut w,
             free,
             budget.net_precise(),
@@ -446,9 +443,9 @@ fn gotm_227_independent_treasury_and_defenders() {
             }),
             first
         );
-        stockpile::collect(r, &mut w, free);
-        power::military_upkeep(r, &mut w, free);
-        combat::history::snapshot(r, &mut w, free);
+        stockpile::collect(&mut w, free);
+        power::military_upkeep(&mut w, free);
+        combat::history::snapshot(&mut w, free);
         let p = w.state().players().get(free).unwrap();
         assert_eq!(p.units, [guards[1]]);
         assert_eq!(p.resource_rate(i.oil).units, if first { 2 } else { 1 });

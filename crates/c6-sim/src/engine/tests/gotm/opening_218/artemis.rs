@@ -60,8 +60,8 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
             let mut context = crate::SimRuntime::setup();
             let mut alt = late.world_mut(&mut context);
             alt.set_turn(68);
-            assert_eq!(economy::settle_city_activation(r, &mut alt, city), None);
-            progression::grant_technology(r, &mut alt, a, stock_rules().1.horseback_riding);
+            assert_eq!(economy::settle_city_activation(&mut alt, city), None);
+            progression::grant_technology(&mut alt, a, stock_rules().1.horseback_riding);
             assert_eq!(harvest_stone(&mut alt, pair, city, 3649, 47), Some(artemis));
             let c = alt.state().cities().get(city).unwrap();
             assert_eq!((c.population, c.food_stored, c.food_fraction), (7, 7600, 0));
@@ -102,7 +102,7 @@ fn harvest_stone(
     if w.state().board().city_owner(plot).is_none() {
         w.claim_plot_for_city(city, plot);
     }
-    let unit = world::spawn_unit(r, w, a, i.builder, plot, None);
+    let unit = world::spawn_unit(w, a, i.builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -113,5 +113,5 @@ fn harvest_stone(
     .unwrap();
     assert_eq!(plan.city, city);
     assert_eq!(plan.yields.production, amount * 100);
-    economy::actions::apply_builder_action(r, w, a, plan)
+    economy::actions::apply_builder_action(w, a, plan)
 }

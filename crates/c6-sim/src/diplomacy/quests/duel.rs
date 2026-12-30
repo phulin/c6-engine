@@ -39,7 +39,7 @@ fn duel() -> GameState {
             .find(|&&u| w.state().units().get(u).unwrap().kind == ids.settler)
             .unwrap();
         let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
-        lifecycle::apply_found_city(r, ids, &mut w, id, settler, plot, String::new());
+        lifecycle::apply_found_city(ids, &mut w, id, settler, plot, String::new());
     }
     state
 }
@@ -67,7 +67,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
         for major in [first, second] {
             let city = capital(&w, major);
             let before = economy::city_yields(r, w.state(), city);
-            progression::boosts::met(r, &mut w, major, minor);
+            progression::boosts::met(&mut w, major, minor);
             assert!(w.state().quest(major, minor).is_some());
             let after = economy::city_yields(r, w.state(), city);
             // Prince adds 8% to the total before display rounding. Rome's
@@ -90,7 +90,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     }
     let housing = |w: &WorldMut<'_>, major| economy::city_housing(r, w.state(), capital(w, major));
     let scientist = |w: &mut WorldMut<'_>, major| {
-        progression::great_people::settle_great_people(r, ids, w, major);
+        progression::great_people::settle_great_people(ids, w, major);
         w.state().players().get(major).unwrap().gp_earned[GreatPersonClass::Scientist as usize]
     };
     let roman = housing(&w, ROME);
@@ -113,15 +113,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     );
     assert_eq!(housing(&w, CHINA), chinese);
     assert_eq!(scientist(&mut w, ROME), base[0] + 100);
-    diplomacy::war::declare_agreed(
-        r,
-        ids,
-        &mut w,
-        ROME,
-        BOLOGNA,
-        WarCause::Surprise,
-        &mut vec![],
-    );
+    diplomacy::war::declare_agreed(ids, &mut w, ROME, BOLOGNA, WarCause::Surprise, &mut vec![]);
     assert_eq!(w.state().suzerain(BOLOGNA), Some(CHINA));
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(scientist(&mut w, ROME), base[0]);
@@ -130,17 +122,17 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
 
 #[test]
 fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    progression::boosts::met(r, &mut w, ROME, CHINA);
+    progression::boosts::met(&mut w, ROME, CHINA);
     for (major, minor) in [(ROME, MOHENJO), (CHINA, BOLOGNA)] {
-        progression::boosts::met(r, &mut w, major, minor);
+        progression::boosts::met(&mut w, major, minor);
         send(&mut w, major, minor, 2);
     }
     let calls = w.state().rng().gameplay.call_count();
-    diplomacy::war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    diplomacy::war::declare_agreed(ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     assert!(w.state().rng().gameplay.call_count() >= calls + 2);
     for (major, minor) in [(ROME, BOLOGNA), (CHINA, MOHENJO)] {
         let plot = w.state().cities().get(capital(&w, minor)).unwrap().plot;
@@ -170,7 +162,7 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     let mut w = state.world_mut(&mut context);
     for minor in [MOHENJO, BOLOGNA] {
         for major in [CHINA, ROME] {
-            progression::boosts::met(r, &mut w, major, minor);
+            progression::boosts::met(&mut w, major, minor);
         }
         send(&mut w, ROME, minor, 3);
     }
@@ -187,14 +179,14 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     assert_eq!(w.state().most_envoys(BOLOGNA), 5);
     assert_eq!(defense(&w), before + 2);
     let mohenjo = capital(&w, MOHENJO);
-    lifecycle::ownership::transfer(r, &mut w, mohenjo, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, mohenjo, CHINA, 100);
     assert!(!w.state().players().get(MOHENJO).unwrap().alive);
     assert_eq!(w.state().suzerain(MOHENJO), None);
     assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 0);
     assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 0);
     assert_eq!(w.state().diplomacy().get(ROME, MOHENJO).max_envoys_sent, 3);
     let rome = capital(&w, ROME);
-    lifecycle::ownership::transfer(r, &mut w, rome, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, rome, CHINA, 100);
     assert!(!w.state().players().get(ROME).unwrap().alive);
     // OnPlayerDestroyed clears real tokens. The surviving host keeps
     // Amani, but only living senders compete for the defense bonus.

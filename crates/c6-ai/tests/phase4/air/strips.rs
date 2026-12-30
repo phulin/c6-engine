@@ -102,7 +102,6 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             home,
             ProductionItem::District {

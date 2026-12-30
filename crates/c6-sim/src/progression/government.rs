@@ -44,12 +44,8 @@ pub(crate) use projects::{
 /// Unit production, city production and growth accumulate each signed percentage separately.
 /// The active modifier is evaluated from the current loadout. Keep only the
 /// part of a completed pair that does not cancel in Q8 (30% gives +76, −77).
-pub(crate) fn retract_policy_modifiers(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    card: PolicyKind,
-) {
+pub(crate) fn retract_policy_modifiers(w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
+    let r = w.rules();
     use c6_rules::{Channel, ModifierOp};
     // A restored card still reports a clear, but has no live
     // modifier to retract a second time.
@@ -62,7 +58,7 @@ pub(crate) fn retract_policy_modifiers(
     {
         return;
     }
-    projects::retract(r, w, actor, &r.policy(card).modifiers);
+    projects::retract(w, actor, &r.policy(card).modifiers);
     for row in &r.policy(card).modifiers {
         let ModifierOp::AddPercent(percent) = row.op else {
             continue;
@@ -90,7 +86,8 @@ pub(crate) fn retract_policy_modifiers(
 /// DoCulture and GrantRandomCivics expire cards after completing their
 /// respective batches. Losing a card makes refilling free via the open
 /// position alone. It neither grants a government switch nor resets its price history.
-pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+pub(crate) fn expire_policies(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    let r = w.rules();
     let Some(p) = w.state().players().get(actor) else {
         return false;
     };
@@ -118,7 +115,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
             i += 1;
             continue;
         }
-        retract_policy_modifiers(r, w, actor, def.kind);
+        retract_policy_modifiers(w, actor, def.kind);
         w.player_mut(actor).unwrap().remove_policy(i);
         for _ in 0..reports {
             w.report_government(actor, GovernmentEvent::PolicyObsoleted(def.kind));
@@ -126,7 +123,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
         dropped = true;
     }
     if dropped {
-        crate::movement::borders::policies(r, w, actor);
+        crate::movement::borders::policies(w, actor);
     }
     dropped
 }
@@ -275,12 +272,13 @@ fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, Polic
         .collect()
 }
 
-fn clear_card(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
-    retract_policy_modifiers(r, w, actor, card);
+fn clear_card(w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
+    retract_policy_modifiers(w, actor, card);
     w.report_government(actor, GovernmentEvent::PolicyCleared(card));
 }
 
-pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) {
+pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) {
+    let r = w.rules();
     let s = w.state();
     let turn = s.turn();
     let p = s.players().get(actor).unwrap();
@@ -289,12 +287,12 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     let previous = assignments(r, s, p);
     let former = p.government;
     if former.is_some() {
-        projects::retract(r, w, actor, &r.government(former).modifiers);
+        projects::retract(w, actor, &r.government(former).modifiers);
     }
     // ClearPolicies uses the original order. Only the later restoration
     // follows the cost-sorted list.
     for &(_, card) in &previous {
-        clear_card(r, w, actor, card);
+        clear_card(w, actor, card);
     }
     let mut player = w.player_mut(actor).unwrap();
     if former.is_some() {
@@ -317,14 +315,15 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
             actor,
             GovernmentEvent::GovernmentChanged(GovernmentKind::NONE),
         );
-        crate::movement::borders::policies(r, w, actor);
-        crate::economy::power::government_changed(r, w, actor, &prior);
+        crate::movement::borders::policies(w, actor);
+        crate::economy::power::government_changed(w, actor, &prior);
     } else {
-        enact(r, w, actor, gov, previous, &prior);
+        enact(w, actor, gov, previous, &prior);
     }
 }
 
-pub(crate) fn restore(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+pub(crate) fn restore(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    let r = w.rules();
     let s = w.state();
     let Some(pending) = s
         .players()
@@ -337,12 +336,11 @@ pub(crate) fn restore(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     let (gov, previous) = (pending.government, pending.previous.clone());
     w.report_government(actor, GovernmentEvent::AnarchyEnded);
     let prior = crate::economy::power::pending_supply(r, w.state(), actor);
-    enact(r, w, actor, gov, previous, &prior);
+    enact(w, actor, gov, previous, &prior);
     true
 }
 
 fn enact(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     gov: GovernmentKind,
@@ -358,16 +356,16 @@ fn enact(
         previous,
         wonder_slots: None,
     }
-    .rebuild(r, w);
-    crate::economy::power::government_changed(r, w, actor, prior);
-    crate::diplomacy::check_envoys(r, w, actor);
+    .rebuild(w);
+    crate::economy::power::government_changed(w, actor, prior);
+    crate::diplomacy::check_envoys(w, actor);
     for i in 0..w.state().players().slot_count() {
-        crate::diplomacy::opinion::governments(r, w, actor, PlayerId::new(i as u32));
+        crate::diplomacy::opinion::governments(w, actor, PlayerId::new(i as u32));
     }
     gossip::notify(w, Gossip::Government(gov), actor, None);
-    let tier = r.government(gov).tier;
-    super::ages::record_with_rules(r, w, actor, super::ages::Moment::GovernmentTier(tier));
-    super::boosts::government(r, w, actor, tier);
+    let tier = w.rules().government(gov).tier;
+    super::ages::record(w, actor, super::ages::Moment::GovernmentTier(tier));
+    super::boosts::government(w, actor, tier);
     w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
 }
 
@@ -390,7 +388,8 @@ impl Layout {
             wonder_slots: None,
         }
     }
-    pub(crate) fn rebuild(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(crate) fn rebuild(self, w: &mut WorldMut<'_>) {
+        let r = w.rules();
         let Self {
             actor,
             mut previous,
@@ -422,10 +421,10 @@ impl Layout {
         // since they may no longer fit in the new layout.
         if !p.active_policies.is_empty() {
             for &(_, card) in previous.iter().filter(|(kind, _)| lost[*kind as usize]) {
-                clear_card(r, w, actor, card);
+                clear_card(w, actor, card);
             }
             for &(_, card) in previous.iter().filter(|(kind, _)| !lost[*kind as usize]) {
-                clear_card(r, w, actor, card);
+                clear_card(w, actor, card);
             }
         }
         previous.sort_by_key(|&(_, card)| {
@@ -463,7 +462,7 @@ impl Layout {
                 w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
             }
         }
-        crate::movement::borders::policies(r, w, actor);
+        crate::movement::borders::policies(w, actor);
     }
 }
 
@@ -504,7 +503,8 @@ pub(crate) fn unlock_legacy(
 
 /// Destruction retracts unlocked cards of the building's tier. Losing an
 /// active legacy opens its slot without granting a government change.
-pub(crate) fn lose_legacy(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
+pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
+    let r = w.rules();
     let mut p = w.player_mut(owner).unwrap();
     let mut changed = false;
     for gov in r.governments.iter().filter(|g| g.tier == tier) {
@@ -522,6 +522,6 @@ pub(crate) fn lose_legacy(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Player
         }
     }
     if changed {
-        crate::movement::borders::policies(r, w, owner);
+        crate::movement::borders::policies(w, owner);
     }
 }

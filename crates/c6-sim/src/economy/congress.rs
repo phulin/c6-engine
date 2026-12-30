@@ -69,7 +69,8 @@ pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: Product
 /// XP2 SetCityProductionBanned only visits cities constructing this
 /// building now. RemoveBuilding clears the site and the entire progress
 /// account, including the initial repair credit on a pillaged plant.
-pub(crate) fn ban_plant(r: &CompiledRules, w: &mut WorldMut<'_>, plant: BuildingKind) {
+pub(crate) fn ban_plant(w: &mut WorldMut<'_>, plant: BuildingKind) {
+    let r = w.rules();
     let matches_plant = |item| matches!(item, ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) if k == plant);
     let cities: Vec<_> = w
         .state()
@@ -91,12 +92,12 @@ pub(crate) fn ban_plant(r: &CompiledRules, w: &mut WorldMut<'_>, plant: Building
             }
         });
         super::queue::retain_orders(w, id, |o| !matches_plant(o.item));
-        super::queue::activate_front(r, w, id);
+        super::queue::activate_front(w, id);
     }
 }
 
 /// A change to the favored production yield reprices units, preserving invested work.
-pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &[Resolution]) {
+pub(crate) fn update_orders(w: &mut WorldMut<'_>, previous: &[Resolution]) {
     let changed = previous
         .iter()
         .chain(&w.state().congress().resolutions)
@@ -111,7 +112,7 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
         .filter_map(|(id, c)| (!c.queue.is_empty() || !c.suspended.is_empty()).then_some(id))
         .collect();
     for id in cities {
-        super::construction::refresh_city_unit_prices(r, w, id, |_| true);
+        super::construction::refresh_city_unit_prices(w, id, |_| true);
     }
 }
 
@@ -119,11 +120,11 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
 /// the final grant lapses, before the city's next production tick. Aid
 /// requests share a single project, independent of the beneficiary.
 pub(crate) fn revoke_projects(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     player: PlayerId,
     competition: Option<c6_rules::CompetitionKind>,
 ) {
+    let rules = w.rules();
     let lost = |order: &crate::state::ProductionOrder| {
         let ProductionItem::Project(kind) = order.item else {
             return false;
@@ -155,10 +156,10 @@ pub(crate) fn revoke_projects(
             .active_order()
             .is_some_and(lost)
         {
-            super::stockpile::remove_front(rules, w, id);
+            super::stockpile::remove_front(w, id);
         }
         if super::queue::retain_orders(w, id, |o| !lost(o)) {
-            super::queue::activate_front(rules, w, id);
+            super::queue::activate_front(w, id);
         }
     }
 }

@@ -98,13 +98,9 @@ fn listener(
 /// XP2 NameManager shares the usage counters between agents, storms,
 /// archaeologists and gossip. CivilizationCitizenNames is ordered by row ID,
 /// with ten male rows followed by female rows for each of the two eras.
-pub(crate) fn citizen(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: PlayerId,
-    female: bool,
-) -> CitizenId {
-    let count = r
+pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> CitizenId {
+    let count = w
+        .rules()
         .leader(w.state().players().get(id).unwrap().leader)
         .map_or(40, |l| l.citizen_names);
     let usage = w.state().intelligence().usage(id);
@@ -131,7 +127,8 @@ pub(crate) fn citizen(
     citizen
 }
 
-pub(crate) fn deactivate(r: &CompiledRules, w: &mut WorldMut<'_>, observer: PlayerId) {
+pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
+    let r = w.rules();
     if !w
         .state()
         .players()
@@ -168,7 +165,7 @@ pub(crate) fn deactivate(r: &CompiledRules, w: &mut WorldMut<'_>, observer: Play
             }
             // Even a drop to zero consumes the name draw.
             _ => {
-                let id = citizen(r, w, observer, source == Some(Source::Trait));
+                let id = citizen(w, observer, source == Some(Source::Trait));
                 (level > 0).then_some(id)
             }
         };

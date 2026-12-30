@@ -29,7 +29,7 @@ pub(super) fn complete(
     );
     let plot = PlotId::new(site);
     w.transfer_territory(city, plot);
-    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
 }
 
 pub(super) fn campuses(pair: &Value, s: &GameState, cities: [CityId; 3]) {
@@ -88,7 +88,6 @@ pub(super) fn campuses(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             // Founding precedes the next luxury allocation.
             w.set_turn(num(&fourth["founded"]));
             let city = crate::lifecycle::apply_found_city(
-                r,
                 i,
                 &mut w,
                 A,
@@ -103,7 +102,7 @@ pub(super) fn campuses(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 after - before + first.science
             );
             assert_eq!(graph("CULTURE", 55) - graph("CULTURE", 54), first.culture);
-            economy::allocate_luxuries(r, &mut w, A);
+            economy::allocate_luxuries(&mut w, A);
         } else if n == 1 {
             let city = new_city.unwrap();
             let sample = report(pair, fourth);
@@ -197,7 +196,6 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
     }
     w.player_mut(A).unwrap().set_leader(Some(Leader::Ambiorix));
     let city = crate::lifecycle::apply_found_city(
-        r,
         i,
         &mut w,
         A,
@@ -212,7 +210,6 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
         w.set_improvement(PlotId::new(p), i.mine);
     }
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -267,7 +264,6 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
             i.chiefdom,
         ));
         apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -278,9 +274,8 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
         owner
     });
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
-    crate::traits::initialize(r, &mut w, gaul, leader);
+    crate::traits::initialize(&mut w, gaul, leader);
     let city = apply_found_city(
-        r,
         i,
         &mut w,
         other,
@@ -291,14 +286,14 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
     let [zone, fort] = [(i.industrial_zone, 76), (i.encampment, 80)].map(|(kind, n)| {
         let plot = PlotId::new(n);
         w.claim_plot_for_city(city, plot);
-        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
         w.state().board().district(plot).unwrap()
     });
-    economy::complete_item(r, &mut w, city, ProductionItem::Building(i.ancient_walls));
+    economy::complete_item(&mut w, city, ProductionItem::Building(i.ancient_walls));
     w.edit_district(fort, |d| d.hp = 63);
     let initial = *w.state().districts().get(zone).unwrap();
     assert_eq!(initial.max_hp, 0);
-    ownership::transfer(r, &mut w, city, gaul, 100);
+    ownership::transfer(&mut w, city, gaul, 100);
     strikes::restore(&mut w, city);
     let d = w.state().districts().get(zone).unwrap();
     assert_eq!(d.kind, leader.district(i.industrial_zone));
@@ -316,7 +311,7 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
         d.hp = 42;
         d.outer_hp = 11;
     });
-    ownership::transfer(r, &mut w, city, other, 100);
+    ownership::transfer(&mut w, city, other, 100);
     strikes::restore(&mut w, city);
     let d = w.state().districts().get(zone).unwrap();
     assert_eq!(d.kind, i.industrial_zone);
@@ -326,7 +321,7 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
         None
     );
     assert_eq!(w.state().districts().get(fort).unwrap().hp, 63);
-    ownership::transfer(r, &mut w, city, gaul, 100);
+    ownership::transfer(&mut w, city, gaul, 100);
     let d = w.state().districts().get(zone).unwrap();
     assert_eq!((d.hp, d.outer_hp), (100, 100));
 }

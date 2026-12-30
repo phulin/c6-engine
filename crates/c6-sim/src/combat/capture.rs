@@ -52,12 +52,12 @@ pub(super) fn preview(
 }
 
 pub(super) fn roll(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     attacker: UnitId,
     defender: UnitId,
     preview: Option<CapturePreview>,
 ) -> Option<UnitKind> {
+    let r = w.rules();
     let prize = preview?;
     if !crate::movement::capture::compatible(r, w.state(), attacker, defender) {
         return None;

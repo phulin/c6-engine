@@ -101,7 +101,8 @@ fn qualifies(n: u32, total: u32) -> bool {
     total > 0 && n >= (total * (60 * 256 / 100)).div_ceil(256)
 }
 
-pub(crate) fn record(r: &CompiledRules, w: &mut WorldMut<'_>) {
+pub(crate) fn record(w: &mut WorldMut<'_>) {
+    let r = w.rules();
     let Some(mode) = &r.industry else { return };
     let s = w.state();
     let mut world = None;
@@ -125,7 +126,7 @@ pub(crate) fn record(r: &CompiledRules, w: &mut WorldMut<'_>) {
     // Economic::Manager iterates resources first, then living majors.
     awards.sort_unstable();
     for (_, id) in awards {
-        ages::record_with_rules(r, w, id, ages::Moment::First(MomentKey::LuxuryMonopoly));
+        ages::record(w, id, ages::Moment::First(MomentKey::LuxuryMonopoly));
     }
 }
 
@@ -229,7 +230,6 @@ pub(super) fn corporation_site(
 }
 
 pub(in crate::economy) fn takeover(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     mode: &c6_rules::IndustryRules,
     plot: PlotId,
@@ -241,9 +241,9 @@ pub(in crate::economy) fn takeover(
     if let Some((_, site)) = corporation(s, mode, k, Some(plot)) {
         let city = s.board().city_owner(site);
         w.remove_improvement(site);
-        crate::economy::site_supply_changed(r, w, site);
+        crate::economy::site_supply_changed(w, site);
         if let Some(id) = city {
-            crate::economy::reassign_citizens(r, w, id);
+            crate::economy::reassign_citizens(w, id);
         }
     }
 }

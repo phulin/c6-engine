@@ -79,7 +79,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
         .find(|d| d.key == "gov_tall")
         .unwrap()
         .kind;
-    economy::create_building(r, &mut w, id(2026), chamber);
+    economy::create_building(&mut w, id(2026), chamber);
     // Control the happiness band at Content. Job histories give Food
     // independently, and the final unit roster supplies the Army ranks.
     for (q, pressure, trend) in [
@@ -96,7 +96,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             .find(|c| c["plot"] == q && c["owner"] == 0)
             .unwrap();
         if row["monument"] == true {
-            economy::create_building(r, &mut w, city, i.monument);
+            economy::create_building(&mut w, city, i.monument);
         }
         let unit = ratings["combat"]
             .as_array()
@@ -106,7 +106,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             .unwrap();
         assert_eq!(unit["rank"], 2);
         let kind = r.units.iter().find(|u| unit["kind"] == u.key).unwrap().kind;
-        let guard = crate::world::spawn_unit(r, &mut w, a, kind, PlotId::new(q), None);
+        let guard = crate::world::spawn_unit(&mut w, a, kind, PlotId::new(q), None);
         w.edit_unit(guard, |u| u.formation = Army);
         w.edit_city(city, |c| {
             c.original_owner = PlayerId::new(num(&row["original"]));
@@ -126,7 +126,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             pressure,
             "{q}"
         );
-        assert!(settle(r, &mut w, city, output).is_none());
+        assert!(settle(&mut w, city, output).is_none());
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             c.identity.last_change_q8 as i64,
@@ -163,7 +163,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
         c.add_pressure_q8(ReligionId::NONE, num(&amenities["pressure"][0]) as i32);
         c.add_pressure_q8(orthodox, num(&amenities["pressure"][1]) as i32);
     });
-    crate::lifecycle::ownership::transfer_at_population(r, &mut w, target, a, 50, 8);
+    crate::lifecycle::ownership::transfer_at_population(&mut w, target, a, 50, 8);
     // Replay the recorded allocation, independently of the missing
     // improvements and amenity buildings elsewhere in this control.
     let mut allocations = vec![];
@@ -205,9 +205,9 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
         .find(|u| u["plot"] == 2602)
         .unwrap();
     let kind = r.units.iter().find(|u| tank["kind"] == u.key).unwrap().kind;
-    let guard = crate::world::spawn_unit(r, &mut w, a, kind, PlotId::new(2602), None);
+    let guard = crate::world::spawn_unit(&mut w, a, kind, PlotId::new(2602), None);
     w.edit_unit(guard, |u| u.formation = Army);
-    crate::diplomacy::loyalty::refresh_trend(r, &mut w, target);
+    crate::diplomacy::loyalty::refresh_trend(&mut w, target);
     let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
         crate::diplomacy::loyalty::loyalty_per_turn_q8(r, w.state(), &rt, target),
@@ -275,7 +275,6 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     let kind = r.units.iter().find(|u| tank["kind"] == u.key).unwrap().kind;
     let ikanda = r.districts.iter().find(|d| d.key == "ikanda").unwrap().kind;
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -283,11 +282,11 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
             plot: fort,
         },
     );
-    let guard = crate::world::spawn_unit(r, &mut w, a, kind, center, None);
+    let guard = crate::world::spawn_unit(&mut w, a, kind, center, None);
     w.edit_unit(guard, |u| u.formation = Army);
     // Vary the guard locations while holding the other pressure terms fixed.
-    let scout = crate::world::spawn_unit(r, &mut w, a, i.scout, PlotId::new(2601), None);
-    let civilian = crate::world::spawn_unit(r, &mut w, a, i.builder, PlotId::new(2604), None);
+    let scout = crate::world::spawn_unit(&mut w, a, i.scout, PlotId::new(2601), None);
+    let civilian = crate::world::spawn_unit(&mut w, a, i.builder, PlotId::new(2604), None);
     let mut sim = crate::Simulator::from_snapshot(s);
     let rate = |sim: &crate::Simulator| loyalty_per_turn_q8(r, sim.state(), sim.runtime(), city);
     let initial = rate(&sim);
@@ -352,12 +351,12 @@ fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations
                 .free_luxuries_mut()
                 .push((i.toys, 1));
         }
-        economy::reconcile_luxury_amenities(r, &mut w);
-        crate::lifecycle::ownership::transfer_at_population(r, &mut w, city, a, 50, 8);
+        economy::reconcile_luxury_amenities(&mut w);
+        crate::lifecycle::ownership::transfer_at_population(&mut w, city, a, 50, 8);
         let local = economy::city_amenities(r, w.state(), city);
         assert_eq!(local.improvements, i32::from(q == 2180));
         assert_eq!(local.luxuries, expected, "{q} {after_resort}");
-        economy::allocate_luxuries(r, &mut w, a);
+        economy::allocate_luxuries(&mut w, a);
         assert_eq!(
             w.state().cities().get(city).unwrap().luxury_amenities,
             i16::from(q == 1543)

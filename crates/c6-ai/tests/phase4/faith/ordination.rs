@@ -101,11 +101,11 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
         let mut w = s.world_mut(&mut context);
         if district {
             let d = w.state().board().district(SITE).unwrap();
-            economy::complete_item(r, &mut w, city, ProductionItem::RepairDistrict(d));
+            economy::complete_item(&mut w, city, ProductionItem::RepairDistrict(d));
         }
         for (k, damaged) in [(i.shrine, shrine), (i.temple, temple)] {
             if damaged {
-                economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(k));
+                economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(k));
             }
         }
         w.player_mut(A).unwrap().set_launched_inquisition(true);
@@ -307,7 +307,6 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                     worship: None,
                 });
                 economy::complete_item(
-                    r,
                     w,
                     home,
                     ProductionItem::District {

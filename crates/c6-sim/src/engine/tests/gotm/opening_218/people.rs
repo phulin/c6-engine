@@ -32,9 +32,9 @@ fn gotm_218_opening_person_actions() {
     w.set_active_player(a);
     w.set_turn(147);
     let capital =
-        crate::lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, p(3733), String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, p(3733), String::new());
     let host =
-        crate::lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, p(2880), String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, p(2880), String::new());
     assert_eq!(pair["end"]["plots"][2877]["r"], "RESOURCE_OIL");
     assert_eq!(
         pair["end"]["plots"][2877]["oc"],
@@ -46,7 +46,6 @@ fn gotm_218_opening_person_actions() {
         s.discovered.insert(2877);
     });
     economy::complete_item(
-        r,
         &mut w,
         capital,
         ProductionItem::District {
@@ -54,7 +53,7 @@ fn gotm_218_opening_person_actions() {
             plot: p(3649),
         },
     );
-    let ship = world::spawn_unit(r, &mut w, a, i.caravel, p(2880), None);
+    let ship = world::spawn_unit(&mut w, a, i.caravel, p(2880), None);
     let bonus = |s: &GameState, id| {
         crate::modifiers::unit_bonus(
             r,
@@ -67,7 +66,6 @@ fn gotm_218_opening_person_actions() {
     for (turn, key, plot) in [(140, "james_young", 3649), (143, "ching_shih", 3817)] {
         let (person, d) = individuals().find(|(_, d)| d.key == key).unwrap();
         let unit = world::spawn_unit(
-            r,
             &mut w,
             a,
             r.great_people_units[d.class as usize].unwrap(),
@@ -90,7 +88,7 @@ fn gotm_218_opening_person_actions() {
         let mut events = Vec::new();
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         events.clear();
-        plan.apply(r, i, &mut w, a, &mut events);
+        plan.apply(i, &mut w, a, &mut events);
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
@@ -126,7 +124,7 @@ fn gotm_218_opening_person_actions() {
             );
             assert_eq!(player.gold_precise() - before, 500 * 6400);
             assert_eq!(bonus(w.state(), ship), 60);
-            let admiral = world::spawn_unit(r, &mut w, a, i.great_admiral, p(2796), None);
+            let admiral = world::spawn_unit(&mut w, a, i.great_admiral, p(2796), None);
             assert_eq!(bonus(w.state(), admiral), 0);
         }
     }
@@ -175,7 +173,7 @@ fn gotm_218_opening_admiral_retirements() {
     w.set_turn(147);
     w.set_active_player(a);
     let (person, d) = admiral("gaius_duilius");
-    let unit = world::spawn_unit(r, &mut w, a, i.great_admiral, p(2045), None);
+    let unit = world::spawn_unit(&mut w, a, i.great_admiral, p(2045), None);
     w.edit_unit(unit, |u| u.charges = d.action_charges);
     w.edit_great_people(|g| {
         g.past.push(Past {
@@ -191,11 +189,11 @@ fn gotm_218_opening_admiral_retirements() {
         .find(|d| d.key == "indonesian_jong")
         .unwrap()
         .kind;
-    let fleet = world::spawn_unit(r, &mut w, a, jong, p(2045), None);
+    let fleet = world::spawn_unit(&mut w, a, jong, p(2045), None);
     w.edit_unit(fleet, |u| u.formation = Corps);
-    let archer = world::spawn_unit(r, &mut w, a, i.archer, p(2629), None);
+    let archer = world::spawn_unit(&mut w, a, i.archer, p(2629), None);
     w.edit_unit(archer, |u| u.embarked = true);
-    let other = world::spawn_unit(r, &mut w, a, jong, p(2629), None);
+    let other = world::spawn_unit(&mut w, a, jong, p(2629), None);
     w.edit_unit(other, |u| u.formation = Corps);
     let plan = |s: &GameState| {
         progression::great_people::actions::prepare(i, r, s, &SimRuntime::rebuild(s), a, unit)
@@ -211,7 +209,7 @@ fn gotm_218_opening_admiral_retirements() {
     let before = w.state().players().get(a).unwrap().ages.era_score;
     plan(w.state())
         .unwrap()
-        .apply(r, i, &mut w, a, &mut Vec::new());
+        .apply(i, &mut w, a, &mut Vec::new());
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().units().get(other).unwrap().formation, Corps);
     assert_eq!(w.state().units().get(archer).unwrap().formation, Single);

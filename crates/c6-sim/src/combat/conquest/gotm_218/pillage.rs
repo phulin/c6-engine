@@ -63,10 +63,8 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     let naval = turn == 94;
     let site = p(if naval { 2796 } else { 1024 });
     let city_plot = p(if naval { 2880 } else { 1193 });
-    let capital =
-        lifecycle::apply_found_city(r, ids, &mut w, a, UnitId::NONE, p(3733), String::new());
-    let city =
-        lifecycle::apply_found_city(r, ids, &mut w, b, UnitId::NONE, city_plot, String::new());
+    let capital = lifecycle::apply_found_city(ids, &mut w, a, UnitId::NONE, p(3733), String::new());
+    let city = lifecycle::apply_found_city(ids, &mut w, b, UnitId::NONE, city_plot, String::new());
     w.set_war(a, b, true);
     w.set_turn(turn as u32);
     if w.state().board().city_owner(site).is_none() {
@@ -87,7 +85,6 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             &mut w,
             city,
             crate::state::ProductionItem::District { kind, plot: site },
@@ -116,7 +113,6 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         }
     }
     let partner = world::spawn_unit(
-        r,
         &mut w,
         a,
         if naval {
@@ -127,7 +123,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         site,
         None,
     );
-    let unit = world::spawn_unit(r, &mut w, a, kind, site, None);
+    let unit = world::spawn_unit(&mut w, a, kind, site, None);
     for id in [partner, unit] {
         let max = movement::max_movement(r, w.state(), id);
         w.edit_unit(id, |u| {
@@ -136,7 +132,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
             u.has_moved = false;
         });
     }
-    movement::change_escort(r, &mut w, partner, Some(unit));
+    movement::change_escort(&mut w, partner, Some(unit));
     let moves = |s: &GameState| [unit, partner].map(|id| s.units().get(id).unwrap().movement);
     let [before, unchanged] = moves(w.state());
     assert!(!w.state().units().get(partner).unwrap().has_moved);
@@ -147,7 +143,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
         if naval { (158, 0) } else { (418, 15) }
     );
     let gold = w.state().players().get(a).unwrap().gold;
-    apply_pillage(r, &mut w, a, plan);
+    apply_pillage(&mut w, a, plan);
     assert_eq!(
         w.state().players().get(a).unwrap().gold - gold,
         i64::from(plan.amount) * 100
@@ -165,7 +161,7 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     }
     assert!(w.state().units().get(partner).unwrap().has_moved);
     // The original formation retains its moved flag after the pillager leaves.
-    movement::change_escort(r, &mut w, unit, None);
+    movement::change_escort(&mut w, unit, None);
     assert!(w.state().units().get(partner).unwrap().has_moved);
     assert_eq!(w.state().units().get(partner).unwrap().movement, unchanged);
 }
@@ -179,7 +175,7 @@ fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
     let owner = PlayerId::new(0);
     let plot = PlotId::new(1024);
     w.set_route(plot, RouteTier::Ancient);
-    let unit = world::spawn_unit(r, &mut w, owner, ids.horseman, plot, None);
+    let unit = world::spawn_unit(&mut w, owner, ids.horseman, plot, None);
     let promotion = r
         .promotions
         .iter()
@@ -198,7 +194,7 @@ fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
     for moved in [false, true] {
         w.set_route_pillaged(plot, false);
         let plan = economy::routes::pillage(r, w.state(), owner, unit).unwrap();
-        plan.apply(r, &mut w);
+        plan.apply(&mut w);
         let u = w.state().units().get(unit).unwrap();
         assert_eq!(u.has_moved, moved);
         assert!(!u.acted_this_turn);
@@ -230,7 +226,6 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
         .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
     for (owner, center) in [(a, 3733), (b, 2482), (a, 3591), (a, 1105)] {
         lifecycle::apply_found_city(
-            r,
             ids,
             &mut w,
             owner,
@@ -247,7 +242,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
             (site["o"].as_u64(), site["placed"].as_bool()),
             (Some(0), Some(true))
         );
-        let id = world::spawn_unit(r, &mut w, a, kind, PlotId::new(plot), None);
+        let id = world::spawn_unit(&mut w, a, kind, PlotId::new(plot), None);
         w.edit_unit(id, |u| u.hp = hp);
         id
     });

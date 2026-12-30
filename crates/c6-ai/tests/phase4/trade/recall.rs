@@ -130,7 +130,7 @@ fn expiry_does_not_refresh_a_returning_traders_path_until_next_opening() {
     let start = w.state().turn();
     for day in 1..23 {
         w.set_turn(start + day);
-        economy::trade::settle_routes(stock_rules().0, &mut w, A);
+        economy::trade::settle_routes(&mut w, A);
     }
     w.set_turn(start + 23);
     assert_eq!(w.state().units().get(trader).unwrap().plot, plot(3));

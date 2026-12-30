@@ -44,13 +44,8 @@ fn past_prophets(s: &GameState) -> usize {
         .count()
 }
 
-fn draw(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    class: Class,
-    min: Era,
-    ignore_limit: bool,
-) -> Option<Offer> {
+fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_limit: bool) -> Option<Offer> {
+    let rules = w.rules();
     let state = w.state();
     if class == Class::Prophet
         && !ignore_limit
@@ -94,14 +89,14 @@ fn draw(
 }
 
 /// Draw starting offers once, before any scenario-specific scripted RNG.
-pub fn initialize(rules: &CompiledRules, w: &mut WorldMut<'_>) {
+pub fn initialize(w: &mut WorldMut<'_>) {
     if w.state().great_people().initialized {
         return;
     }
     let mut current = [None; Class::COUNT];
     let start = w.state().start_era();
     for class in Class::TIMELINE {
-        current[class as usize] = draw(rules, w, class, start, false);
+        current[class as usize] = draw(w, class, start, false);
     }
     w.edit_great_people(|g| {
         g.current = current;
@@ -109,12 +104,7 @@ pub fn initialize(rules: &CompiledRules, w: &mut WorldMut<'_>) {
     });
 }
 
-pub(super) fn replace(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    offer: Offer,
-    recipient: Option<(PlayerId, UnitId)>,
-) {
+pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(PlayerId, UnitId)>) {
     let person = offer.person;
     let def = person.definition().unwrap();
     let entry = Past {
@@ -128,13 +118,14 @@ pub(super) fn replace(
         g.current[def.class as usize] = None;
     });
     let min = w.state().world_era().max(def.era);
-    let next = draw(rules, w, def.class, min, false);
+    let next = draw(w, def.class, min, false);
     w.edit_great_people(|g| g.current[def.class as usize] = next);
 }
 
 // Arabia receives the last Prophet once the outstanding offer fills the cap.
 // If no offer survives, the guarantee can draw outside the ordinary pool.
-pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
+pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
+    let rules = w.rules();
     let class = Class::Prophet;
     let s = w.state();
     let offered = s.great_people().offer(class);
@@ -158,12 +149,12 @@ pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
         return;
     };
     if let Some(offer) = offered {
-        grant(rules, w, actor, offer, Recruitment::Points);
+        grant(w, actor, offer, Recruitment::Points);
     } else if s.start_era() < Era::Industrial
-        && let Some(offer) = draw(rules, w, class, Era::Ancient, true)
+        && let Some(offer) = draw(w, class, Era::Ancient, true)
     {
         w.edit_great_people(|g| g.current[class as usize] = Some(offer));
-        grant(rules, w, actor, offer, Recruitment::Points);
+        grant(w, actor, offer, Recruitment::Points);
     }
 }
 
@@ -182,14 +173,14 @@ mod tests {
             let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
-            initialize(&rules, &mut w);
+            initialize(&mut w);
             let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
             assert_eq!(general(w.state()).person.definition().unwrap().key, first);
             assert_eq!(w.gameplay_rng().call_count(), Class::COUNT as u32);
             for _ in 0..classical {
                 let offer = general(w.state());
                 assert_eq!(offer.person.definition().unwrap().era, Era::Classical);
-                replace(&rules, &mut w, offer, None);
+                replace(&mut w, offer, None);
             }
             assert_eq!(
                 general(w.state()).person.definition().unwrap().era,
@@ -206,7 +197,7 @@ mod tests {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
-        initialize(rules, &mut w);
+        initialize(&mut w);
         let keys = |s: &GameState| {
             Class::TIMELINE.map(|class| {
                 s.great_people()
@@ -235,7 +226,7 @@ mod tests {
         assert_eq!(w.state().rng().gameplay.seed(), 3210001534);
         for class in Class::TIMELINE {
             let current = w.state().great_people().offer(class).unwrap();
-            replace(rules, &mut w, current, None);
+            replace(&mut w, current, None);
         }
         assert_eq!(
             keys(w.state()),
@@ -266,7 +257,7 @@ mod tests {
                         .any(|p| p.person == next.person)
                 );
                 era = d.era;
-                replace(rules, &mut w, next, None);
+                replace(&mut w, next, None);
             }
         }
         assert_eq!(past_prophets(w.state()), 2);

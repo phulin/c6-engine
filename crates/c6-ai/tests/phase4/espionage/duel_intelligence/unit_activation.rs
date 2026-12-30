@@ -39,9 +39,9 @@ fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) 
 }
 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    economy::complete_item(r, w, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(w, home, ProductionItem::Unit(ids.spy));
 }
 
 // A second manually granted spy must leave room for setup's production queue.
@@ -60,7 +60,7 @@ fn dispatch_to(index: u16, city: CityId) -> Command {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    c6_sim::visibility::refresh_all(stock_rules().0, w);
+    c6_sim::visibility::refresh_all(w);
 }
 
 #[test]
@@ -165,12 +165,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
             .find(|d| d.key == "neighborhood")
             .unwrap()
             .kind;
-        economy::complete_item(
-            r,
-            &mut w,
-            city,
-            ProductionItem::District { kind, plot: site },
-        );
+        economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
         w.player_mut(host)
             .unwrap()
             .insert_tech(r.unit(ids.spearman).prereq_tech.unwrap());
@@ -182,7 +177,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         let early = spawn_at(&mut w, actor, ids.warrior, positions[0]);
         recruit(&mut w, actor);
         w.set_turn(10);
-        espionage::settle(r, ids, &mut w, actor, &mut vec![]);
+        espionage::settle(ids, &mut w, actor, &mut vec![]);
         let late = spawn_at(&mut w, actor, ids.warrior, positions[1]);
         for id in [early, late] {
             w.edit_unit(id, |u| {

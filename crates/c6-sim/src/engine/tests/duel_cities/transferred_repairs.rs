@@ -21,7 +21,6 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
     economy::can_produce(r, w.state(), id, item).unwrap();
     let cost = price(w.state(), id, item);
     economy::queue::place_order(
-        r,
         w,
         id,
         ProductionOrder {
@@ -39,7 +38,7 @@ fn price(s: &GameState, id: CityId, item: ProductionItem) -> i32 {
 }
 
 fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionItem> {
-    economy::credit_production(stock_rules().0, w, id, amount)
+    economy::credit_production(w, id, amount)
 }
 
 fn strike(w: &mut WorldMut<'_>, target: PlotId) {
@@ -56,7 +55,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
                 && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    climate::coast::claim(r, w, origin, plot);
+    climate::coast::claim(w, origin, plot);
     w.set_improvement(plot, i.missile_silo);
     w.set_war(CHINA, ROME, true);
     w.edit_arsenal(CHINA, |a| a.weapons = [1, 0]);
@@ -70,7 +69,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         device: Device::Nuclear,
     };
     weapons::validate(r, i, w.state(), &rt, CHINA, attack).unwrap();
-    assert!(!weapons::apply(r, i, w, CHINA, attack, &mut Vec::new()));
+    assert!(!weapons::apply(i, w, CHINA, attack, &mut Vec::new()));
 }
 
 #[test]
@@ -89,8 +88,8 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let farm = PlotId::new(697);
-    climate::coast::claim(r, &mut w, id, farm);
-    economy::create_building(r, &mut w, id, barrier.kind);
+    climate::coast::claim(&mut w, id, farm);
+    economy::create_building(&mut w, id, barrier.kind);
     queue(&mut w, id, Unit(i.warrior), false);
     assert_eq!(invest(&mut w, id, 350), None);
     strike(&mut w, center);
@@ -125,9 +124,9 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     queue(&mut w, id, repair, false);
     let order = w.state().cities().get(id).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (due, 250));
-    let engineer = spawn_unit(r, &mut w, CHINA, i.military_engineer, center, None);
+    let engineer = spawn_unit(&mut w, CHINA, i.military_engineer, center, None);
     let charge = economy::district_charge::prepare_building(r, w.state(), CHINA, engineer).unwrap();
-    assert_eq!(charge.apply(r, &mut w), None);
+    assert_eq!(charge.apply(&mut w), None);
     let invested = 250 + 2 * full / 5;
     assert_eq!(
         w.state().cities().get(id).unwrap().queue[0].progress,
@@ -180,12 +179,11 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
                 && board.natural_wonder(p).is_none()
         })
         .unwrap();
-    climate::coast::claim(r, &mut w, id, b);
+    climate::coast::claim(&mut w, id, b);
     for (p, river) in [(a, 1), (b, 2)] {
         w.set_feature(p, c6_rules::Feature::Floodplains);
         w.set_floodplain(p, river, 0x3f);
         economy::complete_item(
-            r,
             &mut w,
             id,
             District {
@@ -196,7 +194,7 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
     }
     let first = w.state().board().district(a).unwrap();
     let second = w.state().board().district(b).unwrap();
-    crate::disasters::pillage_district(r, &mut w, first);
+    crate::disasters::pillage_district(&mut w, first);
     let repair = RepairDistrict(first);
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 325), None);
@@ -249,7 +247,7 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     assert_eq!(invest(&mut w, id, 1499), None);
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
-    assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(repair));
+    assert_eq!(economy::settle_city_activation(&mut w, id), Some(repair));
     let c = w.state().cities().get(id).unwrap();
     assert!(c.has_operating_building(i.monument));
     assert!(!c.worked_plots.is_empty());

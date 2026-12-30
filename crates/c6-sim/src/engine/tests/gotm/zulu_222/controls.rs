@@ -41,7 +41,6 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
     p.insert_civic(i.c_games_and_recreation);
     let [capital, _, _, _, host] = [1578, 1510, 1798, 2026, 1084].map(|n| {
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             actor,
@@ -57,7 +56,6 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
     let venue = PlotId::new(937);
     w.claim_plot_for_city(host, venue);
     economy::complete_item(
-        r,
         &mut w,
         host,
         ProductionItem::District {
@@ -65,7 +63,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
             plot: venue,
         },
     );
-    economy::create_building(r, &mut w, host, arena);
+    economy::create_building(&mut w, host, arena);
     w.player_mut(actor)
         .unwrap()
         .free_luxuries_mut()
@@ -99,10 +97,10 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
                 w.set_improvement_pillaged(plot, pillaged);
             }
             w.edit_city(host, |c| c.population = 1);
-            economy::reconcile_luxury_amenities(r, &mut w);
+            economy::reconcile_luxury_amenities(&mut w);
             assert_eq!(grants(w.state()), [1, 0]);
             w.edit_city(host, |c| c.population = 10);
-            economy::citizens::lock(r, &mut w, host, plot, 1);
+            economy::citizens::lock(&mut w, host, plot, 1);
             assert!(
                 w.state()
                     .cities()
@@ -163,15 +161,8 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
     let center = PlotId::new(1578);
-    let id = crate::lifecycle::apply_found_city(
-        r,
-        i,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
+    let id =
+        crate::lifecycle::apply_found_city(i, &mut w, actor, UnitId::NONE, center, String::new());
     let sites: Vec<_> = w
         .state()
         .board()
@@ -183,13 +174,13 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
     w.edit_city(id, |c| c.population = 7);
     for &plot in &sites {
         w.claim_plot_for_city(id, plot);
-        economy::citizens::lock(r, &mut w, id, plot, 1);
+        economy::citizens::lock(&mut w, id, plot, 1);
     }
     for (losses, remaining) in [(&[2u16][..], 6), (&[1, 1][..], 5)] {
         let mut trial = s.clone();
         let mut w = trial.world_mut(&mut log);
         for &loss in losses {
-            crate::progression::religion::benefits::change(r, &mut w, id, |c| c.population -= loss);
+            crate::progression::religion::benefits::change(&mut w, id, |c| c.population -= loss);
         }
         let c = w.state().cities().get(id).unwrap();
         assert_eq!(c.population, 5);
@@ -204,7 +195,7 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         let mut branch = w.state().clone();
         let mut branch_log = crate::SimRuntime::setup();
         let mut growth = branch.world_mut(&mut branch_log);
-        crate::progression::religion::benefits::change(r, &mut growth, id, |c| c.population += 1);
+        crate::progression::religion::benefits::change(&mut growth, id, |c| c.population += 1);
         let grown = growth.state().cities().get(id).unwrap();
         assert_eq!(grown.population, 6);
         assert_eq!(grown.locked_plots, c.locked_plots);
@@ -213,12 +204,12 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
             economy::city_output_whole(r, growth.state(), id)[0],
             4 + 2 * remaining as i32
         );
-        economy::reassign_citizens(r, &mut growth, id);
+        economy::reassign_citizens(&mut growth, id);
         assert_eq!(
             growth.state().cities().get(id).unwrap().worked_plots.len(),
             6
         );
-        economy::reassign_citizens(r, &mut w, id);
+        economy::reassign_citizens(&mut w, id);
         let c = w.state().cities().get(id).unwrap();
         assert_eq!(c.locked_plots, sites[2..]);
         assert_eq!(c.worked_plots, c.locked_plots);
@@ -268,7 +259,6 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         w.set_terrain(plot, Terrain::Grassland, false);
         w.set_feature(plot, feature);
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -284,9 +274,9 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         let mut context = crate::SimRuntime::setup();
         let mut trial = branch.world_mut(&mut context);
         trial.set_active_player(a);
-        economy::credit_production(r, &mut trial, capital, credit);
+        economy::credit_production(&mut trial, capital, credit);
         trial.set_active_player(b);
-        economy::credit_production(r, &mut trial, rival, 22000);
+        economy::credit_production(&mut trial, rival, 22000);
         let p = trial.state().players().get(a).unwrap();
         assert_eq!(p.wonders_lost_plots.len(), usize::from(loss));
         assert_eq!(
@@ -300,10 +290,10 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         );
     }
     w.set_active_player(a);
-    economy::credit_production(r, &mut w, capital, 16199);
+    economy::credit_production(&mut w, capital, 16199);
     assert_eq!(w.state().cities().get(capital).unwrap().worked_plots, [job]);
     w.set_active_player(b);
-    economy::credit_production(r, &mut w, rival, 22000);
+    economy::credit_production(&mut w, rival, 22000);
     assert_eq!(w.state().wonder_city(kind), Some(rival));
     let c = w.state().cities().get(capital).unwrap();
     assert!(c.wonder_districts.is_empty());
@@ -312,7 +302,7 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
     w.set_active_player(a);
     w.player_mut(a).unwrap().insert_tech(i.pottery);
     order(&mut w, capital, ProductionItem::Building(i.granary));
-    economy::settle_city_activation(r, &mut w, capital);
+    economy::settle_city_activation(&mut w, capital);
     let c = w.state().cities().get(capital).unwrap();
     assert_eq!(c.production_salvage, 0);
     assert_eq!(c.worked_plots, [site]);
@@ -344,15 +334,7 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
     let found = |w: &mut crate::WorldMut<'_>, n| {
-        crate::lifecycle::apply_found_city(
-            r,
-            i,
-            w,
-            actor,
-            UnitId::NONE,
-            PlotId::new(n),
-            String::new(),
-        )
+        crate::lifecycle::apply_found_city(i, w, actor, UnitId::NONE, PlotId::new(n), String::new())
     };
     found(&mut w, 1578);
     found(&mut w, 1510);
@@ -368,11 +350,11 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
             1,
         ),
     ]);
-    economy::reconcile_luxury_amenities(r, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
     let city = found(&mut w, 1798);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
     let before = economy::growth_forecast(r, w.state(), city).unwrap();
-    economy::collect_strategic_resources(r, &mut w, actor);
+    economy::collect_strategic_resources(&mut w, actor);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
     let after = economy::growth_forecast(r, w.state(), city).unwrap();
     assert_eq!(before.surplus_q8, after.surplus_q8);
@@ -432,15 +414,8 @@ fn gotm_222_neighborhood_over_antiquity() {
         w.set_resource(plot, a.antiquity);
         let center = PlotId::new(1762);
         w.set_resource(center, a.antiquity);
-        let city = crate::lifecycle::apply_found_city(
-            r,
-            i,
-            &mut w,
-            old,
-            UnitId::NONE,
-            center,
-            String::new(),
-        );
+        let city =
+            crate::lifecycle::apply_found_city(i, &mut w, old, UnitId::NONE, center, String::new());
         w.claim_plot_for_city(city, plot);
         assert_eq!(w.state().board().resource(center), Some(a.antiquity));
         let item = ProductionItem::District { kind: d.kind, plot };
@@ -449,10 +424,7 @@ fn gotm_222_neighborhood_over_antiquity() {
             w.player_mut(old).unwrap().insert_civic(a.history);
         }
         assert_eq!(w.state().board().resource(plot), Some(a.antiquity));
-        assert_eq!(
-            economy::credit_production(r, &mut w, city, 100000),
-            Some(item)
-        );
+        assert_eq!(economy::credit_production(&mut w, city, 100000), Some(item));
         assert_eq!(
             w.state().board().resource(plot),
             (!visible).then_some(a.antiquity)
@@ -460,7 +432,7 @@ fn gotm_222_neighborhood_over_antiquity() {
         let saved = serde_json::to_vec(w.state()).unwrap();
         let mut restored: GameState = serde_json::from_slice(&saved).unwrap();
         let mut w = restored.world_mut(&mut log);
-        crate::lifecycle::ownership::transfer(r, &mut w, city, zulu, 100);
+        crate::lifecycle::ownership::transfer(&mut w, city, zulu, 100);
         assert_eq!(w.state().board().resource(plot), None);
         assert_eq!(w.state().board().resource(center), None);
         assert_eq!(w.state().archaeology().site(plot), Some(record));

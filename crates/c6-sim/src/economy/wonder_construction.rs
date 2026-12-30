@@ -38,13 +38,8 @@ pub(crate) fn contributor_site(
     .then_some(site)
 }
 
-pub(super) fn start(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    kind: WonderKind,
-    plot: PlotId,
-) {
+pub(super) fn start(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: PlotId) {
+    let rules = w.rules();
     let state = w.state();
     if state.board().has_structure(plot) {
         return;
@@ -64,7 +59,7 @@ pub(super) fn start(
         connections = sides.map(|side| {
             let n = side?;
             let host = w.state().board().city_owner(n)?;
-            let id = queue::reserve_district(rules, w, host, canal, n);
+            let id = queue::reserve_district(w, host, canal, n);
             if host != city {
                 w.edit_district(id, |d| d.construction_cost = price);
             }
@@ -72,11 +67,11 @@ pub(super) fn start(
             Some(id)
         });
     }
-    super::placement::clear_improvement(rules, w, plot);
+    super::placement::clear_improvement(w, plot);
     // SetWonderType completes the internal wonder district immediately.
     // Its road survives suspension and losing the race. Panama's adjacent
     // districts are still reservations until OnConstructionComplete.
-    super::routes::automatic(rules, w, owner, plot);
+    super::routes::automatic(w, owner, plot);
     w.place_wonder_site(WonderSite {
         kind,
         city,
@@ -86,18 +81,19 @@ pub(super) fn start(
     // PreCreateBuilding clears terrain and resources only after SetWonderType
     // has completed the internal district. Construction listeners (including
     // Rationalism) still see the original features, but no improvement.
-    super::building_policies::refresh(rules, w, city);
-    crate::diplomacy::agendas::districts::changed(rules, w, owner);
-    super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
+    super::building_policies::refresh(w, city);
+    crate::diplomacy::agendas::districts::changed(w, owner);
+    super::placement::clear_site(w, owner, def.feature_mask, plot);
     gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
-    reassign_citizens(rules, w, city);
+    reassign_citizens(w, city);
 }
 
-pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn resolve_site(w: &mut WorldMut<'_>, plot: PlotId) {
+    let rules = w.rules();
     let Some(site) = w.take_wonder_site(plot) else {
         return;
     };
-    super::building_policies::refresh(rules, w, site.city);
+    super::building_policies::refresh(w, site.city);
     if !rules.wonder(site.kind).canal {
         return;
     }
@@ -115,9 +111,9 @@ pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: Pl
             continue;
         };
         if d.city == site.city {
-            crate::diplomacy::agendas::structure(rules, w, d.city);
+            crate::diplomacy::agendas::structure(w, d.city);
             w.remove_district(d.id);
-            super::building_policies::refresh(rules, w, d.city);
+            super::building_policies::refresh(w, d.city);
         } else if w
             .state()
             .cities()
@@ -137,13 +133,8 @@ fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<crate::
 // OnConstructionComplete scans the current ring in direction order.
 // Construction may have lost a connection or gained another adjacent
 // canal while the wonder was in production.
-pub(crate) fn complete_connections(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    city: CityId,
-    plot: PlotId,
-) {
+pub(crate) fn complete_connections(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+    let r = w.rules();
     w.mark_adjacent_cities_navigable(plot);
     for n in w
         .state()
@@ -163,13 +154,13 @@ pub(crate) fn complete_connections(
         {
             super::zoning::clear(w, city, d.kind);
         }
-        super::construction::finish_district(r, w, d.city, d.kind, n);
-        reassign_citizens(r, w, d.city);
+        super::construction::finish_district(w, d.city, d.kind, n);
+        reassign_citizens(w, d.city);
     }
 }
 
 /// A canal extension may occupy a plot on the far side of a city boundary.
-pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn abandon(w: &mut WorldMut<'_>, city: CityId) {
     while let Some(plot) = w
         .state()
         .board()
@@ -178,12 +169,11 @@ pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId)
         .find(|s| s.city == city)
         .map(|s| s.plot)
     {
-        resolve_site(rules, w, plot);
+        resolve_site(w, plot);
     }
 }
 
 pub(super) fn finish(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
 
     city: CityId,
@@ -191,12 +181,13 @@ pub(super) fn finish(
     plot: PlotId,
     turn: super::production::CityTurn,
 ) {
-    start(rules, w, city, kind, plot);
+    let rules = w.rules();
+    start(w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
     if matches!(turn, super::production::CityTurn::Live) {
-        super::borders::acquire(rules, w, city, 2);
+        super::borders::acquire(w, city, 2);
     }
-    super::construction::completion_yields(rules, w, city, rules.wonder(kind).cost, true);
+    super::construction::completion_yields(w, city, rules.wonder(kind).cost, true);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
         Layout::before(
@@ -208,10 +199,10 @@ pub(super) fn finish(
     let guarantees =
         crate::diplomacy::loyalty::Guarantees::before(rules, w.state(), rules.wonder(kind));
     w.complete_wonder(kind, city, plot);
-    guarantees.resolve(rules, w);
-    super::site_supply_changed(rules, w, plot);
+    guarantees.resolve(w);
+    super::site_supply_changed(w, plot);
     if rules.wonder(kind).canal {
-        complete_connections(rules, w, city, plot);
+        complete_connections(w, city, plot);
     }
     if rules.wonder(kind).work_slots > 0 {
         w.edit_city(city, |c| {
@@ -219,10 +210,10 @@ pub(super) fn finish(
         });
     }
     if let Some(layout) = old {
-        layout.rebuild(rules, w);
+        layout.rebuild(w);
     }
-    crate::progression::choices::wonder_acquired(rules, w, city, kind);
-    crate::diplomacy::agendas::structure(rules, w, city);
+    crate::progression::choices::wonder_acquired(w, city, kind);
+    crate::diplomacy::agendas::structure(w, city);
 
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.
@@ -282,16 +273,16 @@ pub(super) fn finish(
             // SetWonderType destroys the internal district without a worker
             // pass. A new site may redistribute citizens on activation,
             // otherwise the losing city keeps its jobs through growth.
-            resolve_site(rules, w, plot);
+            resolve_site(w, plot);
         }
         if queue::retain_orders(w, id, |order| !same(order.item)) {
-            queue::activate_front(rules, w, id);
+            queue::activate_front(w, id);
         }
         // AddSalvageProgress invests immediately for the active owner,
         // after RemoveBuilding has selected the next valid order.
         if salvage > 0 {
             if player == w.state().active_player() {
-                super::credit_production(rules, w, id, salvage);
+                super::credit_production(w, id, salvage);
             } else {
                 w.edit_city(id, |c| {
                     c.production_salvage = c.production_salvage.saturating_add(salvage)

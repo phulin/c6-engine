@@ -29,7 +29,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
             .find(|&&u| w.state().units().get(u).unwrap().kind == i.settler)
             .unwrap();
         let p = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
-        lifecycle::apply_found_city(r, i, &mut w, owner, settler, p, String::new());
+        lifecycle::apply_found_city(i, &mut w, owner, settler, p, String::new());
     }
     w.set_met(rome, minor);
     let owner = w.state().players().get(rome).unwrap();

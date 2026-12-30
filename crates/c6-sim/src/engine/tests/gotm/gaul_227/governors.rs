@@ -146,7 +146,6 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
     // withdrawal at the old host but cannot date it relative to her posting.
     let [recipient, donor] = [2924, 3096].map(|q| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -163,33 +162,33 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
         .find(|k| k.key == "solar_farm")
         .unwrap()
         .kind;
-    let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
-    economy::apply_build_improvement(r, i, &mut w, builder, site, solar);
+    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
+    economy::apply_build_improvement(i, &mut w, builder, site, solar);
     w.player_mut(A).unwrap().set_governor_titles(5);
-    loyalty::assign_governor(r, &mut w, A, Reyna, donor);
+    loyalty::assign_governor(&mut w, A, Reyna, donor);
     for title in [Harbormaster, TaxCollector, Contractor, RenewableEnergy] {
         w.promote_governor(A, title);
     }
     for id in [recipient, donor] {
-        economy::create_building(r, &mut w, id, i.research_lab);
+        economy::create_building(&mut w, id, i.research_lab);
     }
     let panel = |w: &WorldMut<'_>, city| {
         let p = economy::power::CityPower::current(r, w.state(), city).unwrap();
         (p.free, p.required, p.missing)
     };
     for _ in 0..4 {
-        influence::advance(r, &mut w, A);
+        influence::advance(&mut w, A);
         assert_eq!(panel(&w, donor), (2, 0, 0));
     }
-    influence::advance(r, &mut w, A);
+    influence::advance(&mut w, A);
     assert_eq!(panel(&w, donor), (4, 3, 0));
-    economy::create_building(r, &mut w, donor, i.factory);
+    economy::create_building(&mut w, donor, i.factory);
     assert_eq!(panel(&w, donor), (4, 3, 0));
     assert_eq!(panel(&w, recipient), (0, 0, 0));
     let before = economy::city_yields(r, w.state(), donor).science;
     economy::citizens::swap(r, w.state(), A, recipient, site)
         .unwrap()
-        .apply(r, &mut w);
+        .apply(&mut w);
     assert_eq!(panel(&w, donor), (0, 5, 5));
     assert_eq!(panel(&w, recipient), (2, 3, 1));
     assert!(economy::city_yields(r, w.state(), donor).science < before);
@@ -221,23 +220,23 @@ fn renewable_loads_follow_active_sources_only() {
         (p.free, p.required, p.missing)
     };
     w.player_mut(A).unwrap().set_governor_titles(4);
-    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    loyalty::assign_governor(&mut w, A, Reyna, city);
     for title in [Harbormaster, TaxCollector, RenewableEnergy] {
         w.promote_governor(A, title);
     }
-    economy::create_building(r, &mut w, city, i.factory);
+    economy::create_building(&mut w, city, i.factory);
     for _ in 0..5 {
-        influence::advance(r, &mut w, A);
+        influence::advance(&mut w, A);
     }
     assert_eq!(panel(&w), (0, 0, 0));
-    let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
-    economy::apply_build_improvement(r, i, &mut w, builder, site, solar);
+    let builder = crate::world::spawn_unit(&mut w, A, i.builder, site, None);
+    economy::apply_build_improvement(i, &mut w, builder, site, solar);
     assert_eq!(panel(&w), (4, 2, 0));
-    economy::create_building(r, &mut w, city, i.research_lab);
-    loyalty::assign_governor(r, &mut w, A, Reyna, other);
+    economy::create_building(&mut w, city, i.research_lab);
+    loyalty::assign_governor(&mut w, A, Reyna, other);
     assert_eq!(panel(&w), (2, 5, 3));
-    crate::progression::government::pillage_building(r, &mut w, city, i.factory);
-    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    crate::progression::government::pillage_building(&mut w, city, i.factory);
+    loyalty::assign_governor(&mut w, A, Reyna, city);
     assert_eq!(panel(&w), (4, 3, 0));
     // A prior fuel delivery survives damage and destruction. Neither a
     // second hit nor removing the inactive object changes demand.
@@ -245,21 +244,21 @@ fn renewable_loads_follow_active_sources_only() {
         c.power_supplied = 5;
         c.free_power_at_dispatch = 4;
     });
-    crate::progression::government::pillage_building(r, &mut w, city, i.research_lab);
+    crate::progression::government::pillage_building(&mut w, city, i.research_lab);
     w.damage_improvement(site);
     assert_eq!(panel(&w), (0, 0, 0));
     let building = |key: &str| r.buildings.iter().find(|d| d.key == key).unwrap().kind;
-    economy::create_building(r, &mut w, city, building("broadcast_center"));
+    economy::create_building(&mut w, city, building("broadcast_center"));
     w.damage_improvement(site);
     w.remove_improvement(site);
     assert_eq!(panel(&w), (0, 0, 0));
     w.set_improvement(site, solar);
     w.remove_improvement(site);
     assert_eq!(panel(&w), (0, 3, 2));
-    economy::create_building(r, &mut w, city, building("hydroelectric_dam"));
-    economy::create_building(r, &mut w, city, building("airport"));
+    economy::create_building(&mut w, city, building("hydroelectric_dam"));
+    economy::create_building(&mut w, city, building("airport"));
     assert_eq!(panel(&w), (8, 3, 0));
-    loyalty::assign_governor(r, &mut w, A, Reyna, other);
+    loyalty::assign_governor(&mut w, A, Reyna, other);
     assert_eq!(panel(&w), (6, 4, 0));
 }
 
@@ -296,7 +295,6 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     assert_eq!(titles.last().unwrap()[0], 215);
     let [city, other, host] = [2924, 3096, 3461].map(|q| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -335,16 +333,16 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
         .filter(|l| l[1] == 2924)
     {
         assert_eq!(launch[2], false);
-        space::complete(r, &mut w, city, c6_rules::SpaceProject::TerrestrialLaser);
+        space::complete(&mut w, city, c6_rules::SpaceProject::TerrestrialLaser);
     }
     // Isolate the one farm and both recorded ground projects. Substitute
     // Reyna for Liang and supply the final promotion after establishment.
-    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    loyalty::assign_governor(&mut w, A, Reyna, city);
     for title in [Harbormaster, TaxCollector] {
         w.promote_governor(A, title);
     }
     for _ in 0..5 {
-        influence::advance(r, &mut w, A);
+        influence::advance(&mut w, A);
     }
     let gold = |s: &GameState| economy::plot_yields(r, s, site, Some(A)).gold;
     let base = gold(w.state());
@@ -359,18 +357,18 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     let mut w = restored.world_mut(&mut context);
     for t in 219..=221 {
         w.set_turn(t);
-        economy::power::settle(r, &mut w, A);
+        economy::power::settle(&mut w, A);
         assert_eq!(power(w.state()), (6, 10, 4, 0));
     }
-    economy::create_building(r, &mut w, city, i.research_lab);
-    loyalty::assign_governor(r, &mut w, A, Reyna, other);
+    economy::create_building(&mut w, city, i.research_lab);
+    loyalty::assign_governor(&mut w, A, Reyna, other);
     assert_eq!(gold(w.state()), base);
     assert_eq!(power(w.state()), (6, 10, 4, 0)); // no bonus to withdraw
-    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    loyalty::assign_governor(&mut w, A, Reyna, city);
     assert_eq!(power(w.state()), (12, 13, 1, 0));
     assert_eq!(economy::power::free_power_at_plot(r, w.state(), site), 12);
-    crate::progression::government::pillage_building(r, &mut w, city, i.research_lab);
-    economy::power::settle(r, &mut w, A);
+    crate::progression::government::pillage_building(&mut w, city, i.research_lab);
+    economy::power::settle(&mut w, A);
     assert_eq!(power(w.state()), (12, 10, 0, 2));
 }
 
@@ -398,7 +396,6 @@ fn renewable_cities() -> (GameState, CityId, CityId) {
     ));
     let [city, other] = [42, 47].map(|q| {
         crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,

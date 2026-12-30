@@ -28,13 +28,13 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
         };
         assert_eq!(preview(w.state()), (200, 100));
         let before = income(w.state());
-        economy::create_building(r, &mut w, city, k);
+        economy::create_building(&mut w, city, k);
         let after = (before.0 + 200, before.1 + 100);
         assert_eq!(income(w.state()), after);
         w.pillage_building(city, k);
         assert_eq!(income(w.state()), before);
         assert_eq!(preview(w.state()), (200, 100));
-        economy::complete_item(r, &mut w, city, RepairBuilding(k));
+        economy::complete_item(&mut w, city, RepairBuilding(k));
         assert_eq!(income(w.state()), after);
     }
     w.edit_district(site, |d| d.pillaged = true);
@@ -114,7 +114,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
         .district(i.encampment);
     district(&mut w, city, kind);
     let academy = building("military_academy");
-    economy::create_building(r, &mut w, city, academy);
+    economy::create_building(&mut w, city, academy);
     let preview = |s: &GameState| {
         let y = economy::building_output(r, s, city, academy).unwrap();
         (y.gold, y.science, y.culture)
@@ -124,7 +124,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     neutral(&mut w, city);
     assert_eq!(preview(w.state()), (600, 300, 200));
     let give = |w: &mut WorldMut<'_>, to| {
-        crate::lifecycle::ownership::transfer(r, w, city, to, 100);
+        crate::lifecycle::ownership::transfer(w, city, to, 100);
         neutral(w, city);
     };
     give(&mut w, ROME);
@@ -141,7 +141,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     assert_eq!(after.gold - before.gold, 4 * 256);
     assert_eq!(after.science - before.science, 2 * 256);
     assert_eq!(after.culture - before.culture, 2 * 256);
-    economy::complete_item(r, &mut w, city, RepairBuilding(academy));
+    economy::complete_item(&mut w, city, RepairBuilding(academy));
     assert_eq!(income(w.state()), before);
     policy(&mut w, "third_alternative");
     assert_eq!(preview(w.state()), (0, -200, 0));

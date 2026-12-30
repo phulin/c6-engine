@@ -232,7 +232,8 @@ pub(super) fn connect(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
     w.edit_city(city, |c| c.zoning.push(id));
 }
 
-pub(super) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+    let r = w.rules();
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let d = s.districts().get(id).unwrap();

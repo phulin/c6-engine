@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 
 /// Activation fires once per action or created work, even when charges remain.
 /// The unit's plot determines the receiving city, independently of birthplace.
-pub(crate) fn activated(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
-    super::religion::benefits::activated(r, w, unit);
+pub(crate) fn activated(w: &mut WorldMut<'_>, unit: UnitId) {
+    super::religion::benefits::activated(w, unit);
     let s = w.state();
     let Some(u) = s.units().get(unit) else { return };
     let Some(city) = s
@@ -34,28 +34,23 @@ pub(crate) fn activated(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
         return;
     };
     let amount = modifiers::sum_i32(
-        r,
+        w.rules(),
         s,
         TargetKind::City,
         Channel::GreatPersonActivationTiles,
         &EvalContext::for_city(u.owner, city),
     );
     if amount > 0 {
-        crate::economy::borders::acquire(r, w, city, amount as u32);
+        crate::economy::borders::acquire(w, city, amount as u32);
     }
 }
 
 /// ActivateGreatPerson finishes movement only for a surviving unit.
 /// Delayed destruction instead detaches it and refreshes the remaining
 /// formation against the allowances in force after the activation.
-pub(super) fn finish_activation(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    unit: UnitId,
-    expended: bool,
-) {
+pub(super) fn finish_activation(w: &mut WorldMut<'_>, unit: UnitId, expended: bool) {
     if expended {
-        crate::movement::change_escort(r, w, unit, None);
+        crate::movement::change_escort(w, unit, None);
         w.delay_unit_death(unit);
     } else {
         crate::movement::finish_unit_moves(w, unit);
@@ -86,14 +81,9 @@ pub(crate) fn unused_faith_q8(
 
 /// Accrue Great Person points for `actor` from completed specialty districts,
 /// and reserve or recruit the highest eligible claimant on each change.
-pub fn settle_great_people(
-    rules: &CompiledRules,
-    _ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    initialize(rules, world);
-    accrue(rules, world, actor, Settlement::Live);
+pub fn settle_great_people(_ids: StockIds, world: &mut WorldMut<'_>, actor: PlayerId) {
+    initialize(world);
+    accrue(world, actor, Settlement::Live);
 }
 
 /// Forecast the owner's deposits only. Deciding a claim can compare rival
@@ -105,16 +95,9 @@ pub(crate) enum Settlement {
 }
 
 impl Settlement {
-    fn credit(
-        self,
-        rules: &CompiledRules,
-        world: &mut WorldMut<'_>,
-        actor: PlayerId,
-        class: Class,
-        amount: i64,
-    ) {
+    fn credit(self, world: &mut WorldMut<'_>, actor: PlayerId, class: Class, amount: i64) {
         match self {
-            Self::Live => change_precise(rules, world, actor, class, amount),
+            Self::Live => change_precise(world, actor, class, amount),
             Self::Forecast => {
                 world.change_person_points_precise(actor, class, amount);
             }
@@ -122,29 +105,21 @@ impl Settlement {
     }
 }
 
-pub(crate) fn accrue(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    settlement: Settlement,
-) {
-    let Some(gains) = record_earnings(rules, world, actor) else {
+pub(crate) fn accrue(world: &mut WorldMut<'_>, actor: PlayerId, settlement: Settlement) {
+    let Some(gains) = record_earnings(world, actor) else {
         return;
     };
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
         if amount > 0 {
-            settlement.credit(rules, world, actor, class, i64::from(amount) * TICK);
+            settlement.credit(world, actor, class, i64::from(amount) * TICK);
         }
     }
 }
 
 /// Replace last activation's earnings after Faith has been paid.
-fn record_earnings(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) -> Option<[i32; Class::COUNT]> {
+fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Class::COUNT]> {
+    let rules = world.rules();
     let gains = recurring_points(rules, world.state(), actor)?;
     let p = world.state().players().get(actor)?;
     let mut fractions = p.gp_fractions;
@@ -322,13 +297,13 @@ fn recurring_points(
 }
 
 pub(crate) fn project_points(
-    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     class: Class,
     points: i32,
     settlement: Settlement,
 ) {
+    let rules = w.rules();
     let mut ctx = EvalContext::for_player(actor);
     ctx.great_person = Some(class);
     if modifiers::has_flag(rules, w.state(), RuleFlag::DisablePersonPoints, &ctx) {
@@ -338,7 +313,7 @@ pub(crate) fn project_points(
         let amount = &mut p.gp_earned_mut()[class as usize];
         *amount = amount.saturating_add(points);
     }
-    settlement.credit(rules, w, actor, class, i64::from(points) * CENT);
+    settlement.credit(w, actor, class, i64::from(points) * CENT);
 }
 
 pub use crate::economy::Currency;
@@ -565,7 +540,7 @@ fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> 
         .map(|(id, _)| id)
 }
 
-fn claim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
+fn claim(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
     w.edit_great_people(|g| g.current[class as usize].as_mut().unwrap().claimant = Some(actor));
     if w.state()
         .players()
@@ -574,28 +549,17 @@ fn claim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, class: Cl
         .human_difficulty
         .is_none()
     {
-        apply(rules, w, actor, Order::Recruit(offer.person));
+        apply(w, actor, Order::Recruit(offer.person));
     }
 }
 
-pub(crate) fn change_points(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: Class,
-    delta: i32,
-) {
-    change_precise(rules, w, actor, class, i64::from(delta) * 64)
+pub(crate) fn change_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, delta: i32) {
+    change_precise(w, actor, class, i64::from(delta) * 64)
 }
 
-fn change_precise(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: Class,
-    delta: i64,
-) {
-    initialize(rules, w);
+fn change_precise(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, delta: i64) {
+    let rules = w.rules();
+    initialize(w);
     if !w
         .state()
         .players()
@@ -618,17 +582,12 @@ fn change_precise(
             >= offer.cost
         && highest(rules, w.state(), class, offer) == Some(actor)
     {
-        claim(rules, w, actor, class, offer);
+        claim(w, actor, class, offer);
     }
 }
 
-fn pass(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: Class,
-    mut offer: Offer,
-) {
+fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer) {
+    let rules = w.rules();
     let fee = offer.cost / 5;
     offer.claimant = None;
     offer.passed.insert(actor.index());
@@ -636,50 +595,48 @@ fn pass(
     w.edit_great_people(|g| g.current[class as usize] = Some(offer));
     w.change_person_points(actor, class, -100 * fee);
     if let Some(other) = highest(rules, w.state(), class, offer) {
-        claim(rules, w, other, class, offer);
+        claim(w, other, class, offer);
     } else if !w
         .state()
         .players()
         .iter()
         .any(|(id, _)| eligible(rules, w.state(), id, class, offer))
     {
-        pool::replace(rules, w, offer, None);
+        pool::replace(w, offer, None);
     }
 }
 
-pub(crate) fn begin_round(rules: &CompiledRules, w: &mut WorldMut<'_>) {
-    initialize(rules, w);
-    pool::check_guarantee(rules, w);
+pub(crate) fn begin_round(w: &mut WorldMut<'_>) {
+    let rules = w.rules();
+    initialize(w);
+    pool::check_guarantee(w);
     for class in Class::TIMELINE {
         if let Some(offer) = w.state().great_people().offer(class)
             && let Some(actor) = offer.claimant
             && validate(rules, w.state(), actor, Order::Recruit(offer.person)).is_ok()
         {
-            apply(rules, w, actor, Order::Recruit(offer.person));
+            apply(w, actor, Order::Recruit(offer.person));
         }
     }
 }
 
-pub(crate) fn free_prophet(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
-    free_person(rules, w, actor, Class::Prophet)
+pub(crate) fn free_prophet(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    free_person(w, actor, Class::Prophet)
 }
-pub(crate) fn free_person(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    class: Class,
-) -> bool {
-    initialize(rules, w);
+pub(crate) fn free_person(w: &mut WorldMut<'_>, actor: PlayerId, class: Class) -> bool {
+    let rules = w.rules();
+    initialize(w);
     if class == Class::Prophet && !can_earn_class(rules, w.state(), actor, class) {
         return false;
     }
     let Some(offer) = w.state().great_people().offer(class) else {
         return false;
     };
-    grant(rules, w, actor, offer, Recruitment::Free)
+    grant(w, actor, offer, Recruitment::Free)
 }
 
-pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
+pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
+    let rules = w.rules();
     let person = match order {
         Order::Recruit(id) | Order::Pass(id) | Order::Patronize(id, _) => id,
     };
@@ -701,10 +658,10 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
     let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
     let debit = |points: i32| (refund_q8 - i64::from(points) * 256) * TICK;
     match order {
-        Order::Pass(_) => pass(rules, w, actor, class, offer),
+        Order::Pass(_) => pass(w, actor, class, offer),
         Order::Recruit(_) => {
-            if grant(rules, w, actor, offer, Recruitment::Points) {
-                change_precise(rules, w, actor, class, debit(offer.cost));
+            if grant(w, actor, offer, Recruitment::Points) {
+                change_precise(w, actor, class, debit(offer.cost));
             }
         }
         Order::Patronize(_, currency) => {
@@ -719,8 +676,8 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
                 Currency::Gold => Recruitment::Gold { percent },
                 Currency::Faith => Recruitment::Faith { percent },
             };
-            if grant(rules, w, actor, offer, method) {
-                change_precise(rules, w, actor, class, debit(spendable));
+            if grant(w, actor, offer, method) {
+                change_precise(w, actor, class, debit(spendable));
                 let mut p = w.player_mut(actor).unwrap();
                 match currency {
                     Currency::Gold => p.change_gold(-payment),
@@ -733,14 +690,8 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
 
 /// XP2 changes the live charge counter when a qualifying wonder changes
 /// hands. Losing the last charge does not by itself expend a Great Person.
-pub(crate) fn adjust_charges(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    class: Class,
-    gained: bool,
-) {
-    let Some(kind) = r.great_people_units[class as usize] else {
+pub(crate) fn adjust_charges(w: &mut WorldMut<'_>, owner: PlayerId, class: Class, gained: bool) {
+    let Some(kind) = w.rules().great_people_units[class as usize] else {
         return;
     };
     for id in w.state().players().get(owner).unwrap().units.clone() {
@@ -757,11 +708,11 @@ pub(crate) fn adjust_charges(
 }
 
 pub(crate) fn transfer_wonders(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: c6_core::CityId,
     recipient: Option<PlayerId>,
 ) {
+    let r = w.rules();
     let old = w.state().cities().get(city).unwrap().owner;
     for d in &r.wonders {
         if w.state().wonder_city(d.kind) != Some(city) {
@@ -776,24 +727,19 @@ pub(crate) fn transfer_wonders(
                     .iter()
                     .any(|u| u.wonder_training.is_some_and(|(kind, _)| kind == d.kind))
             {
-                crate::economy::wonders::change_existing(r, w, new, d.kind, true);
+                crate::economy::wonders::change_existing(w, new, d.kind, true);
             }
             continue;
         }
-        crate::economy::wonders::change_existing(r, w, old, d.kind, false);
+        crate::economy::wonders::change_existing(w, old, d.kind, false);
         if let Some(new) = recipient {
-            crate::economy::wonders::change_existing(r, w, new, d.kind, true);
+            crate::economy::wonders::change_existing(w, new, d.kind, true);
         }
     }
 }
 
-fn grant(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    offer: Offer,
-    method: Recruitment,
-) -> bool {
+fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recruitment) -> bool {
+    let rules = world.rules();
     let person = offer.person;
     let individual = person.definition().unwrap();
     let class = individual.class;
@@ -857,14 +803,14 @@ fn grant(
     if depleted {
         crate::movement::finish_unit_moves(world, unit);
     }
-    super::unit_created(rules, world, unit);
-    pool::replace(rules, world, offer, Some((actor, unit)));
+    super::unit_created(world, unit);
+    pool::replace(world, offer, Some((actor, unit)));
     // OnGreatPersonCreated runs after the successor draw. Retain the
     // recruited unit type even after this individual has been expended.
     crate::diplomacy::agendas::refresh_advocates(world, actor);
     gossip::notify(world, Gossip::GreatPerson(kind, person), actor, None);
-    crate::diplomacy::quests::recruited(rules, world, actor, class);
-    super::boosts::recruited(rules, world, actor);
+    crate::diplomacy::quests::recruited(world, actor, class);
+    super::boosts::recruited(world, actor);
     let recipients: Vec<_> = world
         .state()
         .players()
@@ -885,10 +831,9 @@ fn grant(
         })
         .collect();
     for id in recipients {
-        crate::movement::villages::eurekas(rules, world, id, 1);
+        crate::movement::villages::eurekas(world, id, 1);
     }
-    super::ages::record_with_rules(
-        rules,
+    super::ages::record(
         world,
         actor,
         super::ages::Moment::GreatPerson {
@@ -909,6 +854,6 @@ fn grant(
         let mut p = world.player_mut(actor).unwrap();
         p.change_diplomatic_favor(bonus);
     }
-    pool::check_guarantee(rules, world);
+    pool::check_guarantee(world);
     true
 }

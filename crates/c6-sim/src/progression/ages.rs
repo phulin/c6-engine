@@ -120,25 +120,16 @@ fn research_score(
 }
 
 pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
-    record_with_rules(c6_rules::stock_rules().0, world, actor, moment);
-}
-
-pub(crate) fn record_with_rules(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    moment: Moment,
-) {
-    record_event(rules, world, actor, moment, None)
+    record_event(world, actor, moment, None)
 }
 
 fn record_event(
-    rules: &c6_rules::CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     moment: Moment,
     unit: Option<c6_core::UnitKind>,
 ) {
+    let rules = world.rules();
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
@@ -191,7 +182,7 @@ fn record_event(
         _ => None,
     };
     if let Some(source) = quest {
-        return quests::award(rules, world, actor, source);
+        return quests::award(world, actor, source);
     }
     let mut recruitment = None;
     let mut debut = None;
@@ -474,7 +465,7 @@ fn record_event(
             era_score: points + bonus,
         };
         world.edit_great_people(|g| g.moments.push((actor, item)));
-        quests::award(rules, world, actor, crate::state::EraQuest::GreatPerson);
+        quests::award(world, actor, crate::state::EraQuest::GreatPerson);
     }
 }
 
@@ -501,10 +492,7 @@ pub fn thresholds_at_speed(p: &Player, speed: c6_rules::GameSpeed) -> (u32, u32)
 
 // Check readiness ten turns before each potential end turn.
 // Ages settle before Congress and before the first player's activation.
-pub(crate) fn begin_round(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-) -> Vec<(PlayerId, Age)> {
+pub(crate) fn begin_round(world: &mut WorldMut<'_>) -> Vec<(PlayerId, Age)> {
     let speed = world.state().game_speed();
     let min_duration = speed.adjust(40) as u32;
     let max_duration = speed.adjust(60) as u32;
@@ -526,7 +514,7 @@ pub(crate) fn begin_round(
     let turn = state.turn();
     if let Some(end) = state.era_transition_turn() {
         return if turn >= end {
-            advance_with_rules(rules, world, next)
+            advance(world, next)
         } else {
             Vec::new()
         };
@@ -551,14 +539,6 @@ pub(crate) fn begin_round(
 }
 
 pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
-    advance_with_rules(c6_rules::stock_rules().0, world, era)
-}
-
-fn advance_with_rules(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    era: Era,
-) -> Vec<(PlayerId, Age)> {
     if era <= world.state().world_era() {
         return Vec::new();
     }
@@ -601,7 +581,7 @@ fn advance_with_rules(
         .filter(|d| d.offered(era))
         .count() as u8;
     for &(id, age) in &ages {
-        super::government::expire_dedications(rules, world, id);
+        super::government::expire_dedications(world, id);
         let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
             // All other per-era shifts (government, amenities and research)
@@ -622,18 +602,18 @@ fn advance_with_rules(
     // The world-era change itself follows all personal transitions.
     for &(id, age) in &ages {
         if age.is_golden() {
-            crate::traits::golden_age(rules, world, id);
+            crate::traits::golden_age(world, id);
         }
     }
     crate::economy::trade::extend_routes(world, era);
     world.set_world_era(era);
-    crate::diplomacy::quests::refresh(rules, world);
+    crate::diplomacy::quests::refresh(world);
     ages
 }
 
 /// XP2's TeamVictorious listener ends ages only in the last world era.
 /// Outstanding choices and cumulative scores are independent of active bonuses.
-pub(crate) fn on_victory(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>) {
+pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
     for index in 0..world.state().players().slot_count() {
         let id = PlayerId::new(index as u32);
         if world
@@ -642,7 +622,7 @@ pub(crate) fn on_victory(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'
             .get(id)
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
-            super::government::expire_dedications(rules, world, id);
+            super::government::expire_dedications(world, id);
             world.edit_age(id, |p| {
                 p.dedications = Default::default();
                 p.age = Age::Normal;

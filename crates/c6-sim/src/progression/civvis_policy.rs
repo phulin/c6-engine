@@ -44,7 +44,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     let mut w = s.world_mut(&mut context);
     w.set_turn(17);
     w.player_mut(ROME).unwrap().insert_tech(i.animal_husbandry);
-    grant_civic(r, &mut w, ROME, i.c_code_of_laws);
+    grant_civic(&mut w, ROME, i.c_code_of_laws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
@@ -64,7 +64,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(40);
     w.player_mut(ROME).unwrap().insert_tech(i.pottery);
     w.set_turn(42);
-    grant_civic(r, &mut w, ROME, i.c_foreign_trade);
+    grant_civic(&mut w, ROME, i.c_foreign_trade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
     w.player_mut(ROME)
         .unwrap()
@@ -116,7 +116,7 @@ fn recorded() {
                 let name = civic.strip_prefix("CIVIC_").unwrap().to_ascii_lowercase();
                 let kind = r.civics.iter().find(|c| c.key == name).unwrap().kind;
                 if start == 1 {
-                    grant_civic(r, &mut w, ROME, kind);
+                    grant_civic(&mut w, ROME, kind);
                 } else {
                     w.player_mut(ROME).unwrap().insert_civic(kind);
                 }

@@ -14,7 +14,6 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     let mut cities = Vec::new();
     for row in pair["cities"].as_array().unwrap() {
         let id = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             A,
@@ -80,7 +79,7 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     w.player_mut(A).unwrap().insert_tech(tech.kind);
     for row in pair["fuel_units"].as_array().unwrap() {
         let kind = r.units.iter().find(|d| row[0] == d.key).unwrap().kind;
-        let id = crate::world::spawn_unit(r, &mut w, A, kind, PlotId::new(num(&row[1])), None);
+        let id = crate::world::spawn_unit(&mut w, A, kind, PlotId::new(num(&row[1])), None);
         w.edit_unit(id, |u| {
             u.formation = [Single, Corps, Army][num(&row[2]) as usize]
         });
@@ -89,10 +88,10 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
         });
     }
     let gross = stockpile::accumulation(r, w.state(), w.state().players().get(A).unwrap());
-    let extraction = stockpile::collect(r, &mut w, A);
-    power::military_upkeep(r, &mut w, A);
+    let extraction = stockpile::collect(&mut w, A);
+    power::military_upkeep(&mut w, A);
     // No plant demand is supplied. The independent power counters are zero.
-    assert!(power::dispatch(r, &mut w, A, Some(extraction)).is_empty());
+    assert!(power::dispatch(&mut w, A, Some(extraction)).is_empty());
     let s = w.state();
     let p = s.players().get(A).unwrap();
     let account = s.climate().account(A).unwrap();

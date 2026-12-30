@@ -18,10 +18,10 @@ fn load() -> GameState {
 }
 
 pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId, center: u32) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let plot = PlotId::new(center);
-    let u = spawn_unit(r, w, owner, i.settler, plot, None);
-    crate::lifecycle::apply_found_city(r, i, w, owner, u, plot, String::new())
+    let u = spawn_unit(w, owner, i.settler, plot, None);
+    crate::lifecycle::apply_found_city(i, w, owner, u, plot, String::new())
 }
 
 pub(super) fn band(
@@ -49,7 +49,7 @@ fn performer(
         .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
         .unwrap()
         .kind;
-    let unit = spawn_unit(r, w, owner, kind, plot, None);
+    let unit = spawn_unit(w, owner, kind, plot, None);
     w.player_mut(owner).unwrap().tourism_mut().bands.push(Band {
         unit,
         name: name.into(),
@@ -130,7 +130,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             .unwrap();
         let retired = stars == 2;
         assert_eq!(
-            concerts::apply(r, &mut w, q),
+            concerts::apply(&mut w, q),
             GameEvent::ConcertPerformed {
                 unit,
                 plot,
@@ -205,7 +205,7 @@ fn gotm_226_concert_space_rock_can_play_the_seowon() {
     let plot = PlotId::new(1985);
     w.transfer_territory(city, plot);
     let kind = r.leader(Some(Leader::Sejong)).unwrap().district(i.campus);
-    economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+    economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
     w.set_met(korea, mali);
     w.set_open_borders(korea, mali, true);
     let unit = band(&mut w, plot, "Petit Books", 1, 0);
@@ -278,9 +278,9 @@ fn gotm_226_concert_political_hippos_tour() {
         for (kind, site) in [(ids.campus, campus), (ids.spaceport, space)] {
             let plot = PlotId::new(site);
             w.transfer_territory(city, plot);
-            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+            economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
         }
-        economy::create_building(r, &mut w, city, ids.university);
+        economy::create_building(&mut w, city, ids.university);
     }
     // The save records the final set. Supply Hallyu and a compatible
     // promotion order, with a free turn to promote between early shows.
@@ -295,7 +295,7 @@ fn gotm_226_concert_political_hippos_tour() {
         .active_policies_mut()
         .push(policy);
     let unit = band(&mut w, first, "Political Hippos", 1, 0);
-    crate::progression::choices::offer(r, &mut w, unit);
+    crate::progression::choices::offer(&mut w, unit);
     let mut total = 0;
     for (turn, site, promotion, stars, award, sales, rank, xp, flags) in [
         (
@@ -364,7 +364,7 @@ fn gotm_226_concert_political_hippos_tour() {
             })
             .unwrap();
         assert_eq!(
-            concerts::apply(r, &mut w, q),
+            concerts::apply(&mut w, q),
             GameEvent::ConcertPerformed {
                 unit,
                 plot,
@@ -426,7 +426,7 @@ fn gotm_226_concert_moments_belong_to_performers() {
             i.theater_square,
             "DISTRICT_THEATER",
         );
-        economy::create_building(r, &mut w, city, i.amphitheater);
+        economy::create_building(&mut w, city, i.amphitheater);
         city
     };
     let kayes = theater(2288, 2204);
@@ -464,7 +464,7 @@ fn gotm_226_concert_moments_belong_to_performers() {
             .first_concert
             .clone();
         assert!(
-            matches!(concerts::apply(r, &mut w, plan), GameEvent::ConcertPerformed {stars: n, ..} if n == stars)
+            matches!(concerts::apply(&mut w, plan), GameEvent::ConcertPerformed {stars: n, ..} if n == stars)
         );
         assert_eq!(player(w.state(), owner), before + score);
         w.remove_unit(unit);
@@ -524,7 +524,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     );
     for name in ["amphitheater", "museum_art", "broadcast_center"] {
         let kind = r.buildings.iter().find(|b| b.key == name).unwrap().kind;
-        economy::create_building(r, &mut w, home, kind);
+        economy::create_building(&mut w, home, kind);
     }
     // Isolate the last show from ordinary yield. The submission gives the
     // final influence, not a pre-show balance. Remove the conditional award.
@@ -551,7 +551,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
         p.tourism_mut().from.resize(8, Default::default());
         p.tourism_mut().from[seat].fraction_q8 = before as u8;
     }
-    settle_tourism(r, &mut w, babylon);
+    settle_tourism(&mut w, babylon);
     let before = international_tourism(r, w.state(), babylon);
     assert_eq!(before[0].visitors, 51);
     assert_eq!(visiting_tourists(w.state(), babylon), 76);
@@ -561,7 +561,7 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     let result = c6_rules::ConcertResult::STOCK[3];
     assert_eq!(result.stars, 3);
     assert!(matches!(
-        concerts::resolve(r, &mut w, plan, result),
+        concerts::resolve(&mut w, plan, result),
         GameEvent::ConcertPerformed { tourism: 11750, .. }
     ));
     let live = international_tourism(r, w.state(), babylon);
@@ -663,7 +663,7 @@ fn gotm_226_concert_goes_to_eleven_credits_maya_once() {
         u.promotions.insert(promotion.index());
     });
     let plan = concerts::prepare(r, w.state(), mali, unit).unwrap();
-    concerts::resolve(r, &mut w, plan, c6_rules::ConcertResult::STOCK[3]);
+    concerts::resolve(&mut w, plan, c6_rules::ConcertResult::STOCK[3]);
     let ledger = international_tourism(r, w.state(), mali);
     assert_eq!(
         ledger

@@ -19,7 +19,7 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     // date follows from final ownership. Use the eight technologies
     // to quote the third ring, including the Iron reveal.
     if w.state().board().owner(bridge).is_none() {
-        economy::borders::annex(r, w, second, bridge);
+        economy::borders::annex(w, second, bridge);
     }
     for key in ["mining", "bronze_working", "writing", "currency", "archery"] {
         let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
@@ -35,7 +35,7 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     let balance = (d["graphs"]["TOTALGOLD"][48][1].as_f64().unwrap() * 256.) as i64
         * crate::state::income::TICK;
     w.set_treasury_precise(actor, balance, 0);
-    economy::purchase_plot(r, w, second, site, cost);
+    economy::purchase_plot(w, second, site, cost);
     let works = |s: &GameState| s.cities().get(second).unwrap().worked_plots.contains(&site);
     assert!(!works(w.state()));
     let boosted = |s: &GameState| {
@@ -46,12 +46,12 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
             .contains(i.iron_working.index())
     };
     assert!(!boosted(w.state()));
-    let builder = crate::world::spawn_unit(r, w, actor, i.builder, site, None);
+    let builder = crate::world::spawn_unit(w, actor, i.builder, site, None);
     assert_eq!(
         economy::can_build_improvement(r, w.state(), actor, builder, i.mine),
         Ok(site)
     );
-    economy::apply_build_improvement(r, i, w, builder, site, i.mine);
+    economy::apply_build_improvement(i, w, builder, site, i.mine);
     assert!(boosted(w.state()));
     assert!(works(w.state()));
 }
@@ -88,7 +88,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
             t >= 55
         );
         if t == 54 {
-            economy::create_building(r, w, capital, i.monument);
+            economy::create_building(w, capital, i.monument);
         }
         if t == 55 {
             // Supply the surviving Camp for the T55 comparison. Honey
@@ -97,7 +97,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
             assert_eq!(d["end"]["plots"][2989]["im"], "IMPROVEMENT_CAMP");
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), -1);
             w.set_improvement_by(honey, i.camp, Some(actor));
-            economy::site_supply_changed(r, w, honey);
+            economy::site_supply_changed(w, honey);
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), 0);
         }
         if (55..62).contains(&t) {
@@ -114,7 +114,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
         .find(|b| b.key == "gov_wide")
         .unwrap()
         .kind;
-    economy::complete_item(r, w, capital, ProductionItem::Building(hall));
+    economy::complete_item(w, capital, ProductionItem::Building(hall));
     assert!(
         w.state()
             .players()

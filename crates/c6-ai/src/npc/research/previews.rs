@@ -199,9 +199,9 @@ mod tests {
                 w.set_terrain(p, Terrain::Coast, false);
             }
         }
-        lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, center, "Minor".into());
+        lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, center, "Minor".into());
         let runtime = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w);
+        visibility::refresh_all(&mut w);
         let view = PlayerView::new(r, ids, &s, &runtime, me).unwrap();
         test(&view);
     }

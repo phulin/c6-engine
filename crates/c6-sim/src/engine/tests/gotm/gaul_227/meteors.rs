@@ -13,8 +13,8 @@ fn sweep(w: &mut WorldMut<'_>) {
 fn merge(w: &mut WorldMut<'_>, primary: UnitId, other: UnitId) {
     let r = stock_rules().0;
     let plan = formations::prepare(r, w.state(), A, primary, other).unwrap();
-    assert_eq!(formations::begin_merge(r, w, plan), Default::default());
-    formations::finish_merge(r, w, plan);
+    assert_eq!(formations::begin_merge(w, plan), Default::default());
+    formations::finish_merge(w, plan);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     w.place_meteor(site);
     w.set_turn(165);
     let city =
-        crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
+        crate::lifecycle::apply_found_city(i, &mut w, A, UnitId::NONE, center, String::new());
     let mut p = w.player_mut(A).unwrap();
     p.set_gold(500_000);
     for d in &r.civics {
@@ -67,7 +67,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     }
     let mut knights = [UnitId::NONE; 2];
     for (n, slot) in knights.iter_mut().enumerate() {
-        *slot = economy::construction::grant_formation(r, &mut w, city, i.knight, Single).unwrap();
+        *slot = economy::construction::grant_formation(&mut w, city, i.knight, Single).unwrap();
         w.move_unit(*slot, PlotId::new([823, 825][n]));
     }
     w.set_turn(182);
@@ -76,9 +76,9 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
             .unwrap()
             .insert_tech(r.unit(kind(key)).prereq_tech.unwrap());
     }
-    let trigger = crate::world::spawn_unit(r, &mut w, A, kind("gaul_gaesatae"), site, None);
+    let trigger = crate::world::spawn_unit(&mut w, A, kind("gaul_gaesatae"), site, None);
     let before = w.state().players().get(A).unwrap().ages.era_score;
-    assert!(crate::world::activate_site(r, &mut w, site, Some(trigger)));
+    assert!(crate::world::activate_site(&mut w, site, Some(trigger)));
     let p = w.state().players().get(A).unwrap();
     assert_eq!(oil["score"], p.ages.era_score - before);
     assert_eq!(p.village_history.count(Category::Meteor), 1);
@@ -98,7 +98,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     let upgrade = |w: &mut WorldMut<'_>, id| {
         let plan = economy::actions::prepare_upgrade(r, w.state(), A, id).unwrap();
         assert_eq!((plan.next_kind, plan.resource), (tank, Some((i.oil, 1))));
-        economy::actions::apply_upgrade(r, w, A, plan)
+        economy::actions::apply_upgrade(w, A, plan)
     };
     let first = upgrade(&mut w, knights[0]);
     merge(&mut w, gift, first);
@@ -131,7 +131,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
         pair["fuel_units"][1],
         serde_json::json!(["tank", 4237, 2, true])
     );
-    economy::construction::grant_formation(r, &mut w, city, tank, Single).unwrap();
+    economy::construction::grant_formation(&mut w, city, tank, Single).unwrap();
     let p = w.state().players().get(A).unwrap();
     for name in ["knight", "cuirassier", "tank"] {
         assert_eq!(
@@ -140,7 +140,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
         );
     }
     assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_TANK"], 4);
-    economy::power::military_upkeep(r, &mut w, A);
+    economy::power::military_upkeep(&mut w, A);
     assert_eq!(
         w.state()
             .players()

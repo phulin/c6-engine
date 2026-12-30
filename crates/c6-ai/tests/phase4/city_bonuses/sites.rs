@@ -46,12 +46,7 @@ fn build(builder: UnitId, minor: CityState) -> Command {
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
     w.claim_plot_for_city(city, p);
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot: p },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot: p });
 }
 
 #[test]

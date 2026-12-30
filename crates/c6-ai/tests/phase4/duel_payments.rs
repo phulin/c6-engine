@@ -240,14 +240,13 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
 
 #[test]
 fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
         w.player_mut(B).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(i.industrial_zone, 4), (i.campus, 2)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 ProductionItem::District {

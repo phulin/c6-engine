@@ -279,7 +279,7 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
                 units: vec![],
             },
         ];
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+        c6_sim::visibility::refresh_all(&mut w);
         let (end, commands) = replay(s, actor);
         assert!(
             commands.contains(&Command::Unit(UnitOrder::UpgradeUnit { unit: old })),

@@ -2,34 +2,27 @@
 use crate::WorldMut;
 use crate::state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
 use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
-use c6_rules::CompiledRules;
 
 /// BuildQueue::PreCreateDistrict runs on promotion to the front and
 /// on an immediate purchase, even for a previously reserved site. Refresh
 /// the player quote and workers while the district is still unfinished.
-pub(super) fn start_district(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    kind: DistrictKind,
-    plot: PlotId,
-) {
+pub(super) fn start_district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, plot: PlotId) {
     if w.state().board().district(plot).is_some() {
         let owner = w.state().cities().get(city).unwrap().owner;
-        super::district_cost::refresh_type(rules, w, owner, kind);
-        super::reassign_citizens(rules, w, city);
+        super::district_cost::refresh_type(w, owner, kind);
+        super::reassign_citizens(w, city);
     } else {
-        reserve_district(rules, w, city, kind, plot);
+        reserve_district(w, city, kind, plot);
     }
 }
 
 pub(super) fn reserve_district(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     kind: DistrictKind,
     plot: PlotId,
 ) -> DistrictId {
+    let rules = world.rules();
     if let Some(id) = world.state().board().district(plot) {
         return id;
     }
@@ -45,7 +38,7 @@ pub(super) fn reserve_district(
         .get(owner)
         .is_some_and(|p| p.district_discounts.is_none())
     {
-        super::district_cost::refresh_all(rules, world, owner);
+        super::district_cost::refresh_all(world, owner);
     }
     let construction_cost = super::district_cost::price(rules, world.state(), owner, kind, plot);
     let hp = super::defenses::district_garrison(rules.district(kind));
@@ -93,7 +86,7 @@ pub(super) fn reserve_district(
     });
     // SetDistrictType attaches the unfinished district before clearing
     // the old improvement. PreCreateDistrict then removes terrain.
-    super::placement::clear_improvement(rules, world, plot);
+    super::placement::clear_improvement(world, plot);
     if per_appeal != 0 {
         let appeal = crate::progression::parks::appeal(rules, world.state(), plot);
         if appeal > 0 {
@@ -104,7 +97,6 @@ pub(super) fn reserve_district(
         }
     }
     super::placement::clear_site(
-        rules,
         world,
         owner,
         super::placement::feature_mask(
@@ -114,21 +106,15 @@ pub(super) fn reserve_district(
         ),
         plot,
     );
-    super::district_cost::refresh_type(rules, world, owner, kind);
-    super::reassign_citizens(rules, world, city);
+    super::district_cost::refresh_type(world, owner, kind);
+    super::reassign_citizens(world, city);
     id
 }
 
 /// Manager::RemoveOnePerRiverDistrictFromCities. Another player's dam
 /// may have started on the same river. Completion ends the race even
 /// when that city's construction is suspended.
-pub(super) fn finish_dam(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    kind: DistrictKind,
-    plot: PlotId,
-) {
+pub(super) fn finish_dam(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, plot: PlotId) {
     let Some(river) = w.state().board().floodplain(plot).map(|f| f.river) else {
         return;
     };
@@ -148,10 +134,10 @@ pub(super) fn finish_dam(
         .collect();
     for id in rivals {
         if let Some(d) = w.state().districts().get(id).copied() {
-            if super::district_loss::by_type(r, w, d) {
-                activate_front(r, w, d.city);
+            if super::district_loss::by_type(w, d) {
+                activate_front(w, d.city);
             }
-            super::reassign_citizens(r, w, d.city);
+            super::reassign_citizens(w, d.city);
         }
     }
 }
@@ -239,17 +225,15 @@ fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
 }
 
 pub(crate) fn place_order(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     order: ProductionOrder,
     append: bool,
 ) {
-    place_request(rules, world, city, order, append, None)
+    place_request(world, city, order, append, None)
 }
 
 pub(crate) fn place_request(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
     mut order: ProductionOrder,
@@ -278,7 +262,7 @@ pub(crate) fn place_request(
         {
             return;
         }
-        super::stockpile::remove_front(rules, world, city);
+        super::stockpile::remove_front(world, city);
         suspend(world, city, previous);
     }
     if let Some(id) = site(world, city, order.item)
@@ -335,7 +319,7 @@ pub(crate) fn place_request(
             .get(city)
             .is_some_and(|c| c.queue.len() == 1)
     {
-        activate_front(rules, world, city);
+        activate_front(world, city);
     }
 }
 
@@ -355,12 +339,8 @@ pub(crate) fn retain_orders(
     changed
 }
 
-fn admit_front(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-) -> bool {
+fn admit_front(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) -> bool {
+    let rules = w.rules();
     use super::construction::{OrderCheck, check_item};
     if check_item(rules, w.state(), city, item, OrderCheck::Front).is_ok() {
         if item.unit().is_some()
@@ -372,7 +352,7 @@ fn admit_front(
         {
             return true;
         }
-        if super::stockpile::reserve_front(rules, w, city, item) {
+        if super::stockpile::reserve_front(w, city, item) {
             return true;
         }
         // Only a unit failing the resource test uses the raw queue pop.
@@ -381,14 +361,15 @@ fn admit_front(
             return false;
         }
     }
-    super::stockpile::remove_front(rules, w, city);
+    super::stockpile::remove_front(w, city);
     false
 }
 
 /// BuildQueue::DoNewFrontCheck. New district and wonder plans claim no
 /// land until activation. The target, the city cap and the price can all
 /// change before then. Removing a stale plan promotes the following order.
-pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
+    let rules = w.rules();
     while let Some(order) = w
         .state()
         .cities()
@@ -440,13 +421,13 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                     && !w.state().board().wonder_repair_credit(kind)
                     && !w.state().cities().get(city).unwrap().queue[0].has_progress()
                 {
-                    super::wonder_construction::start(rules, w, city, kind, q);
+                    super::wonder_construction::start(w, city, kind, q);
                 } else if w.state().board().wonder_site(plot).is_some()
                     || w.state().board().wonder(plot) == Some(kind)
                 {
-                    super::reassign_citizens(rules, w, city);
+                    super::reassign_citizens(w, city);
                 } else {
-                    super::wonder_construction::start(rules, w, city, kind, plot);
+                    super::wonder_construction::start(w, city, kind, plot);
                 }
                 return;
             }
@@ -454,24 +435,24 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
             // resume_front may just have moved progress into this node.
             let front = w.state().cities().get(city).unwrap().queue[0];
             suspend(w, city, front);
-        } else if admit_front(rules, w, city, order.item) {
+        } else if admit_front(w, city, order.item) {
             match order.item {
                 ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
                     let plot = match request {
                         Some(ConstructionRequest::Building { plot, .. }) => Some(plot),
                         _ => None,
                     };
-                    super::construction::buildings::place_at(rules, w, city, k, plot);
+                    super::construction::buildings::place_at(w, city, k, plot);
                 }
                 ProductionItem::District { kind, plot } => {
-                    start_district(rules, w, city, kind, plot);
+                    start_district(w, city, kind, plot);
                 }
                 _ => {}
             }
             if let Some(id) = site(w, city, order.item)
                 && super::zoning::tracked(rules, w.state().districts().get(id).unwrap().kind)
             {
-                super::zoning::activate(rules, w, city, id);
+                super::zoning::activate(w, city, id);
                 return;
             }
             // Waiting orders only carry quotes. Price the new front
@@ -498,12 +479,8 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
 }
 
 /// Interrupted construction resumes automatically after repairing the site.
-pub(crate) fn prioritize_repair(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city: CityId,
-    id: DistrictId,
-) {
+pub(crate) fn prioritize_repair(world: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+    let rules = world.rules();
     let d = world.state().districts().get(id).unwrap();
     let c = world.state().cities().get(city).unwrap();
     let construction = ProductionItem::District {

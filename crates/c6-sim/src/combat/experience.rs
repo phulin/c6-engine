@@ -152,13 +152,13 @@ pub fn forecast_experience(
 }
 
 pub(super) fn award(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     unit: UnitId,
     xp: u16,
     opponent: Option<PlayerId>,
     location: PlotId,
 ) {
+    let r = w.rules();
     if xp == 0 {
         return;
     }
@@ -217,7 +217,8 @@ pub(super) fn award(
     }
 }
 
-pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+    let r = w.rules();
     use crate::progression::great_people;
     let s = w.state();
     let victor = s.units().get(winner).unwrap();
@@ -245,7 +246,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
         });
     }
     if points > 0 && great_people::can_earn_class(r, w.state(), owner, GreatPersonClass::General) {
-        great_people::change_points(r, w, owner, GreatPersonClass::General, points * 100);
+        great_people::change_points(w, owner, GreatPersonClass::General, points * 100);
     }
     if gold > 0 {
         *w.player_mut(owner).unwrap().gold_mut() += i64::from(gold) * 100;
@@ -271,7 +272,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     };
     let points = s.game_speed().adjust(strength * 25 / 100);
     if points > 0 && great_people::can_earn_class(r, s, owner, class) {
-        great_people::change_points(r, w, owner, class, points * 100);
+        great_people::change_points(w, owner, class, points * 100);
     }
 }
 

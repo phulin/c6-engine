@@ -59,13 +59,15 @@ pub(crate) fn credited(s: &GameState, u: &Unit, xp: u16) -> u16 {
 }
 
 /// AdjustUnitGrantExperience uses a negative amount to fill the next level.
-pub(crate) fn promote(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+pub(crate) fn promote(w: &mut WorldMut<'_>, id: UnitId) {
+    let r = w.rules();
     if let Some(u) = w.state().units().get(id).filter(|u| eligible(r, u)) {
         change(w, id, u.xp_for_next_level() - u.xp);
     }
 }
 
-pub(crate) fn recon(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, amount: u16) {
+pub(crate) fn recon(w: &mut WorldMut<'_>, id: UnitId, amount: u16) {
+    let r = w.rules();
     let Some(u) = w.state().units().get(id) else {
         return;
     };

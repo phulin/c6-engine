@@ -70,42 +70,28 @@ pub fn can_send_envoy(
 }
 
 pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
-    send_envoy(c6_rules::stock_rules().0, world, actor, city_state);
-    war::align_minors(c6_rules::stock_rules().0, world, &mut Vec::new());
+    send_envoy(world, actor, city_state);
+    war::align_minors(world, &mut Vec::new());
 }
 
-pub(crate) fn send_envoy(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    city_state: PlayerId,
-) {
+pub(crate) fn send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     let Ok(available @ 1..) = check_influence(world.state(), actor, city_state) else {
         return;
     };
-    grant_envoy(rules, world, actor, city_state);
+    grant_envoy(world, actor, city_state);
     if let Some(mut p) = world.player_mut(actor) {
         p.set_envoys_available(available - 1);
     }
 }
 
-pub(crate) fn give_free_envoy(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    city_state: PlayerId,
-) {
+pub(crate) fn give_free_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     if check_influence(world.state(), actor, city_state).is_ok() {
-        grant_envoy(rules, world, actor, city_state);
+        grant_envoy(world, actor, city_state);
     }
 }
 
-fn grant_envoy(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    city_state: PlayerId,
-) {
+fn grant_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
+    let rules = world.rules();
     let s = world.state();
     let bonus = |s: &GameState, channel| {
         crate::modifiers::sum_i32(
@@ -122,7 +108,7 @@ fn grant_envoy(
     if s.diplomacy().get(actor, city_state).envoys_sent == 0 {
         let first = bonus(s, c6_rules::Channel::FirstEnvoyBonus);
         if first > 0 {
-            influence::grant(rules, world, actor, city_state, first as u16);
+            influence::grant(world, actor, city_state, first as u16);
         }
     }
     let s = world.state();
@@ -133,7 +119,7 @@ fn grant_envoy(
     {
         let extra = bonus(s, c6_rules::Channel::RivalEnvoyBonus);
         if extra > 0 {
-            influence::grant(rules, world, actor, city_state, extra as u16);
+            influence::grant(world, actor, city_state, extra as u16);
         }
     }
     let s = world.state();
@@ -141,32 +127,20 @@ fn grant_envoy(
     if religious_bonus > 0 {
         let majority = |id| crate::progression::culture::majority_religion(s, s.players().get(id)?);
         if majority(actor).is_some_and(|religion| majority(city_state) == Some(religion)) {
-            influence::grant(rules, world, actor, city_state, religious_bonus as u16);
+            influence::grant(world, actor, city_state, religious_bonus as u16);
         }
     }
-    influence::grant(rules, world, actor, city_state, 1);
+    influence::grant(world, actor, city_state, 1);
 }
 
-/// Stock rules convenience entry point.
 pub fn settle_influence(world: &mut WorldMut<'_>, actor: PlayerId) {
-    settle_influence_with_rules(c6_rules::stock_rules().0, world, actor);
+    favor_income(world, actor);
+    influence_income(world, actor)
 }
 
-pub fn settle_influence_with_rules(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    favor_income(rules, world, actor);
-    influence_income(rules, world, actor)
-}
-
-pub(crate) fn influence_income(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    levy::provider_turn(rules, world, actor);
+pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = world.rules();
+    levy::provider_turn(world, actor);
     let state = world.state();
     let Some(p) = state
         .players()
@@ -213,16 +187,13 @@ pub(crate) fn influence_income(
         &ctx,
     );
     *world.player_mut(actor).unwrap().influence_points_mut() += points * (100 + percent);
-    check_envoys(rules, world, actor);
+    check_envoys(world, actor);
 }
 
-pub(crate) fn check_envoys(
-    rules: &c6_rules::CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
+pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {
     let state = world.state();
-    let Some(gov) = rules
+    let Some(gov) = world
+        .rules()
         .governments
         .get(state.players().get(actor).unwrap().government.index())
     else {
@@ -241,7 +212,8 @@ pub(crate) fn check_envoys(
 
 /// XP2 uses one balance per pair. The player causing the grievances
 /// controls the Cyber Warfare exception. War freezes the whole balance.
-pub fn decay_grievances(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>) {
+pub fn decay_grievances(world: &mut WorldMut<'_>) {
+    let rules = world.rules();
     let n = world.state().players().slot_count() as u32;
     for i in 0..n {
         for j in i + 1..n {
@@ -291,7 +263,7 @@ pub fn decay_grievances(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_
     }
 }
 
-pub(crate) fn award_favor(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>) {
+pub(crate) fn award_favor(world: &mut WorldMut<'_>) {
     for i in 0..world.state().players().slot_count() {
         let actor = PlayerId::from_index(i);
         if world
@@ -300,12 +272,13 @@ pub(crate) fn award_favor(rules: &c6_rules::CompiledRules, world: &mut WorldMut<
             .get(actor)
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
-            favor_income(rules, world, actor);
+            favor_income(world, actor);
         }
     }
 }
 
-fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = world.rules();
     let state = world.state();
     let Some(p) = state
         .players()

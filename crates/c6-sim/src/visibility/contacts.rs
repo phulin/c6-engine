@@ -19,10 +19,10 @@ pub(super) enum Observation {
 }
 
 impl Observation {
-    pub(super) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(super) fn apply(self, w: &mut WorldMut<'_>) {
         match self {
-            Self::Meet(a, b, plot) => crate::diplomacy::meetings::contact(r, w, a, b, plot),
-            Self::Discover(actor, discovery) => discovery.apply(r, w, actor),
+            Self::Meet(a, b, plot) => crate::diplomacy::meetings::contact(w, a, b, plot),
+            Self::Discover(actor, discovery) => discovery.apply(w, actor),
         }
     }
 }
@@ -144,18 +144,18 @@ impl Batch {
         }
     }
 
-    pub(super) fn finish(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>, targets: BitMask64) {
+    pub(super) fn finish(&mut self, w: &mut WorldMut<'_>, targets: BitMask64) {
         if self.arrival.is_none() {
             self.reconcile(w.state(), targets);
         }
-        self.finish_step(r, w);
+        self.finish_step(w);
     }
 
-    pub(super) fn finish_step(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(super) fn finish_step(&mut self, w: &mut WorldMut<'_>) {
         let arrival = self.arrival.take();
         self.events.sort_by_key(|m| m.order);
         for event in self.events.drain(..) {
-            event.event.apply(r, w);
+            event.event.apply(w);
         }
         // UnitMoved follows the entire footprint. Only a human observer
         // can make this introduction for a human mover.
@@ -173,7 +173,7 @@ impl Batch {
                             && other.visible.contains(plot.index())
                     })
                 {
-                    Observation::Meet(viewer, owner, plot).apply(r, w);
+                    Observation::Meet(viewer, owner, plot).apply(w);
                 }
             }
         }

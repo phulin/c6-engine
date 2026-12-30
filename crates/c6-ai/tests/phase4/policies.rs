@@ -90,7 +90,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
         let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 20);
-            c6_sim::progression::great_people::initialize(r, w);
+            c6_sim::progression::great_people::initialize(w);
             let mut p = w.player_mut(A).unwrap();
             p.set_government(
                 r.governments
@@ -177,7 +177,7 @@ fn great_person_cards_count_once_per_empire_and_per_operational_building() {
         w.add_city_building(two, ids.workshop);
         w.pillage_building(two, ids.workshop);
         slot(w, &["inspiration", "invention", "military_organization"]);
-        c6_sim::progression::great_people::settle_great_people(r, ids, w, A);
+        c6_sim::progression::great_people::settle_great_people(ids, w, A);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.gp_points[G::Scientist as usize], 200);
         assert_eq!(p.gp_points[G::Engineer as usize], 700);
@@ -243,7 +243,6 @@ fn bastions_only_adds_defense_with_walls() {
 
 #[test]
 fn cyber_warfare_only_freezes_grievances_caused_by_card_holder() {
-    let (r, _) = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         found(w, A, 2);
         found(w, B, 10);
@@ -255,7 +254,7 @@ fn cyber_warfare_only_freezes_grievances_caused_by_card_holder() {
         w.add_grievances(C, A, 25);
         w.add_grievances(B, C, 25);
         w.set_war(B, C, true);
-        c6_sim::diplomacy::decay_grievances(r, w);
+        c6_sim::diplomacy::decay_grievances(w);
         let d = w.state().diplomacy();
         assert_eq!(d.get(A, B).grievances, 25);
         assert_eq!(d.get(C, A).grievances, 15);
@@ -342,7 +341,6 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             let city = found(w, A, 2);
             let rival = found(w, B, 18);
             economy::complete_item(
-                r,
                 w,
                 city,
                 c6_sim::state::ProductionItem::District {
@@ -526,7 +524,7 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         let two = found(w, A, 9);
         found(w, B, 18);
         for city in [one, two] {
-            economy::complete_item(r, w, city, c6_sim::state::ProductionItem::Unit(band));
+            economy::complete_item(w, city, c6_sim::state::ProductionItem::Unit(band));
             slot(w, &["future_victory_culture"]);
         }
     });
@@ -592,7 +590,6 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 .unwrap()
                 .insert_civic(band.prereq_civic.unwrap());
             economy::complete_item(
-                r,
                 w,
                 venue,
                 c6_sim::state::ProductionItem::District {
@@ -601,7 +598,6 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                 },
             );
             economy::complete_item(
-                r,
                 w,
                 venue,
                 c6_sim::state::ProductionItem::Building(ids.university),

@@ -57,12 +57,8 @@ fn cost(
 
 /// OnNewFrontUnit exempts invested work. OnNewFrontProject reserves the
 /// start cost on every activation, including a resumed project.
-pub(super) fn reserve_front(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-) -> bool {
+pub(super) fn reserve_front(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) -> bool {
+    let rules = w.rules();
     let state = w.state();
     let Some(c) = state.cities().get(city) else {
         return false;
@@ -85,7 +81,7 @@ pub(super) fn reserve_front(
 
 /// OnRemoveFrontEntry only removes a major player's hold if the type
 /// has no investment. CheckIfProjectFinished resets progress before pop.
-pub(crate) fn remove_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn remove_front(w: &mut WorldMut<'_>, city: CityId) {
     let Some(order) = w
         .state()
         .cities()
@@ -96,16 +92,12 @@ pub(crate) fn remove_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: Ci
         return;
     };
     if !order.has_progress() {
-        release(rules, w, city, order.item);
+        release(w, city, order.item);
     }
 }
 
-pub(super) fn release(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-) {
+pub(super) fn release(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    let rules = w.rules();
     let s = w.state();
     let Some(owner) = s.cities().get(city).map(|c| c.owner) else {
         return;
@@ -180,12 +172,8 @@ pub(super) fn can_purchase(
 
 /// XP2 Purchase::Start charges even a non-major purchaser. Queued
 /// production and direct grants never charge a non-major for a unit.
-pub(super) fn spend_minor_purchase(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    item: ProductionItem,
-) {
+pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    let rules = w.rules();
     if item.unit().is_none() {
         return;
     }
@@ -203,7 +191,7 @@ pub(super) fn spend_minor_purchase(
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
         w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] = remaining;
-        consume(rules, w, owner, resource, n, Usage::Unit);
+        consume(w, owner, resource, n, Usage::Unit);
     }
 }
 
@@ -213,13 +201,13 @@ pub(super) enum Funding {
 }
 
 pub(super) fn spend(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
     item: ProductionItem,
     source: Funding,
 ) {
+    let rules = world.rules();
     let Some(player) = world.state().players().get(owner) else {
         return;
     };
@@ -240,8 +228,8 @@ pub(super) fn spend(
         } else {
             Usage::Project
         };
-        consume(rules, world, owner, resource, amount, usage);
-        super::allocate_luxuries(rules, world, owner);
+        consume(world, owner, resource, amount, usage);
+        super::allocate_luxuries(world, owner);
     }
 }
 
@@ -266,7 +254,8 @@ pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i3
 }
 
 /// XP2 trims excess only at deactivation and excludes reserved amounts.
-pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
         return;
     };
@@ -288,33 +277,25 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
             *amount = (*amount).min(cap + reserved);
         }
     }
-    super::allocate_luxuries(rules, w, actor);
+    super::allocate_luxuries(w, actor);
 }
 
 /// Activate resource collection, including the subsequent luxury allocation.
 /// Each connected deposit supplies its owner even when no citizen is assigned.
-pub fn collect_strategic_resources(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    collect(rules, world, actor);
+pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
+    collect(world, actor);
 }
 
 /// Dispatch breaks ties with what was actually extracted at the opening.
 /// Later production and ownership changes cannot alter that counter.
-pub(crate) fn collect(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) -> [i32; 64] {
-    let extracted = increment(rules, world, actor);
+pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
+    let extracted = increment(world, actor);
     if let Some(mut p) = world.player_mut(actor) {
         record_rates(p.extracted_resources_mut(), &extracted);
     }
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
     // strategic gains. New cities can still lack their share at tax time.
-    super::allocate_luxuries(rules, world, actor);
+    super::allocate_luxuries(world, actor);
     extracted
 }
 
@@ -327,7 +308,8 @@ pub(super) fn record_rates(rows: &mut Vec<(ResourceKind, i32)>, rates: &[i32; 64
     }
 }
 
-fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
+fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
+    let rules = world.rules();
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return [0; 64];
@@ -335,7 +317,7 @@ fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -
     let extracted = extraction(rules, state, player);
     let gains = with_grants(rules, state, player, extracted);
     if gains.iter().any(|&n| n > 0) {
-        credit(rules, world, actor, gains);
+        credit(world, actor, gains);
     }
     extracted
 }
@@ -344,12 +326,12 @@ fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -
 /// discovery signal. Unlike activation, a district must already be complete.
 /// XP2 deposits have one copy, independent of their improved extraction rate.
 pub(crate) fn discover(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plot: c6_core::PlotId,
     resource: ResourceKind,
 ) {
+    let rules = world.rules();
     let state = world.state();
     if !super::luxuries::extracted(rules, state, plot, resource)
         && state.board().wonder(plot).is_none()
@@ -358,13 +340,13 @@ pub(crate) fn discover(
     }
     let mut gains = [0; 64];
     gains[resource.index()] = 1;
-    credit(rules, world, actor, gains);
-    super::allocate_luxuries(rules, world, actor);
+    credit(world, actor, gains);
+    super::allocate_luxuries(world, actor);
 }
 
 /// OnPlayerResourcesChanged forwards positive stock changes, including
 /// discovery, without transferring old inventory or changing anyone's rate.
-fn credit(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
+fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return;
@@ -393,7 +375,7 @@ fn credit(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, gain
             }
         }
         if id != actor {
-            super::allocate_luxuries(rules, world, id);
+            super::allocate_luxuries(world, id);
         }
     }
 }

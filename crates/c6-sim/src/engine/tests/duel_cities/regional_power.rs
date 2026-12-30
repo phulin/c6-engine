@@ -24,16 +24,11 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind) -> DistrictI
             p != c.plot && w.state().board().district(p).is_none() && !c.worked_plots.contains(&p)
         })
         .unwrap();
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        city,
-        ProductionItem::District { kind, plot },
-    );
+    economy::complete_item(w, city, ProductionItem::District { kind, plot });
     w.state().board().district(plot).unwrap()
 }
 fn found(w: &mut WorldMut<'_>, origin: PlotId, distance: u16) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let b = w.state().board();
     let g = b.geometry();
     let p = g
@@ -50,8 +45,8 @@ fn found(w: &mut WorldMut<'_>, origin: PlotId, distance: u16) -> CityId {
                     .all(|(_, c)| g.distance(c.plot, p) >= 4)
         })
         .unwrap();
-    let settler = spawn_unit(r, w, CHINA, i.settler, p, None);
-    lifecycle::apply_found_city(r, i, w, CHINA, settler, p, String::new())
+    let settler = spawn_unit(w, CHINA, i.settler, p, None);
+    lifecycle::apply_found_city(i, w, CHINA, settler, p, String::new())
 }
 fn predict(s: &GameState, order: Option<(CityId, ProductionItem)>) -> PowerForecast {
     let (r, i) = stock_rules();
@@ -263,7 +258,6 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     let grants = project("campus_research_grants");
     for (id, item) in [(home, logistics), (remote, grants)] {
         economy::queue::place_order(
-            r,
             &mut w,
             id,
             ProductionOrder {
@@ -286,7 +280,7 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     let research = player.tech_progress_precise(i.rocketry.index());
     let gold = player.gold_precise();
     drop(player);
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let forecast = predict(&s, None);
     assert_eq!(forecast, predict(&s, Some((home, logistics))));
     let mut ongoing = s.clone();
@@ -408,7 +402,7 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
         w.add_city_building(home, k);
     }
     w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 3;
-    power::settle(r, &mut w, CHINA);
+    power::settle(&mut w, CHINA);
     let item = Project(
         r.projects
             .iter()
@@ -417,7 +411,6 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
             .kind,
     );
     economy::queue::place_order(
-        r,
         &mut w,
         home,
         ProductionOrder {
@@ -483,18 +476,18 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         .neighborhood(site, 12)
         .find(|&p| w.state().board().is_navigable_water(p) && w.state().board().owner(p).is_none())
         .unwrap();
-    let ship = spawn_unit(r, &mut w, CHINA, i.ironclad, sea, None);
+    let ship = spawn_unit(&mut w, CHINA, i.ironclad, sea, None);
     w.player_mut(CHINA).unwrap().set_gold(100000);
     w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
     // 285 coal at 3280 each leave 934 footprint units before the 20% discount.
-    climate::consume(r, &mut w, CHINA, i.coal, 285, climate::Usage::Power);
-    climate::advance(r, &mut w, &mut vec![]);
+    climate::consume(&mut w, CHINA, i.coal, 285, climate::Usage::Power);
+    climate::advance(&mut w, &mut vec![]);
     assert_eq!(w.state().climate().phase, 1);
     assert_eq!(
         w.state().climate().total_co2(r, w.state().game_speed()),
         747
     );
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
@@ -565,7 +558,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
             w.edit_city(home, |c| c.queue.clear());
         }
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
-        power::dispatch_with_notices(r, &mut w, CHINA, None, |e| notices.push((turn, e)));
+        power::dispatch_with_notices(&mut w, CHINA, None, |e| notices.push((turn, e)));
     }
     let warning = GameEvent::CityUnpowered {
         owner: CHINA,
@@ -607,7 +600,7 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
     let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.campus);
     for k in [i.library, i.university, i.research_lab] {
-        economy::create_building(r, &mut w, home, k);
+        economy::create_building(&mut w, home, k);
     }
     let mut restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -621,12 +614,12 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
     let mut w = restored.world_mut(&mut context);
     let output =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), home);
-    economy::finish_city(r, &mut w, home, output);
+    economy::finish_city(&mut w, home, output);
     assert_eq!(panel(w.state()).missing, 3);
     assert!(panel(w.state()).yields.science < before);
-    crate::progression::government::pillage_building(r, &mut w, home, i.research_lab);
+    crate::progression::government::pillage_building(&mut w, home, i.research_lab);
     assert_eq!(panel(w.state()).missing, 3);
-    economy::complete_item(r, &mut w, home, RepairBuilding(i.research_lab));
+    economy::complete_item(&mut w, home, RepairBuilding(i.research_lab));
     assert_eq!(panel(w.state()).missing, 3);
     assert!(
         w.state()
@@ -640,7 +633,7 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
     let mut w = s.world_mut(&mut context);
     let hydro = building("hydroelectric_dam");
     district(&mut w, home, r.building(hydro).district);
-    economy::create_building(r, &mut w, home, hydro);
+    economy::create_building(&mut w, home, hydro);
     let p = panel(w.state());
     assert_eq!((p.free, p.required, p.missing), (6, 3, 0));
 }
@@ -653,7 +646,7 @@ fn late_factory_waits_for_a_government_that_changes_power() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.industrial_zone);
-    economy::create_building(r, &mut w, home, i.factory);
+    economy::create_building(&mut w, home, i.factory);
     for (gov, demand, free) in [
         (i.digital_democracy, 0, 0),
         (
@@ -666,7 +659,7 @@ fn late_factory_waits_for_a_government_that_changes_power() {
             3,
         ),
     ] {
-        crate::progression::government::adopt(r, &mut w, CHINA, gov);
+        crate::progression::government::adopt(&mut w, CHINA, gov);
         let panel = power::CityPower::current(r, w.state(), home).unwrap();
         assert_eq!((panel.required, panel.free), (demand, free));
     }
@@ -704,24 +697,24 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
         let p = power::CityPower::current(r, w.state(), home).unwrap();
         (p.free, p.required, p.missing)
     };
-    economy::create_building(r, &mut w, home, i.research_lab);
-    economy::create_building(r, &mut w, home, i.lighthouse);
+    economy::create_building(&mut w, home, i.research_lab);
+    economy::create_building(&mut w, home, i.lighthouse);
     assert_eq!(panel(&w), (0, 0, 0));
-    diplomacy::deals::start_round(r, i, &mut w, &mut vec![]);
+    diplomacy::deals::start_round(i, &mut w, &mut vec![]);
     assert_eq!(panel(&w), (2, 3, 1));
     assert!(w.state().cities().get(home).unwrap().ever_generated_power);
-    economy::create_building(r, &mut w, home, i.factory);
-    economy::create_building(r, &mut w, home, i.shipyard);
+    economy::create_building(&mut w, home, i.factory);
+    economy::create_building(&mut w, home, i.shipyard);
     assert_eq!(panel(&w), (4, 5, 1));
     let pillage = crate::progression::government::pillage_building;
-    pillage(r, &mut w, home, i.research_lab);
-    pillage(r, &mut w, home, i.shipyard);
+    pillage(&mut w, home, i.research_lab);
+    pillage(&mut w, home, i.shipyard);
     assert_eq!(panel(&w), (2, 2, 0));
-    economy::create_building(r, &mut w, home, i.research_lab);
-    economy::create_building(r, &mut w, home, i.shipyard);
+    economy::create_building(&mut w, home, i.research_lab);
+    economy::create_building(&mut w, home, i.shipyard);
     assert_eq!(panel(&w), (4, 5, 1));
-    pillage(r, &mut w, home, i.factory);
+    pillage(&mut w, home, i.factory);
     w.set_turn(32);
-    diplomacy::deals::start_round(r, i, &mut w, &mut vec![]);
+    diplomacy::deals::start_round(i, &mut w, &mut vec![]);
     assert_eq!(panel(&w), (0, 3, 3));
 }

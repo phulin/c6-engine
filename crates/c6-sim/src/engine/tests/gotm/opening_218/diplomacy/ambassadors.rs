@@ -17,23 +17,14 @@ fn evidence() -> Value {
 }
 
 fn found(w: &mut WorldMut<'_>, owner: PlayerId, plot: u32) -> CityId {
-    let (r, i) = stock_rules();
-    lifecycle::apply_found_city(
-        r,
-        i,
-        w,
-        owner,
-        UnitId::NONE,
-        PlotId::new(plot),
-        String::new(),
-    )
+    let (_, i) = stock_rules();
+    lifecycle::apply_found_city(i, w, owner, UnitId::NONE, PlotId::new(plot), String::new())
 }
 
 fn post(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
-    let (r, _) = stock_rules();
     w.set_met(actor, w.state().cities().get(city).unwrap().owner);
     w.player_mut(actor).unwrap().set_governor_titles(1);
-    loyalty::assign_governor(r, w, actor, Amani, city);
+    loyalty::assign_governor(w, actor, Amani, city);
 }
 
 #[test]
@@ -59,11 +50,11 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     w.add_envoys(sender, host, 1);
     post(&mut w, sender, z);
     for _ in 0..5 {
-        influence::advance(r, &mut w, sender);
+        influence::advance(&mut w, sender);
     }
     assert_eq!(w.state().effective_envoys(sender, host), 3);
     w.set_turn(127);
-    ownership::transfer(r, &mut w, last, conqueror, 50);
+    ownership::transfer(&mut w, last, conqueror, 50);
     assert!(!w.state().players().get(sender).unwrap().alive);
     assert_eq!(w.state().suzerain(host), Some(a));
     let real = w.state().diplomacy().get(sender, host).envoys_sent;
@@ -91,8 +82,8 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     w.set_met(a, sender);
     // Omit the intervening Free City occupation. Only the return to
     // the founder determines the restored effects tested here.
-    ownership::transfer(r, &mut w, last, a, 50);
-    ownership::resolve(r, &mut w, last, CaptureDisposition::Liberate);
+    ownership::transfer(&mut w, last, a, 50);
+    ownership::resolve(&mut w, last, CaptureDisposition::Liberate);
     assert_eq!(w.state().players().get(sender).unwrap().capital, last);
     assert_eq!(
         w.state().players().get(sender).unwrap().ambassador(),
@@ -107,7 +98,7 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     w.add_city_building(last, i.lighthouse);
     assert_eq!(gold(w.state()), 400);
     // A subsequent actual change of post ends the grant.
-    loyalty::assign_governor(r, &mut w, sender, Amani, last);
+    loyalty::assign_governor(&mut w, sender, Amani, last);
     assert_eq!(gold(w.state()), 0);
 }
 
@@ -115,7 +106,6 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
 #[ignore = "requires C6_GOTM_218_OPENING with Granada reports and travel records"]
 fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     let pair = evidence();
-    let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -160,14 +150,14 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     post(&mut w, a, city);
     for turn in 128..132 {
         w.set_turn(turn);
-        influence::advance(r, &mut w, a);
+        influence::advance(&mut w, a);
         assert_eq!(w.state().suzerain(host), None);
     }
     w.set_turn(132);
-    influence::advance(r, &mut w, a);
+    influence::advance(&mut w, a);
     assert_eq!(w.state().suzerain(host), Some(a));
     assert_eq!(w.state().effective_envoys(a, host), 4);
-    influence::grant(r, &mut w, a, host, 1);
+    influence::grant(&mut w, a, host, 1);
     assert_eq!(w.state().effective_envoys(a, host), 5);
     let actual: Vec<_> = w
         .state()
@@ -186,12 +176,12 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     // Seat 5's two retained site clocks give a separate travel check.
     post(&mut w, five, old);
     for _ in 0..5 {
-        influence::advance(r, &mut w, five);
+        influence::advance(&mut w, five);
     }
     assert_eq!(w.state().effective_envoys(five, sam), 2);
     w.set_met(five, bol);
-    loyalty::assign_governor(r, &mut w, five, Amani, new);
-    influence::advance(r, &mut w, five);
+    loyalty::assign_governor(&mut w, five, Amani, new);
+    influence::advance(&mut w, five);
     for (index, (minor, city)) in [(sam, old), (bol, new)].into_iter().enumerate() {
         let p = w.state().players().get(five).unwrap();
         let elapsed = 5 - p.governor_turns_remaining(Amani, city);

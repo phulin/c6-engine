@@ -14,7 +14,7 @@ fn kind(key: &str) -> UnitKind {
 }
 
 fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let s = w.state();
     let b = s.board();
     let g = b.geometry();
@@ -42,7 +42,7 @@ fn battery(w: &mut WorldMut<'_>, rome: CityId) -> (CityId, PlotId, PlotId) {
     w.set_feature(reef, Feature::Reef);
     w.set_feature(deck, Feature::None);
     let settler = spawn_at(w, A, i.settler, site);
-    let city = lifecycle::apply_found_city(r, i, w, A, settler, site, "Watch".into());
+    let city = lifecycle::apply_found_city(i, w, A, settler, site, "Watch".into());
     w.edit_city(city, |c| {
         c.outer_max_hp = 400;
         c.outer_hp = 400;

@@ -7,9 +7,9 @@ fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
     let (r, ids) = stock_rules();
     let c = w.state().cities().get(from).unwrap();
     let (actor, plot) = (c.owner, c.plot);
-    let trader = spawn_unit(r, w, actor, ids.trader, plot, None);
+    let trader = spawn_unit(w, actor, ids.trader, plot, None);
     let route = trade::prepare_route(r, w.state(), actor, trader, to).unwrap();
-    trade::apply_establish_route(r, ids, w, route);
+    trade::apply_establish_route(ids, w, route);
     trader
 }
 
@@ -28,7 +28,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
         w.player_mut(actor)
             .unwrap()
             .insert_tech(r.trader_embark_tech.unwrap());
-        visibility::survey_world(r, &mut w, actor);
+        visibility::survey_world(&mut w, actor);
     }
     let incoming = dispatch(&mut w, port, home);
     let outgoing = dispatch(&mut w, home, port);
@@ -62,7 +62,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     });
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
-    diplomacy::congress::resolve(r, &mut w, &mut vec![]);
+    diplomacy::congress::resolve(&mut w, &mut vec![]);
     let s = w.state();
     assert_eq!(s.congress().outcome(Target::Trade(ROME)), Some(false));
     assert_eq!(s.trade_routes().len(), 3);
@@ -93,7 +93,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     w.remove_unit(from_minor);
     w.remove_unit(to_minor);
     let center = w.state().cities().get(market).unwrap().plot;
-    let new_minor = spawn_unit(r, &mut w, minor, stock_rules().1.trader, center, None);
+    let new_minor = spawn_unit(&mut w, minor, stock_rules().1.trader, center, None);
     for (actor, trader, to) in [
         (minor, new_minor, home),
         (ROME, spare, market),
@@ -114,7 +114,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
 
 #[test]
 fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -122,17 +122,17 @@ fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
     survey(&mut w, (32..=37).map(row));
     let colony = found(&mut w, ROME, 32);
     w.player_mut(ROME).unwrap().set_trade_capacity(2);
-    visibility::survey_world(r, &mut w, ROME);
+    visibility::survey_world(&mut w, ROME);
     let inbound = dispatch(&mut w, home, colony);
     let outbound = dispatch(&mut w, colony, home);
-    let idle = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    let idle = spawn_unit(&mut w, ROME, ids.trader, row(32), None);
     w.set_war(ROME, CHINA, true);
     let saved = checkpoint(w.state()).snapshot();
     for raze in [false, true] {
         let mut s = saved.clone();
         let mut w = s.world_mut(&mut context);
         if raze {
-            lifecycle::ownership::remove(r, &mut w, colony);
+            lifecycle::ownership::remove(&mut w, colony);
         } else {
             capture(&mut w, colony, CHINA);
         }
@@ -190,7 +190,7 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     w.set_war(ROME, CHINA, true);
     let trader = dispatch(&mut w, origin, capital);
     let raid = w.state().units().get(trader).unwrap().plot;
-    let unit = spawn_unit(r, &mut w, CHINA, ids.warrior, raid, None);
+    let unit = spawn_unit(&mut w, CHINA, ids.warrior, raid, None);
     w.set_active_player(CHINA);
     assert_eq!(trade::trade_capacity(r, w.state(), ROME), 1);
     w.pillage_building(origin, ids.market);
@@ -229,9 +229,9 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
     let path = w.state().trade_itinerary(home, colony).unwrap().to_vec();
     let crossing = row(36);
     w.move_unit(back, crossing);
-    let idle = spawn_unit(r, &mut w, ROME, ids.trader, crossing, None);
+    let idle = spawn_unit(&mut w, ROME, ids.trader, crossing, None);
     w.set_route(crossing, RouteTier::None);
-    crate::movement::borders::submerging(r, &mut w, crossing);
+    crate::movement::borders::submerging(&mut w, crossing);
     w.set_terrain(crossing, c6_rules::Terrain::Coast, false);
     assert!(w.state().trade_routes().is_empty());
     for (id, x) in [(out, 37), (back, 32), (idle, 37)] {
@@ -265,16 +265,16 @@ fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
     let route = trade::prepare_route(r, w.state(), ROME, trader, port).unwrap();
     let path = route.path.clone();
     let start = route.started_turn;
-    trade::apply_establish_route(r, ids, &mut w, route);
+    trade::apply_establish_route(ids, &mut w, route);
     let id = w.state().trade_routes().iter().next().unwrap().0;
     for step in 1..=3 {
         w.set_turn(start + step);
-        trade::settle_routes(r, &mut w, ROME);
+        trade::settle_routes(&mut w, ROME);
     }
     w.set_turn(start + 40);
     // Supply an independent placement without another movement update.
     w.move_unit(trader, path[0]);
-    trade::settle_route(r, &mut w, id, false);
+    trade::settle_route(&mut w, id, false);
     assert!(w.state().trade_routes().is_empty());
     assert!(
         w.state()
@@ -297,7 +297,7 @@ fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
     assert_eq!((h.index, h.outward), (1, true));
     for step in 1..=21 {
         w.set_turn(start + 40 + step);
-        trade::settle_routes(r, &mut w, ROME);
+        trade::settle_routes(&mut w, ROME);
     }
     let (h, _) = w.state().trade_history().next().unwrap();
     assert_eq!((h.index, h.outward, h.removals), (0, false, 2));

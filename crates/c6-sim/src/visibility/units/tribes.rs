@@ -5,13 +5,7 @@ use crate::state::PlayerKind;
 use crate::world::barbarians::raids::Sightings;
 use c6_core::TribeId;
 
-pub(super) fn observe(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    ch: &Change,
-    src: Source,
-    views: &contacts::Batch,
-) {
+pub(super) fn observe(w: &mut WorldMut<'_>, ch: &Change, src: Source, views: &contacts::Batch) {
     let s = w.state();
     if !s
         .players()
@@ -42,7 +36,9 @@ pub(super) fn observe(
                     observers.push(t);
                 }
             } else if views.revealed().any(|p| p == plot) {
-                let layer = s.unit_layers().position(|l| l == r.unit(kind).layer_mask());
+                let layer = s
+                    .unit_layers()
+                    .position(|l| l == w.rules().unit(kind).layer_mask());
                 foreign.push((layer, s.arrival_order(id), plot, owner));
             }
         };

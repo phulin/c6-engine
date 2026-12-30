@@ -118,7 +118,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         let city = capital(w.state(), minor);
         let plot = w.state().cities().get(city).unwrap().plot;
         w.set_met(actor, minor);
-        visibility::reveal_capital(r, &mut w, actor, plot);
+        visibility::reveal_capital(&mut w, actor, plot);
         w.add_envoys(actor, minor, 1);
         *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.jeans, 1), (ids.toys, 1)];
         w.player_mut(actor).unwrap().set_governor_titles(1);
@@ -200,7 +200,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
             .get(capital(w.state(), who))
             .unwrap()
             .plot;
-        visibility::reveal_capital(r, &mut w, CHINA, at);
+        visibility::reveal_capital(&mut w, CHINA, at);
         recruit(&mut w, CHINA);
     }
     let center = w.state().cities().get(target).unwrap().plot;
@@ -211,7 +211,6 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
         .find(|&p| b.is_passable_land(p) && b.district(p).is_none())
         .unwrap();
     economy::complete_item(
-        r,
         &mut w,
         target,
         ProductionItem::District {
@@ -219,8 +218,8 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
             plot,
         },
     );
-    economy::create_building(r, &mut w, target, ids.workshop);
-    economy::create_building(r, &mut w, target, ids.factory);
+    economy::create_building(&mut w, target, ids.workshop);
+    economy::create_building(&mut w, target, ids.factory);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, dispatch(0, target)).unwrap();
     let due = |s: &GameState, index| {
@@ -235,7 +234,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     let arrival = due(&state, 0);
     let mut w = state.world_mut(&mut context);
     w.set_turn(arrival);
-    spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
+    spies::settle(ids, &mut w, CHINA, &mut vec![]);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::SabotageProduction))
         .unwrap();
@@ -309,7 +308,6 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         .find(|&&p| p != c.plot && w.state().board().is_passable_land(p))
         .unwrap();
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -429,7 +427,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
 
 #[test]
 fn interception_rewards_the_first_local_guard_after_both_spies_return() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -447,7 +445,6 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
         })
         .unwrap();
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -468,7 +465,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_turn(20);
-    spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
+    spies::settle(ids, &mut w, CHINA, &mut vec![]);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::Counterspy)).unwrap();
     sim.execute(CHINA, operate(1, Mission::GuardDistrict(campus)))
@@ -497,7 +494,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
 #[test]
 fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
     use crate::state::UnitInstance;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for (actor, other) in [(ROME, CHINA), (CHINA, ROME)] {
         let mut state = duel();
         let mut context = crate::SimRuntime::setup();
@@ -509,10 +506,10 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
             .unwrap()
             .plot;
         recruit(&mut w, actor);
-        let early = spawn_unit(r, &mut w, actor, ids.scout, plot, None);
-        let current = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
-        let late = spawn_unit(r, &mut w, actor, ids.builder, plot, None);
-        let incoming = spawn_unit(r, &mut w, other, ids.scout, plot, None);
+        let early = spawn_unit(&mut w, actor, ids.scout, plot, None);
+        let current = spawn_unit(&mut w, actor, ids.warrior, plot, None);
+        let late = spawn_unit(&mut w, actor, ids.builder, plot, None);
+        let incoming = spawn_unit(&mut w, other, ids.scout, plot, None);
         let mut cursor = 0;
         while let Some((slot, entry)) = w
             .state()
@@ -528,9 +525,9 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
         }
         w.transfer_unit(late, other);
         w.remove_unit(early);
-        let replacement = spawn_unit(r, &mut w, actor, ids.scout, plot, None);
+        let replacement = spawn_unit(&mut w, actor, ids.scout, plot, None);
         w.transfer_unit(incoming, actor);
-        let tail = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
+        let tail = spawn_unit(&mut w, actor, ids.warrior, plot, None);
         let sim = loaded(w.state());
         let p = sim.state().players().get(actor).unwrap();
         assert!(
@@ -557,16 +554,16 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
 fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     use crate::MovementOrder;
     use crate::state::StandingOrder;
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_human_difficulty(None);
     let home = capital(w.state(), ROME);
     let center = w.state().cities().get(home).unwrap().plot;
-    let ready = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
-    let spent = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
-    let sentry = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
+    let ready = spawn_unit(&mut w, ROME, ids.warrior, center, None);
+    let spent = spawn_unit(&mut w, ROME, ids.warrior, center, None);
+    let sentry = spawn_unit(&mut w, ROME, ids.warrior, center, None);
     for unit in [ready, spent, sentry] {
         w.edit_unit(unit, |u| {
             u.hp = 60;
@@ -611,10 +608,9 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let plot = PlotId::new(784);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    coast::claim(r, &mut w, city, plot);
+    coast::claim(&mut w, city, plot);
     w.player_mut(ROME).unwrap().insert_tech(i.writing);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -630,7 +626,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     w.edit_spies(ROME, |agents| agents[0].as_mut().unwrap().damage = 40);
-    let sentry = spawn_unit(r, &mut w, ROME, i.warrior, plot, None);
+    let sentry = spawn_unit(&mut w, ROME, i.warrior, plot, None);
     w.edit_unit(sentry, |u| {
         u.fortified_turns = 2;
         u.standing_order = StandingOrder::Fortify;
@@ -670,10 +666,10 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     let zone = w.state().board().lowland(plot).unwrap();
-    coast::apply(r, &mut w, zone.flood_phase());
+    coast::apply(&mut w, zone.flood_phase());
     assert!(w.state().districts().get(district).unwrap().pillaged);
     assert_eq!(agent(w.state(), ROME, 0), spy);
-    coast::apply(r, &mut w, zone.submerge_phase());
+    coast::apply(&mut w, zone.submerge_phase());
     let mut sim = loaded(w.state());
     let spy = agent(sim.state(), ROME, 0);
     assert_eq!(spy.damage, 25);

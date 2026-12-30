@@ -271,7 +271,7 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
 
 #[test]
 fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (sim, (ship, bomber, city, fort, center, site)) = duel(|w, _, qin| {
         let s = w.state();
         let b = s.board();
@@ -308,9 +308,8 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             })
             .unwrap();
         let settler = spawn_at(w, B, i.settler, center);
-        let city = lifecycle::apply_found_city(r, i, w, B, settler, center, "Outpost".into());
+        let city = lifecycle::apply_found_city(i, w, B, settler, center, "Outpost".into());
         economy::complete_item(
-            r,
             w,
             city,
             ProductionItem::District {

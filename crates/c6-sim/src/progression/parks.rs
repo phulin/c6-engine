@@ -262,13 +262,8 @@ pub fn prepare(
     })
 }
 
-pub(crate) fn apply(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    unit: UnitId,
-    park: Park,
-) {
+pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, park: Park) {
+    let rules = world.rules();
     // NationalParks::Create dispatches the base tile. Our array starts at the north tip.
     if world
         .state()
@@ -285,15 +280,10 @@ pub(crate) fn apply(
             .players()
             .iter()
             .any(|(_, p)| p.ages.has_created_park);
-    super::ages::record_with_rules(
-        rules,
-        world,
-        actor,
-        super::ages::Moment::Park { world_first },
-    );
+    super::ages::record(world, actor, super::ages::Moment::Park { world_first });
     world.create_park(park);
     if let Some(b) = &rules.boosts {
-        super::boost_tech(rules, world, actor, b.park);
+        super::boost_tech(world, actor, b.park);
     }
     // DesignatePark consumes only civilians on their final park charge.
     let u = world.state().units().get(unit).unwrap();
@@ -301,7 +291,7 @@ pub(crate) fn apply(
         // DelayedDestroy removes the civilian from its formation first.
         // The survivors retain their balances but refresh movement status
         // against their current personal allowances.
-        crate::movement::change_escort(rules, world, unit, None);
+        crate::movement::change_escort(world, unit, None);
         world.delay_unit_death(unit);
     } else {
         world.edit_unit(unit, |u| u.charges -= 1);

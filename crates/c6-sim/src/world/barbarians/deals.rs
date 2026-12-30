@@ -231,7 +231,7 @@ pub(crate) fn prepare(
 }
 
 impl Plan {
-    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(crate) fn apply(self, w: &mut WorldMut<'_>) {
         let Self {
             actor,
             barb,
@@ -242,12 +242,12 @@ impl Plan {
             interval,
         } = self;
         if let (Some(kind), Some(plot)) = (offer.unit, spawn) {
-            let uid = crate::world::spawn_unit(r, w, actor, kind, plot, None);
-            crate::progression::unit_created(r, w, uid);
-            placement::finish_placement(r, w, uid);
+            let uid = crate::world::spawn_unit(w, actor, kind, plot, None);
+            crate::progression::unit_created(w, uid);
+            placement::finish_placement(w, uid);
             if let Some(old) = captive {
                 crate::movement::finish_unit_moves(w, uid);
-                crate::lifecycle::destroy_unit(r, w, old);
+                crate::lifecycle::destroy_unit(w, old);
             }
         }
         *w.player_mut(actor).unwrap().gold_mut() -= 100 * i64::from(offer.gold);
@@ -282,12 +282,13 @@ impl Plan {
             }
         });
         if offer.deal == ClanDeal::Bribe {
-            expel(r, w, barb, tribe, actor)
+            expel(w, barb, tribe, actor)
         }
     }
 }
 
-fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId, host: PlayerId) {
+fn expel(w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId, host: PlayerId) {
+    let r = w.rules();
     for id in members(w.state(), barb, tribe).collect::<Vec<_>>() {
         let s = w.state();
         let Some(u) = s.units().get(id) else { continue };
@@ -298,19 +299,19 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId
         if let Some(to) = placement::alternate_for_member(r, s, u, u.plot, &seen, |p| {
             s.board().owner(p) == Some(host)
         }) {
-            placement::place_valid_prefix(r, w, id, to);
+            placement::place_valid_prefix(w, id, to);
             orders::clear(w, id, true);
         }
     }
 }
 
-pub(crate) fn city_built(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
-    let Some(barb) = clans::refresh_conversion(r, w) else {
+pub(crate) fn city_built(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let Some(barb) = clans::refresh_conversion(w) else {
         return;
     };
     for n in 0..w.state().tribes().len() {
         if w.state().tribes()[n].protection(owner) > 0 {
-            expel(r, w, barb, TribeId::from_index(n), owner)
+            expel(w, barb, TribeId::from_index(n), owner)
         }
     }
 }
@@ -338,13 +339,13 @@ mod tests {
                 },
             )
             .unwrap();
-        clans::refresh_conversion(r, &mut w);
+        clans::refresh_conversion(&mut w);
         *w.player_mut(actor).unwrap().gold_mut() = 50000;
         let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
         w.set_turn(181);
-        bribe(w.state()).unwrap().apply(r, &mut w);
+        bribe(w.state()).unwrap().apply(&mut w);
         for elapsed in 1..=20 {
-            clans::advance(r, &mut w, BARB, id);
+            clans::advance(&mut w, BARB, id);
             w.set_turn(181 + elapsed);
             assert_eq!(
                 w.state().tribes()[id.index()].protection(actor),
@@ -352,9 +353,9 @@ mod tests {
             );
             assert_eq!(bribe(w.state()).is_some(), elapsed == 20);
         }
-        bribe(w.state()).unwrap().apply(r, &mut w);
+        bribe(w.state()).unwrap().apply(&mut w);
         w.set_turn(221);
-        bribe(w.state()).unwrap().apply(r, &mut w);
+        bribe(w.state()).unwrap().apply(&mut w);
         assert_eq!(w.state().tribes()[id.index()].protection(actor), 40);
         let clan = w.state().tribes()[id.index()].clan.unwrap();
         assert_eq!((clan.conversion_points, clan.steal_cooldown), (-1, -1));
@@ -404,7 +405,7 @@ mod tests {
                 .iter()
                 .any(|o| o.deal == ClanDeal::Bribe)
         );
-        bribe(w.state()).unwrap().apply(r, &mut w);
+        bribe(w.state()).unwrap().apply(&mut w);
         w.place_camp(CAMP, 182);
         let second = w
             .start_tribe(
@@ -419,8 +420,8 @@ mod tests {
         assert!(bribe(w.state()).is_none());
         interaction::arrival(&mut w, actor, PlotId::new(104));
         w.set_turn(201);
-        clans::advance(r, &mut w, BARB, first);
-        bribe(w.state()).unwrap().apply(r, &mut w);
+        clans::advance(&mut w, BARB, first);
+        bribe(w.state()).unwrap().apply(&mut w);
         let t = &w.state().tribes()[first.index()];
         assert_eq!(t.incite_targets, [(actor, 1)]);
         assert_eq!(t.protection(actor), 40);
@@ -458,8 +459,8 @@ mod tests {
         w.set_treasury(actor, 5000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
-            .apply(r, &mut w);
-        clans::convert(r, i, &mut w, BARB);
+            .apply(&mut w);
+        clans::convert(i, &mut w, BARB);
         let owner = w.state().city_at_plot(CAMP).unwrap().1.owner;
         assert_eq!(
             w.state().players().get(owner).unwrap().clan_origin,
@@ -496,14 +497,14 @@ mod tests {
                 w.set_terrain(plot, c6_rules::Terrain::Mountain, false);
             }
         }
-        crate::lifecycle::create_city(r, i, &mut w, actor, None, center, String::new());
+        crate::lifecycle::create_city(i, &mut w, actor, None, center, String::new());
         assert_eq!(w.state().board().owner(edge), Some(actor));
-        let guard = crate::world::spawn_unit(r, &mut w, BARB, i.warrior, edge, None);
+        let guard = crate::world::spawn_unit(&mut w, BARB, i.warrior, edge, None);
         w.edit_unit(guard, |u| u.tribe = Some(id));
         w.set_treasury(actor, 10000, 0);
         prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
-            .apply(r, &mut w);
+            .apply(&mut w);
         assert_eq!(w.state().units().get(guard).unwrap().plot, edge);
         assert_eq!(w.state().players().get(actor).unwrap().gold, 0);
         assert_eq!(w.state().tribes()[id.index()].protection(actor), 20);
@@ -531,7 +532,6 @@ mod tests {
                 .unwrap();
             let plot = PlotId::new(153);
             let city = crate::lifecycle::apply_found_city(
-                r,
                 i,
                 &mut w,
                 actor,
@@ -545,8 +545,7 @@ mod tests {
                 owner: actor,
                 difficulty: Default::default(),
             };
-            let scout =
-                crate::world::spawn_unit(r, &mut w, BARB, i.scout, PlotId::new(104), Some(id));
+            let scout = crate::world::spawn_unit(&mut w, BARB, i.scout, PlotId::new(104), Some(id));
             w.edit_tribe(id, |t| {
                 t.boldness = t.name.raid_boldness();
                 t.scout = scout;
@@ -561,7 +560,7 @@ mod tests {
             w.set_treasury(actor, 50000, 0);
             prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
                 .unwrap()
-                .apply(r, &mut w);
+                .apply(&mut w);
             let t = &w.state().tribes()[id.index()];
             assert!(t.muster.is_none());
             assert_eq!(t.incite_targets, [(actor, 1)]);

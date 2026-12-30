@@ -143,7 +143,6 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
         let item = Project(def.kind);
         let (mut sim, city) = setup(|w, city| {
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -169,7 +168,7 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
-        economy::power::settle(r, &mut s.world_mut(&mut context), A);
+        economy::power::settle(&mut s.world_with_rules(r, &mut context), A);
         assert!(
             s.players()
                 .get(A)
@@ -201,7 +200,6 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
         found(w, B, 17);
         for (city, x) in [(a, 3), (b, 10)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -279,7 +277,7 @@ fn laser_uses_aluminum_on_start_and_rechecks_only_after_interruption() {
 
 #[test]
 fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         w.add_city_building(city, ids.barracks);
         w.set_resource(plot(2), ids.iron);
@@ -289,7 +287,7 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
         p.insert_tech(ids.iron_working);
         p.insert_tech(ids.bronze_working);
         p.strategic_stock_mut()[ids.iron.index()] = 80;
-        economy::collect_strategic_resources(r, w, A);
+        economy::collect_strategic_resources(w, A);
     });
     assert_eq!(balance(&sim, ids.iron), (82, 82));
     set(&mut sim, city, Train(ids.swordsman));
@@ -355,7 +353,6 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             }
             w.set_improvement(plot(1), def.improvement);
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -369,7 +366,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             if let Some(t) = def.reveal_tech {
                 p.insert_tech(t);
             }
-            economy::collect_strategic_resources(r, w, A);
+            economy::collect_strategic_resources(w, A);
             assert_eq!(
                 w.state()
                     .players()
@@ -386,7 +383,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
                 p.active_policies_mut()
                     .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
             }
-            economy::collect_strategic_resources(r, w, A);
+            economy::collect_strategic_resources(w, A);
         });
         assert_eq!(
             balance(&sim, resource).0,

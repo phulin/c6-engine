@@ -170,7 +170,6 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             city,
             c6_sim::state::ProductionItem::District {
@@ -347,7 +346,6 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 w.set_terrain(plot(5), Terrain::Coast, false);
                 w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
                 economy::complete_item(
-                    r,
                     w,
                     city,
                     c6_sim::state::ProductionItem::District {

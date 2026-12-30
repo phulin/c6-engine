@@ -52,9 +52,9 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         let rome = capital(w.state(), ROME);
         let beijing = capital(w.state(), CHINA);
         let second = capital(w.state(), BOLOGNA);
-        ownership::transfer(r, &mut w, second, CHINA, 100);
+        ownership::transfer(&mut w, second, CHINA, 100);
         let extra = capital(w.state(), MOHENJO);
-        ownership::transfer(r, &mut w, extra, ROME, 100);
+        ownership::transfer(&mut w, extra, ROME, 100);
         let city = if take_capital { beijing } else { second };
         let religion = faith(&mut w, CHINA);
         w.edit_city(rome, |c| c.found_religion(religion));
@@ -81,8 +81,8 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
                     && !w.state().units().iter().any(|(_, u)| u.plot == p)
             })
             .unwrap();
-        let attacker = spawn_unit(r, &mut w, ROME, ids.warrior, from, None);
-        visibility::refresh_all(r, &mut w);
+        let attacker = spawn_unit(&mut w, ROME, ids.warrior, from, None);
+        visibility::refresh_all(&mut w);
         let mut sim = checkpoint(w.state());
         sim.execute(
             ROME,
@@ -125,7 +125,6 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
 
 #[test]
 fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possession() {
-    let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -133,14 +132,14 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     w.set_active_player(CHINA);
     visitors(&mut w, CHINA, ROME);
     w.set_war(ROME, CHINA, true);
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     assert_eq!(w.state().cities().get(city).unwrap().owner, free);
     assert!(!w.state().is_at_war(ROME, CHINA));
     let p = w.state().players().get(CHINA).unwrap();
     assert!(!p.alive && p.units.is_empty());
     let claim = w.state().pending_victory().unwrap();
     assert_eq!((claim.winner, claim.kind), (ROME, VictoryKind::Domination));
-    assert!(lifecycle::reconcile_defeats(r, &mut w).is_empty());
+    assert!(lifecycle::reconcile_defeats(&mut w).is_empty());
     assert!(context.reports().eliminated.contains(&CHINA));
     let mut sim = checkpoint(&s);
     let mut events = vec![];
@@ -160,7 +159,6 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
 
 #[test]
 fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_losses() {
-    let (r, _) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -186,9 +184,9 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
         let substitute = capital(w.state(), BOLOGNA);
         w.transfer_city(other, BOLOGNA);
         w.transfer_city(substitute, survivor);
-        ownership::transfer(r, &mut w, city, MOHENJO, 100);
+        ownership::transfer(&mut w, city, MOHENJO, 100);
         assert!(!w.state().players().get(lost).unwrap().alive);
-        ownership::transfer(r, &mut w, city, survivor, 100);
+        ownership::transfer(&mut w, city, survivor, 100);
         w.set_active_player(survivor);
         w.set_pending_capture(Some(PendingCapture {
             city,
@@ -228,16 +226,15 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
 
 #[test]
 fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
-    let (r, _) = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let rome = capital(w.state(), ROME);
     let city = capital(w.state(), MOHENJO);
-    ownership::transfer(r, &mut w, city, CHINA, 100);
-    ownership::transfer(r, &mut w, city, ROME, 50);
+    ownership::transfer(&mut w, city, CHINA, 100);
+    ownership::transfer(&mut w, city, ROME, 50);
     // Rome has lost its own capital, but Bologna's hold on it blocks Qin.
-    ownership::transfer(r, &mut w, rome, BOLOGNA, 100);
+    ownership::transfer(&mut w, rome, BOLOGNA, 100);
     w.set_pending_capture(Some(PendingCapture {
         city,
         previous_owner: CHINA,
@@ -280,12 +277,12 @@ fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
 
 #[test]
 fn free_city_reinforcement_exhausts_only_the_new_recruit() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     w.edit_city(city, |c| {
         let f = c.identity.independent.as_mut().unwrap();
@@ -293,7 +290,7 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
         f.recruits[..3].fill(Some(ids.horseman));
     });
     for _ in 0..5 {
-        lifecycle::free_cities::activate(r, &mut w, free);
+        lifecycle::free_cities::activate(&mut w, free);
     }
     let c = w.state().cities().get(city).unwrap();
     let roster = &c.identity.independent.as_ref().unwrap().roster;

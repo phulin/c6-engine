@@ -17,7 +17,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
     );
     for u in saved["units"].as_array().unwrap() {
         let kind = r.units.iter().find(|k| u[0] == k.key).unwrap().kind;
-        let id = spawn_unit(r, &mut w, actor, kind, PlotId::new(num(&u[1])), None);
+        let id = spawn_unit(&mut w, actor, kind, PlotId::new(num(&u[1])), None);
         w.edit_unit(id, |unit| {
             unit.formation = [Single, Corps, Army][num(&u[2]) as usize]
         });
@@ -70,7 +70,6 @@ pub(super) fn check(d: &Value, state: &GameState) {
     // to apply the later inventory to the opening bill.
     w.set_treasury_precise(actor, balance(203) * TICK, 0);
     economy::treasury::settle_precise(
-        r,
         &mut w,
         actor,
         net * TICK,
@@ -90,9 +89,9 @@ pub(super) fn check(d: &Value, state: &GameState) {
             num(&saved[name]["stock"]) as i32;
     }
     climate::sample(d, &mut w);
-    let extraction = economy::stockpile::collect(r, &mut w, actor);
-    economy::power::military_upkeep(r, &mut w, actor);
-    economy::power::dispatch(r, &mut w, actor, Some(extraction));
+    let extraction = economy::stockpile::collect(&mut w, actor);
+    economy::power::military_upkeep(&mut w, actor);
+    economy::power::dispatch(&mut w, actor, Some(extraction));
     let p = w.state().players().get(actor).unwrap();
     for (name, k) in fuel {
         let n = |key: &str| num(&saved[name][key]) as i32;
@@ -178,7 +177,6 @@ fn gotm_228_opening_gold() {
     let history = report(&d, capital);
     w.set_turn(num(&capital["founded"]));
     let city = crate::lifecycle::apply_found_city(
-        r,
         ids,
         &mut w,
         actor,
@@ -202,7 +200,7 @@ fn gotm_228_opening_gold() {
         ));
         w.player_mut(minor).unwrap().set_city_state(Some(kind));
         w.set_met(actor, minor);
-        diplomacy::give_free_envoy(r, w, actor, minor);
+        diplomacy::give_free_envoy(w, actor, minor);
         minor
     };
     for turn in 3..=27 {
@@ -267,7 +265,6 @@ fn gotm_228_opening_gold() {
             gold(turn)
         );
         economy::treasury::settle_precise(
-            r,
             &mut w,
             actor,
             b.net_precise(),
@@ -289,9 +286,9 @@ fn gotm_228_opening_gold() {
                 let row = &d["first_camp"];
                 assert_eq!(row[0], turn);
                 let plot = PlotId::new(num(&row[1]));
-                let unit = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
+                let unit = spawn_unit(&mut w, actor, ids.warrior, plot, None);
                 w.place_camp(plot, turn as u32);
-                assert!(crate::world::activate_site(r, &mut w, plot, Some(unit)));
+                assert!(crate::world::activate_site(&mut w, plot, Some(unit)));
                 assert_eq!(d["turns"][turn]["stats"]["BarbarianCampsCleared"], 1);
             }
             26 => {
@@ -329,7 +326,7 @@ fn gotm_228_opening_gold() {
                     economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
                 assert_eq!(cost, 20000);
                 *w.player_mut(actor).unwrap().gold_mut() -= cost;
-                economy::purchase(r, &mut w, city, item);
+                economy::purchase(&mut w, city, item);
             }
             _ => {}
         }
@@ -519,7 +516,7 @@ pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
                 .find(|b| b.key == key && (b.amenities > 0 || b.powered_amenities > 0))
                 && !w.state().cities().get(id).unwrap().has_building(b.kind)
             {
-                economy::create_building(r, w, id, b.kind);
+                economy::create_building(w, id, b.kind);
             }
         }
         w.edit_city(id, |c| c.refresh_power_demand(r));
@@ -558,7 +555,7 @@ pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
     // Recreate the last stored park awards before testing the distribution
     // at submission. Activation itself refreshes parks after allocation.
     crate::progression::parks::settle(w, actor);
-    economy::allocate_luxuries(r, w, actor);
+    economy::allocate_luxuries(w, actor);
     check_amenities(d, w.state());
 }
 

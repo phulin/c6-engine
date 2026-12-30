@@ -48,7 +48,6 @@ pub fn pending(s: &GameState, host: PlayerId, sender: PlayerId) -> Option<Missio
 }
 
 pub(crate) fn answer(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     sender: PlayerId,
     host: PlayerId,
@@ -81,7 +80,7 @@ pub(crate) fn answer(
             .and_then(|p| w.state().cities().get(p.capital))
             .map(|c| c.plot)
     {
-        crate::visibility::reveal_capital(r, w, sender, center);
+        crate::visibility::reveal_capital(w, sender, center);
     }
     true
 }

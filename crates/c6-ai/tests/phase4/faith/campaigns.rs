@@ -59,7 +59,7 @@ fn check_counts(s: &GameState) {
 #[test]
 fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let (sim, _, frontier, china) = start();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -77,7 +77,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     w.edit_unit(unit, |u| u.religion = Some(roman));
     let other = spawn_at(&mut w, B, i.missionary, PlotId::new(496));
     w.edit_unit(other, |u| u.religion = Some(qin));
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {
         let a = PlayerView::from_simulator(sim, A).unwrap();
@@ -148,7 +148,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     for t in 1..=50 {
         w.set_turn(turn + t);
         for actor in [A, B] {
-            economy::trade::settle_routes(r, &mut w, actor);
+            economy::trade::settle_routes(&mut w, actor);
         }
         if w.state().trade_routes().is_empty() {
             break;
@@ -166,7 +166,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.move_unit(unit, PlotId::new(697));
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(s);
     let a = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!a.is_visible(PlotId::new(494)));
@@ -204,7 +204,7 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
         religion::city_pressure_q8(r, w.state(), frontier, china),
         Some((roman, 614))
     );
-    religion::settle_pressure(r, &mut w, A);
+    religion::settle_pressure(&mut w, A);
     assert_eq!(
         w.state().cities().get(china).unwrap().pressure_q8(roman),
         512
@@ -241,7 +241,7 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     let mut s = reload(&Simulator::from_snapshot(s)).snapshot();
     let mut w = s.world_mut(&mut context);
     let settler = spawn_at(&mut w, A, i.settler, lost.plot);
-    c6_sim::visibility::refresh_all(r, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(
         &mut sim,

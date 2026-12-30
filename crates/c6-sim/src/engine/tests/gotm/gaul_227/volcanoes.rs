@@ -24,10 +24,10 @@ pub(super) fn start_route(w: &mut WorldMut<'_>, origin: CityId, destination: Cit
         }
     });
     w.remember_itinerary(origin, destination, path.to_vec());
-    let trader = crate::world::spawn_unit(r, w, A, i.trader, path[0], None);
+    let trader = crate::world::spawn_unit(w, A, i.trader, path[0], None);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, destination).unwrap();
     assert_eq!(route.path, path);
-    economy::trade::apply_establish_route(r, i, w, route);
+    economy::trade::apply_establish_route(i, w, route);
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), origin),
         Yields::whole(2, 1, 0, 0, 0, 0)
@@ -41,10 +41,10 @@ pub(super) fn improve_iron(w: &mut WorldMut<'_>, second: CityId) {
     let site = PlotId::new(3085);
     assert_eq!(w.state().board().resource(site), Some(i.iron));
     w.transfer_territory(second, site);
-    let builder = crate::world::spawn_unit(r, w, A, i.builder, site, None);
+    let builder = crate::world::spawn_unit(w, A, i.builder, site, None);
     economy::can_build_improvement(r, w.state(), A, builder, i.mine).unwrap();
     let before = score(w.state());
-    economy::apply_build_improvement(r, i, w, builder, site, i.mine);
+    economy::apply_build_improvement(i, w, builder, site, i.mine);
     assert!(
         w.state()
             .history()
@@ -56,9 +56,8 @@ pub(super) fn improve_iron(w: &mut WorldMut<'_>, second: CityId) {
 }
 
 fn found(w: &mut WorldMut<'_>, player: PlayerId, center: u32) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     crate::lifecycle::apply_found_city(
-        r,
         i,
         w,
         player,

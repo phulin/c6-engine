@@ -28,7 +28,7 @@ fn gotm_222_undetected_operations() {
     ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
-        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
     }
     // Supply a fully informed third party, including contact with each spy owner.
     w.set_met(observer, host);
@@ -123,7 +123,7 @@ fn gotm_222_undetected_operations() {
                 rng.below(216) == 215
             })
             .unwrap();
-        crate::espionage::check_operation(r, i, &mut w, actor, 0, &mut Vec::new());
+        crate::espionage::check_operation(i, &mut w, actor, 0, &mut Vec::new());
         let s = w.state();
         let p = s.players().get(actor).unwrap();
         let target = s.players().get(host).unwrap();
@@ -205,7 +205,6 @@ fn gotm_222_loyalty_and_theft_balances() {
         assert_eq!(LoyaltyTrend::at_rate(balance, delta), trend, "{plot}");
     }
     assert_eq!(losses, ["1346"]);
-    let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     // Supply foreign pressure independently of the saved rate. Continuing
@@ -224,11 +223,7 @@ fn gotm_222_loyalty_and_theft_balances() {
         };
     });
     context.clear_reports();
-    assert!(!settle_city_loyalty(
-        r,
-        &mut s.world_mut(&mut context),
-        city
-    ));
+    assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
         !context
@@ -283,7 +278,7 @@ fn gotm_222_loyalty_and_theft_balances() {
 fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     use crate::diplomacy::loyalty;
     let pair = read("C6_GOTM_222");
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -294,7 +289,7 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     w.set_met(zulu, PlayerId::new(2));
     // Supply a single garrison and two capitals four tiles apart. Neither
     // the submitted unit rank nor the actual pressure history is assumed.
-    let unit = crate::world::spawn_unit(r, &mut w, zulu, i.warrior, PlotId::new(1346), None);
+    let unit = crate::world::spawn_unit(&mut w, zulu, i.warrior, PlotId::new(1346), None);
     let mut sim = crate::Simulator::from_snapshot(s);
     let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
@@ -313,7 +308,7 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
     let mut w = sim.world_mut();
-    assert!(!loyalty::settle_city_loyalty(r, &mut w, city));
+    assert!(!loyalty::settle_city_loyalty(&mut w, city));
     let c = w.state().cities().get(city).unwrap();
     assert!(c.identity.last_change_q8 < 0 && !c.identity.loyalty_warning);
 }

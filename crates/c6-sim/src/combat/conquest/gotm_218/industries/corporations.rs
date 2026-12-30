@@ -4,17 +4,16 @@ use crate::progression::works;
 use crate::state::{MomentKey, ProductionItem};
 use c6_rules::{StockIds, works::Product};
 
-fn merchant(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId {
+fn merchant(w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId {
     let owner = PlayerId::new(0);
     let person = c6_rules::great_people::individuals()
         .find(|(_, d)| d.key == key)
         .unwrap()
         .0;
     let unit = world::spawn_unit(
-        r,
         w,
         owner,
-        r.great_people_units[GreatPersonClass::Merchant as usize].unwrap(),
+        w.rules().great_people_units[GreatPersonClass::Merchant as usize].unwrap(),
         plot,
         None,
     );
@@ -40,8 +39,8 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     let mut w = state.world_mut(&mut context);
     let tobacco = PlotId::new(3234);
     let silver = PlotId::new(3908);
-    let irene = merchant(r, &mut w, tobacco, "irene_of_athens", 118);
-    let piero = merchant(r, &mut w, silver, "piero_de_bardi", 133);
+    let irene = merchant(&mut w, tobacco, "irene_of_athens", 118);
+    let piero = merchant(&mut w, silver, "piero_de_bardi", 133);
     let site = |s: &GameState, u| economy::can_build_improvement(r, s, owner, u, corp);
     for unit in [irene, piero] {
         assert_eq!(
@@ -67,7 +66,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     for (unit, p) in [(irene, tobacco), (piero, silver)] {
         assert_eq!(site(w.state(), unit), Ok(p));
         let base = economy::plot_yields(r, w.state(), p, Some(owner));
-        economy::apply_build_improvement(r, ids, &mut w, unit, p, corp);
+        economy::apply_build_improvement(ids, &mut w, unit, p, corp);
         assert_eq!(w.state().board().improvement(p), Some(corp));
         assert!(w.state().units().get(unit).is_none());
         assert_eq!(
@@ -83,7 +82,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     let bonus =
         economy::luxuries::monopolies::bonus(r, w.state(), w.state().players().get(owner).unwrap());
     assert_eq!((bonus.gold, bonus.tourism_percent), (80, 231));
-    crate::progression::great_people::settle_great_people(r, ids, &mut w, owner);
+    crate::progression::great_people::settle_great_people(ids, &mut w, owner);
     assert_eq!(
         w.state().players().get(owner).unwrap().gp_earned[GreatPersonClass::Merchant as usize],
         300
@@ -130,7 +129,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     w.set_improvement_pillaged(silver, false);
     for n in 1..=5 {
         can(w.state(), origin).unwrap();
-        economy::complete_item(r, &mut w, origin, item);
+        economy::complete_item(&mut w, origin, item);
         assert_eq!(
             w.state().available_products(Product::Silver).count_ones(),
             5 - n
@@ -172,7 +171,6 @@ fn corporation_takeover_and_transfer() {
         (b, 2482, [2483, 2481, 2398], corp),
     ] {
         let city = lifecycle::apply_found_city(
-            &r,
             ids,
             &mut w,
             owner,
@@ -195,11 +193,11 @@ fn corporation_takeover_and_transfer() {
     w.player_mut(a)
         .unwrap()
         .complete_tech(r.improvement(corp).prereq_tech.unwrap());
-    let unit = merchant(&r, &mut w, p, "marcus_licinius_crassus", 1);
+    let unit = merchant(&mut w, p, "marcus_licinius_crassus", 1);
     let can = |s: &GameState| economy::can_build_improvement(&r, s, a, unit, corp);
     assert!(can(w.state()).is_err());
     let construction = |w: &mut WorldMut<'_>| {
-        crate::progression::constructed_improvement(&r, w, PlotId::new(2058));
+        crate::progression::constructed_improvement(w, PlotId::new(2058));
         w.take_progress().filter(|d|matches!(d,crate::state::Report::EnterpriseOpportunity { player, resource, opportunity:crate::state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
@@ -209,7 +207,7 @@ fn corporation_takeover_and_transfer() {
     w.edit_unit(unit, |u| u.charges = 2);
     assert!(can(w.state()).is_err());
     w.edit_unit(unit, |u| u.charges = 3);
-    economy::apply_build_improvement(&r, ids, &mut w, unit, p, corp);
+    economy::apply_build_improvement(ids, &mut w, unit, p, corp);
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().board().improvement(rival), None);
     let growth = |s: &GameState, owner| {
@@ -230,7 +228,7 @@ fn corporation_takeover_and_transfer() {
     assert_eq!(ticks(w.state(), rival), -1);
     w.damage_improvement(p);
     assert_eq!(ticks(w.state(), p), -2);
-    lifecycle::ownership::transfer(&r, &mut w, city, b, 50);
+    lifecycle::ownership::transfer(&mut w, city, b, 50);
     assert_eq!(w.state().board().improvement(p), Some(corp));
     assert!(!w.state().history().contains(&(b, MomentKey::Corporation)));
     assert_eq!(growth(w.state(), b), 0);

@@ -41,10 +41,10 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
     }
     for &i in cities {
         let plot = PlotId::new(i);
-        let settler = spawn_unit(r, &mut w, ACTOR, ids.settler, plot, None);
-        crate::lifecycle::apply_found_city(r, ids, &mut w, ACTOR, settler, plot, String::new());
+        let settler = spawn_unit(&mut w, ACTOR, ids.settler, plot, None);
+        crate::lifecycle::apply_found_city(ids, &mut w, ACTOR, settler, plot, String::new());
     }
-    let u = spawn_unit(r, &mut w, ACTOR, kind, START, None);
+    let u = spawn_unit(&mut w, ACTOR, kind, START, None);
     w.place_village(HUT);
     (s, u)
 }
@@ -111,7 +111,7 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
             Reward::Favor(20),
             Reward::Strategic(20),
         ] {
-            apply(r, &mut w, ACTOR, None, Some(i.iron), reward);
+            apply(&mut w, ACTOR, None, Some(i.iron), reward);
         }
         let p = w.state().players().get(ACTOR).unwrap();
         assert_eq!(
@@ -180,8 +180,8 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
         .map(StockRng::from_seed)
         .find(|rng| (400..800).contains(&rng.clone().below(3600)))
         .unwrap();
-    crate::progression::research::initialize(stock_rules().0, &mut w);
-    crate::progression::great_people::initialize(stock_rules().0, &mut w);
+    crate::progression::research::initialize(&mut w);
+    crate::progression::great_people::initialize(&mut w);
     *w.gameplay_rng() = rng;
     rng.below(3600);
     rng.below(55);
@@ -233,18 +233,13 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     let mut snapshot: GameState =
         serde_json::from_slice(&serde_json::to_vec(after).unwrap()).unwrap();
     assert_eq!(&snapshot, after);
-    assert!(!enter(
-        stock_rules().0,
-        &mut snapshot.world_mut(&mut context),
-        HUT,
-        id
-    ));
+    assert!(!enter(&mut snapshot.world_mut(&mut context), HUT, id));
     assert_eq!(&snapshot, after);
 }
 
 #[test]
 fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for (kind, owner) in [
         (ids.trader, ACTOR),
         (ids.missionary, ACTOR),
@@ -258,7 +253,7 @@ fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
             w.transfer_unit(id, owner);
         }
         w.move_unit(id, HUT);
-        assert!(!enter(r, &mut w, HUT, id));
+        assert!(!enter(&mut w, HUT, id));
         assert_eq!(*s.rng(), rng);
         assert!(s.board().has_village(HUT));
     }
@@ -319,7 +314,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             *w.gameplay_rng() = rng;
             rng.below(5600);
             rng.below(100);
-            assert!(enter(r, &mut w, HUT, id));
+            assert!(enter(&mut w, HUT, id));
             assert!(
                 context
                     .reports()
@@ -427,15 +422,15 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
 
 #[test]
 fn melee_advance_and_civilian_capture_each_claim_once() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for victim in [ids.warrior, ids.builder] {
         let (mut s, id) = setup(ids.warrior, &[61]);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_war(ACTOR, MINOR, true);
-        let enemy = spawn_unit(r, &mut w, MINOR, victim, HUT, None);
+        let enemy = spawn_unit(&mut w, MINOR, victim, HUT, None);
         w.edit_unit(enemy, |u| u.hp = 1);
-        crate::visibility::refresh_all(r, &mut w);
+        crate::visibility::refresh_all(&mut w);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let report = sim
             .execute(
@@ -485,7 +480,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let u = *w.state().units().get(id).unwrap();
     let mut expected = w.state().rng().gameplay;
     expected.draw_index(1);
-    apply(r, &mut w, ACTOR, Some(&u), None, Reward::Eurekas(2));
+    apply(&mut w, ACTOR, Some(&u), None, Reward::Eurekas(2));
     assert_eq!(s.rng().gameplay, expected);
     let p = s.players().get(ACTOR).unwrap();
     assert!(p.tech_boosts.contains(ids.archery.index()));
@@ -512,7 +507,6 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     p.strategic_stock_mut()[ids.horses.index()] = cap - 1;
     assert_eq!(pick(w.state()), Some(ids.horses));
     apply(
-        r,
         &mut w,
         ACTOR,
         Some(&u),
@@ -529,7 +523,6 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     );
     assert_eq!(pick(w.state()), None);
     apply(
-        r,
         &mut w,
         ACTOR,
         Some(&u),
@@ -587,8 +580,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         *w.gameplay_rng() = rng;
         rng.below(4000);
         rng.below(subweight);
-        crate::world::activate_annexed_plot(r, &mut w, HUT);
-        crate::world::activate_annexed_plot(r, &mut w, HUT);
+        crate::world::activate_annexed_plot(&mut w, HUT);
+        crate::world::activate_annexed_plot(&mut w, HUT);
         assert_eq!(*w.gameplay_rng(), rng);
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
@@ -638,8 +631,8 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
     let mut draw = *w.gameplay_rng();
     draw.below(800);
     draw.below(100);
-    assert!(crate::world::activate_site(r, &mut w, HUT, Some(unit)));
-    assert!(!crate::world::activate_site(r, &mut w, HUT, Some(unit)));
+    assert!(crate::world::activate_site(&mut w, HUT, Some(unit)));
+    assert!(!crate::world::activate_site(&mut w, HUT, Some(unit)));
     assert_eq!(draw, *w.gameplay_rng());
     let player = w.state().players().get(ACTOR).unwrap();
     assert_eq!(player.village_history.count(Category::Meteor), 1);
@@ -660,7 +653,7 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
         .unwrap();
     assert!(w.state().unit_grants(id).ignore_resource_maintenance);
     w.player_mut(ACTOR).unwrap().strategic_stock_mut()[ids.oil.index()] = 2;
-    crate::economy::power::settle(r, &mut w, ACTOR);
+    crate::economy::power::settle(&mut w, ACTOR);
     assert_eq!(
         w.state().players().get(ACTOR).unwrap().strategic_stock[ids.oil.index()],
         2
@@ -668,14 +661,14 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
 }
 #[test]
 fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut s, _) = setup(ids.scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(ACTOR).unwrap().cities[0];
     w.place_meteor(HUT);
     w.transfer_territory(city, HUT);
-    crate::world::activate_annexed_plot(r, &mut w, HUT);
+    crate::world::activate_annexed_plot(&mut w, HUT);
     assert!(!w.state().board().has_goody(HUT));
     assert!(
         w.state()
@@ -702,7 +695,7 @@ fn village_rewards_break_distance_ties_by_recycled_city_slot() {
 
 #[test]
 fn village_checks_promotion_immediately_for_human_recon() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut s, id) = setup(ids.scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -711,13 +704,13 @@ fn village_checks_promotion_immediately_for_human_recon() {
         .set_human_difficulty(Some(Difficulty::Prince));
     w.edit_unit(id, |u| u.xp = 14);
     w.move_unit(id, HUT);
-    assert!(enter(r, &mut w, HUT, id));
+    assert!(enter(&mut w, HUT, id));
     assert!(w.state().promotion_notice(ACTOR).eq([id]));
 }
 
 #[test]
 fn recon_grant_initializes_before_the_villages_discovery_experience() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut s, id) = setup(ids.scout, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -727,7 +720,7 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     w.set_turn(12);
     w.move_unit(id, HUT);
     *w.gameplay_rng() = StockRng::from_seed(2);
-    assert!(enter(r, &mut w, HUT, id));
+    assert!(enter(&mut w, HUT, id));
     let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_ne!(scout, id);
     assert!(s.units().get(scout).unwrap().movement.is_zero());
@@ -738,7 +731,7 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
 // draw. The next three choose Culture, Inspiration and the civic.
 #[test]
 fn lake_discovery_precedes_the_village_reward() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut state, unit) = setup(ids.warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -749,8 +742,8 @@ fn lake_discovery_precedes_the_village_reward() {
     let mut labels = vec![0; 240];
     labels[lake.index()] = 1;
     w.set_territories(labels, vec![c6_rules::TerritoryClass::Lake]);
-    crate::progression::research::initialize(r, &mut w);
-    crate::progression::great_people::initialize(r, &mut w);
+    crate::progression::research::initialize(&mut w);
+    crate::progression::great_people::initialize(&mut w);
     *w.gameplay_rng() = StockRng::from_seed(938910306);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
@@ -774,12 +767,12 @@ fn lake_discovery_precedes_the_village_reward() {
 // would change the reward from a recon unit to gold.
 #[test]
 fn village_reward_precedes_discovery_by_a_later_escort_member() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut state, warrior) = setup(ids.warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_turn(51);
-    let settler = spawn_unit(r, &mut w, ACTOR, ids.settler, START, None);
+    let settler = spawn_unit(&mut w, ACTOR, ids.settler, START, None);
     w.link_escort(warrior, settler);
     w.edit_unit(warrior, |u| u.hp = 72);
     w.player_mut(ACTOR)
@@ -791,8 +784,8 @@ fn village_reward_precedes_discovery_by_a_later_escort_member() {
     let mut labels = vec![0; 240];
     labels[sea.index()] = 1;
     w.set_territories(labels, vec![c6_rules::TerritoryClass::Sea]);
-    crate::progression::research::initialize(r, &mut w);
-    crate::progression::great_people::initialize(r, &mut w);
+    crate::progression::research::initialize(&mut w);
+    crate::progression::great_people::initialize(&mut w);
     *w.gameplay_rng() = StockRng::from_seed(1094575141);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(

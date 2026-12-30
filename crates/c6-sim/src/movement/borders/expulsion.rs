@@ -42,7 +42,8 @@ impl Cause {
 
 /// The territory and single-tile diplomacy routines use direct placement,
 /// even for deployed aircraft. Only the plot manager attempts a rebase.
-fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
+fn check(w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
+    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     let plot = air::position(r, s, u);
@@ -57,7 +58,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     let trader = r.unit(u.kind).flags.is_trader;
     let aircraft = r.unit(u.kind).domain == Domain::Air;
     if aircraft && (cause.lethal() || cause == Cause::Annex) {
-        air::expel(r, w, id, true);
+        air::expel(w, id, true);
         return;
     }
     // Rank for the first invalid member alone. An unplaceable member
@@ -67,7 +68,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         cause.excludes(r, s, first, p)
     }) else {
         if cause.lethal() {
-            crate::lifecycle::destroy_unit(r, w, id);
+            crate::lifecycle::destroy_unit(w, id);
         }
         return;
     };
@@ -81,9 +82,9 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
             w.move_unit(id, to);
             w.base_aircraft(id, base);
         }
-        placement::finish_placement(r, w, id);
+        placement::finish_placement(w, id);
     } else {
-        placement::place_valid_prefix(r, w, id, to);
+        placement::place_valid_prefix(w, id, to);
     }
     if cause != Cause::Tile {
         // Clear pops the active operation after placement. Trade routes
@@ -96,13 +97,8 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     }
 }
 
-pub(super) fn visit(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    guest: PlayerId,
-    host: PlayerId,
-    policy: bool,
-) {
+pub(super) fn visit(w: &mut WorldMut<'_>, guest: PlayerId, host: PlayerId, policy: bool) {
+    let r = w.rules();
     if !w.state().players().get(guest).is_some_and(|p| p.alive) {
         return;
     };
@@ -128,13 +124,14 @@ pub(super) fn visit(
         let s = w.state();
         let u = s.units().get(id).unwrap();
         if s.board().owner(air::position(r, s, u)) == Some(host) {
-            check(r, w, id, cause);
+            check(w, id, cause);
         }
     }
 }
 
 /// ExpelFromTile is a primary-layer snapshot and does not wake its occupants.
-pub(super) fn tile(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, guest: Option<PlayerId>) {
+pub(super) fn tile(w: &mut WorldMut<'_>, p: PlotId, guest: Option<PlayerId>) {
+    let r = w.rules();
     let s = w.state();
     let mut units: Vec<_> = s
         .units()
@@ -157,7 +154,7 @@ pub(super) fn tile(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, guest: Op
         .collect();
     units.sort_unstable();
     for (_, _, id) in units {
-        check(r, w, id, Cause::Tile);
+        check(w, id, Cause::Tile);
     }
 }
 
@@ -165,7 +162,8 @@ pub(super) fn tile(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, guest: Op
 /// A valid formation stays in place. Only an alternate placement triggers Set,
 /// without waking the unit or destroying a stranded group. Spies use the
 /// separate city roster and are handled by the district removal path.
-pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
+pub(crate) fn submerging(w: &mut WorldMut<'_>, p: PlotId) {
+    let r = w.rules();
     let mut units = Vec::new();
     for layer in w.state().unit_layers() {
         let s = w.state();
@@ -179,7 +177,7 @@ pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
             if layer == c6_rules::UnitDef::TRADE {
                 placement::trader(w, id);
             } else {
-                check(r, w, id, Cause::Tile);
+                check(w, id, Cause::Tile);
             }
         }
     }
@@ -187,26 +185,20 @@ pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
 
 /// Snapshot one plot at a time. A higher-index plot may send a formation
 /// onto a later plot, which needs to see that arrival in its own snapshot.
-fn plot(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    p: PlotId,
-    cause: Cause,
-    units: &mut Vec<(bool, u64, UnitId)>,
-) {
+fn plot(w: &mut WorldMut<'_>, p: PlotId, cause: Cause, units: &mut Vec<(bool, u64, UnitId)>) {
     for layer in w.state().unit_layers() {
         // Take the next layer's snapshot only after both passes over this one.
         let s = w.state();
         units.clear();
         units.extend(s.units().iter().filter_map(|(id, u)| {
-            let def = r.unit(u.kind);
+            let def = w.rules().unit(u.kind);
             (u.plot == p && def.layer_mask() == layer)
                 .then(|| (def.domain == Domain::Air, s.arrival_order(id), id))
         }));
         units.sort_unstable();
         for &(_, _, id) in units.iter() {
             if w.state().units().get(id).is_some_and(|u| u.plot == p) {
-                check(r, w, id, cause);
+                check(w, id, cause);
             }
         }
         if cause == Cause::Annex {
@@ -215,20 +207,15 @@ fn plot(
     }
 }
 
-pub(crate) fn annexed(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    plot(r, w, p, Cause::Annex, &mut Vec::new());
+pub(crate) fn annexed(w: &mut WorldMut<'_>, p: PlotId) {
+    plot(w, p, Cause::Annex, &mut Vec::new());
 }
 
-pub(crate) fn center(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    plot(r, w, p, Cause::Center, &mut Vec::new());
+pub(crate) fn center(w: &mut WorldMut<'_>, p: PlotId) {
+    plot(w, p, Cause::Center, &mut Vec::new());
 }
 
-pub(crate) fn transferred(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-    culture_flip: bool,
-) {
+pub(crate) fn transferred(w: &mut WorldMut<'_>, city: CityId, culture_flip: bool) {
     let cause = if culture_flip {
         Cause::Flip
     } else {
@@ -238,6 +225,6 @@ pub(crate) fn transferred(
     plots.sort_unstable();
     let mut units = Vec::new();
     for p in plots.into_iter().rev() {
-        plot(r, w, p, cause, &mut units);
+        plot(w, p, cause, &mut units);
     }
 }

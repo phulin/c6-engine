@@ -206,7 +206,7 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
             .unwrap()
             .free_luxuries_mut()
             .push((i.silk, 2));
-        economy::reconcile_luxury_amenities(stock_rules().0, w);
+        economy::reconcile_luxury_amenities(w);
     });
     for k in [i.horses, i.silk] {
         reject(

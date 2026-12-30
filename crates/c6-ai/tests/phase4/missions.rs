@@ -31,7 +31,6 @@ fn setup(embassy: bool) -> Simulator {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             host,
             c6_sim::state::ProductionItem::District {
@@ -151,12 +150,9 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         player.set_current_civic(Some(civic));
         if boost {
             player.civic_progress_mut()[civic.index()] = cost - 1;
-            assert!(progression::boost_civic(sim.rules(), &mut w, A, civic));
+            assert!(progression::boost_civic(&mut w, A, civic));
         } else {
-            assert_eq!(
-                progression::credit_culture(sim.rules(), &mut w, A, cost),
-                Some(civic)
-            );
+            assert_eq!(progression::credit_culture(&mut w, A, cost), Some(civic));
         }
         let after = Simulator::from_snapshot(s);
         assert_eq!(view(&after, A).available_mission(B), Some(Embassy));

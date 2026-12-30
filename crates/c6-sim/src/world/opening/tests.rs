@@ -38,7 +38,6 @@ fn ancient_opening_handicaps_and_city_state_walls() {
         let mut w = state.world_mut(&mut context);
         let starts = [at(0, 4), at(6, 4)];
         participants(
-            r,
             ids,
             &mut w,
             StockSetup {
@@ -94,7 +93,7 @@ fn ancient_opening_handicaps_and_city_state_walls() {
             }
         }
         let (id, unit, plot) = minority.unwrap();
-        let city = apply_found_city(r, ids, &mut w, id, unit, plot, "Akkad".into());
+        let city = apply_found_city(ids, &mut w, id, unit, plot, "Akkad".into());
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.has_building(ids.ancient_walls), walls);
         let minor = w.state().players().get(id).unwrap();
@@ -116,7 +115,7 @@ fn ancient_opening_handicaps_and_city_state_walls() {
 
 #[test]
 fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let start = at(4, 4);
     let other = at(2, 4);
     for (major, obstacle, expected) in [
@@ -134,7 +133,6 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
             }
         }
         participants(
-            r,
             ids,
             &mut w,
             StockSetup::default(),
@@ -151,13 +149,12 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
 
 #[test]
 fn starting_gold_scales_before_any_turn_income() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for (speed, gold) in GameSpeed::ALL.into_iter().zip([500, 600, 1000, 1500, 3000]) {
         let mut state = field(speed);
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         participants(
-            r,
             ids,
             &mut w,
             StockSetup {
@@ -208,13 +205,13 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
     let mut w = state.world_mut(&mut context);
     let home = at(2, 3);
     let p = at(3, 3);
-    participants(r, ids, &mut w, StockSetup::default(), 1, &[], &[home]);
+    participants(ids, &mut w, StockSetup::default(), 1, &[], &[home]);
     w.set_terrain(p, Terrain::Desert, false);
     w.set_feature(p, Feature::Floodplains);
     w.set_resource(p, ids.wheat);
     let settler = w.state().players().get(A).unwrap().units[0];
-    let city = apply_found_city(r, ids, &mut w, A, settler, home, "Rome".into());
-    economy::reassign_citizens(r, &mut w, city);
+    let city = apply_found_city(ids, &mut w, A, settler, home, "Rome".into());
+    economy::reassign_citizens(&mut w, city);
     assert!(
         w.state()
             .cities()
@@ -233,11 +230,11 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
     );
     w.set_feature(p, Feature::Floodplains);
     w.player_mut(A).unwrap().insert_tech(ids.pottery);
-    let builder = spawn_unit(r, &mut w, A, ids.builder, p, None);
+    let builder = spawn_unit(&mut w, A, ids.builder, p, None);
     let plan =
         actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)
             .unwrap();
-    actions::apply_builder_action(r, &mut w, A, plan);
+    actions::apply_builder_action(&mut w, A, plan);
     assert_eq!(w.state().board().resource(p), None);
     assert_eq!(w.state().board().feature(p), Feature::Floodplains);
     assert_eq!(food(&w), 200);

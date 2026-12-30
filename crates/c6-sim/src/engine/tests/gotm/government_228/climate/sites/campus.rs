@@ -20,7 +20,6 @@ fn gotm_228_second_campus() {
         .map(|row| {
             w.set_turn(num(&row["founded"]));
             crate::lifecycle::apply_found_city(
-                r,
                 i,
                 &mut w,
                 A,
@@ -81,7 +80,7 @@ fn gotm_228_second_campus() {
             };
             w.transfer_territory(city, q);
             w.set_feature(q, Feature::None);
-            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot: q });
+            economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: q });
         }
     }
     assert_eq!(count(w.state()), graph(120));
@@ -98,7 +97,7 @@ fn gotm_228_second_campus() {
     {
         p.insert_civic(c.kind);
     }
-    economy::district_cost::refresh_all(r, &mut w, A);
+    economy::district_cost::refresh_all(&mut w, A);
     w.transfer_territory(boston, plot);
     assert_eq!(d["start"]["plots"][plot.index()]["r"], "RESOURCE_STONE");
     // Test automatic clearing. The pair cannot distinguish an earlier harvest.
@@ -116,7 +115,6 @@ fn gotm_228_second_campus() {
     );
     assert_eq!(cost, 100 * num(&campus["cost"]) as i32);
     economy::queue::place_order(
-        r,
         &mut w,
         boston,
         ProductionOrder {
@@ -138,10 +136,7 @@ fn gotm_228_second_campus() {
     // Supply exactly the saved price. The split tests the last Q8 progress
     // before completion without assigning the city's unrecorded orders.
     w.set_turn(123);
-    assert_eq!(
-        economy::credit_production(r, &mut w, boston, cost - 100),
-        None
-    );
+    assert_eq!(economy::credit_production(&mut w, boston, cost - 100), None);
     assert_eq!(
         economy::district_progress_q8(
             r,
@@ -154,10 +149,7 @@ fn gotm_228_second_campus() {
     assert_eq!(count(w.state()), graph(123));
     w.set_turn(124);
     w.edit_age(A, |a| a.era_score = num(&d["turns"][123]["era"]));
-    assert_eq!(
-        economy::credit_production(r, &mut w, boston, 100),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(&mut w, boston, 100), Some(item));
     assert_eq!(count(w.state()), graph(124));
     assert_eq!(defense(w.state()), before + 2);
     let science = economy::district_adjacency_yields(r, w.state(), i.campus, plot).science;
@@ -183,7 +175,7 @@ fn gotm_228_second_campus() {
     // Counterfactual damage and repair change defense but never the lifetime graph.
     w.edit_district(id, |site| site.pillaged = true);
     assert_eq!(defense(w.state()), before);
-    economy::complete_item(r, &mut w, boston, ProductionItem::RepairDistrict(id));
+    economy::complete_item(&mut w, boston, ProductionItem::RepairDistrict(id));
     assert_eq!(defense(w.state()), before + 2);
     assert_eq!(count(w.state()), graph(124));
 }

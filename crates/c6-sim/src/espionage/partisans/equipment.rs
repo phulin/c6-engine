@@ -143,15 +143,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
         r.resources.len(),
         i.chiefdom,
     ));
-    lifecycle::apply_found_city(
-        r,
-        i,
-        &mut w,
-        a,
-        UnitId::NONE,
-        PlotId::new(50),
-        String::new(),
-    );
+    lifecycle::apply_found_city(i, &mut w, a, UnitId::NONE, PlotId::new(50), String::new());
     let well = PlotId::new(51);
     w.set_resource(well, i.oil);
     w.set_improvement(well, r.resource(i.oil).improvement);
@@ -163,30 +155,30 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);
     let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(i.oil);
     for q in [52, 53, 54] {
-        let unit = world::spawn_unit(r, &mut w, a, tank, PlotId::new(q), None);
+        let unit = world::spawn_unit(&mut w, a, tank, PlotId::new(q), None);
         if q == 54 {
             w.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
         }
     }
-    stockpile::collect(r, &mut w, a);
-    economy::power::military_upkeep(r, &mut w, a);
+    stockpile::collect(&mut w, a);
+    economy::power::military_upkeep(&mut w, a);
     assert_eq!(rate(w.state()).net(), 1);
     assert_eq!(chosen(w.state()), Some(gun.kind));
     // A reservation alters the stock test independently of the rate.
     w.player_mut(a).unwrap().change_reserved_resource(i.oil, 1);
     assert_ne!(chosen(w.state()), Some(gun.kind));
     w.player_mut(a).unwrap().change_reserved_resource(i.oil, -1);
-    world::spawn_unit(r, &mut w, a, tank, PlotId::new(55), None);
+    world::spawn_unit(&mut w, a, tank, PlotId::new(55), None);
     w.set_improvement_pillaged(well, true);
     assert_eq!(chosen(w.state()), Some(gun.kind));
     w.set_improvement_pillaged(well, false);
-    stockpile::collect(r, &mut w, a);
-    economy::power::military_upkeep(r, &mut w, a);
+    stockpile::collect(&mut w, a);
+    economy::power::military_upkeep(&mut w, a);
     assert_eq!(rate(w.state()).net(), 0);
     assert_ne!(chosen(w.state()), Some(gun.kind));
     w.set_improvement_pillaged(well, true);
-    stockpile::collect(r, &mut w, a);
-    economy::power::military_upkeep(r, &mut w, a);
+    stockpile::collect(&mut w, a);
+    economy::power::military_upkeep(&mut w, a);
     assert_eq!(rate(w.state()).net(), -3);
     assert_eq!(
         w.state().players().get(a).unwrap().strategic_amount(i.oil),

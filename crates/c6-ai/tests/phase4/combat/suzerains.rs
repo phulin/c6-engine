@@ -54,7 +54,6 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             .unwrap()
             .kind;
         economy::complete_item(
-            r,
             w,
             home,
             c6_sim::state::ProductionItem::District {
@@ -194,7 +193,6 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let (sim, city) = scenario(&[Major, Major, Minor], |w| {
         let city = base(w, CityState::Valletta);
         economy::complete_item(
-            r,
             w,
             city,
             c6_sim::state::ProductionItem::District {

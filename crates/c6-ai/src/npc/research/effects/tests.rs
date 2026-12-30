@@ -71,14 +71,14 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
             ids.chiefdom,
         ))
     });
-    lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, plot(6), "Home".into());
+    lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, plot(6), "Home".into());
     w.player_mut(me).unwrap().set_trade_capacity(2);
     w.set_war(me, rival, true);
     spawn(&mut w, me, ids.warrior, 7);
     let enemy = spawn(&mut w, rival, ids.scout, 8);
     spawn(&mut w, barb, ids.swordsman, 5);
     let rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w);
+    visibility::refresh_all(&mut w);
     let view = PlayerView::new(r, ids, &s, &rt, me).unwrap();
     let mut memory = Vec::new();
     crate::npc::homeland::observe(&view, &mut memory, true);
@@ -194,8 +194,7 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         r.resources.len(),
         ids.chiefdom,
     ));
-    let city =
-        lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, plot(6), "Port".into());
+    let city = lifecycle::apply_found_city(ids, &mut w, me, UnitId::NONE, plot(6), "Port".into());
     let worked = w.state().board().geometry().neighbors_raw(plot(6));
     w.edit_city(city, |c| {
         c.population = 6;

@@ -62,18 +62,12 @@ pub(crate) fn drought_penalty(r: &CompiledRules, s: &GameState, p: PlotId) -> bo
     })
 }
 
-pub(super) fn start(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    event: Weather,
-    events: &mut Vec<GameEvent>,
-) {
+pub(super) fn start(w: &mut WorldMut<'_>, event: Weather, events: &mut Vec<GameEvent>) {
     let center = placement::choose(w, event).unwrap_or(PlotId::NONE);
-    start_at(r, w, event, center, events);
+    start_at(w, event, center, events);
 }
 
 pub(crate) fn start_at(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Weather,
     center: PlotId,
@@ -114,14 +108,14 @@ pub(crate) fn start_at(
         });
         let mut impact = damage::Impact::default();
         for p in plots {
-            damage::weather(r, w, p, event, 100, &mut record, &mut impact);
+            damage::weather(w, p, event, 100, &mut record, &mut impact);
             lose_fertility(w, p, phase, &mut record);
         }
         impact.report(w, &mut record);
         notice(w.state(), events, history, record, &plots);
     } else {
         record.direction = placement::wind(w, center, true);
-        let name = placement::name(r, w, center);
+        let name = placement::name(w, center);
         // XP2 inserts the storm by value, then applies initial effects to
         // the local copy. The stored affected list starts on the first move.
         w.edit_climate(|c| {
@@ -134,7 +128,7 @@ pub(crate) fn start_at(
             })
         });
         let mut affected = Vec::new();
-        effects(r, w, event, &mut record, &mut affected, phase, 100);
+        effects(w, event, &mut record, &mut affected, phase, 100);
         notice(
             w.state(),
             events,
@@ -147,12 +141,11 @@ pub(crate) fn start_at(
     events.push(GameEvent::Disaster(record));
 }
 
-pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    resume_with_wind(r, w, events, placement::wind);
+pub(crate) fn resume(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    resume_with_wind(w, events, placement::wind);
 }
 
 pub(crate) fn resume_with_wind(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
     mut wind: impl FnMut(&mut WorldMut<'_>, PlotId, bool) -> Option<c6_core::Direction>,
@@ -199,7 +192,6 @@ pub(crate) fn resume_with_wind(
             steps.push(next);
             record.current = next;
             effects(
-                r,
                 w,
                 event,
                 &mut record,
@@ -266,7 +258,6 @@ fn notice(
 }
 
 fn effects(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Weather,
     record: &mut Occurrence,
@@ -280,7 +271,7 @@ fn effects(
             continue;
         }
         affected.push(p);
-        damage::weather(r, w, p, event, strength, record, &mut impact);
+        damage::weather(w, p, event, strength, record, &mut impact);
         if !w.state().board().is_passable_land(p) {
             continue;
         }
@@ -353,7 +344,6 @@ mod tests {
 
     #[test]
     fn speed_scales_drought_expiry_and_risk_but_not_storm_duration() {
-        let (r, _) = stock_rules();
         for (speed, days, minima) in [
             (Online, 2, [5, 10, 15]),
             (Quick, 3, [6, 13, 20]),
@@ -366,17 +356,17 @@ mod tests {
             let mut w = s.world_mut(&mut context);
             w.set_turn(20);
             let mut messages = Vec::new();
-            start(r, &mut w, DROUGHTS[0], &mut messages);
+            start(&mut w, DROUGHTS[0], &mut messages);
             let d = &w.state().climate().disasters;
             assert_eq!(d.history[0].end_turn, 20 + days);
             assert!(d.droughts[0].active);
             w.set_turn(19 + days);
-            resume(r, &mut w, &mut messages);
+            resume(&mut w, &mut messages);
             assert!(w.state().climate().disasters.droughts[0].active);
             w.set_turn(20 + days);
-            resume(r, &mut w, &mut messages);
+            resume(&mut w, &mut messages);
             assert!(!w.state().climate().disasters.droughts[0].active);
-            start(r, &mut w, STORMS[0], &mut messages);
+            start(&mut w, STORMS[0], &mut messages);
             let record = w.state().climate().disasters.history[1];
             assert_eq!(record.end_turn, record.turn + 3);
             for (severity, threshold) in [Severity::Minor, Severity::Major, Severity::Extreme]

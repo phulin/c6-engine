@@ -26,7 +26,6 @@ fn gotm_222_strategic_balances() {
             a
         };
         let city = crate::lifecycle::apply_found_city(
-            r,
             i,
             &mut w,
             owner,
@@ -59,16 +58,16 @@ fn gotm_222_strategic_balances() {
                 .kind;
             let plot = PlotId::new(plot);
             w.transfer_territory(city, plot);
-            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
+            economy::complete_item(&mut w, city, ProductionItem::District { kind, plot });
         }
         for b in sites.iter().filter(|b| b[0] == row["plot"]) {
             assert_eq!(b[3], 0);
             let def = r.buildings.iter().find(|d| b[2] == d.key).unwrap();
             if row["plot"] == 2180 && def.kind == i.research_lab {
-                economy::create_building(r, &mut w, city, i.university);
+                economy::create_building(&mut w, city, i.university);
                 continue;
             }
-            economy::create_building(r, &mut w, city, def.kind);
+            economy::create_building(&mut w, city, def.kind);
             if def
                 .modifiers
                 .iter()
@@ -143,13 +142,12 @@ fn gotm_222_strategic_balances() {
             continue;
         }
         assert_eq!(u["rank"], 2);
-        let id =
-            crate::world::spawn_unit(r, &mut w, a, def.kind, PlotId::new(num(&u["plot"])), None);
+        let id = crate::world::spawn_unit(&mut w, a, def.kind, PlotId::new(num(&u["plot"])), None);
         w.edit_unit(id, |u| u.formation = c6_rules::MilitaryFormation::Army);
     }
-    let extracted = stockpile::collect(r, &mut w, a);
-    power::military_upkeep(r, &mut w, a);
-    let deliveries = power::dispatch(r, &mut w, a, Some(extracted));
+    let extracted = stockpile::collect(&mut w, a);
+    power::military_upkeep(&mut w, a);
+    let deliveries = power::dispatch(&mut w, a, Some(extracted));
     let mut events = vec![];
     stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
     assert!(events.is_empty());
@@ -171,7 +169,7 @@ fn gotm_222_strategic_balances() {
         .find(|(_, row)| row["plot"] == 2602)
         .unwrap()
         .0;
-    crate::lifecycle::ownership::transfer(r, &mut w, last, a, 50);
+    crate::lifecycle::ownership::transfer(&mut w, last, a, 50);
     // Construction counts for the Zulu incarnation of 2180 advanced on
     // 204 and 211. The University is the Lab's prerequisite. The v10
     // demand list excludes the Lab. No payment method is recorded.
@@ -191,7 +189,7 @@ fn gotm_222_strategic_balances() {
         [5, 6, 6, 7]
     );
     let lab = cities.iter().find(|(_, c)| c["plot"] == 2180).unwrap().0;
-    economy::create_building(r, &mut w, lab, i.research_lab);
+    economy::create_building(&mut w, lab, i.research_lab);
     let packed = |id| num(&cities.iter().find(|(k, _)| *k == id).unwrap().1["id"]);
     for &(city, row) in &cities {
         let plot = num(&row["plot"]);

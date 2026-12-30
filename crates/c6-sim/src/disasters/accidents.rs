@@ -1,10 +1,7 @@
 //! XP2 reactor accidents. Each severity visits reactors in construction order.
 use crate::WorldMut;
 use crate::state::{GameState, disasters::Occurrence};
-use c6_rules::{
-    CompiledRules,
-    disasters::{Effect, Severity, Source, accident_damage, accident_weight},
-};
+use c6_rules::disasters::{Effect, Severity, Source, accident_damage, accident_weight};
 
 pub(super) struct Candidate {
     pub weight: u32,
@@ -34,7 +31,7 @@ pub(super) fn candidates(s: &GameState) -> Vec<Candidate> {
     risks
 }
 
-pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate) -> Occurrence {
+pub(super) fn trigger(w: &mut WorldMut<'_>, event: Candidate) -> Occurrence {
     let reactor = w.state().climate().disasters.reactors[event.site];
     let p = reactor.plot;
     let turn = w.state().turn();
@@ -42,7 +39,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
     let mut record = Occurrence::new(turn, Source::NuclearAccident, event.severity, p);
     // All three stock accidents inherit Hexes = 0. The reactor itself
     // is disabled before the first roll, bypassing governor protection.
-    crate::progression::government::pillage_building(r, w, reactor.city, reactor.building);
+    crate::progression::government::pillage_building(w, reactor.city, reactor.building);
     let mut impact = super::damage::Impact::default();
     for &(effect, chance) in accident_damage(event.severity) {
         if w.gameplay_rng().below(100) >= chance {
@@ -57,7 +54,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
             // DestroySpecifiedBuilding requires a city center. A reactor's
             // industrial zone cannot satisfy that test, but the row rolls.
             Effect::DestroySpecifiedBuilding => {}
-            _ => super::damage::apply(r, w, p, effect, 20, &mut record, &mut impact),
+            _ => super::damage::apply(w, p, effect, 20, &mut record, &mut impact),
         }
     }
     impact.report(w, &mut record);

@@ -264,22 +264,17 @@ pub(super) fn check(
 
 /// PreCreateBuilding removes any mutually exclusive construction already
 /// started at the same location. An unplaced future order is not a site.
-pub(in crate::economy) fn place(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: CityId,
-    kind: BuildingKind,
-) -> bool {
-    place_at(r, w, id, kind, None)
+pub(in crate::economy) fn place(w: &mut WorldMut<'_>, id: CityId, kind: BuildingKind) -> bool {
+    place_at(w, id, kind, None)
 }
 
 pub(in crate::economy) fn place_at(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
     kind: BuildingKind,
     request: Option<PlotId>,
 ) -> bool {
+    let r = w.rules();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
         return false;

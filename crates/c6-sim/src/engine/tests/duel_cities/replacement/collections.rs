@@ -12,10 +12,10 @@ use c6_rules::{Era, WorkKind};
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
 fn second(w: &mut WorldMut<'_>) -> CityId {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let plot = PlotId::new(498);
-    let settler = spawn_unit(r, w, CHINA, i.settler, plot, None);
-    lifecycle::apply_found_city(r, i, w, CHINA, settler, plot, String::new())
+    let settler = spawn_unit(w, CHINA, i.settler, plot, None);
+    lifecycle::apply_found_city(i, w, CHINA, settler, plot, String::new())
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
                 && !w.state().units().iter().any(|(_, u)| u.plot == p)
         })
         .unwrap();
-    let unit = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
+    let unit = spawn_unit(&mut w, ROME, i.warrior, from, None);
     w.edit_city(holy, |c| c.hp = 1);
     let mut sim = ready(s);
     replay(&mut sim, attack(unit, plot));
@@ -69,15 +69,15 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     assert_eq!(culture::city_tourism_per_turn(r, s, next), Some(8));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    culture::settle_tourism(r, &mut w, CHINA);
+    culture::settle_tourism(&mut w, CHINA);
     let history = &w.state().players().get(CHINA).unwrap().tourism.locations;
     assert_eq!((history[0].plot, history[0].lifetime), (d.plot, 8));
     // Reacquisition restores the holy city at the original coordinates.
     // The next loss reuses Rome's second slot with a higher serial.
-    lifecycle::ownership::transfer(r, &mut w, holy, CHINA, 100);
+    lifecycle::ownership::transfer(&mut w, holy, CHINA, 100);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), holy), Some(8));
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), next), Some(0));
-    lifecycle::ownership::transfer(r, &mut w, holy, ROME, 100);
+    lifecycle::ownership::transfer(&mut w, holy, ROME, 100);
     let saved = super::super::tourism::checkpoint(w.state());
     assert_eq!(culture::player_tourism_per_turn(r, saved.state(), CHINA), 0);
     assert_eq!(culture::player_tourism_per_turn(r, saved.state(), ROME), 0);
@@ -86,7 +86,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
 fn museum(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
     let r = stock_rules().0;
     let plot = tourism::theater(w, city);
-    economy::create_building(r, w, city, r.archaeology.unwrap().museum);
+    economy::create_building(w, city, r.archaeology.unwrap().museum);
     plot
 }
 
@@ -135,12 +135,12 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     let q = museum(&mut w, next);
     let x = exhibit(&mut w, next, CHINA, 0);
     exhibit(&mut w, next, ROME, 1);
-    let reserved = spawn_unit(r, &mut w, CHINA, i.scout, p, None);
-    let older = spawn_unit(r, &mut w, CHINA, a.archaeologist, p, None);
+    let reserved = spawn_unit(&mut w, CHINA, i.scout, p, None);
+    let older = spawn_unit(&mut w, CHINA, a.archaeologist, p, None);
     w.remove_unit(reserved);
-    let newer = spawn_unit(r, &mut w, CHINA, a.archaeologist, q, None);
+    let newer = spawn_unit(&mut w, CHINA, a.archaeologist, q, None);
     for (unit, city, plot, actor) in [(older, first, p, ROME), (newer, next, q, BOLOGNA)] {
-        archaeology::assign(r, &mut w, city, a.archaeologist, unit);
+        archaeology::assign(&mut w, city, a.archaeologist, unit);
         w.set_resource(plot, a.antiquity);
         w.edit_archaeology(|data| data.sites.push(record(plot, actor)));
     }
@@ -186,7 +186,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
 }
 
 fn complete_mission(sim: &Simulator) -> Simulator {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = sim.snapshot();
     let completes = s.players().get(ROME).unwrap().espionage.spies[0]
         .unwrap()
@@ -202,7 +202,7 @@ fn complete_mission(sim: &Simulator) -> Simulator {
         .map(StockRng::from_seed)
         .find(|&rng| rng.clone().below(216) == 215)
         .unwrap();
-    espionage::settle(r, i, &mut w, ROME, &mut Vec::new());
+    espionage::settle(i, &mut w, ROME, &mut Vec::new());
     ready(s)
 }
 
@@ -226,9 +226,9 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     w.player_mut(ROME)
         .unwrap()
         .insert_civic(i.c_diplomatic_service);
-    visibility::survey_world(r, &mut w, ROME);
-    economy::complete_item(r, &mut w, home, ProductionItem::Unit(i.spy));
-    culture::settle_tourism(r, &mut w, CHINA);
+    visibility::survey_world(&mut w, ROME);
+    economy::complete_item(&mut w, home, ProductionItem::Unit(i.spy));
+    culture::settle_tourism(&mut w, CHINA);
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 18);
     let mut sim = ready(s);
     replay(
@@ -264,7 +264,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     capture(&mut w, city, ROME);
     w.player_mut(CHINA).unwrap().set_lifetime_culture(10_000);
     w.player_mut(ROME).unwrap().cumulative_tourism_mut()[1] = 376;
-    culture::settle_tourism(r, &mut w, ROME);
+    culture::settle_tourism(&mut w, ROME);
     let s = w.state();
     let history = |owner, plot| {
         s.players()

@@ -73,8 +73,7 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
         let mut state = fixture();
         let before = state.clone();
         place(
-            r,
-            &mut state.world_mut(&mut crate::SimRuntime::setup()),
+            &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
             Some((MapSize::Huge, MapScript::Continents)),
             abundance,
             mode,
@@ -115,7 +114,7 @@ fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
             w.set_resource(PlotId::new(y * 8 + x), k);
         }
     }
-    remove_duplicates(r, &mut w, &columns);
+    remove_duplicates(&mut w, &columns);
     let b = w.state().board();
     for (y, k) in [(1, ids.stone), (3, ids.wine), (5, ids.iron)] {
         for x in [7, 0, 1, 2] {
@@ -167,8 +166,7 @@ fn start_position_changes_strategic_draws_only_if_passed_to_resource_generation(
     let generate = |script, starts| {
         let mut state = fixture();
         place(
-            r,
-            &mut state.world_mut(&mut crate::SimRuntime::setup()),
+            &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
             Some((MapSize::Standard, script)),
             ResourceAbundance::Standard,
             starts,

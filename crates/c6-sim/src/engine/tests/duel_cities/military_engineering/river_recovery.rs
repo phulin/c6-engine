@@ -53,12 +53,12 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
     w.add_floodplain_edge(bank, 91, Direction::West.bit());
     w.set_resource(bank, ids.wine);
     w.set_improvement(bank, ids.plantation);
-    let builder = spawn_unit(r, &mut w, CHINA, ids.builder, bank, None);
+    let builder = spawn_unit(&mut w, CHINA, ids.builder, bank, None);
     let charges = w.state().units().get(builder).unwrap().charges;
-    economy::reconcile_luxury_amenities(r, &mut w);
+    economy::reconcile_luxury_amenities(&mut w);
     let before = w.state().cities().get(other).unwrap().luxury_amenities;
     assert!(before > 0);
-    disasters::breach_dam(r, &mut w, dam);
+    disasters::breach_dam(&mut w, dam);
     assert!(w.state().board().is_improvement_pillaged(bank));
     assert_eq!(
         w.state().cities().get(other).unwrap().luxury_amenities,
@@ -84,13 +84,13 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
         .find(|d| d.blocks_coastal_flooding)
         .unwrap()
         .kind;
-    economy::complete_item(r, &mut w, other, ProductionItem::Building(barrier));
+    economy::complete_item(&mut w, other, ProductionItem::Building(barrier));
     assert_eq!(
         w.state().cities().get(other).unwrap().luxury_amenities,
         before - 1
     );
     let plan = repair(w.state()).unwrap();
-    economy::actions::apply_builder_action(r, &mut w, CHINA, plan);
+    economy::actions::apply_builder_action(&mut w, CHINA, plan);
     assert_eq!(
         w.state().cities().get(other).unwrap().luxury_amenities,
         before
@@ -121,7 +121,7 @@ fn submerging_the_far_bank_removes_crossings_but_preserves_the_inland_dam_site()
         .unwrap();
     let site = b.floodplain(plot).unwrap();
     w.set_lowland(far, Lowland::OneMeter);
-    coast::apply(stock_rules().0, &mut w, 4);
+    coast::apply(&mut w, 4);
     let b = w.state().board();
     assert!(b.is_submerged(far));
     assert!(!b.has_river_edge(plot, dir));

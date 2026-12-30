@@ -54,11 +54,8 @@ pub(super) enum Progress {
     NoCredit,
 }
 
-pub(super) fn update_front(
-    r: &CompiledRules,
-    w: &mut crate::WorldMut<'_>,
-    id: c6_core::CityId,
-) -> Progress {
+pub(super) fn update_front(w: &mut crate::WorldMut<'_>, id: c6_core::CityId) -> Progress {
+    let r = w.rules();
     use super::construction::{OrderCheck, can_produce, check_item};
     let s = w.state();
     let Some(city) = s.cities().get(id) else {
@@ -81,12 +78,12 @@ pub(super) fn update_front(
         .unit()
         .and_then(|kind| available_upgrade(r, player, kind))
     else {
-        stockpile::remove_front(r, w, id);
+        stockpile::remove_front(w, id);
         super::queue::suspend(w, id, order);
         w.edit_city(id, |c| {
             c.queue.remove(0);
         });
-        super::queue::activate_front(r, w, id);
+        super::queue::activate_front(w, id);
         return Progress::NoCredit;
     };
     // The availability check is for the standard rank, then the actual
@@ -111,18 +108,17 @@ pub(super) fn update_front(
 /// If the new unit fails admission, the next order runs its checks again
 /// before the strategic charge and carryover are applied.
 pub(super) fn upgrade(
-    r: &CompiledRules,
     w: &mut crate::WorldMut<'_>,
     id: c6_core::CityId,
     source: ProductionOrder,
     target: ProductionOrder,
 ) -> Option<ProductionOrder> {
     use super::queue;
-    stockpile::remove_front(r, w, id);
+    stockpile::remove_front(w, id);
     w.edit_city(id, |c| {
         c.queue.remove(0);
     });
-    queue::activate_front(r, w, id);
+    queue::activate_front(w, id);
     // Only pre-existing work in the target type exempts it from reservation.
     w.edit_city(id, |c| {
         if c.queue.is_empty() {
@@ -137,7 +133,7 @@ pub(super) fn upgrade(
             },
         )
     });
-    queue::activate_front(r, w, id);
+    queue::activate_front(w, id);
     // Both writes happen after the intervening front checks, even if
     // the replacement could not reserve the requested formation.
     if source.has_balance() {

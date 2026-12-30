@@ -38,8 +38,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
             .find(|&id| w.state().units().get(id).unwrap().kind == i.settler)
             .unwrap();
         let site = w.state().units().get(settler).unwrap().plot;
-        let city =
-            lifecycle::apply_found_city(r, i, &mut w, actor, settler, site, "Capital".into());
+        let city = lifecycle::apply_found_city(i, &mut w, actor, settler, site, "Capital".into());
         let panel = w
             .state()
             .cities()
@@ -61,7 +60,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
             .unwrap();
         w.set_terrain(panel, Terrain::Grassland, false);
         w.set_improvement(panel, solar);
-        economy::power::settle(r, &mut w, actor);
+        economy::power::settle(&mut w, actor);
         // Compare with the same capital in a blackout, keeping any
         // player-specific yield multipliers in both projections.
         w.set_improvement_pillaged(panel, true);
@@ -158,7 +157,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     assert!(economy::actions::prepare_upgrade(r, &s, A, flight).is_err());
-    economy::power::settle(r, &mut s.world_mut(&mut context), A);
+    economy::power::settle(&mut s.world_with_rules(r, &mut context), A);
     let sim = resume(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.available_strategic_resource(i.aluminum), 0);
@@ -175,7 +174,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     w.player_mut(A)
         .unwrap()
         .change_reserved_resource(i.aluminum, -30);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     let restored = resume(w.state());
     let view = PlayerView::from_simulator(&restored, A).unwrap();
     assert!(view.can_rest_repair(flight));
@@ -217,7 +216,7 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
         let mut events = Vec::new();
         // The first pass has a discount. The archer's base maintenance
         // is too low to select it even though an army still costs gold.
-        economy::treasury::settle(r, &mut w, A, -1901, 1, &mut events);
+        economy::treasury::settle(&mut w, A, -1901, 1, &mut events);
         let disbands = events
             .iter()
             .filter_map(|e| match e {
@@ -240,7 +239,6 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         let near = found(w, A, 8);
         found(w, B, 17);
         economy::complete_item(
-            r,
             w,
             home,
             District {
@@ -256,7 +254,7 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
             .free_luxuries_mut()
             .push((i.toys, 1));
         w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
-        economy::power::settle(r, w, A);
+        economy::power::settle(w, A);
         (home, near)
     });
     let mut state = resume(sim.state()).snapshot();
@@ -269,7 +267,7 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
     assert_eq!(output(w.state()), powered - 300);
     w.pillage_building(home, i.research_lab);
     assert_eq!(output(w.state()), powered);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(output(w.state()), powered - 300);
 }
 
@@ -303,14 +301,14 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().change_reserved_resource(i.oil, 2);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
     w.remove_unit(regular);
     w.player_mut(A).unwrap().change_reserved_resource(i.oil, -2);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);
     spawn(&mut w, A, i.infantry, 3);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy);
     assert_eq!(
         w.state().players().get(A).unwrap().strategic_amount(i.oil),

@@ -54,7 +54,7 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     ring.swap(1, adjacent);
     let [one, two] = [ring[0], ring[1]];
     assert!(w.state().board().geometry().is_adjacent(one, two));
-    let builders = [one, two].map(|p| spawn_unit(r, &mut w, CHINA, i.builder, p, None));
+    let builders = [one, two].map(|p| spawn_unit(&mut w, CHINA, i.builder, p, None));
     let mut sim = ready(s);
     let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     let initial = tourism(sim.state());
@@ -112,7 +112,7 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, ore, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, ore, None);
     let mut sim = ready(s);
     replay(&mut sim, worker(builder, BuilderAction::RepairImprovement));
     assert_eq!(iron(sim.state(), ROME), r.resource(i.iron).extraction);
@@ -138,7 +138,7 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
 
 #[test]
 fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, city, mut ring) = settlement();
     ring.sort_unstable();
     let mut context = crate::SimRuntime::setup();
@@ -157,7 +157,7 @@ fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links(
         w.set_terrain(p, Terrain::Mountain, false);
         w.set_improvement(p, i.mountain_tunnel);
     }
-    ownership::transfer(r, &mut w, city, ROME, 100);
+    ownership::transfer(&mut w, city, ROME, 100);
     let s = w.state();
     assert!(
         !s.players()
@@ -181,7 +181,7 @@ fn descending_restoration_excludes_prior_pillages_and_reconnects_mountain_links(
             (low, true)
         ]
     );
-    let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     for &p in &[low, high, ring[5]] {
         assert_eq!(w.state().board().improvement_owner(p), Some(free));
     }
@@ -225,7 +225,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
         .iter()
         .find(|d| d.neutral_site && d.exclusive_builder.is_some())
         .unwrap();
-    let legion = spawn_unit(r, &mut w, ROME, fort.exclusive_builder.unwrap(), plot, None);
+    let legion = spawn_unit(&mut w, ROME, fort.exclusive_builder.unwrap(), plot, None);
     let mut sim = ready(s);
     replay(&mut sim, build(legion, fort.kind));
     assert_eq!(sim.state().units().get(legion).unwrap().fortified_turns, 2);
@@ -234,7 +234,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
     w.remove_unit(legion);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    let guard = spawn_unit(r, &mut w, CHINA, i.warrior, plot, None);
+    let guard = spawn_unit(&mut w, CHINA, i.warrior, plot, None);
     let mut sim = ready(s);
     for _ in 0..sim.state().players().len() {
         assert_eq!(sim.state().board().improvement_owner(plot), Some(ROME));
@@ -267,7 +267,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
     let mut w = s.world_mut(&mut context);
     w.remove_unit(guard);
     w.set_active_player(CHINA);
-    let builder = spawn_unit(r, &mut w, CHINA, i.builder, plot, None);
+    let builder = spawn_unit(&mut w, CHINA, i.builder, plot, None);
     let mut sim = ready(s);
     replay(&mut sim, worker(builder, BuilderAction::RemoveImprovement));
     assert_eq!(sim.state().board().improvement_owner(plot), None);
@@ -299,7 +299,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     clear(&mut w, p);
     w.set_terrain(p, Terrain::Plains, true);
     w.set_resource(p, i.iron);
-    let builder = spawn_unit(r, &mut w, ROME, i.builder, p, None);
+    let builder = spawn_unit(&mut w, ROME, i.builder, p, None);
     let mut sim = ready(s);
     replay(&mut sim, build(builder, i.mine));
     assert_eq!(iron(sim.state(), minor), r.resource(i.iron).extraction);
@@ -311,7 +311,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     w.add_envoys(CHINA, minor, 5);
     assert_eq!(w.state().suzerain(minor), Some(CHINA));
     w.remove_unit(builder);
-    let former = spawn_unit(r, &mut w, ROME, i.builder, p, None);
+    let former = spawn_unit(&mut w, ROME, i.builder, p, None);
     assert!(
         economy::actions::prepare_builder_action(
             r,
@@ -334,7 +334,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     );
     w.remove_unit(former);
     w.set_active_player(CHINA);
-    let worker_id = spawn_unit(r, &mut w, CHINA, i.builder, p, None);
+    let worker_id = spawn_unit(&mut w, CHINA, i.builder, p, None);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -345,7 +345,7 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.remove_unit(worker_id);
-    ownership::transfer(r, &mut w, city, ROME, 100);
+    ownership::transfer(&mut w, city, ROME, 100);
     let b = w.state().board();
     assert_eq!(b.owner(p), Some(ROME));
     assert_eq!(b.improvement_owner(p), None);
@@ -361,7 +361,7 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let rome = capital(w.state(), ROME);
-    ownership::transfer(r, &mut w, city, ROME, 100);
+    ownership::transfer(&mut w, city, ROME, 100);
     let china = capital(w.state(), CHINA);
     let wall = r
         .improvements
@@ -393,7 +393,6 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
         })
     });
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -429,7 +428,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
     let mut w = s.world_mut(&mut context);
     w.set_met(CHINA, ROME);
     w.set_met(ROME, minor);
-    ownership::transfer(r, &mut w, city, CHINA, 100);
+    ownership::transfer(&mut w, city, CHINA, 100);
     let c = w.state().cities().get(city).unwrap();
     let mut plots = c.territory.iter().copied().filter(|&p| p != c.plot);
     let resort = plots.next().unwrap();
@@ -461,7 +460,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
             },
         )
     });
-    ownership::transfer(r, &mut w, city, ROME, 50);
+    ownership::transfer(&mut w, city, ROME, 50);
     assert!(
         w.state()
             .intelligence()
@@ -506,7 +505,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     }
     let kind = i.pyramids;
     w.complete_wonder(kind, city, a);
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::wonders::set_damage(&mut w, a, true);
     let mut sim = ready(s);
     let order = Command::City(CityOrder::Construct {
         city,
@@ -519,7 +518,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     replay(&mut sim, order.clone());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    economy::credit_production(r, &mut w, city, 410);
+    economy::credit_production(&mut w, city, 410);
     for p in [a, b] {
         w.set_resource(p, i.iron);
         w.set_fallout(p, 4);
@@ -547,7 +546,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     assert_eq!(sim.state().cities().get(city).unwrap().queue[0].cost, 5500);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    economy::credit_production(r, &mut w, city, 2900);
+    economy::credit_production(&mut w, city, 2900);
     let center = w.state().cities().get(city).unwrap().plot;
     let unit = w
         .state()
@@ -566,7 +565,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(r, &mut w, city, 5500),
+        economy::credit_production(&mut w, city, 5500),
         Some(front.item)
     );
     assert_eq!(w.state().operating_wonder_city(kind), Some(city));

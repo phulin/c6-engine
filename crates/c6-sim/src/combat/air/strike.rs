@@ -23,7 +23,6 @@ pub(in crate::combat) struct Exchange {
 impl Exchange {
     pub(in crate::combat) fn apply_support(
         &self,
-        rules: &CompiledRules,
         world: &mut WorldMut<'_>,
         attacker: UnitId,
         interceptor: Option<UnitId>,
@@ -38,7 +37,6 @@ impl Exchange {
                 u.hp -= self.interceptor_damage as i16;
             });
             award(
-                rules,
                 world,
                 id,
                 self.interceptor_xp,

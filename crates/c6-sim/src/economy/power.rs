@@ -18,7 +18,8 @@ fn reduction(deficit: i32, demand: i32) -> i32 {
     ((percent * 256 / 100) * 20 / 256) as i32
 }
 
-pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = world.rules();
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
@@ -84,7 +85,6 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     for (i, paid) in demand.into_iter().enumerate() {
         if paid > 0 {
             consume(
-                rules,
                 world,
                 actor,
                 c6_core::ResourceKind::new(i as u16),
@@ -96,7 +96,7 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     // Unit maintenance calls ChangeResourceAmount even for an empty
     // stockpile. This second allocation sees the newly applied park grants.
     if requested.iter().any(|&n| n > 0) {
-        super::allocate_luxuries(rules, world, actor);
+        super::allocate_luxuries(world, actor);
     }
     if !needs_update {
         return;
@@ -199,11 +199,11 @@ pub fn free_power(
 /// and removal, including immediate re-establishment at a retained post.
 /// A change without an attached improvement or dam leaves demand pending.
 pub(crate) fn posting_change<T>(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     change: impl FnOnce(&mut WorldMut<'_>) -> T,
 ) -> T {
+    let r = w.rules();
     use c6_rules::{
         Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,
     };
@@ -243,7 +243,7 @@ pub(crate) fn posting_change<T>(
     let after = host(w.state());
     if before != after {
         for id in [before, after].into_iter().flatten() {
-            free_source_changed(r, w, id);
+            free_source_changed(w, id);
         }
     }
     result
@@ -357,7 +357,8 @@ pub fn free_power_at_plot(
 /// XP2 ChangeFreePower recalculates the city immediately. First power can
 /// therefore be reported between dispatches, even with no buildings drawing
 /// power. Leave the previous dispatch intact so temporary supply is preserved.
-pub(crate) fn free_source_changed(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn free_source_changed(w: &mut WorldMut<'_>, city: CityId) {
+    let r = w.rules();
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -397,12 +398,8 @@ pub(crate) fn pending_supply(
         .collect()
 }
 
-pub(crate) fn government_changed(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    before: &[(CityId, i32)],
-) {
+pub(crate) fn government_changed(w: &mut WorldMut<'_>, actor: PlayerId, before: &[(CityId, i32)]) {
+    let r = w.rules();
     let cities = w.state().players().get(actor).unwrap().cities.len();
     for i in 0..cities {
         let city = w.state().players().get(actor).unwrap().cities[i];
@@ -411,7 +408,7 @@ pub(crate) fn government_changed(
         {
             continue;
         }
-        free_source_changed(r, w, city);
+        free_source_changed(w, city);
     }
 }
 
@@ -439,9 +436,9 @@ pub(crate) fn fully_powered(
     covers(r, s, c, c.required_power(r))
 }
 
-pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    military_upkeep(rules, world, actor);
-    dispatch(rules, world, actor, None);
+pub fn settle(world: &mut WorldMut<'_>, actor: PlayerId) {
+    military_upkeep(world, actor);
+    dispatch(world, actor, None);
 }
 
 /// One delivery in XP2 conversion order. A zero fuel charge indicates
@@ -597,11 +594,11 @@ impl Load {
 }
 
 pub(crate) fn dispatch(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     extraction: Option<[i32; 64]>,
 ) -> Vec<Delivery> {
+    let rules = world.rules();
     // Standalone settlement includes the city's power activation.
     // The turn engine calls dispatch_with_notices after finish_city.
     let count = world
@@ -622,16 +619,16 @@ pub(crate) fn dispatch(
             world.edit_city(city, |c| c.refresh_power_demand(rules));
         }
     }
-    dispatch_with_notices(rules, world, actor, extraction, |_| {})
+    dispatch_with_notices(world, actor, extraction, |_| {})
 }
 
 pub(crate) fn dispatch_with_notices(
-    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     extraction: Option<[i32; 64]>,
     mut notify: impl FnMut(crate::GameEvent),
 ) -> Vec<Delivery> {
+    let rules = world.rules();
     let Some(player) = world.state().players().get(actor) else {
         return Vec::new();
     };
@@ -672,7 +669,7 @@ pub(crate) fn dispatch_with_notices(
                 c.power_supplied = supplied;
             });
         }
-        super::allocate_luxuries(rules, world, actor);
+        super::allocate_luxuries(world, actor);
     }
     // RecalculatePower sees free sources before any fuel conversion.
     for load in &loads {
@@ -685,12 +682,11 @@ pub(crate) fn dispatch_with_notices(
     // Climate::ConsumeResource bills each fresh conversion separately.
     for (index, d) in deliveries.iter().enumerate() {
         if d.units > 0 {
-            consume(rules, world, actor, d.fuel, d.units, Usage::Power);
+            consume(world, actor, d.fuel, d.units, Usage::Power);
         }
         first_power(world, d.city);
         if index == 0 {
-            crate::progression::ages::record_with_rules(
-                rules,
+            crate::progression::ages::record(
                 world,
                 actor,
                 crate::progression::ages::Moment::First(crate::state::MomentKey::ResourcePower),

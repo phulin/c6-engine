@@ -13,7 +13,7 @@ fn project(
             kind: def.district,
             plot: plot(3),
         };
-        economy::complete_item(r, w, city, district);
+        economy::complete_item(w, city, district);
         extra(w, city);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -61,7 +61,7 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        economy::settle_city_activation(sim.rules(), &mut w, city);
+        economy::settle_city_activation(&mut w, city);
         assert_eq!(
             w.state().cities().get(city).unwrap().project_yields_q8,
             [0; 4]
@@ -125,7 +125,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    economy::power::settle(r, &mut w, A);
+    economy::power::settle(&mut w, A);
     assert_eq!(
         w.state()
             .players()
@@ -152,7 +152,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
 
 #[test]
 fn holy_site_prayers_adds_a_hundred_percentage_points_while_active() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city, _) = project("holy_site_prayers", |w, city| {
         found(w, B, 9);
         let prophet = spawn(w, A, ids.great_prophet, 3);
@@ -170,7 +170,7 @@ fn holy_site_prayers_adds_a_hundred_percentage_points_while_active() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        c6_sim::progression::religion::settle_pressure(r, &mut w, A);
+        c6_sim::progression::religion::settle_pressure(&mut w, A);
         w.state()
             .city_at_plot(plot(9))
             .unwrap()

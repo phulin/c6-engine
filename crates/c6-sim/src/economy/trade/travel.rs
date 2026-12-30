@@ -4,7 +4,7 @@ use super::path::Search;
 use crate::WorldMut;
 use crate::state::{StandingOrder, TradeRoute};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
-use c6_rules::{CompiledRules, Era};
+use c6_rules::Era;
 
 fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
     // XP2 adjusts the base and the era extension separately. On Quick,
@@ -65,12 +65,8 @@ pub(crate) fn extend_routes(world: &mut WorldMut<'_>, era: Era) {
     }
 }
 
-pub(crate) fn connect_capital(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    city: CityId,
-) {
+pub(crate) fn connect_capital(world: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
+    let rules = world.rules();
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
         return;
@@ -89,19 +85,13 @@ pub(crate) fn connect_capital(
         let path = search.path();
         let capital = p.capital;
         for &plot in &path {
-            crate::economy::routes::automatic(rules, world, actor, plot);
+            crate::economy::routes::automatic(world, actor, plot);
         }
         world.remember_itinerary(city, capital, path);
     }
 }
 
-pub(crate) fn annex(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    plot: PlotId,
-    radius: u8,
-) {
+pub(crate) fn annex(world: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId, radius: u8) {
     let state = world.state();
     if state.board().owner(plot).is_some() {
         return;
@@ -119,12 +109,11 @@ pub(crate) fn annex(
         })
         .min_by_key(|&(_, distance)| distance);
     if let Some((id, _)) = closest {
-        crate::economy::borders::annex(rules, world, id, plot);
+        crate::economy::borders::annex(world, id, plot);
     }
 }
 
 pub(crate) fn apply_establish_route(
-    rules: &CompiledRules,
     ids: c6_rules::StockIds,
     world: &mut WorldMut<'_>,
     route: TradeRoute,
@@ -139,23 +128,23 @@ pub(crate) fn apply_establish_route(
     // StartRoute registers both endpoints before immediate trading posts
     // and the quest/boost signal. MakeTradeRoute advances only afterwards.
     let id = world.add_trade_route(route);
-    crate::traits::route_started(rules, world, actor, origin, destination);
+    crate::traits::route_started(world, actor, origin, destination);
     if let Some(minor) = recipient {
         crate::diplomacy::quests::for_minor(
-            rules,
             world,
             actor,
             minor,
             crate::state::quests::Quest::SendTradeRoute,
         );
     }
-    crate::progression::boosts::on_route_started(rules, ids, world, actor);
-    settle_route(rules, world, id, true);
+    crate::progression::boosts::on_route_started(ids, world, actor);
+    settle_route(world, id, true);
 }
 
 // Earlier snapshots only recorded a stationary Trader and a countdown.
 // Begin the itinerary at that Trader's origin on its first automation pass.
-fn resume(world: &mut WorldMut<'_>, rules: &CompiledRules, id: TradeRouteId) -> Option<()> {
+fn resume(world: &mut WorldMut<'_>, id: TradeRouteId) -> Option<()> {
+    let rules = world.rules();
     let s = world.state();
     let r = s.trade_routes().get(id)?;
     let start = s.cities().get(r.origin)?.plot;
@@ -176,11 +165,8 @@ fn resume(world: &mut WorldMut<'_>, rules: &CompiledRules, id: TradeRouteId) -> 
 /// Player::Trade::DoTurnActivate refreshes directed paths only from
 /// home cities with an idle Trader. This is independent of current
 /// capacity, contact and peace. Only success replaces the old path.
-pub(crate) fn refresh_itineraries(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
+pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let rules = world.rules();
     let s = world.state();
     let Some(player) = s.players().get(actor) else {
         return;
@@ -228,7 +214,7 @@ pub(crate) fn refresh_itineraries(
 /// Run one movement update for each ongoing route. Callers settling
 /// trade in isolation supply a full turn of movement. Engine automation
 /// checks the individual unit's remaining movement instead.
-pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+pub fn settle_routes(world: &mut WorldMut<'_>, actor: PlayerId) {
     // Queued operations run by unit, independently of the graph's edge
     // order and the order in which routes were dispatched.
     let state = world.state();
@@ -249,33 +235,24 @@ pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pla
         owner.units_in_slot_order().position(|unit| unit == trader)
     });
     for id in routes {
-        settle_route(rules, world, id, true);
+        settle_route(world, id, true);
     }
 }
 
-pub(crate) fn settle_route(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: TradeRouteId,
-    can_move: bool,
-) {
-    if advance_route(rules, world, id, can_move) {
-        complete_route(rules, world, id);
+pub(crate) fn settle_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) {
+    if advance_route(world, id, can_move) {
+        complete_route(world, id);
     }
 }
 
 /// Move the trader and report whether CheckComplete should expire its route.
 /// FinishMoves still sees the route on the final step home.
-pub(crate) fn advance_route(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: TradeRouteId,
-    can_move: bool,
-) -> bool {
+pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) -> bool {
+    let rules = world.rules();
     let Some(r) = world.state().trade_routes().get(id) else {
         return false;
     };
-    if r.path.is_empty() && resume(world, rules, id).is_none() {
+    if r.path.is_empty() && resume(world, id).is_none() {
         world.cancel_trade_route(id);
         return false;
     }
@@ -335,24 +312,23 @@ pub(crate) fn advance_route(
         u.embarked = embarked;
         u.standing_order = StandingOrder::None;
     });
-    crate::economy::routes::automatic(rules, world, actor, to);
+    crate::economy::routes::automatic(world, actor, to);
     if world.state().board().owner(to).is_none() {
-        crate::traits::trader_moved(rules, world, actor, trader, to);
+        crate::traits::trader_moved(world, actor, trader, to);
     }
     // Commit the final step before removal freezes the return cursor.
     world.set_trade_route_remaining(id, remaining as u16);
     remaining == 0
 }
 
-pub(crate) fn complete_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+pub(crate) fn complete_route(world: &mut WorldMut<'_>, id: TradeRouteId) {
     if let Some(route) = world.remove_trade_route(id) {
         // ExpireRoute creates both posts before cleanup signals
         // successful completion to the era manager.
         for city in [route.origin, route.destination] {
-            super::route_post(rules, world, route.owner, city, false);
+            super::route_post(world, route.owner, city, false);
         }
         crate::progression::ages::quests::award(
-            rules,
             world,
             route.owner,
             crate::state::EraQuest::TradeRoute,

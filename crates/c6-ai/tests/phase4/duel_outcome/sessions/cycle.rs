@@ -118,11 +118,11 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             ProductionItem::Building(i.workshop),
             ProductionItem::Building(i.factory),
         ] {
-            economy::complete_item(r, &mut w, city, item);
+            economy::complete_item(&mut w, city, item);
         }
         let build = ProductionItem::Building(i.coal_plant);
         let item = if repair {
-            economy::complete_item(r, &mut w, city, build);
+            economy::complete_item(&mut w, city, build);
             w.pillage_building(city, i.coal_plant);
             ProductionItem::RepairBuilding(i.coal_plant)
         } else {

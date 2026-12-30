@@ -6,7 +6,7 @@ use crate::state::climate::Lowland;
 fn flood(sim: &mut Simulator, plot: PlotId) {
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     w.set_lowland(plot, Lowland::OneMeter);
-    climate::coast::apply(stock_rules().0, &mut w, Lowland::OneMeter.submerge_phase());
+    climate::coast::apply(&mut w, Lowland::OneMeter.submerge_phase());
     assert!(w.state().board().is_submerged(plot));
     *sim = checkpoint(w.state());
 }
@@ -16,7 +16,7 @@ fn damaged() -> (Simulator, CityId, [PlotId; 3]) {
     let (mut sim, city, sites) = fixture(ROME);
     let mut w = sim.world_mut();
     w.complete_wonder(i.pyramids, city, sites[0]);
-    economy::wonders::set_damage(stock_rules().0, &mut w, sites[0], true);
+    economy::wonders::set_damage(&mut w, sites[0], true);
     (checkpoint(w.state()), city, sites)
 }
 
@@ -35,7 +35,7 @@ fn two_repairs_have_distinct_markers_and_only_the_current_one_owns_work() {
     assert_eq!(appeal(sim.state()), base + 1);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     assert_eq!(invest(&mut w, city, 22000), Some(item));
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::wonders::set_damage(&mut w, a, true);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, request(city, Some(c), false)).unwrap();
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
@@ -118,7 +118,6 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
         .insert_tech(k.prereq_tech.unwrap());
     for plot in [a, b, c] {
         economy::complete_item(
-            r,
             &mut w,
             city,
             District {
@@ -127,7 +126,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
             },
         );
     }
-    economy::create_building(r, &mut w, city, k.kind);
+    economy::create_building(&mut w, city, k.kind);
     w.pillage_building(city, k.kind);
     let mut sim = checkpoint(w.state());
     let construct = |plot| {
@@ -192,7 +191,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
 
 #[test]
 fn another_blast_erases_the_active_marker_but_does_not_debit_live_charges_again() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(ROME);
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let far = w
@@ -204,13 +203,13 @@ fn another_blast_erases_the_active_marker_but_does_not_debit_live_charges_again(
             w.state().board().geometry().distance(a, p) > 3 && w.state().board().is_passable_land(p)
         })
         .unwrap();
-    let unit = spawn_unit(r, &mut w, ROME, i.builder, far, None);
+    let unit = spawn_unit(&mut w, ROME, i.builder, far, None);
     let charges = |s: &GameState| s.units().get(unit).unwrap().charges;
     let original = charges(w.state());
     w.complete_wonder(i.pyramids, city, a);
-    economy::wonders::change_existing(r, &mut w, ROME, i.pyramids, true);
+    economy::wonders::change_existing(&mut w, ROME, i.pyramids, true);
     assert_eq!(charges(w.state()), original + 1);
-    economy::wonders::set_damage(r, &mut w, a, true);
+    economy::wonders::set_damage(&mut w, a, true);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
     let mut w = sim.world_mut();

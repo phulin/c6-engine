@@ -32,39 +32,33 @@ pub(crate) fn compatible(
     })
 }
 
-pub(crate) fn replace(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    captor: UnitId,
-    captive: UnitId,
-) -> Option<UnitId> {
-    replace_as(r, w, captor, captive, None)
+pub(crate) fn replace(w: &mut WorldMut<'_>, captor: UnitId, captive: UnitId) -> Option<UnitId> {
+    replace_as(w, captor, captive, None)
 }
 
 /// XP2 initializes a combat captive as the specified unit type before
 /// validating its placement. A failed placement still consumes the fresh ID.
 pub(crate) fn convert(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     captor: UnitId,
     captive: UnitId,
     kind: c6_core::UnitKind,
 ) -> Option<UnitId> {
-    replace_as(r, w, captor, captive, Some(kind))
+    replace_as(w, captor, captive, Some(kind))
 }
 
 fn replace_as(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     captor: UnitId,
     captive: UnitId,
     convert: Option<c6_core::UnitKind>,
 ) -> Option<UnitId> {
+    let r = w.rules();
     let previous = w.state().units().get(captive)?;
     if previous.escort.is_some() {
-        super::change_escort(r, w, captive, None);
+        super::change_escort(w, captive, None);
     }
-    let previous = crate::lifecycle::destroy_unit(r, w, captive)?;
+    let previous = crate::lifecycle::destroy_unit(w, captive)?;
     let actor = w.state().units().get(captor).expect("validated captor");
     let (owner, tribe) = (actor.owner, actor.tribe);
     let replacement = crate::world::fresh_unit(
@@ -88,10 +82,10 @@ fn replace_as(
     // Player::Units::Create dispatches OnUnitCreated even if placement
     // later fails. TryCaptureUnit deliberately overwrites original ownership
     // with the immediate predecessor, including recovery from barbarians.
-    crate::progression::unit_created(r, w, id);
+    crate::progression::unit_created(w, id);
     w.record_capture(id, previous.owner);
     if !valid {
-        crate::lifecycle::destroy_unit(r, w, id);
+        crate::lifecycle::destroy_unit(w, id);
         return None;
     }
     if r.unit(previous.kind).formation == c6_rules::FormationClass::Civilian
@@ -105,7 +99,7 @@ fn replace_as(
     }
     // Placement activates the site while the replacement is still at
     // full health, before TryCaptureUnit restores damage and charges.
-    super::placement::finish_placement(r, w, id);
+    super::placement::finish_placement(w, id);
     w.edit_unit(id, |u| {
         // Capture restores positive build charges alone. A Mountie's park
         // charges must not become the Eagle Warrior's builder charges.
@@ -133,12 +127,12 @@ pub(crate) enum Resolution {
 }
 
 pub(crate) fn try_capture(
-    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     captor: UnitId,
     captive: UnitId,
     offlimits: Option<CityId>,
 ) -> Resolution {
+    let r = w.rules();
     let u = w.state().units().get(captive).expect("live target");
     let def = r.unit(u.kind);
     if def.retreats_when_captured()
@@ -147,19 +141,14 @@ pub(crate) fn try_capture(
         plan.apply_retreat(w);
         Resolution::Retreated
     } else if def.flags.capturable_civilian && compatible(r, w.state(), captor, captive) {
-        Resolution::Captured(replace(r, w, captor, captive))
+        Resolution::Captured(replace(w, captor, captive))
     } else {
         Resolution::Failed
     }
 }
 
-pub(crate) fn clear(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-
-    mover: UnitId,
-    plot: PlotId,
-) -> Vec<UnitId> {
+pub(crate) fn clear(w: &mut WorldMut<'_>, mover: UnitId, plot: PlotId) -> Vec<UnitId> {
+    let r = w.rules();
     let mut created = Vec::new();
     let mut captor = mover;
     let mut captures = false;
@@ -196,10 +185,10 @@ pub(crate) fn clear(
         if w.state().units().get(id).is_none() {
             continue;
         }
-        match try_capture(r, w, captor, id, None) {
+        match try_capture(w, captor, id, None) {
             Resolution::Captured(Some(new)) => created.push(new),
             Resolution::Failed => {
-                crate::lifecycle::destroy_unit(r, w, id);
+                crate::lifecycle::destroy_unit(w, id);
             }
             Resolution::Retreated | Resolution::Captured(None) => {}
         }

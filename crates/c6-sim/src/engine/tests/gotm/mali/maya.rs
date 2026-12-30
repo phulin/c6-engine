@@ -78,8 +78,7 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let r = stock_rules().0;
-    economy::complete_item(r, w, city, item);
+    economy::complete_item(w, city, item);
 }
 
 #[test]
@@ -303,7 +302,7 @@ fn gotm_226_maya_observatories() {
         .unwrap()
         .active_policies_mut()
         .push(card);
-    economy::building_policies::attach(r, &mut w, owner, card);
+    economy::building_policies::attach(&mut w, owner, card);
     // City building modifiers from 785829. Isolate the percentage
     // before power, specialist choices, and city-wide multipliers.
     for (city, site, pop, percent) in [
@@ -371,7 +370,7 @@ fn gotm_226_maya_observatories() {
     w.set_improvement_pillaged(plantation, false);
     assert_eq!(tier(w.state()), 0);
     let id = w.state().board().district(PlotId::new(2866)).unwrap();
-    economy::district_loss::submerged(r, &mut w, id);
+    economy::district_loss::submerged(&mut w, id);
     assert_eq!(tier(w.state()), 50);
     let farm = PlotId::new(2613);
     assert_eq!(
@@ -408,7 +407,7 @@ fn local_luxury_amenities_do_not_change_distribution_priority() {
             w.add_city_building(capital, bazaar);
         }
         for _ in 0..2 {
-            economy::allocate_luxuries(r, &mut w, owner);
+            economy::allocate_luxuries(&mut w, owner);
             let a = economy::city_amenities(r, w.state(), capital);
             assert_eq!((a.luxuries, a.buildings, a.net()), (2, 2, 1));
             assert_eq!(
@@ -560,7 +559,7 @@ fn gotm_226_maya_luxury_distribution() {
         .kind;
     w.transfer_territory(cities[3], PlotId::new(2860));
     w.complete_wonder(potala, cities[3], PlotId::new(2860));
-    layout.rebuild(r, &mut w);
+    layout.rebuild(&mut w);
     let p = w.state().players().get(owner).unwrap();
     assert_eq!(government::placements(r, w.state(), p), cards);
     assert_eq!(economy::city_housing(r, w.state(), cities[2]), housing - 2);
@@ -638,7 +637,7 @@ fn gotm_226_maya_luxury_distribution() {
         expires: 244,
         terms,
     });
-    economy::allocate_luxuries(r, &mut w, owner);
+    economy::allocate_luxuries(&mut w, owner);
     let p = w.state().players().get(owner).unwrap();
     let expected = [
         ("cocoa", [1, 4, 8, 9]),
@@ -812,7 +811,7 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
             .kind;
         for who in [buyer, owner] {
             w.player_mut(who).unwrap().active_policies_mut().push(card);
-            economy::building_policies::attach(r, &mut w, who, card);
+            economy::building_policies::attach(&mut w, who, card);
         }
         assert_eq!(
             w.state()
@@ -828,7 +827,7 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
             w.transfer_territory(city, p);
             w.complete_wonder(i.oracle, city, p);
         }
-        crate::lifecycle::ownership::transfer(r, &mut w, city, buyer, 100);
+        crate::lifecycle::ownership::transfer(&mut w, city, buyer, 100);
         assert_eq!(
             w.state()
                 .players()
@@ -867,7 +866,7 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
             .unwrap()
             .active_policies_mut()
             .push(card);
-        economy::building_policies::attach(r, &mut w, buyer, card);
+        economy::building_policies::attach(&mut w, buyer, card);
         assert_eq!(preview(w.state()), if wonder_last { 300 } else { 200 });
     }
 }

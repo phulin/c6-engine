@@ -83,7 +83,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     economy::queue::suspend(&mut paused, capital, front);
     let opening =
         economy::opening_yields(&mut modifiers::YieldBatch::new(r, paused.state()), capital);
-    economy::settle_opening(r, &mut paused, capital, opening).unwrap();
+    economy::settle_opening(&mut paused, capital, opening).unwrap();
     let city = paused.state().cities().get(capital).unwrap();
     assert!(city.suspended.contains(&front));
     assert_eq!(
@@ -97,7 +97,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     paused.set_turn(79);
     assert_eq!(d["graphs"]["GOVERNORTITLES"][5][0], 79);
     let titles = paused.state().players().get(actor).unwrap().governor_titles;
-    crate::progression::grant_civic(r, &mut paused, actor, history);
+    crate::progression::grant_civic(&mut paused, actor, history);
     assert_eq!(
         paused.state().players().get(actor).unwrap().governor_titles,
         titles + 1
@@ -112,7 +112,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     let mut events = crate::SimRuntime::setup();
     let mut trial = chop.world_mut(&mut events);
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), second);
-    economy::settle_opening(r, &mut trial, second, opening).unwrap();
+    economy::settle_opening(&mut trial, second, opening).unwrap();
     order(
         &mut trial,
         second,
@@ -139,7 +139,6 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     let output =
         |s: &GameState, id| economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), id);
     economy::complete_item(
-        r,
         &mut w,
         second,
         ProductionItem::District {
@@ -173,12 +172,12 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
 
 #[test]
 fn district_mathematics_eureka_and_completion_precede_the_new_road() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let finish = |w: &mut WorldMut<'_>, kind, plot| {
-        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
+        economy::complete_item(w, city, ProductionItem::District { kind, plot });
     };
     w.edit_city(city, |c| c.population = 7);
     finish(&mut w, i.commercial_hub, PlotId::new(39));
@@ -206,7 +205,7 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
     let mut events = crate::SimRuntime::setup();
     let order = s.cities().get(city).unwrap().queue[0];
     assert_eq!(
-        economy::credit_production(r, &mut s.world_mut(&mut events), city, order.cost + 125),
+        economy::credit_production(&mut s.world_mut(&mut events), city, order.cost + 125),
         Some(order.item)
     );
     let done = s.cities().get(city).unwrap();
@@ -232,7 +231,7 @@ fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
 
 fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: PlotId, preview: i32) {
     let (r, i) = stock_rules();
-    let builder = crate::world::spawn_unit(r, w, actor, i.builder, plot, None);
+    let builder = crate::world::spawn_unit(w, actor, i.builder, plot, None);
     let plan = economy::actions::prepare_builder_action(
         r,
         w.state(),
@@ -248,7 +247,7 @@ fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: Plo
     let campus = w.state().cities().get(city).unwrap().queue[0].item;
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - preview);
     assert_eq!(
-        economy::actions::apply_builder_action(r, w, actor, plan),
+        economy::actions::apply_builder_action(w, actor, plan),
         Some(campus)
     );
     assert!(
@@ -262,14 +261,13 @@ fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: Plo
 
 #[test]
 fn rainforest_prices_food_after_the_campus_completes_mathematics() {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.population = 7);
     for (kind, q) in [(i.commercial_hub, 39), (i.government_plaza, 31)] {
         economy::complete_item(
-            r,
             &mut w,
             city,
             ProductionItem::District {
@@ -323,7 +321,7 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
         (plan.city, plan.yields.food, plan.yields.production),
         (city, 2800, 2800)
     );
-    economy::actions::apply_builder_action(r, &mut trial, actor, plan);
+    economy::actions::apply_builder_action(&mut trial, actor, plan);
     for turn in 81..=84 {
         trial.set_turn(turn);
         let t = turn.to_string();
@@ -364,7 +362,7 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
             assert_eq!(e["Production"][&t], 12);
         }
         if turn < 84 {
-            economy::settle_opening(r, &mut trial, city, y).unwrap();
+            economy::settle_opening(&mut trial, city, y).unwrap();
         }
     }
 }
@@ -377,14 +375,14 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
     let mut state = s.clone();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    crate::progression::grant_technology(r, &mut w, actor, i.mathematics);
+    crate::progression::grant_technology(&mut w, actor, i.mathematics);
     w.set_turn(79);
     for (j, &id) in cities.iter().enumerate() {
         let pop = num(&report(d, &d["cities"][j])["Population"]["79"]) as u16;
         let previous = w.state().cities().get(id).unwrap().population;
         if pop > previous {
             w.edit_city(id, |c| c.population = pop);
-            economy::citizens::population_changed(r, &mut w, id, previous);
+            economy::citizens::population_changed(&mut w, id, previous);
         }
     }
     let y = economy::treasury::budget(r, i, w.state(), actor, |_, _| {});
@@ -435,7 +433,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         let plot = PlotId::new(num(&d["opening_sites"][index][1]));
         let mut w = state.world_mut(&mut context);
         if w.state().board().city_owner(plot).is_none() {
-            economy::borders::annex(r, &mut w, city, plot);
+            economy::borders::annex(&mut w, city, plot);
         }
         assert_eq!(w.state().board().city_owner(plot), Some(city));
         if a < 2 {
@@ -487,7 +485,7 @@ fn boston(d: &Value, w: &mut WorldMut<'_>, city: CityId) {
     order(w, city, item);
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
     assert_eq!(cost, 13100);
-    assert_eq!(economy::credit_production(r, w, city, cost), Some(item));
+    assert_eq!(economy::credit_production(w, city, cost), Some(item));
     assert_eq!(
         economy::district_adjacency_yields(r, w.state(), kind, plot).gold,
         400

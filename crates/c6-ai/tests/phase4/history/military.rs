@@ -23,7 +23,7 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
                 .zip(expected)
             {
                 let before = score(w.state(), owner);
-                economy::complete_item(r, w, home, ProductionItem::Unit(kind));
+                economy::complete_item(w, home, ProductionItem::Unit(kind));
                 assert_eq!(
                     score(w.state(), owner),
                     before + points,

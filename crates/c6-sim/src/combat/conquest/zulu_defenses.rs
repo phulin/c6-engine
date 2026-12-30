@@ -58,7 +58,7 @@ fn capture(breached_camp: bool) {
         ))
     });
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
-    traits::initialize(r, &mut w, owner, leader);
+    traits::initialize(&mut w, owner, leader);
     for player in [owner, defender] {
         w.player_mut(player)
             .unwrap()
@@ -66,11 +66,10 @@ fn capture(breached_camp: bool) {
     }
     let center = PlotId::new(2602);
     let camp = PlotId::new(2530);
-    let settler = world::spawn_unit(r, &mut w, defender, i.settler, center, None);
-    let city = lifecycle::apply_found_city(r, i, &mut w, defender, settler, center, String::new());
+    let settler = world::spawn_unit(&mut w, defender, i.settler, center, None);
+    let city = lifecycle::apply_found_city(i, &mut w, defender, settler, center, String::new());
     w.claim_plot_for_city(city, camp);
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::District {
@@ -94,8 +93,8 @@ fn capture(breached_camp: bool) {
             d.outer_hp = 0;
         }
     });
-    let unit = world::spawn_unit(r, &mut w, owner, i.warrior, PlotId::new(2603), None);
-    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
+    let unit = world::spawn_unit(&mut w, owner, i.warrior, PlotId::new(2603), None);
+    assert_eq!(super::take_city(&mut w, unit, city), Some(city));
     let bytes = serde_json::to_vec(w.state()).unwrap();
     let mut s: GameState = serde_json::from_slice(&bytes).unwrap();
     let mut w = s.world_mut(&mut context);
@@ -133,8 +132,8 @@ fn capture(breached_camp: bool) {
         progress: 0,
         fraction: 0,
     };
-    economy::queue::place_order(r, &mut w, city, order, false);
-    assert_eq!(economy::credit_production(r, &mut w, city, 100), None);
+    economy::queue::place_order(&mut w, city, order, false);
+    assert_eq!(economy::credit_production(&mut w, city, 100), None);
     assert_eq!(w.state().cities().get(city).unwrap().outer_hp, 10);
     assert!(ready(w.state(), Site::City(city)));
     assert_eq!(ready(w.state(), Site::District(fort)), !breached_camp);

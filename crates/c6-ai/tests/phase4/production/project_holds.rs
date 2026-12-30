@@ -12,7 +12,6 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
         found(w, C, 20);
         for (city, x) in [(a, 3), (b, 9)] {
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -244,7 +243,6 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
         let city = found(w, B, 8);
         found(w, B, 17);
         economy::complete_item(
-            r,
             w,
             city,
             District {

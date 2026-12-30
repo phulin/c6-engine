@@ -5,13 +5,19 @@ use crate::state::{Board, Player, PlayerKind, ProductionItem::*};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Age, Dedication, Era, stock_rules};
 
-fn withdraw(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
-    let card = r.policies.iter().find(|p| p.key == key).unwrap().kind;
+fn withdraw(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
+    let card = w
+        .rules()
+        .policies
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap()
+        .kind;
     let mut p = w.player_mut(actor).unwrap();
     let slots = p.active_policies_mut();
     let index = slots.len();
     slots.push(card);
-    government::retract_policy_modifiers(r, w, actor, card);
+    government::retract_policy_modifiers(w, actor, card);
     // Only the synthetic cases use unpositioned cards.
     w.player_mut(actor)
         .unwrap()
@@ -62,10 +68,10 @@ pub(crate) fn compare_construction_tables(
         w.edit_city(id, |c| c.construction_rounding = Default::default());
         w.player_mut(owner).unwrap().set_policy_slots(&[]);
         for _ in 0..early {
-            withdraw(r, &mut w, owner, "corvee");
+            withdraw(&mut w, owner, "corvee");
         }
         for _ in 0..military {
-            withdraw(r, &mut w, owner, "veterancy");
+            withdraw(&mut w, owner, "veterancy");
         }
         w.player_mut(owner).unwrap().active_policies_mut().push(sky);
         let ticks = |item| factor(r, w.state(), id, item);
@@ -123,7 +129,7 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
         i.chiefdom,
     ));
     let found = |w: &mut WorldMut<'_>, p| {
-        crate::lifecycle::apply_found_city(r, i, w, a, UnitId::NONE, PlotId::new(p), String::new())
+        crate::lifecycle::apply_found_city(i, w, a, UnitId::NONE, PlotId::new(p), String::new())
     };
     let old = found(&mut w, 38);
     let output = crate::economy::city_yields(r, w.state(), old);
@@ -139,8 +145,8 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
         production_turns(r, w.state(), city, lighthouse, price),
         Some(1)
     );
-    withdraw(r, &mut w, a, "veterancy");
-    withdraw(r, &mut w, a, "corvee");
+    withdraw(&mut w, a, "veterancy");
+    withdraw(&mut w, a, "corvee");
     let city = w.state().cities().get(old).unwrap();
     assert_eq!(
         crate::economy::city_production_cost_hundredths(r, w.state(), city, lighthouse),
@@ -163,7 +169,7 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
         .unwrap()
         .kind;
     w.player_mut(a).unwrap().active_policies_mut().push(sky);
-    withdraw(r, &mut w, a, "gothic_architecture");
+    withdraw(&mut w, a, "gothic_architecture");
     let wonder = |era| Wonder {
         kind: r.wonders.iter().find(|d| d.era == era).unwrap().kind,
         plot,

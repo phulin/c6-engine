@@ -189,13 +189,8 @@ fn simulate(
     )
 }
 
-pub(super) fn resolve(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-
-    actor: PlayerId,
-    strike: Strike,
-) -> Forecast {
+pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) -> Forecast {
+    let rules = world.rules();
     let mut rng = world.state().rng().gameplay;
     let (result, support, exchange) =
         simulate(rules, world.state(), world.runtime(), strike, None, || {
@@ -210,8 +205,8 @@ pub(super) fn resolve(
             }
         }
         Launcher::Unit(id) => {
-            exchange.apply_support(rules, world, id, support.interceptor, strike.target);
-            crate::combat::spend_attack(rules, world, id);
+            exchange.apply_support(world, id, support.interceptor, strike.target);
+            crate::combat::spend_attack(world, id);
             if result.launcher_destroyed {
                 world.delay_unit_death(id);
             } else if rules
@@ -223,7 +218,6 @@ pub(super) fn resolve(
                     u.hp -= result.damage as i16;
                 });
                 crate::combat::experience::award(
-                    rules,
                     world,
                     id,
                     exchange.attacker_xp,

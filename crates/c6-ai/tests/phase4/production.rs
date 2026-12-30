@@ -18,8 +18,8 @@ fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionIt
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let result = economy::credit_production(sim.rules(), &mut w, city, amount);
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
+    let result = economy::credit_production(&mut w, city, amount);
+    c6_sim::visibility::refresh_all(&mut w);
     let saved = serde_json::to_vec(&state).unwrap();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);
@@ -46,7 +46,6 @@ fn switches_preserve_unit_building_and_project_work_independently() {
         .unwrap();
     let (mut sim, city) = setup(|w, city| {
         economy::complete_item(
-            r,
             w,
             city,
             District {
@@ -188,7 +187,7 @@ fn unassigned_turn_production_rolls_forward_only_once() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    economy::settle_city_activation(sim.rules(), &mut w, city);
+    economy::settle_city_activation(&mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().production_overflow,
         expected
@@ -202,14 +201,13 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 
 #[test]
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
-    let (rules, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Hojo));
         w.player_mut(A).unwrap().insert_tech(ids.astrology);
         economy::complete_item(
-            rules,
             w,
             city,
             District {

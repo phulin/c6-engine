@@ -23,7 +23,7 @@ fn setup<T>(add: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
                 w.set_met(a, b);
             }
             let out = add(w);
-            economy::reconcile_luxury_amenities(stock_rules().0, w);
+            economy::reconcile_luxury_amenities(w);
             out
         },
     )

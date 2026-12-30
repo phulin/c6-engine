@@ -205,7 +205,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let mut w = state.world_mut(&mut context);
     w.move_unit(enemy, plot(7));
     let replacement = spawn(&mut w, B, i.swordsman, 6);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
+    c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut branch = restore(&sim);
     for sim in [&mut sim, &mut branch] {

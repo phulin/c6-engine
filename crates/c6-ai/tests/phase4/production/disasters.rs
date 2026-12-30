@@ -164,7 +164,6 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
                 .unwrap()
                 .kind;
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -267,13 +266,12 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
 
 #[test]
 fn reinforced_materials_protects_structures_only_during_major_floods() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     for protected in [false, true] {
         let (mut sim, (city, unit)) = prepared(|w, city| {
             floodplain(w, 2);
             floodplain(w, 3);
             economy::complete_item(
-                r,
                 w,
                 city,
                 District {
@@ -353,12 +351,11 @@ mod weather;
 
 #[test]
 fn major_flood_damages_fort_walls_built_after_the_district() {
-    let (r, ids) = stock_rules();
+    let (_, ids) = stock_rules();
     let (mut sim, fort) = prepared(|w, city| {
         floodplain(w, 2);
         floodplain(w, 3);
         economy::complete_item(
-            r,
             w,
             city,
             District {

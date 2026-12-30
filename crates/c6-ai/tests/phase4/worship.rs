@@ -15,9 +15,8 @@ fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
 }
 
 fn temple(w: &mut WorldMut<'_>, city: CityId, x: u32) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     economy::complete_item(
-        r,
         w,
         city,
         District {
@@ -243,7 +242,7 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
     let mut w = s.world_mut(&mut context);
     let before = w.state().players().get(A).unwrap().faith;
     w.pillage_building(city, i.temple);
-    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(i.temple));
+    economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(i.temple));
     let kind = r
         .wonders
         .iter()
@@ -251,7 +250,6 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
         .unwrap()
         .kind;
     economy::complete_item(
-        r,
         &mut w,
         city,
         ProductionItem::Wonder {
@@ -510,7 +508,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    assert_eq!(economy::credit_production(r, &mut w, city, 1350), None);
+    assert_eq!(economy::credit_production(&mut w, city, 1350), None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let other = District {
         kind: i.holy_site,

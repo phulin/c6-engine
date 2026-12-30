@@ -40,7 +40,7 @@ fn gotm_226_accepted_conversion() {
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -75,15 +75,15 @@ fn gotm_226_accepted_conversion() {
         assert_eq!(cities.len(), founders.len());
         for (record, &founder) in cities.into_iter().zip(founders) {
             let plot = PlotId::new(num(&record["plot"]));
-            let unit = crate::world::spawn_unit(r, &mut w, owner, i.settler, plot, None);
+            let unit = crate::world::spawn_unit(&mut w, owner, i.settler, plot, None);
             let city =
-                crate::lifecycle::apply_found_city(r, i, &mut w, owner, unit, plot, String::new());
+                crate::lifecycle::apply_found_city(i, &mut w, owner, unit, plot, String::new());
             if let Some(id) = religions[founder] {
                 w.edit_city(city, |c| c.found_religion(id));
             }
         }
         for other in [1, 2, 4, 6, 7] {
-            boosts::met(r, &mut w, owner, PlayerId::new(other));
+            boosts::met(&mut w, owner, PlayerId::new(other));
         }
     }
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
@@ -100,7 +100,6 @@ fn gotm_226_accepted_conversion() {
 
 #[test]
 fn accepted_conversion_changes_with_city_majority_contact_and_founding() {
-    let (r, _) = stock_rules();
     let mut s = super::super::super::duel_cities::duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -108,12 +107,12 @@ fn accepted_conversion_changes_with_city_majority_contact_and_founding() {
     let city = w.state().players().get(a).unwrap().capital;
     let other = w.state().players().get(minor).unwrap().capital;
     let id = register(&mut w, 1, ReligionKind::Buddhism);
-    benefits::change(r, &mut w, city, |c| c.found_religion(id));
+    benefits::change(&mut w, city, |c| c.found_religion(id));
     assert_eq!(score(w.state(), 0, 1), 0);
-    boosts::met(r, &mut w, b, a);
+    boosts::met(&mut w, b, a);
     assert_eq!(score(w.state(), 0, 1), 5);
-    boosts::met(r, &mut w, b, minor);
-    benefits::change(r, &mut w, other, |c| c.found_religion(id));
+    boosts::met(&mut w, b, minor);
+    benefits::change(&mut w, other, |c| c.found_religion(id));
     assert_eq!(score(w.state(), 2, 1), 0);
     w.mark_defeated(b);
     opinion::religious_contact_changed(&mut w, b);
@@ -121,12 +120,11 @@ fn accepted_conversion_changes_with_city_majority_contact_and_founding() {
     w.revive(b);
     opinion::religious_contact_changed(&mut w, b);
     assert_eq!(score(w.state(), 0, 1), 5);
-    benefits::change(r, &mut w, city, |c| c.faiths.clear());
+    benefits::change(&mut w, city, |c| c.faiths.clear());
     assert_eq!(score(w.state(), 0, 1), 0);
-    benefits::change(r, &mut w, city, |c| c.found_religion(id));
+    benefits::change(&mut w, city, |c| c.found_religion(id));
     assert_eq!(score(w.state(), 0, 1), 5);
     religion::define_religion(
-        r,
         &mut w,
         a,
         ReligionKind::Shinto.identity(None).unwrap(),
